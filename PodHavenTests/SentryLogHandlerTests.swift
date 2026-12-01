@@ -48,4 +48,47 @@ struct SentryLogHandlerTests {
     #expect(record.attributes["url"] == nil)
     #expect(record.attributes["buildNumber"] as? String == AppInfo.buildNumber)
   }
+
+  @Test("Layout-loop records forward their fields, bounded")
+  func forwardsLayoutLoopFields() throws {
+    let logger = try #require(Container.shared.sentryLogger() as? FakeSentryLogger)
+    let handler = SentryLogHandler(label: "PodHaven/Navigation")
+    let geometries = [
+      "1366.5x1024 safe(24,0,20,0)", "1366.5x974 safe(74,0,20,0)",
+      "1366.5x1024 safe(24.5,0,20.5,0)", "1366.5x974 safe(74.5,0,20.5,0)",
+    ]
+    .joined(separator: " | ")
+    let oversized = Array(repeating: geometries, count: 10).joined(separator: " | ")
+    for geometries in [geometries, oversized] {
+      handler.log(
+        event: LogEvent(
+          level: .error,
+          message: "Layout feedback loop detected",
+          metadata: [
+            "layoutLoop.role": "root", "layoutLoop.tab": "settings",
+            "layoutLoop.stackDepth": "2", "layoutLoop.changes": "20",
+            "layoutLoop.elapsedMs": "3", "layoutLoop.geometries": .string(geometries),
+            "url": "private media URL",
+          ],
+          source: "test",
+          file: #fileID,
+          function: #function,
+          line: #line
+        )
+      )
+    }
+    #expect(logger.records.count == 2)
+    let record = try #require(logger.records.first)
+    #expect(record.severity == "error")
+    #expect(record.attributes["layoutLoop.role"] as? String == "root")
+    #expect(record.attributes["layoutLoop.tab"] as? String == "settings")
+    #expect(record.attributes["layoutLoop.stackDepth"] as? String == "2")
+    #expect(record.attributes["layoutLoop.changes"] as? String == "20")
+    #expect(record.attributes["layoutLoop.elapsedMs"] as? String == "3")
+    #expect(record.attributes["layoutLoop.geometries"] as? String == geometries)
+    #expect(record.attributes["url"] == nil)
+    let bounded = try #require(logger.records.last?.attributes["layoutLoop.geometries"] as? String)
+    #expect(bounded.count < oversized.count)
+    #expect(oversized.hasPrefix(bounded))
+  }
 }
