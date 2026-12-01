@@ -64,10 +64,7 @@ import UIKit
     defer { storage.release() }
     Container.shared.appDB()
       .startSiriCatalog(
-        SiriCatalogFile(
-          url: Container.shared.siriCatalogFile().url,
-          replaceContents: storage.replace
-        )
+        storage.catalogFile(at: Container.shared.siriCatalogFile().url)
       )
     try await storage.catalogWriteHeld.wait()
     let intent = SiriTestIntent.named("A launch episode", type: .podcastEpisode)
