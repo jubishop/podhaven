@@ -276,7 +276,11 @@ final class PlayManager {
     let outgoing = sharedState.onDeck
     let isOnDeckRecovery = onDeckRecoveryEpisodeID == incoming.id
     let isMediaServicesRecovery =
-      onDeckRecoveryState == .awaitingUserAction(incoming.id, .mediaServicesReset)
+      if case .awaitingUserAction(incoming.id, .mediaServicesReset, _) = onDeckRecoveryState {
+        true
+      } else {
+        false
+      }
     let isPlaybackFailureRecovery =
       playbackFailureRecovery?.episodeID == incoming.id
       && playbackFailureRecovery?.requestID == requestID
@@ -396,10 +400,12 @@ final class PlayManager {
       phaseStart = Date()
       Self.log.debug("performLoad: setting playback rate")
       let rate: Float =
-        if continuesPlayback {
+        if let recoveryRate = onDeckRecoveryRate(for: incoming) {
+          recoveryRate
+        } else if isPlaybackFailureRecovery {
           await podAVPlayer.selectedRate
         } else {
-          Float(incoming.podcast.defaultPlaybackRate ?? userSettings.defaultPlaybackRate)
+          defaultRate(for: incoming)
         }
       sharedState.setPlayRate(rate)
       await podAVPlayer.setRate(rate)
