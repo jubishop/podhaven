@@ -229,7 +229,7 @@ import Testing
     #expect(sharedState.playbackStatus == .paused)
     try await PlayHelpers.waitForQueue([])
 
-    await playManager.play()?.value
+    try await playManager.play()?.valueUnlessCancelled()
 
     let recoveryLoadCount = await episodeAssetLoader.responseCount(
       for: interruptedEpisode.episode.mediaURL
@@ -340,7 +340,7 @@ import Testing
       to: podcastEpisode.episode.mediaURL,
       error: TestError.assetLoadFailure(podcastEpisode)
     )
-    await playManager.play()?.value
+    try await playManager.play()?.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
     try await PlayHelpers.waitFor(resumeTime)
@@ -399,7 +399,7 @@ import Testing
       .write { db in
         try Episode.withIDs([podcastEpisode.id]).deleteAll(db)
       }
-    await playManager.play()?.value
+    try await playManager.play()?.valueUnlessCancelled()
 
     #expect(sharedState.onDeck == nil)
     #expect(sharedState.currentEpisodeID == nil)
@@ -803,7 +803,7 @@ import Testing
         { "Expected a second new AVPlayer to be created" }
       )
       finishLoading.signal()
-      await recoveryTask.value
+      try await recoveryTask.valueUnlessCancelled()
       try await Wait.until(
         {
           sink.captured()

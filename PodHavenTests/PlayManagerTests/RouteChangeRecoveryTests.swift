@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of widget route-change playback recovery", .container)
+@Suite("of widget route-change playback recovery", .container, .timeLimit(.minutes(5)))
 @MainActor struct RouteChangeRecoveryTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.notifier) private var notifier
@@ -364,7 +364,7 @@ import Testing
       let result = try await PlayPauseIntent(playing: true).perform()
       withExtendedLifetime(result) {}
       try await PlayHelpers.recoverAudioSessionConfiguration()
-      #expect(try await loading.value)
+      #expect(try await loading.valueUnlessCancelled())
       try await PlayHelpers.waitFor(.playing)
 
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)

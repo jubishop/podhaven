@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("ContextualEmbedding tests", .container)
+@Suite("ContextualEmbedding tests", .container, .timeLimit(.minutes(5)))
 struct ContextualEmbeddingTests {
 
   // MARK: - requestAndLoadAssetsIfNeeded
@@ -183,7 +183,7 @@ struct ContextualEmbeddingTests {
 
     fake.hasAvailableAssets = true
     await embedding.loadAssetsIfAvailable()
-    try await waiter.value
+    try await waiter.valueUnlessCancelled()
     #expect(resumed())
   }
 }

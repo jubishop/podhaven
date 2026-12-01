@@ -113,7 +113,7 @@ import Testing
 
     await playManager.play()
     failAsset.signal()
-    await start.value
+    try await start.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
     try await PlayHelpers.waitFor(.paused)
@@ -172,7 +172,7 @@ import Testing
     }
 
     await playManager.start()
-    await playManager.play()?.value
+    try await playManager.play()?.valueUnlessCancelled()
 
     #expect(sharedState.currentEpisodeID == podcastEpisode.id)
     #expect(sharedState.onDeck == nil)

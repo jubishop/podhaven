@@ -226,7 +226,7 @@ import Testing
     #expect(sharedState.onDeck == nil)
     #expect(sharedState.playbackStatus == .stopped)
     finishCleanup.signal()
-    _ = try await pendingPlay.value
+    _ = try await pendingPlay.valueUnlessCancelled()
 
     await playManager.restorePersistedEpisodeForForeground()
 
@@ -266,7 +266,7 @@ import Testing
     try await PlayHelpers.waitForCurrentItem(selectedEpisode.episode.mediaURL)
 
     finishMarking.signal()
-    await finalization.value
+    try await finalization.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(selectedEpisode)
     try await PlayHelpers.waitForCurrentItem(selectedEpisode.episode.mediaURL)
@@ -290,7 +290,7 @@ import Testing
 
     await playManager.finishEpisode(currentEpisode.id)
     try await PlayHelpers.recoverAudioSessionConfiguration()
-    _ = try await selectedPlay.value
+    _ = try await selectedPlay.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(selectedEpisode)
     try await PlayHelpers.waitForCurrentItem(selectedEpisode.episode.mediaURL)
@@ -314,7 +314,7 @@ import Testing
 
     await playManager.finishEpisode(currentEpisode.id)
     try await PlayHelpers.advanceAudioSessionRetryBackoff()
-    _ = try await selectedPlay.value
+    _ = try await selectedPlay.valueUnlessCancelled()
 
     #expect(sharedState.onDeck == nil)
     #expect(sharedState.currentEpisodeID == nil)
@@ -349,7 +349,7 @@ import Testing
 
     await playManager.finishEpisode(currentEpisode.id)
     finishRestoration.signal()
-    _ = try await selectedPlay.value
+    _ = try await selectedPlay.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(selectedEpisode)
     try await PlayHelpers.waitForCurrentItem(selectedEpisode.episode.mediaURL)
@@ -406,7 +406,7 @@ import Testing
     try await PlayHelpers.waitForCurrentItem(selectedEpisode.episode.mediaURL)
 
     finishResolution.signal()
-    await finalization.value
+    try await finalization.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(selectedEpisode)
     try await PlayHelpers.waitForCurrentItem(selectedEpisode.episode.mediaURL)
@@ -446,9 +446,9 @@ import Testing
     try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
 
     finishAutomaticCleanup.signal()
-    await finalization.value
+    try await finalization.valueUnlessCancelled()
     try await PlayHelpers.recoverAudioSessionConfiguration()
-    _ = try await selectedPlay.value
+    _ = try await selectedPlay.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(selectedEpisode)
     try await PlayHelpers.waitForCurrentItem(selectedEpisode.episode.mediaURL)
@@ -487,7 +487,7 @@ import Testing
     }
 
     finishAutomaticCleanup.signal()
-    await finalization.value
+    try await finalization.valueUnlessCancelled()
     await playManager.restorePersistedEpisodeForForeground()
 
     try #require(sharedState.onDeck?.id == selectedEpisode.id)

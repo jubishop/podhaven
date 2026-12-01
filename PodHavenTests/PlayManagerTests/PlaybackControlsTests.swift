@@ -599,7 +599,7 @@ import Testing
     await playManager.toggle()
     try await suspendedLoad.resume()
 
-    #expect(try await incomingPlay.value == .superseded)
+    #expect(try await incomingPlay.valueUnlessCancelled() == .superseded)
     try await PlayHelpers.waitForOnDeck(incomingEpisode)
     try await PlayHelpers.waitFor(.paused)
     #expect(avPlayer.timeControlStatus == .paused)
@@ -623,7 +623,7 @@ import Testing
     await playManager.play()
     try await suspendedLoad.resume()
 
-    #expect(try await incomingPlay.value == .ready)
+    #expect(try await incomingPlay.valueUnlessCancelled() == .ready)
     try await PlayHelpers.waitForOnDeck(incomingEpisode)
     try await PlayHelpers.waitFor(.playing)
     #expect(avPlayer.timeControlStatus == .playing)
@@ -646,7 +646,7 @@ import Testing
     await playManager.play()
     try await suspendedLoad.resume()
 
-    #expect(try await incomingLoad.value)
+    #expect(try await incomingLoad.valueUnlessCancelled())
     try await PlayHelpers.waitForOnDeck(incomingEpisode)
     try await PlayHelpers.waitFor(.playing)
     #expect(avPlayer.timeControlStatus == .playing)
@@ -671,7 +671,7 @@ import Testing
     await playManager.pause()
     try await suspendedLoad.resume()
 
-    #expect(try await incomingLoad.value)
+    #expect(try await incomingLoad.valueUnlessCancelled())
     try await PlayHelpers.waitForOnDeck(incomingEpisode)
     try await PlayHelpers.waitFor(.paused)
     #expect(avPlayer.timeControlStatus == .paused)

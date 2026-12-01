@@ -484,7 +484,7 @@ struct TranscriptionProcessorTests {
     #expect(queue.status(for: secondEpisode.id, hasTranscript: false) == .pausing)
 
     secondRemovalRelease.signal()
-    try await pauseTask.value
+    try await pauseTask.valueUnlessCancelled()
     try await cancellationStarted.waitUnlessCancelled()
     #expect(queue.episodeIDs.isEmpty)
     #expect(queue.interruptions[secondEpisode.id] == .pausing)
@@ -743,7 +743,7 @@ struct TranscriptionProcessorTests {
     )
 
     firstRemovalRelease.signal()
-    try await pauseTask.value
+    try await pauseTask.valueUnlessCancelled()
     try await Wait.until(
       { queue.progress[episode.id] == nil },
       { "Failed removal did not finish processor cleanup" }

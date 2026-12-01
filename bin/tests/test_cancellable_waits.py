@@ -1,11 +1,14 @@
-"""Keep the application tests' waits for signals from the code under test cancellable.
+"""Keep the application tests' waits on the code under test cancellable.
 
-AsyncSemaphore.wait() ignores cancellation, so a test awaiting a signal that never comes outlives its
-.timeLimit and runs until Xcode relaunches the test host, failing every test running beside it. Tests and
-their helpers therefore wait with waitUnlessCancelled(). This check flags a non-throwing
-`await <name>.wait()` in a function body under PodHavenTests, including its control-flow blocks and the
-LogCapture.withSink closures that wrap test bodies. It skips other closures and PodHavenTests/Fakes, since
-those stand in for production code, as a fake's handler does, and the test releases their waits itself."""
+A test whose wait ignores cancellation outlives its .timeLimit and runs until Xcode relaunches the test
+host, failing every test running beside it. AsyncSemaphore.wait() ignores cancellation, and awaiting a
+Task's value or result waits for the task even after the awaiting test is cancelled, so tests and their
+helpers wait with waitUnlessCancelled() and valueUnlessCancelled(). This check flags a non-throwing
+`await <name>.wait()`, and an `await <name>.value` or `await <name>.result` on a task the same function
+starts and cancels at most in a defer, in a function body under PodHavenTests, including its control-flow
+blocks and the LogCapture.withSink closures that wrap test bodies. It skips other closures, such as
+#expect(throws:) bodies that check how a task fails, and PodHavenTests/Fakes, since those stand in for
+production code, as a fake's handler does, and the test releases their waits itself."""
 
 from pathlib import Path
 import re
@@ -22,6 +25,7 @@ WORD = re.compile(r"[@#]?[A-Za-z_][A-Za-z_0-9]*")
 OPERATOR = re.compile(r"[-+*/%<>=!&|^~?.]+")
 RAW_QUOTE = re.compile(r'#+"')
 WAIT = re.compile(r"await\s+([A-Za-z_][A-Za-z_0-9.]*)\.wait\(\)")
+VALUE = re.compile(r"await\s+([A-Za-z_][A-Za-z_0-9]*)\??\.(?:value|result)\b")
 
 CONTROL = {"if", "else", "guard", "for", "while", "repeat", "do", "catch", "switch", "defer"}
 DECLARATIONS = {"func", "init", "deinit", "subscript", "get", "set", "willSet", "didSet"}
@@ -135,6 +139,8 @@ def scope(head):
     if (words[:1] in (["case"], ["default"]) or words[1:2] == [":"]) and ":" in words:
         words = words[words.index(":") + 1:]
     first = words[0] if words else ""
+    if first == "defer":
+        return "defer"
     if first in CONTROL:
         return "control"
     if first in DECLARATIONS or "func" in words or first in ("var", "let") and "=" not in words:
@@ -151,26 +157,71 @@ def follows_try(found, index):
     return before == "try" or before in ("?", "!") and neighbor(found, index - 1, -1) == "try"
 
 
-def uncancellable_waits(source):
-    """Yield the line and receiver of each non-throwing wait() in a function body, outside other closures."""
-    found = tokens(source)
+def walk(found):
+    """Yield each token's index with the kinds of the braces around it, innermost last."""
     scopes = []
-    for index, (text, offset) in enumerate(found):
+    for index, (text, _) in enumerate(found):
         if text == "{":
             scopes.append(scope(statement_before(found, index)))
         elif text == "}" and scopes:
             scopes.pop()
-        elif text == "await" and (match := WAIT.match(source, offset)) and not follows_try(found, index):
-            enclosing = next((kind for kind in reversed(scopes) if kind != "control"), None)
-            if enclosing == "body":
+        yield index, scopes
+
+
+def enclosing(scopes):
+    return next((kind for kind in reversed(scopes) if kind not in ("control", "defer")), None)
+
+
+def uncancellable_waits(source):
+    """Yield the line and receiver of each non-throwing wait() in a function body, outside other closures."""
+    found = tokens(source)
+    for index, scopes in walk(found):
+        text, offset = found[index]
+        if text == "await" and (match := WAIT.match(source, offset)) and not follows_try(found, index):
+            if enclosing(scopes) == "body":
                 yield source.count("\n", 0, offset) + 1, match[1]
+
+
+def following(found, index, count):
+    return [text for text, _ in found[index + 1:index + 1 + 2 * count] if text != "\n"][:count]
+
+
+def unbounded_task_values(source):
+    """Yield the line and name of each await on a task's value or result in a function body, outside other
+    closures, when that function starts the task, as `let name = Task` or `let name: Task` declares it, and
+    cancels it only in a defer, which runs after the await returns."""
+    found = tokens(source)
+    functions = []
+    for index, scopes in walk(found):
+        text, offset = found[index]
+        if text == "{" and scopes[-1] == "body":
+            functions.append({"depth": len(scopes), "tasks": set(), "cancelled": set(), "awaits": []})
+        elif text == "}" and functions and len(scopes) < functions[-1]["depth"]:
+            function = functions.pop()
+            yield from ((line, name) for line, name in function["awaits"]
+                        if name in function["tasks"] and name not in function["cancelled"])
+        if not functions:
+            continue
+        function = functions[-1]
+        if text in ("let", "var"):
+            name, binding, kind = (following(found, index, 3) + ["", "", ""])[:3]
+            if binding in ("=", ":") and kind == "Task":
+                function["tasks"].add(name)
+        elif text == "cancel" and following(found, index, 2) == ["(", ")"] and "defer" not in scopes:
+            if neighbor(found, index, -1) in (".", "?."):
+                function["cancelled"].add(neighbor(found, index - 1, -1))
+        elif text == "await" and (match := VALUE.match(source, offset)) and enclosing(scopes) == "body":
+            function["awaits"].append((source.count("\n", 0, offset) + 1, match[1]))
+
+
+def application_test_files():
+    return [path for path in sorted(TESTS.rglob("*.swift")) if not path.is_relative_to(FAKES)]
 
 
 class SemaphoreWaitTests(unittest.TestCase):
     def test_tests_wait_cancellably_for_signals(self):
         found = [f"{path.relative_to(ROOT)}:{line}: await {name}.wait()"
-                 for path in sorted(TESTS.rglob("*.swift")) if not path.is_relative_to(FAKES)
-                 for line, name in uncancellable_waits(path.read_text())]
+                 for path in application_test_files() for line, name in uncancellable_waits(path.read_text())]
         self.assertFalse(found, "A test can't be cancelled while it waits on AsyncSemaphore.wait(), so its time "
                          "limit can't end it. Use try await <name>.waitUnlessCancelled() instead, in a suite with "
                          "a .timeLimit:\n" + "\n".join(found))
@@ -230,6 +281,79 @@ struct ThingTests {
 }
 """
         self.assertEqual(list(uncancellable_waits(source)), [])
+
+
+class TaskValueTests(unittest.TestCase):
+    def test_tests_await_task_values_cancellably(self):
+        found = [f"{path.relative_to(ROOT)}:{line}: await on task {name}"
+                 for path in application_test_files() for line, name in unbounded_task_values(path.read_text())]
+        self.assertFalse(found, "Cancelling a test doesn't end its await on a task's value or result, so its time "
+                         "limit can't end it. Use try await <name>.valueUnlessCancelled() instead, in a suite "
+                         "with a .timeLimit:\n" + "\n".join(found))
+
+    def test_flags_values_of_tasks_the_function_starts(self):
+        source = """\
+struct ThingTests {
+  @Test func awaits() async throws {
+    let seek = Task { await player.seek() }
+    defer { seek.cancel() }
+    let load = Task.immediate {
+      try await player.load()
+    }
+    let pending: Task<Bool, any Error>?
+    pending = Task(priority: .high) { true }
+    await seek.value
+    #expect(try await load.value)
+    if let pending { _ = try? await pending.value }
+    try await pending?.value
+    _ = await load.result
+    let logs = try await LogCapture.withSink { sink in
+      let restore = Task { await player.restore() }
+      return await restore.value
+    }
+  }
+
+  private func helper() async throws -> Int {
+    let task = Task { 1 }
+    return try await task.value
+  }
+}
+"""
+        self.assertEqual([name for _, name in unbounded_task_values(source)],
+                         ["seek", "load", "pending", "pending", "load", "restore", "task"])
+
+    def test_skips_cancelled_tasks_closures_other_values_and_text(self):
+        source = """\
+struct ThingTests {
+  @Test func skips() async throws {
+    let waiter = Task { try await latch.wait() }
+    waiter.cancel()
+    await waiter.value
+    let stopping = Task { await player.stop() }
+    if cancelled { stopping?.cancel() }
+    await stopping.value
+    let loading = Task { try await player.load() }
+    await #expect(throws: CancellationError.self) { try await loading.value }
+    let done = Task { true }
+    #expect(try await done.valueUnlessCancelled())
+    try await done?.valueUnlessCancelled()
+    #expect(await counter.value == 2)
+    let outer = Task {
+      let inner = Task { 1 }
+      return await inner.value
+    }
+    // await done.value
+    let text = "await done.value"
+    try await Wait.until({ await counter.value == 2 }, { "" })
+    _ = outer
+  }
+
+  func other() async {
+    await done.value
+  }
+}
+"""
+        self.assertEqual(list(unbounded_task_values(source)), [])
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ import UIKit
 
 @testable import PodHaven
 
-@Suite("of diagnostic eligibility tests", .container)
+@Suite("of diagnostic eligibility tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct DiagnosticEligibilityTests {
   private struct Device: DeviceIdentifying {
     let identifierForVendor: UUID?
@@ -182,7 +182,7 @@ import UIKit
     #expect(unresolvedWarning.logged)
 
     continuation.yield(.testFlight)
-    await detection.value
+    try await detection.valueUnlessCancelled()
     #expect(AppInfo.environment == .testFlight)
     #expect(probe.observes(eventsOfKind: .insert(tableName: "probeTest")))
     #expect(try write(database).contains { $0.message.contains("DB commit backtrace") })

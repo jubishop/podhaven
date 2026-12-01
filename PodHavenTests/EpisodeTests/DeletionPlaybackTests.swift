@@ -7,7 +7,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Episode deletion playback ownership", .container)
+@Suite("of Episode deletion playback ownership", .container, .timeLimit(.minutes(5)))
 @MainActor struct EpisodeDeletionPlaybackTests {
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.queue) private var queue
@@ -18,7 +18,7 @@ import Testing
     PlayHelpers.setupCommandHandling()
   }
 
-  @Test("deletion owns cleanup of a suspended target playback load", .timeLimit(.minutes(5)))
+  @Test("deletion owns cleanup of a suspended target playback load")
   func deletionOwnsCleanupOfSuspendedTargetPlaybackLoad() async throws {
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -78,7 +78,7 @@ import Testing
 
     #expect(try await repo.deletePodcast(targetSeries.podcast.id))
     try await PlayHelpers.recoverAudioSessionConfiguration()
-    _ = try await replacementPlay.value
+    _ = try await replacementPlay.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(replacement)
     try await PlayHelpers.waitForCurrentItem(replacement.episode.mediaURL)

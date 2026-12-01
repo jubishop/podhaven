@@ -253,7 +253,7 @@ import Testing
 
     try await PlayHelpers.beginAudioInterruption()
     finishPhase.signal()
-    if let selection { #expect(try await selection.value == .superseded) }
+    if let selection { #expect(try await selection.valueUnlessCancelled() == .superseded) }
     try await PlayHelpers.waitForOnDeck(incomingEpisode)
     try await PlayHelpers.waitFor(.paused)
 

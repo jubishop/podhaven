@@ -150,7 +150,7 @@ struct TranscriptionDeletionTests {
     #expect(try await repo.episode(activeEpisode.id) != nil)
 
     cancellationRelease.signal()
-    #expect(try await deletionTask.value)
+    #expect(try await deletionTask.valueUnlessCancelled())
     try await Wait.until(
       { analyzeCount() == 2 },
       { "Surviving transcription did not start after deletion" }

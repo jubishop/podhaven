@@ -166,7 +166,7 @@ import Testing
     try await loadStarted.waitUnlessCancelled()
     await Container.shared.playManager().pause()
     finishLoad.signal()
-    await seek.value
+    try await seek.valueUnlessCancelled()
     try await seekStarted.waitUnlessCancelled()
 
     #expect(player.current === originalItem)
@@ -205,7 +205,7 @@ import Testing
     #expect(player.seekRequests.count == originalSeeks)
 
     finishLoad.signal()
-    await seek.value
+    try await seek.valueUnlessCancelled()
     try await PlayHelpers.waitForCurrentItem(cachedURL)
     try await PlayHelpers.waitForPeriodicTimeObserver()
     #expect(player.currentTime() == seekTime)
@@ -235,8 +235,8 @@ import Testing
 
     finishLoad.signal()
     finishLoad.signal()
-    await firstSkip.value
-    await secondSkip.value
+    try await firstSkip.valueUnlessCancelled()
+    try await secondSkip.valueUnlessCancelled()
     try await PlayHelpers.waitForCurrentItem(cachedURL)
     try await PlayHelpers.waitForPeriodicTimeObserver()
     #expect(player.seekRequests.count == originalSeeks + 1)
@@ -264,7 +264,7 @@ import Testing
       { @MainActor in player.currentTime() == seekTime },
       { @MainActor in "Expected the seek to land at \(seekTime), got \(player.currentTime())" }
     )
-    await seek.value
+    try await seek.valueUnlessCancelled()
     try await PlayHelpers.waitForPeriodicTimeObserver()
     #expect(try await repo.episode(episode.id)?.duration == episode.episode.duration)
 
