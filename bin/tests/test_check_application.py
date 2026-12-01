@@ -85,6 +85,27 @@ class CheckApplicationTests(unittest.TestCase):
                 self.assertIn("Tooling checks failed: " + label + "\n", failed.stderr)
                 self.assertIn("Running bin/tests\n", failed.stdout)
 
+    def test_a_swift_file_of_the_line_limit_or_more_fails_naming_each(self):
+        lengths = {"PodHaven/Under.swift": 999, "PodHaven/Tracked.swift": 1000, "PodHavenTests/Untracked.swift": 1001,
+                   "build/Ignored.swift": 1200}
+        for path, lines in lengths.items():
+            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / path).write_text("let value = 1\n" * lines)
+        (self.repo / ".gitignore").write_text("build/\n")
+        subprocess.run(["git", "add", "PodHaven"], cwd=self.repo, env=self.env, check=True)
+        result = self.run_checks()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Swift files must stay under 1000 lines:\n  PodHaven/Tracked.swift: 1000 lines\n"
+                      "  PodHavenTests/Untracked.swift: 1001 lines\nTooling checks failed: Swift file length\n",
+                      result.stderr)
+        self.assertNotIn("Under.swift", result.stderr)
+        self.assertNotIn("Ignored.swift", result.stderr)
+        self.assertIn("Running bin/tests\n", result.stdout)
+        for path in ("PodHaven/Tracked.swift", "PodHavenTests/Untracked.swift"):
+            (self.repo / path).write_text("let value = 1\n" * 999)
+        result = self.run_checks()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def start(self, command, **env):
         process = hang_guard.start(command, cwd=self.repo, env={**self.env, **env}, text=True,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
