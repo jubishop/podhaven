@@ -115,9 +115,8 @@ enum EmbeddingService {
 
   static let cleanTextByteLimit = 64 * 1024
 
-  // Hydrating full Episode rows is ~125 MB for the full library; chunking
-  // lets BG-task expiry preserve work already done instead of paying a
-  // multi-second hydration pass up front.
+  // Chunking lets BG-task expiry preserve work already done instead of paying
+  // for the whole library's hydration pass up front.
   private static let hydrationChunkSize = 64
 
   // MARK: - Upsert Episode Embeddings
@@ -140,7 +139,7 @@ enum EmbeddingService {
         let end = min(start + hydrationChunkSize, episodeIDs.count)
         let chunk = Array(episodeIDs[start..<end])
         let verificationDate = Date()
-        let episodes: [Episode]
+        let episodes: [EmbeddingSourceEpisode]
         do {
           let databaseStartedAt = clockNow()
           defer {
@@ -207,7 +206,7 @@ enum EmbeddingService {
 
     do {
       let result = await upsertEpisodeEmbeddings(
-        for: episodes,
+        for: episodes.map(EmbeddingSourceEpisode.init),
         embedding: embedding,
         verificationDate: Date(),
         state: state,
@@ -253,7 +252,7 @@ enum EmbeddingService {
   }
 
   private static func upsertEpisodeEmbeddings(
-    for episodes: [Episode],
+    for episodes: [EmbeddingSourceEpisode],
     embedding: ContextualEmbedding,
     verificationDate: Date,
     state initialState: BatchState,
@@ -625,7 +624,7 @@ enum EmbeddingService {
   }
 
   private static func buildUnsavedEpisodeEmbedding(
-    _ episode: Episode,
+    _ episode: EmbeddingSourceEpisode,
     cleanedEpisode: CleanedEmbeddingText,
     hash: String,
     embedding: ContextualEmbedding,

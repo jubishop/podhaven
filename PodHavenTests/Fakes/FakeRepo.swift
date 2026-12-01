@@ -102,19 +102,9 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.podcast(podcastID)
   }
 
-  func podcastSeries(_ podcastID: Podcast.ID) async throws -> PodcastSeries? {
-    recordCall(methodName: "podcastSeries", parameters: podcastID)
-    return try await repo.podcastSeries(podcastID)
-  }
-
-  func podcastSeries(_ feedURL: FeedURL, iTunesID: ITunesPodcastID?) async throws
-    -> PodcastSeries?
-  {
-    recordCall(
-      methodName: "podcastSeries",
-      parameters: (feedURL: feedURL, iTunesID: iTunesID)
-    )
-    return try await repo.podcastSeries(feedURL, iTunesID: iTunesID)
+  func podcast(_ feedURL: FeedURL, iTunesID: ITunesPodcastID?) async throws -> Podcast? {
+    recordCall(methodName: "podcast", parameters: (feedURL: feedURL, iTunesID: iTunesID))
+    return try await repo.podcast(feedURL, iTunesID: iTunesID)
   }
 
   func podcastSeriesDetail(_ podcastID: Podcast.ID) async throws -> PodcastSeriesDetail? {
@@ -266,7 +256,15 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.latestEpisode(for: podcastID)
   }
 
-  func cachedEpisodes() async throws -> [Episode] {
+  func unfinishedEpisode(
+    for podcastID: Podcast.ID,
+    preferring preferredEpisodeID: Episode.ID?
+  ) async throws -> PodcastEpisode? {
+    recordCall(methodName: "unfinishedEpisode", parameters: podcastID)
+    return try await repo.unfinishedEpisode(for: podcastID, preferring: preferredEpisodeID)
+  }
+
+  func cachedEpisodes() async throws -> [CachedEpisode] {
     recordCall(methodName: "cachedEpisodes")
     if let beforeCachedEpisodesFetch {
       self.beforeCachedEpisodesFetch = nil

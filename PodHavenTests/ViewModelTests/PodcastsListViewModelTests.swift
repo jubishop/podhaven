@@ -353,14 +353,14 @@ import Testing
     let subscriptionTime = Date()
     viewModel.subscribeSelectedPodcasts()
     try await Wait.until(
-      { [repo] in try await repo.podcastSeries(unsubscribed.id)?.podcast.subscribed == true },
+      { [repo] in try await repo.podcast(unsubscribed.id)?.subscribed == true },
       { "\(unsubscribed.title) was never subscribed" }
     )
 
-    let newlySubscribed = try #require(await repo.podcastSeries(unsubscribed.id)?.podcast)
+    let newlySubscribed = try #require(await repo.podcast(unsubscribed.id))
     let newDate = try #require(newlySubscribed.subscriptionDate)
     #expect(newDate.approximatelyEquals(subscriptionTime))
-    let kept = try #require(await repo.podcastSeries(alreadySubscribed.id)?.podcast)
+    let kept = try #require(await repo.podcast(alreadySubscribed.id))
     let keptDate = try #require(kept.subscriptionDate)
     #expect(keptDate.approximatelyEquals(originalSubscriptionDate))
   }
@@ -454,7 +454,7 @@ import Testing
       { "deleteSelectedPodcasts never alerted on the failed delete" }
     )
     for podcastID in [setup.pod1, setup.pod2, setup.pod3, setup.pod4] {
-      #expect(try await repo.podcastSeries(podcastID) != nil)
+      #expect(try await repo.podcast(podcastID) != nil)
     }
   }
 
