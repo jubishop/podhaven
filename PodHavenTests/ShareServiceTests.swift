@@ -123,7 +123,7 @@ import Testing
     )
 
     #expect(try await repo.allPodcasts(AppDB.noOp).count == 1)
-    let podcastSeries = try await repo.podcastSeries(FeedURL(feedURL))!
+    let podcastSeries = try await repo.storedSeries(FeedURL(feedURL))!
     #expect(podcastSeries.podcast.subscribed == subscribed)
     #expect(podcastSeries.podcast.title == "Lenny's Podcast: Product | Growth | Career")
     #expect(podcastSeries.episodes.count == 32)
@@ -260,7 +260,7 @@ import Testing
       )
     )
 
-    let podcastSeries = try await repo.podcastSeries(FeedURL(feedURL))!
+    let podcastSeries = try await repo.storedSeries(FeedURL(feedURL))!
     #expect(navigation.currentTab == .podcasts)
     #expect(
       navigation.podcasts.path == [
@@ -302,7 +302,7 @@ import Testing
 
     await opmlViewModel.importFeeds()
 
-    let podcastSeries = try await repo.podcastSeries(FeedURL(feedURL))
+    let podcastSeries = try await repo.storedSeries(FeedURL(feedURL))
     #expect(podcastSeries?.podcast.title == "Techdirt")
     #expect(podcastSeries?.podcast.subscriptionDate != nil)
   }

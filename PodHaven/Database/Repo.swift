@@ -67,33 +67,23 @@ struct Repo: Databasing {
     }
   }
 
-  func podcastSeries(_ podcastID: Podcast.ID) async throws -> PodcastSeries? {
+  func podcast(_ feedURL: FeedURL, iTunesID: ITunesPodcastID? = nil) async throws -> Podcast? {
     try await reader.read { db in
-      try Podcast
-        .withID(podcastID)
-        .including(all: Podcast.episodes)
-        .asRequest(of: PodcastSeries.self)
-        .fetchOne(db)
+      try Self.podcast(feedURL, iTunesID: iTunesID, in: db)
     }
   }
 
-  func podcastSeries(_ feedURL: FeedURL, iTunesID: ITunesPodcastID? = nil) async throws
-    -> PodcastSeries?
-  {
-    try await reader.read { db in
-      let base =
-        Podcast
-        .including(all: Podcast.episodes)
-        .asRequest(of: PodcastSeries.self)
-      // feedURL takes priority over iTunesID
-      if let result = try base.filter(Podcast.Columns.feedURL == feedURL).fetchOne(db) {
-        return result
-      }
-      if let iTunesID {
-        return try base.filter(Podcast.Columns.iTunesID == iTunesID).fetchOne(db)
-      }
-      return nil
+  // feedURL takes priority over iTunesID
+  private static func podcast(
+    _ feedURL: FeedURL,
+    iTunesID: ITunesPodcastID?,
+    in db: Database
+  ) throws -> Podcast? {
+    if let byFeed = try Podcast.filter(Podcast.Columns.feedURL == feedURL).fetchOne(db) {
+      return byFeed
     }
+    guard let iTunesID else { return nil }
+    return try Podcast.filter(Podcast.Columns.iTunesID == iTunesID).fetchOne(db)
   }
 
   // MARK: - Series Detail Readers
@@ -108,16 +98,10 @@ struct Repo: Databasing {
     -> PodcastSeriesDetail?
   {
     try await reader.read { db in
-      // feedURL takes priority over iTunesID
-      if let byFeed = try Podcast.filter(Podcast.Columns.feedURL == feedURL).fetchOne(db) {
-        return try PodcastSeriesDetail.fetchOne(podcast: byFeed, in: db)
+      guard let podcast = try Self.podcast(feedURL, iTunesID: iTunesID, in: db) else {
+        return nil
       }
-      if let iTunesID,
-        let byITunes = try Podcast.filter(Podcast.Columns.iTunesID == iTunesID).fetchOne(db)
-      {
-        return try PodcastSeriesDetail.fetchOne(podcast: byITunes, in: db)
-      }
-      return nil
+      return try PodcastSeriesDetail.fetchOne(podcast: podcast, in: db)
     }
   }
 
@@ -241,12 +225,28 @@ struct Repo: Databasing {
     }
   }
 
-  func cachedEpisodes() async throws -> [Episode] {
+  func unfinishedEpisode(
+    for podcastID: Podcast.ID,
+    preferring preferredEpisodeID: Episode.ID?
+  ) async throws -> PodcastEpisode? {
+    var ordering: [any SQLOrderingTerm] = [Episode.Columns.pubDate.desc, Episode.Columns.id]
+    if let preferredEpisodeID {
+      ordering.insert((Episode.Columns.id == preferredEpisodeID).desc, at: 0)
+    }
+    let request =
+      Episode
+      .filter(Episode.Columns.podcastId == podcastID && Episode.unfinished)
+      .order(ordering)
+      .including(required: Episode.podcast)
+      .asRequest(of: PodcastEpisode.self)
+    return try await reader.read { db in
+      try request.fetchOne(db)
+    }
+  }
+
+  func cachedEpisodes() async throws -> [CachedEpisode] {
     try await reader.read { db in
-      try Episode
-        .all()
-        .cached()
-        .fetchAll(db)
+      try CachedEpisode.filter(Episode.cached).fetchAll(db)
     }
   }
 
@@ -470,8 +470,13 @@ struct Repo: Databasing {
       },
       perform: {
         try await writer.write { db in
-          let episodesToDelete = try Episode.all()
+          let episodeIDs = try Episode.all()
             .filter { podcastIDs.contains($0.podcastId) }
+            .selectID()
+            .fetchAll(db)
+          let cachedEpisodes =
+            try CachedEpisode
+            .filter(podcastIDs.contains(Episode.Columns.podcastId) && Episode.cached)
             .fetchAll(db)
 
           let queuedEpisodeIDs =
@@ -485,7 +490,7 @@ struct Repo: Databasing {
           // Cascades to episodes via FK ON DELETE CASCADE.
           let deletedCount = try Podcast.withIDs(podcastIDs).deleteAll(db)
           let candidateCachedFilenames = Set(
-            episodesToDelete.compactMap { $0.cachedURL?.lastPathComponent }
+            cachedEpisodes.compactMap { $0.cachedURL?.lastPathComponent }
           )
           let retainedCachedFilenames = Set(
             try Episode
@@ -493,22 +498,21 @@ struct Repo: Databasing {
               .select(Episode.Columns.cachedFilename, as: String.self)
               .fetchAll(db)
           )
-          let cachedEpisodesToDelete = episodesToDelete.filter { episode in
+          let cachedEpisodesToDelete = cachedEpisodes.filter { episode in
             guard let cachedFilename = episode.cachedURL?.lastPathComponent else { return false }
             return !retainedCachedFilenames.contains(cachedFilename)
           }
           return (
             deletedCount: deletedCount,
-            episodes: episodesToDelete,
+            episodeIDs: Set(episodeIDs),
             cachedEpisodes: cachedEpisodesToDelete
           )
         }
       }
     )
 
-    let deletedEpisodeIDs = Set(deletion.episodes.map(\.id))
-    await cacheManager.cancelDownloads(for: deletedEpisodeIDs)
-    await playManager.removeDeletedEpisodes(deletedEpisodeIDs)
+    await cacheManager.cancelDownloads(for: deletion.episodeIDs)
+    await playManager.removeDeletedEpisodes(deletion.episodeIDs)
 
     for episode in deletion.cachedEpisodes {
       if let url = episode.cachedURL {

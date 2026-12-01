@@ -472,7 +472,7 @@ import UIKit
 
     let secondRequests = await session.requests.dropFirst(failingCount)
     #expect(Array(secondRequests) == [healthySeries.podcast.feedURL.rawValue])
-    #expect(try await repo.podcastSeries(healthySeries.podcast.id)?.episodes.count == 2)
+    #expect(try await repo.storedSeries(healthySeries.podcast.id)?.episodes.count == 2)
   }
 
   private func makeStaleSubscribedSeries(
