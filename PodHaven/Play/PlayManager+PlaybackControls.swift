@@ -105,7 +105,14 @@ extension PlayManager {
   func setRate(_ rate: Float) async {
     Assert.precondition(rate > 0, "Setting playback rate to 0?")
 
+    if case .awaitingUserAction(let episodeID, let cause, _) = onDeckRecoveryState {
+      onDeckRecoveryState = .awaitingUserAction(episodeID, cause, rate: rate)
+    }
     sharedState.setPlayRate(rate)
     await podAVPlayer.setRate(rate)
+  }
+
+  func defaultRate(for podcastEpisode: PodcastEpisode) -> Float {
+    Float(podcastEpisode.podcast.defaultPlaybackRate ?? userSettings.defaultPlaybackRate)
   }
 }

@@ -71,9 +71,8 @@ and swift-tagged, deliberately track each project's development branch,
 `main` or GRDB's `master`, instead of release versions. Fixes and support for
 new toolchains, such as Swift 6.4 and Xcode 27, arrive as soon as they land
 rather than with the next release. Version ranges from the newest releases and
-exact release pins were considered and rejected. Two app requirements differ:
-Swift Collections has the exact pin described below, and
-swift-concurrency-extras uses a version range.
+exact release pins were considered and rejected. Only Swift Collections
+differs, with the exact pin described below.
 
 These safeguards make branch tracking safe:
 

@@ -1,5 +1,5 @@
 {
-  "originHash" : "5469589855dadd6f18d8ed1550110d7adc05a11714b043d8eb3454af8055ce95",
+  "originHash" : "296179e040316171543bacf2ddbb15c1f075200c92d04fa0092188fbf0b6a7cb",
   "pins" : [
     {
       "identity" : "factory",
@@ -78,8 +78,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-concurrency-extras",
       "state" : {
-        "revision" : "5fa253428866f2360c3754e88537f700ed2656b5",
-        "version" : "1.4.1"
+        "branch" : "main",
+        "revision" : "8a4260f7373493435bd21194585c95b72bfdd401"
       }
     },
     {
