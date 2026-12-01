@@ -142,11 +142,11 @@ actor ObservatoryPlaybackProgressTests {
     #expect(emissions.all.last??.episodes.first?.currentTime.seconds == 30)
   }
 
-  @Test("updatePlayback causes no podcastEpisodeWithTags fetch")
-  func podcastEpisodeWithTagsIgnoresPlaybackTicks() async throws {
+  @Test("updatePlayback causes no podcastEpisodeDetail fetch")
+  func podcastEpisodeDetailIgnoresPlaybackTicks() async throws {
     let playing = try await makePlayingEpisode()
-    let emissions = Emissions<PodcastEpisodeWithTags?>()
-    let task = record(observatory.podcastEpisodeWithTags(playing.id), into: emissions)
+    let emissions = Emissions<PodcastEpisodeDetailWithTags?>()
+    let task = record(observatory.podcastEpisodeDetail(playing.id), into: emissions)
     defer { task.cancel() }
     try await waitForCount(emissions, 1)
 
@@ -154,11 +154,11 @@ actor ObservatoryPlaybackProgressTests {
     _ = try await repo.updateRating(playing.id, rating: .liked)
 
     try await Wait.until(
-      { emissions.all.last??.podcastEpisode.rating == .liked },
+      { emissions.all.last??.detail.rating == .liked },
       { "Expected the rating change to wake the episode" }
     )
     #expect(emissions.all.count == 2)
-    #expect(emissions.all.last??.podcastEpisode.currentTime.seconds == 30)
+    #expect(emissions.all.last??.detail.currentTime.seconds == 30)
   }
 
   // MARK: - Position Refreshes
@@ -187,9 +187,9 @@ actor ObservatoryPlaybackProgressTests {
   func settledPositionRefreshesDetails() async throws {
     let playing = try await makePlayingEpisode()
     let series = Emissions<PodcastSeriesDetail?>()
-    let episode = Emissions<PodcastEpisodeWithTags?>()
+    let episode = Emissions<PodcastEpisodeDetailWithTags?>()
     let seriesTask = record(observatory.podcastSeriesDetail(playing.podcast.id), into: series)
-    let episodeTask = record(observatory.podcastEpisodeWithTags(playing.id), into: episode)
+    let episodeTask = record(observatory.podcastEpisodeDetail(playing.id), into: episode)
     defer {
       seriesTask.cancel()
       episodeTask.cancel()
@@ -204,7 +204,7 @@ actor ObservatoryPlaybackProgressTests {
       { "Expected the series detail to show the paused position" }
     )
     try await Wait.until(
-      { episode.all.last??.podcastEpisode.currentTime.seconds == 42 },
+      { episode.all.last??.detail.currentTime.seconds == 42 },
       { "Expected the episode to show the paused position" }
     )
   }

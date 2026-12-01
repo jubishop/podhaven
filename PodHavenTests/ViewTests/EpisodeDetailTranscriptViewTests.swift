@@ -64,8 +64,19 @@ import UIKit
     let onDeviceViewModel = EpisodeDetailViewModel(
       episode: DisplayedEpisode(loadedOnDevice)
     )
-    #expect(viewModel.transcriptDisplay == .decodeFailed)
-    #expect(onDeviceViewModel.transcriptDisplay == .decodeFailed)
+    viewModel.appear()
+    onDeviceViewModel.appear()
+    defer {
+      viewModel.disappear()
+      onDeviceViewModel.disappear()
+    }
+    try await Wait.until(
+      { @MainActor in
+        viewModel.transcriptDisplay == .decodeFailed
+          && onDeviceViewModel.transcriptDisplay == .decodeFailed
+      },
+      { @MainActor in "Expected both transcripts to load as undecodable" }
+    )
     #expect(viewModel.transcriptionStatus == .queued(position: 1, total: 2))
     #expect(
       onDeviceViewModel.transcriptionStatus == .queued(position: 2, total: 2)

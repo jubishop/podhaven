@@ -331,7 +331,7 @@ struct EpisodeDetailView: View {
 
   var descriptionView: some View {
     VStack(alignment: .leading, spacing: 16) {
-      if viewModel.episode.loaded != nil,
+      if viewModel.episode.isLoaded,
         let description = viewModel.episode.description,
         !description.isEmpty
       {

@@ -12,29 +12,29 @@ import Tagged
 // Live state of `EpisodeDetailViewModel`. Transitions flow through
 // `transition(to:)` so the view-facing projection (`episode`) stays in sync.
 //
-// - `.initial`: list-row snapshot (saved listed episode whose `PodcastEpisode`
-//   has not been loaded). Promotes to `.saved` once `performAppear` finds it,
+// - `.initial`: list-row snapshot (saved listed episode whose detail has not
+//   been loaded). Promotes to `.saved` once `performAppear` finds it,
 //   or causes a dismiss if the row has been deleted.
 // - `.unsaved`: an episode we know about but haven't persisted; either an
 //   unsaved-source displayed/listed episode or a saved episode that was
 //   reverted after observation reported deletion.
-// - `.saved`: a fully-saved episode under live observation.
+// - `.saved`: a saved episode under live observation, without its transcript,
+//   which has an observation of its own.
 enum EpisodeDetailState: Equatable, Sendable, Stringable {
   case initial(ListedEpisode)
   case unsaved(UnsavedPodcastEpisode)
-  case saved(PodcastEpisode)
+  case saved(PodcastEpisodeDetail)
 
-  var savedPodcastEpisode: PodcastEpisode? {
-    guard case .saved(let podcastEpisode) = self else { return nil }
-    return podcastEpisode
+  var savedDetail: PodcastEpisodeDetail? {
+    guard case .saved(let detail) = self else { return nil }
+    return detail
   }
 
   var detailContent: EpisodeDetailContent {
     switch self {
     case .initial(let listed): return EpisodeDetailContent(initial: listed)
-    case .unsaved(let unsaved): return EpisodeDetailContent(loaded: DisplayedEpisode(unsaved))
-    case .saved(let podcastEpisode):
-      return EpisodeDetailContent(loaded: DisplayedEpisode(podcastEpisode))
+    case .unsaved(let unsaved): return EpisodeDetailContent(loaded: unsaved)
+    case .saved(let detail): return EpisodeDetailContent(loaded: detail)
     }
   }
 
@@ -42,7 +42,7 @@ enum EpisodeDetailState: Equatable, Sendable, Stringable {
     switch self {
     case .initial(let listed): return listed.mediaGUID
     case .unsaved(let unsaved): return unsaved.mediaGUID
-    case .saved(let podcastEpisode): return podcastEpisode.mediaGUID
+    case .saved(let detail): return detail.mediaGUID
     }
   }
 
@@ -50,7 +50,7 @@ enum EpisodeDetailState: Equatable, Sendable, Stringable {
     switch self {
     case .initial(let listed): return "initial(\(listed.toString))"
     case .unsaved(let unsaved): return "unsaved(\(unsaved.toString))"
-    case .saved(let podcastEpisode): return "saved(\(podcastEpisode.toString))"
+    case .saved(let detail): return "saved(\(detail.toString))"
     }
   }
 }
@@ -115,23 +115,54 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
 
   // MARK: - Transcript Rendering
 
+  private enum TranscriptLoad: Equatable {
+    case pending
+    case loaded(EpisodeTranscript?)
+  }
+
+  // A saved episode's transcript arrives through its own observation, so the
+  // episode observation never fetches the transcript JSON.
+  private var savedTranscript = TranscriptLoad.pending
+
+  private var transcriptLoad: TranscriptLoad {
+    switch state {
+    case .initial: return .pending
+    case .unsaved(let unsaved): return .loaded(EpisodeTranscript(unsaved.unsavedEpisode))
+    case .saved: return savedTranscript
+    }
+  }
+
+  private var hasTranscript: Bool {
+    guard case .loaded(let transcript) = transcriptLoad else { return episode.hasTranscript }
+    return transcript != nil
+  }
+
   var decodedTranscript: Transcript? {
-    episode.loaded?.decodedTranscript
+    guard case .loaded(let transcript?) = transcriptLoad else { return nil }
+    return transcript.decoded
   }
 
   var transcriptProvenance: EpisodeTranscriptProvenance? {
-    guard episode.hasTranscript, let loaded = episode.loaded else { return nil }
-    return loaded.publisherTranscriptSource == nil ? .onDevice : .podcastFeed
+    guard case .loaded(let transcript?) = transcriptLoad else { return nil }
+    return transcript.publisherSource == nil ? .onDevice : .podcastFeed
   }
 
   private(set) var transcriptionCheckpointProgress: Double?
 
   var transcriptDisplay: EpisodeTranscriptDisplay {
-    guard episode.hasTranscript else { return .notTranscribed }
-    guard episode.loaded != nil else { return .loading }
-    guard let transcript = decodedTranscript else { return .decodeFailed }
-    guard !transcript.segments.isEmpty else { return .empty }
-    return .text(transcript.segments)
+    switch transcriptLoad {
+    case .pending:
+      return episode.hasTranscript ? .loading : .notTranscribed
+    case .loaded(nil):
+      return .notTranscribed
+    case .loaded(let transcript?):
+      switch transcript.content {
+      case .undecodable:
+        return .decodeFailed
+      case .decoded(let decoded):
+        return decoded.segments.isEmpty ? .empty : .text(decoded.segments)
+      }
+    }
   }
 
   func selectTextTab(_ tab: EpisodeDetailTextTab) {
@@ -177,8 +208,8 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
   }
 
   var isPlaying: Bool {
-    guard let podcastEpisode = state.savedPodcastEpisode else { return false }
-    return sharedState.isEpisodePlaying(podcastEpisode)
+    guard let detail = state.savedDetail else { return false }
+    return sharedState.isEpisodePlaying(detail.id)
   }
 
   var canClearCache: Bool {
@@ -190,7 +221,7 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
   }
 
   var canShowTranscription: Bool {
-    isTranscriptionAvailable || episode.hasTranscript
+    isTranscriptionAvailable || hasTranscript
   }
 
   var canReplacePublisherTranscript: Bool {
@@ -205,8 +236,7 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
 
   var transcriptionStatus: TranscriptionStatus {
     guard let episodeID = episode.episodeID else { return .none }
-    let hasReadableTranscript =
-      episode.hasTranscript && (episode.loaded == nil || decodedTranscript != nil)
+    let hasReadableTranscript = hasTranscript && transcriptDisplay != .decodeFailed
     return transcriptionQueue.status(
       for: episodeID,
       hasTranscript: hasReadableTranscript,
@@ -246,7 +276,7 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
   convenience init(episode: DisplayedEpisode, startTime: Int? = nil) {
     switch episode.source {
     case .saved(let podcastEpisode):
-      self.init(state: .saved(podcastEpisode), startTime: startTime)
+      self.init(state: .saved(PodcastEpisodeDetail(podcastEpisode)), startTime: startTime)
     case .unsaved(let unsavedPodcastEpisode):
       self.init(state: .unsaved(unsavedPodcastEpisode), startTime: startTime)
     }
@@ -285,10 +315,10 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
   }
 
   private func performAppear() async throws {
-    let podcastEpisode: PodcastEpisode?
+    let detail: PodcastEpisodeDetail?
     switch state {
     case .saved(let saved):
-      podcastEpisode = try await repo.podcastEpisode(saved.id)
+      detail = try await repo.podcastEpisodeDetail(saved.id)
     case .initial(let listed):
       // `.initial` only holds saved list rows — unsaved rows route to
       // `.unsaved` at init — so its Episode.ID is always present. Resolve by it
@@ -296,22 +326,26 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
       guard let episodeID = listed.episodeID else {
         Assert.fatal("`.initial` detail seed missing Episode.ID: \(listed.toString)")
       }
-      podcastEpisode = try await repo.podcastEpisode(episodeID)
+      detail = try await repo.podcastEpisodeDetail(episodeID)
     case .unsaved(let unsaved):
       // Only treat as saved if this episode already exists under its own feed.
-      podcastEpisode = try await repo.podcastEpisode(
+      if let podcastEpisode = try await repo.podcastEpisode(
         unsaved.mediaGUID,
         feedURL: unsaved.feedURL
-      )
+      ) {
+        detail = PodcastEpisodeDetail(podcastEpisode)
+      } else {
+        detail = nil
+      }
     }
     try Task.checkCancellation()
 
-    if let podcastEpisode {
-      Self.log.debug("Podcast episode: \(podcastEpisode.toString) exists in db")
+    if let detail {
+      Self.log.debug("Podcast episode: \(detail.toString) exists in db")
 
-      transition(to: .saved(podcastEpisode))
+      transition(to: .saved(detail))
       try Task.checkCancellation()
-      startObservation(podcastEpisode)
+      startObservation(detail)
     } else {
       Self.log.debug("Podcast episode: \(state.toString) does not exist in db")
 
@@ -326,12 +360,10 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
       case .unsaved:
         // Already in unsaved state; nothing to revert.
         break
-      case .saved(let stalePodcastEpisode):
+      case .saved(let staleDetail):
         // Saved-source seed pointing at a row that's been deleted between
         // navigation and appear; same behavior as `.initial` — dismiss.
-        Self.log.warning(
-          "Saved-source seed missing from DB: \(stalePodcastEpisode.toString)"
-        )
+        Self.log.warning("Saved-source seed missing from DB: \(staleDetail.toString)")
         alert("This episode is no longer available.")
         navigation.dismiss(from: originTab)
         return
@@ -398,8 +430,8 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
 
     lifecycle.runTask("addToTopOfQueue: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      try await queue.unshift(podcastEpisode.episode.id)
+      let detail = try await getOrCreateDetail()
+      try await queue.unshift(detail.id)
     }
   }
 
@@ -408,8 +440,8 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
 
     lifecycle.runTask("appendToQueue: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      try await queue.append(podcastEpisode.episode.id)
+      let detail = try await getOrCreateDetail()
+      try await queue.append(detail.id)
     }
   }
 
@@ -418,16 +450,16 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
 
     lifecycle.runTask("removeFromQueue: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      try await queue.dequeue(podcastEpisode.episode.id)
+      let detail = try await getOrCreateDetail()
+      try await queue.dequeue(detail.id)
     }
   }
 
   func cacheEpisode() {
     lifecycle.runTask("cacheEpisode: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      try await cacheManager.downloadToCache(for: podcastEpisode.id)
+      let detail = try await getOrCreateDetail()
+      try await cacheManager.downloadToCache(for: detail.id)
     }
   }
 
@@ -436,18 +468,18 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
 
     lifecycle.runTask("uncacheEpisode: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      try await repo.updateSaveInCache(podcastEpisode.id, saveInCache: false)
-      try await cacheManager.clearCache(for: podcastEpisode.id)
+      let detail = try await getOrCreateDetail()
+      try await repo.updateSaveInCache(detail.id, saveInCache: false)
+      try await cacheManager.clearCache(for: detail.id)
     }
   }
 
   func saveEpisodeInCache() {
     lifecycle.runTask("saveEpisodeInCache: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      try await repo.updateSaveInCache(podcastEpisode.id, saveInCache: true)
-      try await cacheManager.downloadToCache(for: podcastEpisode.id)
+      let detail = try await getOrCreateDetail()
+      try await repo.updateSaveInCache(detail.id, saveInCache: true)
+      try await cacheManager.downloadToCache(for: detail.id)
     }
   }
 
@@ -456,8 +488,8 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
 
     lifecycle.runTask("unsaveEpisodeFromCache: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      try await repo.updateSaveInCache(podcastEpisode.id, saveInCache: false)
+      let detail = try await getOrCreateDetail()
+      try await repo.updateSaveInCache(detail.id, saveInCache: false)
     }
   }
 
@@ -466,8 +498,8 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
 
     lifecycle.runTask("markFinished: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      try await repo.markFinished(podcastEpisode.id)
+      let detail = try await getOrCreateDetail()
+      try await repo.markFinished(detail.id)
     }
   }
 
@@ -476,8 +508,8 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
 
     lifecycle.runTask("rate: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      try await repo.updateRating(podcastEpisode.id, rating: rating)
+      let detail = try await getOrCreateDetail()
+      try await repo.updateRating(detail.id, rating: rating)
     }
   }
 
@@ -494,16 +526,14 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
     Task { [weak self] in
       guard let self else { return }
       do {
-        let podcastEpisode = try await getOrCreatePodcastEpisode()
+        let detail = try await getOrCreateDetail()
         if replacesPublisherTranscript {
-          try await transcriptionProcessor.enqueuePublisherReplacement(
-            podcastEpisode.id
-          )
+          try await transcriptionProcessor.enqueuePublisherReplacement(detail.id)
         } else {
           if transcriptDisplay == .decodeFailed {
-            try await repo.updateTranscript(podcastEpisode.id, transcript: nil)
+            try await repo.updateTranscript(detail.id, transcript: nil)
           }
-          try await transcriptionProcessor.enqueue(podcastEpisode.id)
+          try await transcriptionProcessor.enqueue(detail.id)
         }
       } catch let error as TranscriptionQueueError {
         Self.log.caughtError(
@@ -548,8 +578,8 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
   func showPodcast() {
     lifecycle.runTask("showPodcast: \(state.toString)") { [weak self] in
       guard let self else { return }
-      let podcastEpisode = try await getOrCreatePodcastEpisode()
-      navigation.showPodcast(podcastEpisode.podcast)
+      let detail = try await getOrCreateDetail()
+      navigation.showPodcast(detail.podcast)
     }
   }
 
@@ -582,11 +612,12 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
   // MARK: - Observation Management
 
   private enum ObservationCompletion: Sendable {
-    case podcastEpisode
+    case episode
+    case transcript
     case transcriptionCheckpoint
   }
 
-  private func startObservation(_ podcastEpisode: PodcastEpisode) {
+  private func startObservation(_ detail: PodcastEpisodeDetail) {
     guard lifecycle.isOnScreen else {
       Self.log.debug("startObservation: skipped off-screen")
       return
@@ -596,21 +627,26 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
       guard let self else { return }
       await withTaskGroup(of: ObservationCompletion.self) { group in
         group.addTask { [weak self] in
-          guard let self else { return .podcastEpisode }
-          await observePodcastEpisode(podcastEpisode)
-          return .podcastEpisode
+          guard let self else { return .episode }
+          await observeEpisode(detail)
+          return .episode
+        }
+        group.addTask { [weak self] in
+          guard let self else { return .transcript }
+          await observeTranscript(detail.id)
+          return .transcript
         }
         group.addTask { [weak self] in
           guard let self else { return .transcriptionCheckpoint }
-          await observeTranscriptionCheckpoint(podcastEpisode.id)
+          await observeTranscriptionCheckpoint(detail.id)
           return .transcriptionCheckpoint
         }
         while let completion = await group.next() {
           switch completion {
-          case .podcastEpisode:
+          case .episode:
             group.cancelAll()
             return
-          case .transcriptionCheckpoint:
+          case .transcript, .transcriptionCheckpoint:
             continue
           }
         }
@@ -622,35 +658,35 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
     }
   }
 
-  private func observePodcastEpisode(_ podcastEpisode: PodcastEpisode) async {
-    Self.log.debug("Starting observation for episode: \(podcastEpisode.toString)")
+  private func observeEpisode(_ detail: PodcastEpisodeDetail) async {
+    Self.log.debug("Starting observation for episode: \(detail.toString)")
 
     do {
-      for try await updated in observatory.podcastEpisodeWithTags(podcastEpisode.id) {
+      for try await updated in observatory.podcastEpisodeDetail(detail.id) {
         try Task.checkCancellation()
         guard lifecycle.isOnScreen else { return }
 
         Self.log.debug(
-          "Updating observed episode: \(String(describing: updated?.podcastEpisode.toString))"
+          "Updating observed episode: \(String(describing: updated?.detail.toString))"
         )
 
         guard let updated
         else {
           Self.log.debug("Episode was deleted")
           // Post-deletion strategy: synthesize an `UnsavedPodcastEpisode`
-          // from the just-cached `PodcastEpisode` we were observing. This
-          // diverges from `PodcastDetailViewModel`, which re-parses the
-          // feed via `loadPresentationFromFeed()`: podcasts have a per-feed
-          // RSS endpoint we can fall back to, but episodes don't — the
-          // cached row is the only thing available locally. The trade-off
-          // is instant fallback at the cost of potentially-stale fields
-          // until the next observation cycle.
+          // from the just-cached detail we were observing. This diverges
+          // from `PodcastDetailViewModel`, which re-parses the feed via
+          // `loadPresentationFromFeed()`: podcasts have a per-feed RSS
+          // endpoint we can fall back to, but episodes don't — the cached
+          // row is the only thing available locally. The trade-off is
+          // instant fallback at the cost of potentially-stale fields until
+          // the next observation cycle.
           let deletedAsUnsaved: UnsavedPodcastEpisode
           do {
-            deletedAsUnsaved = try podcastEpisode.toOriginalUnsavedPodcastEpisode()
+            deletedAsUnsaved = try detail.toOriginalUnsavedPodcastEpisode()
           } catch {
             Self.log.caughtError(
-              "observePodcastEpisode: failed to convert deleted episode back to unsaved",
+              "observeEpisode: failed to convert deleted episode back to unsaved",
               error
             )
             return
@@ -667,17 +703,42 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
           tags = updated.tags
         }
 
-        guard updated.podcastEpisode != state.savedPodcastEpisode
+        guard updated.detail != state.savedDetail
         else {
           Self.log.debug("Observed episode unchanged; skipping transition")
           continue
         }
 
-        transition(to: .saved(updated.podcastEpisode))
+        transition(to: .saved(updated.detail))
       }
     } catch {
       Self.log.caughtError(
-        "observePodcastEpisode: observation failed for \(podcastEpisode.toString)",
+        "observeEpisode: observation failed for \(detail.toString)",
+        error
+      )
+    }
+  }
+
+  private func observeTranscript(_ episodeID: Episode.ID) async {
+    do {
+      for try await transcript in observatory.transcript(episodeID) {
+        try Task.checkCancellation()
+        guard
+          lifecycle.isOnScreen,
+          state.savedDetail?.id == episodeID
+        else {
+          return
+        }
+        savedTranscript = .loaded(transcript)
+      }
+    } catch {
+      if lifecycle.isOnScreen,
+        state.savedDetail?.id == episodeID
+      {
+        savedTranscript = .pending
+      }
+      Self.log.caughtError(
+        "observeTranscript: observation failed for \(episodeID)",
         error
       )
     }
@@ -689,7 +750,7 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
         try Task.checkCancellation()
         guard
           lifecycle.isOnScreen,
-          state.savedPodcastEpisode?.id == episodeID
+          state.savedDetail?.id == episodeID
         else {
           return
         }
@@ -697,7 +758,7 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
       }
     } catch {
       if lifecycle.isOnScreen,
-        state.savedPodcastEpisode?.id == episodeID
+        state.savedDetail?.id == episodeID
       {
         transcriptionCheckpointProgress = nil
       }
@@ -773,24 +834,24 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
         embeddingRevision: contextualEmbedding.revision,
         embeddingSource: unsaved.searchableString
       )
-    case .saved(let podcastEpisode):
+    case .saved(let detail):
       return .saved(
-        mediaGUID: podcastEpisode.mediaGUID,
-        episodeID: podcastEpisode.id
+        mediaGUID: detail.mediaGUID,
+        episodeID: detail.id
       )
     }
   }
 
   private enum RecommendationSource {
     case unsaved(UnsavedPodcastEpisode)
-    case saved(PodcastEpisode)
+    case saved(Episode.ID)
   }
 
   private func currentRecommendationSource() -> RecommendationSource? {
     switch state {
     case .initial: return nil
     case .unsaved(let unsavedPodcastEpisode): return .unsaved(unsavedPodcastEpisode)
-    case .saved(let podcastEpisode): return .saved(podcastEpisode)
+    case .saved(let detail): return .saved(detail.id)
     }
   }
 
@@ -807,23 +868,23 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
     source: RecommendationSource
   ) async throws -> (EpisodeDetailDisplayedScore?, cacheable: Bool) {
     switch source {
-    case .saved(let podcastEpisode):
-      return (try await scoreSavedEpisode(podcastEpisode), true)
+    case .saved(let episodeID):
+      return (try await scoreSavedEpisode(episodeID), true)
     case .unsaved(let unsavedPodcastEpisode):
       return try await scoreUnsavedEpisode(unsavedPodcastEpisode)
     }
   }
 
   private func scoreSavedEpisode(
-    _ podcastEpisode: PodcastEpisode
+    _ episodeID: Episode.ID
   ) async throws -> EpisodeDetailDisplayedScore {
-    guard try await recommendationRepo.embedding(for: podcastEpisode.id) != nil else {
+    guard try await recommendationRepo.embedding(for: episodeID) != nil else {
       return .pending
     }
     // The embedding exists but the engine cache is still cold (too few
     // signals to build a scoring context): keep showing pending rather than
     // letting the section vanish.
-    guard let score = try await recommendationEngine.recommendation(for: podcastEpisode.id)
+    guard let score = try await recommendationEngine.recommendation(for: episodeID)
     else { return .pending }
     return .recommendation(score)
   }
@@ -844,8 +905,9 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
   private func transition(to newState: EpisodeDetailState) {
     guard newState != state else { return }
     Self.log.debug("transitioning state \(state.toString) → \(newState.toString)")
-    if newState.savedPodcastEpisode?.id != state.savedPodcastEpisode?.id {
+    if newState.savedDetail?.id != state.savedDetail?.id {
       transcriptionCheckpointProgress = nil
+      savedTranscript = .pending
     }
     state = newState
     guard lifecycle.isOnScreen else { return }
@@ -859,21 +921,32 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
     await playManager.play()
   }
 
+  // Saves an unsaved or listed episode first. A saved one is fetched in full,
+  // since the detail holds it without its transcript.
   private func getOrCreatePodcastEpisode() async throws -> PodcastEpisode {
     let podcastEpisode: PodcastEpisode
     switch state {
     case .saved(let saved):
-      return saved
+      guard let fetched = try await repo.podcastEpisode(saved.id) else {
+        throw EpisodeNotFoundError(episodeID: saved.id)
+      }
+      return fetched
     case .unsaved(let unsavedPodcastEpisode):
       podcastEpisode = try await unsavedPodcastEpisode.getOrCreatePodcastEpisodeSavingSeries()
     case .initial(let listedEpisode):
       podcastEpisode = try await listedEpisode.getOrCreatePodcastEpisode()
     }
-    transition(to: .saved(podcastEpisode))
+    let detail = PodcastEpisodeDetail(podcastEpisode)
+    transition(to: .saved(detail))
     guard lifecycle.isOnScreen else { return podcastEpisode }
-    startObservation(podcastEpisode)
+    startObservation(detail)
     startRecommendationObservation()
     return podcastEpisode
+  }
+
+  private func getOrCreateDetail() async throws -> PodcastEpisodeDetail {
+    if let saved = state.savedDetail { return saved }
+    return PodcastEpisodeDetail(try await getOrCreatePodcastEpisode())
   }
 
   // MARK: - Preview Helpers

@@ -48,6 +48,7 @@ protocol Databasing: Sendable {
     matching mediaGUIDs: [MediaGUID]
   ) async throws -> [FeedMergeEpisode]
   func podcastEpisode(_ episodeID: Episode.ID) async throws -> PodcastEpisode?
+  func podcastEpisodeDetail(_ episodeID: Episode.ID) async throws -> PodcastEpisodeDetail?
   func podcastEpisodes(_ episodeIDs: [Episode.ID]) async throws -> [PodcastEpisode]
   func podcastEpisode(_ mediaGUID: MediaGUID, feedURL: FeedURL) async throws -> PodcastEpisode?
   func latestEpisode(for podcastID: Podcast.ID) async throws -> Episode?

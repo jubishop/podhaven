@@ -397,7 +397,7 @@ enum UndoSeekDirection {
           try Task.checkCancellation()
           guard sharedState.onDeck?.id == episodeID else { return }
           transcriptEpisodeID = episodeID
-          storedTranscript = transcript
+          storedTranscript = transcript?.decoded
         }
       } catch {
         if sharedState.onDeck?.id == episodeID {
