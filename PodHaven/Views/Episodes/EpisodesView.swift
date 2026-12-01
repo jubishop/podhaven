@@ -85,7 +85,6 @@ struct EpisodesView: View {
         }
       }
       .onMove(perform: viewModel.moveSmartList)
-      .onDelete(perform: viewModel.deleteSmartList(at:))
     }
     .environment(\.editMode, $viewModel.editMode)
     .motionAnimation(.default, value: viewModel.smartLists)
