@@ -106,9 +106,15 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
   private(set) var playCallCount = 0
   private(set) var pauseCallCount = 0
   private var queuedPlayStatuses: [AVPlayer.TimeControlStatus] = []
+  // Runs once, inside the next `play()`.
+  var beforeNextPlay: (() -> Void)?
 
   func play() {
     playCallCount += 1
+    if let beforeNextPlay {
+      self.beforeNextPlay = nil
+      beforeNextPlay()
+    }
     if let queuedStatus = queuedPlayStatuses.first {
       queuedPlayStatuses.removeFirst()
       timeControlStatus = queuedStatus
