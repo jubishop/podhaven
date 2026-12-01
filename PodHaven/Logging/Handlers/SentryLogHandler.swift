@@ -80,6 +80,9 @@ struct SentryLogHandler: LogHandler {
         }
       }
     }
+    for (key, value) in metadata where key.hasPrefix("layoutLoop.") {
+      attributes[key] = String(value.description.prefix(256))
+    }
 
     switch event.level {
     case .trace:

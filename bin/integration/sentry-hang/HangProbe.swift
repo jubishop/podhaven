@@ -52,6 +52,7 @@ private final class SafeAreaFlippingController: UIViewController {
     rootView: NavStack(manager: Navigation.PathManager()) { Color.clear }
   )
   private var remainingFlips = 0
+  private var finished: () -> Void = {}
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -66,6 +67,10 @@ private final class SafeAreaFlippingController: UIViewController {
     super.viewDidLayoutSubviews()
     guard remainingFlips > 0 else { return }
     remainingFlips -= 1
+    if remainingFlips == 0 {
+      finished()
+      finished = {}
+    }
     let target = Self.navigationController(in: child) ?? child
     target.additionalSafeAreaInsets.top = target.additionalSafeAreaInsets.top == 0 ? 50 : 0
     view.setNeedsLayout()
@@ -79,8 +84,9 @@ private final class SafeAreaFlippingController: UIViewController {
     return nil
   }
 
-  func flipSafeArea(times: Int) {
+  func flipSafeArea(times: Int, then finished: @escaping () -> Void) {
     remainingFlips = times
+    self.finished = finished
     view.setNeedsLayout()
   }
 }
@@ -104,6 +110,10 @@ private struct LayoutLoopStack: UIViewControllerRepresentable {
 @main
 struct HangProbe: App {
   nonisolated private static let log = Log.as("ControlledHangProbe")
+  // The hang outlasts the Sentry log batch's flush timeout and its delivery, and the background
+  // write outlasts the hang, so it is still pending when the recovered event is captured.
+  nonisolated private static let foregroundHangSeconds: TimeInterval = 20
+  nonisolated private static let backgroundWriteSeconds: TimeInterval = 45
   private let run = ProcessInfo.processInfo.environment["PODHAVEN_HANG_RUN"] ?? UUID().uuidString
   private let layoutLoop = LayoutLoopHolder()
 
@@ -122,14 +132,17 @@ struct HangProbe: App {
       fatalError("Unable to prepare controlled widget directory: \(error)")
     }
     LoggingSystem.bootstrap { label in
-      FileLogHandler(
-        label: label,
-        fileURL: AppInfo.recentLogFileURL,
-        maxFileSizeBytes: AppInfo.recentLogMaxFileSizeBytes,
-        targetFileSizeBytes: AppInfo.recentLogTargetFileSizeBytes,
-        historyPolicy: .preservePreviousSession,
-        writeSynchronously: { _ in false }
-      )
+      MultiplexLogHandler([
+        FileLogHandler(
+          label: label,
+          fileURL: AppInfo.recentLogFileURL,
+          maxFileSizeBytes: AppInfo.recentLogMaxFileSizeBytes,
+          targetFileSizeBytes: AppInfo.recentLogTargetFileSizeBytes,
+          historyPolicy: .preservePreviousSession,
+          writeSynchronously: { _ in false }
+        ),
+        SentryLogHandler(label: label),
+      ])
     }
     let widget = FileLogHandler(
       label: "PodHaven/ControlledWidgetProbe",
@@ -178,27 +191,29 @@ struct HangProbe: App {
           DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             Container.shared.processActivationDiagnostics().record(.contentAppeared)
             Container.shared.navigation().currentTab = .settings
-            layoutLoop.controller?.flipSafeArea(times: 40)
-            Container.shared.podcastDetailPerformanceDiagnostics()
-              .measure(.filterRefresh, episodeCount: 12) {}
-            DispatchQueue.global()
-              .async {
-                true
-                  .store(
-                    to: ProbeStore(delay: 30) {
-                      DispatchQueue.main.async {
-                        true
-                          .store(
-                            to: ProbeStore(delay: 4) {
-                              Self.log.debug("controlled hang starting")
-                            },
-                            forKey: "controlled-foreground"
-                          )
-                        Self.log.debug("controlled hang recovered")
-                      }
-                    },
-                    forKey: "controlled-background"
-                  )
+            layoutLoop.controller?
+              .flipSafeArea(times: 40) {
+                Container.shared.podcastDetailPerformanceDiagnostics()
+                  .measure(.filterRefresh, episodeCount: 12) {}
+                DispatchQueue.global()
+                  .async {
+                    true
+                      .store(
+                        to: ProbeStore(delay: Self.backgroundWriteSeconds) {
+                          DispatchQueue.main.async {
+                            true
+                              .store(
+                                to: ProbeStore(delay: Self.foregroundHangSeconds) {
+                                  Self.log.debug("controlled hang starting")
+                                },
+                                forKey: "controlled-foreground"
+                              )
+                            Self.log.debug("controlled hang recovered")
+                          }
+                        },
+                        forKey: "controlled-background"
+                      )
+                  }
               }
           }
         }
