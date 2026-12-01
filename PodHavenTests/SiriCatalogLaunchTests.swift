@@ -71,7 +71,7 @@ import Testing
 
     let appDB = try AppDB.launch(
       path: path,
-      siriCatalogFile: SiriCatalogFile(url: url, replaceContents: storage.replace)
+      siriCatalogFile: storage.catalogFile(at: url)
     )
 
     #expect(storage.completedCatalogWrites() == 0, "Launch initialization waited for publication")
@@ -107,7 +107,7 @@ import Testing
       )
     let storage = FakeSiriCatalogStorage()
     defer { storage.release() }
-    let file = SiriCatalogFile(url: url, replaceContents: storage.replace)
+    let file = storage.catalogFile(at: url)
     let appDB = try AppDB.launch(path: path, siriCatalogFile: file)
     try await storage.catalogWriteHeld.wait()
 
@@ -145,7 +145,7 @@ import Testing
     let published = try await launchedGeneration(path: path, file: SiriCatalogFile(url: url))
     let storage = FakeSiriCatalogStorage()
     defer { storage.release() }
-    let file = SiriCatalogFile(url: url, replaceContents: storage.replace)
+    let file = storage.catalogFile(at: url)
     let appDB = try AppDB.launch(path: path, siriCatalogFile: file)
     try await appDB.siriCatalogPublished()
     #expect(try await file.read().generation == published)

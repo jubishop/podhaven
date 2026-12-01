@@ -4,67 +4,83 @@ import Foundation
 
 @testable import PodHaven
 
+// Each sleep stays pending until time advances past it. Like `Task.sleep`, a
+// cancelled sleep throws `CancellationError` at once and stops being pending.
 actor FakeSleeper: Sleepable {
   private struct SleepRequest {
     let id: UUID
     let duration: Duration
     let wakeTime: Duration
-    let continuation: CheckedContinuation<Void, Error>
+    let continuation: CheckedContinuation<Void, any Error>
   }
 
-  private var sleepRequests: [SleepRequest] = []
-  private var currentTime: Duration = .zero
+  private struct State {
+    var currentTime: Duration = .zero
+    var requests: [SleepRequest] = []
+    var requestedDurations: [Duration] = []
+  }
 
-  // Exposed outside the actor so waitForSleepRequests can poll without
-  // competing for actor access — this fixes priority inversion where a
-  // higher-priority polling loop starves a lower-priority task trying to
-  // register its sleep request on the same actor.
-  let pendingCount = ThreadSafe<Int>(0)
-  let pendingDurations = ThreadSafe<[Duration]>([])
+  // Lock-protected rather than actor-isolated so a cancellation handler can
+  // remove its request synchronously, and so waitForSleepRequests can poll
+  // without competing for actor access: a higher-priority polling loop would
+  // otherwise starve a lower-priority task registering its sleep request.
+  private let state = ThreadSafe(State())
 
-  // When set, a cancelled sleep throws CancellationError like Task.sleep;
-  // otherwise it stays pending until time advances past it.
-  let throwsOnCancellation = ThreadSafe(false)
+  nonisolated func pendingCount() -> Int {
+    state { $0.requests.count }
+  }
+
+  nonisolated func pendingDurations() -> [Duration] {
+    state { $0.requests.map(\.duration) }
+  }
+
+  // Counts every sleep requested for `duration`, including ones that have since
+  // ended or were cancelled, so a test can tell when a re-armed sleep replaced another.
+  nonisolated func requestedCount(for duration: Duration) -> Int {
+    state { $0.requestedDurations.count { $0 == duration } }
+  }
 
   func sleep(for duration: Duration) async throws {
     let id = UUID()
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation {
-        (continuation: CheckedContinuation<Void, Error>) in
-        guard !(throwsOnCancellation() && Task.isCancelled) else {
-          continuation.resume(throwing: CancellationError())
-          return
+        (continuation: CheckedContinuation<Void, any Error>) in
+        let cancelled = state { state in
+          state.requestedDurations.append(duration)
+          guard !Task.isCancelled else { return true }
+          let wakeTime = state.currentTime + duration
+          let request = SleepRequest(
+            id: id,
+            duration: duration,
+            wakeTime: wakeTime,
+            continuation: continuation
+          )
+          let insertionIndex = state.requests.firstIndex { $0.wakeTime > wakeTime }
+          state.requests.insert(request, at: insertionIndex ?? state.requests.endIndex)
+          return false
         }
-        let wakeTime = currentTime + duration
-        let request = SleepRequest(
-          id: id,
-          duration: duration,
-          wakeTime: wakeTime,
-          continuation: continuation
-        )
-        let insertionIndex = sleepRequests.firstIndex { $0.wakeTime > wakeTime }
-        if let insertionIndex {
-          sleepRequests.insert(request, at: insertionIndex)
-        } else {
-          sleepRequests.append(request)
-        }
-        pendingCount(sleepRequests.count)
-        pendingDurations { $0.append(duration) }
+        if cancelled { continuation.resume(throwing: CancellationError()) }
       }
     } onCancel: {
-      guard throwsOnCancellation() else { return }
-      Task { await self.cancelSleep(id) }
+      let request = state { state -> SleepRequest? in
+        guard let index = state.requests.firstIndex(where: { $0.id == id }) else { return nil }
+        return state.requests.remove(at: index)
+      }
+      request?.continuation.resume(throwing: CancellationError())
     }
   }
 
   func advanceTime(by duration: Duration) {
-    currentTime += duration
-    while let first = sleepRequests.first, first.wakeTime <= currentTime {
-      sleepRequests.removeFirst()
-      removePendingDuration(first.duration)
-      first.continuation.resume(returning: ())
+    let due = state { state -> [SleepRequest] in
+      state.currentTime += duration
+      let dueCount = state.requests.prefix { $0.wakeTime <= state.currentTime }.count
+      let due = Array(state.requests.prefix(dueCount))
+      state.requests.removeFirst(dueCount)
+      return due
     }
-    pendingCount(sleepRequests.count)
+    for request in due {
+      request.continuation.resume(returning: ())
+    }
   }
 
   nonisolated func waitForSleepRequests(count: Int) async throws {
@@ -83,18 +99,12 @@ actor FakeSleeper: Sleepable {
     )
   }
 
-  private func cancelSleep(_ id: UUID) {
-    guard let index = sleepRequests.firstIndex(where: { $0.id == id }) else { return }
-    let request = sleepRequests.remove(at: index)
-    removePendingDuration(request.duration)
-    pendingCount(sleepRequests.count)
-    request.continuation.resume(throwing: CancellationError())
-  }
-
-  private func removePendingDuration(_ duration: Duration) {
-    pendingDurations { durations in
-      guard let index = durations.firstIndex(of: duration) else { return }
-      durations.remove(at: index)
-    }
+  nonisolated func waitForRequestedSleeps(for duration: Duration, count: Int) async throws {
+    try await Wait.until(
+      { self.requestedCount(for: duration) >= count },
+      {
+        "Expected \(count) requested sleeps for \(duration), got \(self.requestedCount(for: duration))"
+      }
+    )
   }
 }

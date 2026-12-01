@@ -281,9 +281,11 @@ struct SiriCatalogFile: Sendable {
   let url: URL
   private let openForReading: @Sendable (URL) async throws -> any SiriCatalogReadHandle
   private let replaceContents: @Sendable (Data, URL) throws -> Void
+  private let stageContents: @Sendable (Data, URL) async throws -> Void
   static let maximumBytes = 32 * 1024 * 1024
   private static let log = Log.as("SiriCatalogFile")
 
+  // Staging writes through `replaceContents` unless `stageContents` replaces it.
   init(
     url: URL,
     openForReading: @escaping @Sendable (URL) async throws -> any SiriCatalogReadHandle = {
@@ -291,11 +293,13 @@ struct SiriCatalogFile: Sendable {
     },
     replaceContents: @escaping @Sendable (Data, URL) throws -> Void = {
       try $0.write(to: $1, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    }
+    },
+    stageContents: (@Sendable (Data, URL) async throws -> Void)? = nil
   ) {
     self.url = url
     self.openForReading = openForReading
     self.replaceContents = replaceContents
+    self.stageContents = stageContents ?? { try replaceContents($0, $1) }
   }
 
   @concurrent func read() async throws -> SiriCatalog {
@@ -342,8 +346,9 @@ struct SiriCatalogFile: Sendable {
   }
 
   // Writes a replacement that `installStaged()` later swaps in atomically.
-  func stage(_ data: Data) throws {
-    try write(data, to: stagedURL)
+  func stage(_ data: Data) async throws {
+    try createDirectory(containing: stagedURL)
+    try await stageContents(data, stagedURL)
   }
 
   func installStaged() throws {
@@ -396,11 +401,15 @@ struct SiriCatalogFile: Sendable {
   private var stagedURL: URL { url.appendingPathExtension("staged") }
 
   private func write(_ data: Data, to destination: URL) throws {
+    try createDirectory(containing: destination)
+    try replaceContents(data, destination)
+  }
+
+  private func createDirectory(containing item: URL) throws {
     try FileManager.default.createDirectory(
-      at: destination.deletingLastPathComponent(),
+      at: item.deletingLastPathComponent(),
       withIntermediateDirectories: true
     )
-    try replaceContents(data, destination)
   }
 
   private func remove(_ item: URL) throws {
