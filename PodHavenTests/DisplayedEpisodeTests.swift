@@ -210,6 +210,7 @@ class DisplayedEpisodeTests {
         title: "Displayed GetOrCreate Unsaved Episode"
       )
     )
+    await FeedHelpers.failFetch(of: unsavedPodcastEpisode.unsavedPodcast.feedURL)
     let displayed = DisplayedEpisode(unsavedPodcastEpisode)
 
     let resolved = try await displayed.getOrCreatePodcastEpisode()

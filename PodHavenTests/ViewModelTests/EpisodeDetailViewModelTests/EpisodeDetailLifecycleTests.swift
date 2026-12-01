@@ -188,6 +188,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
         title: "Offscreen Play"
       )
     )
+    await FeedHelpers.failFetch(of: unsavedPodcastEpisode.unsavedPodcast.feedURL)
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(unsavedPodcastEpisode))
 
     fakeObservatory.clearAllCalls()

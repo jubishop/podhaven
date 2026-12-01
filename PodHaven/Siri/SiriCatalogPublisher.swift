@@ -253,7 +253,7 @@ final class SiriCatalogPublisher: TransactionObserver, Sendable {
       let built: Built
       do {
         built = try await reader.read { db in try self.build(db) }
-        try file.stage(built.data)
+        try await file.stage(built.data)
       } catch {
         fail(target, error)
         continue

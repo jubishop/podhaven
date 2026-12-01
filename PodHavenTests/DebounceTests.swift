@@ -52,8 +52,8 @@ struct DebounceTests {
     // cleared by outer's defer and cancel() would return false.
     #expect(debounce.cancel() == true)
 
-    // Fire the (now-cancelled) inner sleep so the inner task gets to evaluate
-    // its `guard !Task.isCancelled` early-out.
+    // Cancellation ends the inner sleep at once. Under the bug the inner sleep
+    // was never cancelled, so fire it to let that inner task run its action.
     await fakeSleeper.advanceTime(by: .milliseconds(500))
 
     // Under the fix the cancelled inner task returns through its guard
