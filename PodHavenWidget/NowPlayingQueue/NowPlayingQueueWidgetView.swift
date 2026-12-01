@@ -28,7 +28,7 @@ struct NowPlayingQueueWidgetView: View {
       placeholderHeader(title: "Nothing playing")
     } else {
       HStack(spacing: 12) {
-        OptionalLink(url: URL(string: "podhaven://widget/now-playing/episode")) {
+        Link(destination: WidgetDeepLink.nowPlayingEpisode.url) {
           SquareImage(
             image: entry.artwork,
             cornerRadius: 8,

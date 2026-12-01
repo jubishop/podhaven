@@ -185,29 +185,4 @@ struct WidgetSnapshotTests {
     let intent: any AudioPlaybackIntent = SkipBackwardIntent()
     #expect(intent is SkipBackwardIntent)
   }
-
-  // MARK: - Deep Link Parsing
-
-  @Test("now-playing widget URL parses correctly")
-  func nowPlayingDeepLink() throws {
-    let url = try #require(URL(string: "podhaven://widget/now-playing"))
-
-    #expect(url.host == "widget")
-    let pathComponents = url.pathComponents.filter { $0 != "/" }
-    #expect(pathComponents.first == "now-playing")
-  }
-
-  @Test("queue widget URL with episode ID parses correctly")
-  func queueDeepLink() throws {
-    let url = try #require(URL(string: "podhaven://widget/queue/12345"))
-
-    #expect(url.host == "widget")
-    let pathComponents = url.pathComponents.filter { $0 != "/" }
-    #expect(pathComponents.first == "queue")
-    #expect(pathComponents.dropFirst().first == "12345")
-
-    let episodeID = try #require(Int64(pathComponents.dropFirst().first ?? ""))
-    #expect(episodeID == 12345)
-  }
-
 }
