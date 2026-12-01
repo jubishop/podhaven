@@ -390,9 +390,9 @@ rejected: a file's warnings depend on other files, as when one deprecates an
 API another calls, so a file can gain a warning without changing, and an
 incremental build then needn't compile it again.
 
-My Mac also runs hosted UI tests that the iOS Simulator skips. Use additional
-simulator checks when a change needs environment-specific coverage. Development
-checks use local targets; physical-device testing belongs to separate release
+My Mac also runs hosted UI tests that the iOS Simulator skips. When a change
+needs the app running in the Simulator, use a
+[Simulator check](#simulator-checks). Development checks use local targets; physical-device testing belongs to separate release
 workflows and must respect the [device restriction](../AGENTS.md#repo-guardrails).
 The local run is the test gate; GitHub does not run test CI.
 
@@ -589,6 +589,7 @@ every checkout on the Mac shares one count. These runs take a slot:
   [tooling pre-push gate](#tooling-pre-push-gate). A pass that `bin/check`
   reuses runs no checks and takes no slot.
 - Focused runs under `bin/with-my-mac-lock`.
+- [Simulator checks](#simulator-checks) with `bin/simulator-check`.
 
 The fast `bin/check`, `bin/lint-swift-format`, and the macro `swift test` take
 no slot when run on their own.
@@ -820,6 +821,7 @@ Choose validation by the changed files and the stage of the work:
 | A tooling PR ready for review | `bin/check --full` once for the final changes. |
 | Pushing, merging, or releasing functionally material changes | `bin/test-all --ensure --revision <sha>` for the final clean revision, including integration with the latest `main` before a PR merge. |
 | Focused checks leave material uncertainty | Full validation for the affected application or tooling. |
+| A check of the running app, such as a gesture, that unit and hosted tests can't reach | `bin/simulator-check <driver.swift>`, as [Simulator checks](#simulator-checks) describes. |
 
 When full validation is required, pending, skipped, or failed runs do not
 satisfy the gate. GitHub does not run test CI. Follow the
@@ -884,6 +886,65 @@ can't fail the subtests after it.
 hashes of its managed files. Update them with Project Starter's `bin/sync`.
 PodHaven overrides no managed file: its Xcode preparation runs from the
 project-owned `bin/setup-application`.
+
+### Simulator checks
+
+`bin/simulator-check <driver.swift>` is how a session, attended or not, checks
+the running app in the iOS Simulator. It needs no screen-control grant, which
+unattended runs can't request for computer use. The driver is one throwaway
+Swift file of XCTest UI tests; the project commits no UI test target or UI
+tests. The command:
+
+- creates a Simulator of its own, on the newest available iOS runtime, as its
+  first listed iPhone or the one `--device-type` names;
+- builds the driver as a UI test bundle with no target app, then the
+  Development app, each into build output of its own, the app with the
+  checkout's package clone and default Simulator signing, since a build
+  without signing lacks the app group entitlement and stops at launch;
+- installs the app, runs the driver with parallel testing off, since a cloned
+  Simulator lacks the app, and prints the result, any failures or build
+  errors, and the paths of the attachments it exported;
+- deletes the Simulator and the build output, also when interrupted.
+
+It exits 0 only when at least one test ran and every test passed. Each run
+holds a [validation slot](#validation-slots) and a lock of its own under
+`~/.cache/podhaven/simulator-check`. Before creating its Simulator, a run
+deletes each Simulator named `PodHaven simulator-check <run>` and each build
+folder there whose run holds no lock, so a killed run's leftovers go with the
+next run from any checkout. Logs, the result bundle, attachments, and
+`result.json` stay under `.cache/simulator-check/<run>`, for the newest
+`RETAINED_RUNS` runs. On this Mac on 2026-12-01, a one-test run took about
+two minutes, one of them for the app build.
+
+Write the driver as below. Name each screenshot attachment and keep it with
+`.keepAlways`; the export names its file for the attachment. The driver builds
+in Swift 6 mode, so keep the class `@MainActor`.
+
+```swift
+import XCTest
+
+@MainActor
+final class HubCheck: XCTestCase {
+  func testEpisodesHub() {
+    continueAfterFailure = false
+    let app = XCUIApplication(bundleIdentifier: "com.artisanalsoftware.PodHaven.dev")
+    app.launch()
+    let episodes = app.tabBars.buttons["Episodes"].firstMatch
+    XCTAssertTrue(episodes.waitForExistence(timeout: 30))
+    episodes.tap()
+    XCTAssertTrue(app.staticTexts["Saved"].firstMatch.waitForExistence(timeout: 30))
+    let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    screenshot.name = "01-episodes-hub"
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
+  }
+}
+```
+
+- Icon-only buttons expose their SF Symbol's label, such as `Trash` for
+  `AppIcon.delete`, not the `AppIcon` title.
+- A fresh install seeds the default Smart Lists, so hub checks need no
+  fixture data; checks that need subscriptions or a queue need seeded data.
 
 ### Tooling pre-push gate
 
