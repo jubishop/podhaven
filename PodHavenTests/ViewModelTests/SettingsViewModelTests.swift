@@ -1,0 +1,82 @@
+// Copyright Justin Bishop, 2026
+
+import FactoryKit
+import Foundation
+import GRDB
+import Testing
+
+@testable import PodHaven
+
+@Suite("of SettingsViewModel tests", .container)
+@MainActor final class SettingsViewModelTests {
+  @DynamicInjected(\.alert) private var alert
+  @DynamicInjected(\.queue) private var queue
+  @DynamicInjected(\.repo) private var repo
+  @DynamicInjected(\.userSettings) private var userSettings
+
+  @Test("committing a max queue length saves it and trims the queue to it")
+  func commitMaxQueueLengthTrimsQueue() async throws {
+    _ = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(),
+        unsavedEpisodes: try (0..<5)
+          .map { order in
+            try Create.unsavedEpisode(queueOrder: order, queueDate: Date())
+          }
+      )
+    )
+    let viewModel = SettingsViewModel()
+
+    viewModel.commitMaxQueueLength(3)
+
+    #expect(userSettings.maxQueueLength == 3)
+    let repo = repo
+    try await Wait.until(
+      { try await repo.db.read { db in try Episode.all().queued().fetchCount(db) } == 3 },
+      { "The queue should be trimmed to the committed length" }
+    )
+    #expect(alert.config == nil)
+  }
+
+  @Test("a failed queue trim after committing a max queue length alerts")
+  func commitMaxQueueLengthFailureAlerts() async throws {
+    let fakeQueue = try #require(queue as? FakeQueue)
+    fakeQueue.beforeNextEnforceMaxQueueLength { throw TestError.simulatedFailure }
+    let viewModel = SettingsViewModel()
+
+    try await LogCapture.withSink { sink in
+      viewModel.commitMaxQueueLength(30)
+
+      let alert = alert
+      try await Wait.until(
+        { @MainActor in alert.config != nil },
+        { "A failed queue trim should alert" }
+      )
+      #expect(alert.config?.title == "Error")
+      #expect(userSettings.maxQueueLength == 30)
+      #expect(
+        sink.captured()
+          .contains {
+            $0.level == .error && $0.message.contains("maxQueueLength: enforce failed 30")
+          }
+      )
+    }
+  }
+
+  @Test("a cancelled queue trim after committing a max queue length logs without alerting")
+  func commitMaxQueueLengthCancellationDoesNotAlert() async throws {
+    let fakeQueue = try #require(queue as? FakeQueue)
+    fakeQueue.beforeNextEnforceMaxQueueLength { throw CancellationError() }
+    let viewModel = SettingsViewModel()
+
+    try await LogCapture.withSink { sink in
+      viewModel.commitMaxQueueLength(30)
+
+      try await Wait.until(
+        { sink.captured().contains { $0.message.contains("maxQueueLength: enforce failed 30") } },
+        { "A cancelled queue trim should be logged" }
+      )
+      #expect(alert.config == nil)
+    }
+  }
+}

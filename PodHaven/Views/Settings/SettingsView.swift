@@ -4,17 +4,15 @@ import FactoryKit
 import SwiftUI
 
 struct SettingsView: View {
-  @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.navigation) private var navigation
-  @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.transcriptionAvailability) private var transcriptionAvailability
   @DynamicInjected(\.userSettings) private var userSettings
 
-  private static let log = Log.as(LogSubsystem.SettingsView.main)
   private static let githubURL = URL(string: "https://github.com/jubishop/podhaven")
   private static let discordURL = URL(string: "https://discord.gg/cMCJeuVY2f")
   private static let websiteURL = URL(string: "https://artisanalsoftware.com/podhaven")
 
+  @State private var viewModel = SettingsViewModel()
   @State private var tempMaxQueueLength: Double
   @State private var tempMaxRecommendedEpisodes: Double
   @State private var tempMaxTranscriptionQueueLength: Double
@@ -471,19 +469,7 @@ struct SettingsView: View {
               step: 10,
               onEditingChanged: { editing in
                 if !editing {
-                  userSettings.$maxQueueLength.new(Int(tempMaxQueueLength))
-                  Task {
-                    do {
-                      try await queue.enforceMaxQueueLength()
-                    } catch {
-                      Self.log.caughtError(
-                        "maxQueueLength: enforce failed \(Int(tempMaxQueueLength))",
-                        error
-                      )
-                      guard ErrorKit.isRemarkable(error) else { return }
-                      alert(ErrorKit.message(for: error))
-                    }
-                  }
+                  viewModel.commitMaxQueueLength(Int(tempMaxQueueLength))
                 }
               }
             )

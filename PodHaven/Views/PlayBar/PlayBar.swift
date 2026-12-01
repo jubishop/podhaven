@@ -3,14 +3,12 @@
 import AVFoundation
 import FactoryKit
 import Foundation
-import Logging
 import SwiftUI
 import Tagged
 
 struct PlayBar: View {
   @Environment(\.tabViewBottomAccessoryPlacement) var placement
-
-  private static let log = Log.as(LogSubsystem.PlayBar.main)
+  @DynamicInjected(\.navigation) private var navigation
 
   private let spacing: CGFloat = 12
 
@@ -76,7 +74,7 @@ struct PlayBar: View {
   private var expandedPlayBar: some View {
     HStack {
       Button(
-        action: PlayBar.showOnDeckEpisodeDetail,
+        action: navigation.presentOnDeckEpisodeDetail,
         label: { episodeThumbnail }
       )
 
@@ -88,7 +86,7 @@ struct PlayBar: View {
 
       AppIcon.expandUp
         .imageButton {
-          PlayBar.showPlayBarSheet(viewModel: viewModel)
+          navigation.presentPlayBarSheet(viewModel: viewModel)
         }
     }
     .padding(.horizontal, spacing * 2)
@@ -124,57 +122,6 @@ struct PlayBar: View {
     Spacer()
   }
 
-}
-
-// MARK: - Static Actions
-
-extension PlayBar {
-  static func showPlayBarSheet(viewModel: PlayBarViewModel) {
-    @DynamicInjected(\.sheet) var sheet
-
-    log.debug("showPlayBarSheet: tapped (chevron-up)")
-    sheet {
-      PlayBarSheet(viewModel: viewModel)
-    }
-  }
-
-  static func showOnDeckEpisodeDetail() {
-    @DynamicInjected(\.alert) var alert
-
-    log.debug("showOnDeckEpisodeDetail: tapped (episode thumbnail)")
-    Task {
-      do {
-        try await presentOnDeckEpisodeDetail()
-      } catch {
-        log.caughtError("showOnDeckEpisodeDetail: failed", error)
-        guard ErrorKit.isRemarkable(error) else { return }
-        alert(ErrorKit.message(for: error))
-      }
-    }
-  }
-
-  private static func presentOnDeckEpisodeDetail() async throws {
-    @DynamicInjected(\.repo) var repo
-    @DynamicInjected(\.sharedState) var sharedState
-    @DynamicInjected(\.sheet) var sheet
-
-    guard let onDeck = sharedState.onDeck,
-      let podcastEpisode = try await repo.podcastEpisode(onDeck.id)
-    else {
-      log.debug("presentOnDeckEpisodeDetail: no on-deck episode, skipping sheet")
-      return
-    }
-
-    sheet(id: podcastEpisode.id) {
-      NavigationStack {
-        EpisodeDetailView(
-          viewModel: EpisodeDetailViewModel(
-            episode: DisplayedEpisode(podcastEpisode)
-          )
-        )
-      }
-    }
-  }
 }
 
 // MARK: - Preview

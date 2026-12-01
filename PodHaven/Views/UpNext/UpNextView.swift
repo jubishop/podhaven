@@ -56,7 +56,7 @@ struct UpNextView: View {
           .glassEffect(in: RoundedRectangle(cornerRadius: 12))
           .padding(.horizontal)
           .contentShape(Rectangle())
-          .onTapGesture { PlayBar.showOnDeckEpisodeDetail() }
+          .onTapGesture { navigation.presentOnDeckEpisodeDetail() }
           .episodeContextMenu(viewModel: onDeckViewModel, episode: onDeck)
         }
       }

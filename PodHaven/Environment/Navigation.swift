@@ -15,6 +15,8 @@ extension Container {
 }
 
 @Observable @MainActor class Navigation {
+  @ObservationIgnored @DynamicInjected(\.alert) private var alert
+  @ObservationIgnored @DynamicInjected(\.repo) private var repo
   @ObservationIgnored @DynamicInjected(\.sharedState) private var sharedState
   @ObservationIgnored @DynamicInjected(\.sheet) private var sheet
   @ObservationIgnored @DynamicInjected(\.userSettings) private var userSettings
@@ -378,20 +380,57 @@ extension Container {
     currentTab = .search
   }
 
-  // MARK: - On-Deck Episode Detail
+  // MARK: - Now Playing Sheets
 
   func showOnDeckEpisodeDetail() {
     Self.log.debug("Showing on-deck episode detail sheet")
 
     currentTab = .upNext
-    PlayBar.showOnDeckEpisodeDetail()
+    presentOnDeckEpisodeDetail()
+  }
+
+  func presentOnDeckEpisodeDetail() {
+    guard let onDeck = sharedState.onDeck else {
+      Self.log.debug("presentOnDeckEpisodeDetail: no on-deck episode, skipping sheet")
+      return
+    }
+
+    Task {
+      let podcastEpisode: PodcastEpisode?
+      do {
+        podcastEpisode = try await repo.podcastEpisode(onDeck.id)
+      } catch {
+        Self.log.caughtError("presentOnDeckEpisodeDetail: failed to fetch \(onDeck.id)", error)
+        if ErrorKit.isRemarkable(error) { alert(ErrorKit.message(for: error)) }
+        return
+      }
+
+      guard let podcastEpisode else {
+        Self.log.debug("presentOnDeckEpisodeDetail: episode \(onDeck.id) not found, skipping sheet")
+        return
+      }
+
+      sheet(id: podcastEpisode.id) {
+        NavigationStack {
+          EpisodeDetailView(
+            viewModel: EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+          )
+        }
+      }
+    }
   }
 
   func showPlayBarSheet() {
     Self.log.debug("Showing play bar sheet")
 
     currentTab = .upNext
-    PlayBar.showPlayBarSheet(viewModel: PlayBarViewModel())
+    presentPlayBarSheet(viewModel: PlayBarViewModel())
+  }
+
+  func presentPlayBarSheet(viewModel: PlayBarViewModel) {
+    Self.log.debug("Presenting play bar sheet")
+
+    sheet { PlayBarSheet(viewModel: viewModel) }
   }
 
   // MARK: - UpNext
