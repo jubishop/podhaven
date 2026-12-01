@@ -268,11 +268,11 @@ final class PlayManager {
     let isOnDeckRecovery = onDeckRecoveryEpisodeID == incoming.id
     let isMediaServicesRecovery =
       onDeckRecoveryState == .awaitingUserAction(incoming.id, .mediaServicesReset)
+    let isPlaybackFailureRecovery =
+      playbackFailureRecovery?.episodeID == incoming.id
+      && playbackFailureRecovery?.requestID == requestID
     // A recovery reload continues the same playback instead of starting a new one.
-    let continuesPlayback =
-      isMediaServicesRecovery
-      || (playbackFailureRecovery?.episodeID == incoming.id
-        && playbackFailureRecovery?.requestID == requestID)
+    let continuesPlayback = isMediaServicesRecovery || isPlaybackFailureRecovery
 
     if let outgoing, outgoing.id == incoming.id, !isOnDeckRecovery {
       try requireLoadTransitionOwnership(loadID)
@@ -386,11 +386,16 @@ final class PlayManager {
 
       phaseStart = Date()
       Self.log.debug("performLoad: setting playback rate")
-      await podAVPlayer.setRate(
-        isMediaServicesRecovery
-          ? sharedState.playRate
-          : Float(incoming.podcast.defaultPlaybackRate ?? userSettings.defaultPlaybackRate)
-      )
+      let rate: Float =
+        if isMediaServicesRecovery {
+          sharedState.playRate
+        } else if isPlaybackFailureRecovery {
+          // Until the episode plays, `playRate` can still hold an earlier episode's rate.
+          await podAVPlayer.selectedRate
+        } else {
+          Float(incoming.podcast.defaultPlaybackRate ?? userSettings.defaultPlaybackRate)
+        }
+      await podAVPlayer.setRate(rate)
       try requireLoadTransitionOwnership(loadID)
       Self.log.debug(
         "performLoad: set playback rate in \(Date().timeIntervalSince(phaseStart)) seconds"
