@@ -25,7 +25,6 @@ struct EpisodesListView: View {
     VStack(spacing: 0) {
       episodesView
         .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
-        .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
     }
     .safeAreaInset(edge: .top, spacing: 0) {
       VStack(spacing: 8) {
@@ -61,6 +60,7 @@ struct EpisodesListView: View {
       selectableEpisodesToolbarItems(viewModel: viewModel)
     }
     .toolbarRole(.editor)
+    .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
     .task(viewModel.observeSmartList)
     .task(id: viewModel.displayObservationKey, viewModel.startDisplayObservation)
     .onDisappear { viewModel.disappear() }

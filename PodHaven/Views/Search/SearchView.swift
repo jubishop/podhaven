@@ -42,6 +42,7 @@ struct SearchView: View {
       }
       .toolbar { toolbar }
       .toolbarRole(.editor)
+      .motionAnimation(.default, value: viewModel.podcastList.isSelecting)
       // Attached to the root content rather than the NavStack so pushed
       // destinations (e.g. SearchDiscoveryListView) don't inherit the
       // search field — otherwise editing the query from a pushed view can
@@ -215,7 +216,6 @@ struct SearchView: View {
         .listRow()
       }
     }
-    .motionAnimation(.default, value: viewModel.podcastList.isSelecting)
   }
 
   // MARK: - Recommendation Banner

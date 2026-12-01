@@ -24,6 +24,7 @@ struct PodcastDetailView: View {
     contentView
       .toolbar { toolbar }
       .toolbarRole(.editor)
+      .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
       .sheet(isPresented: $viewModel.showingSettings) {
         if let settings = viewModel.settings {
           PodcastSettingsView(viewModel: viewModel, settings: settings)
@@ -233,7 +234,6 @@ struct PodcastDetailView: View {
     }
     .refreshable(action: viewModel.refreshSeries)
     .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
-    .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
   }
 
   private var noEpisodesMessage: some View {

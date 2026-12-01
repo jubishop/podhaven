@@ -28,6 +28,7 @@ struct SearchDiscoveryListView: View {
     .navigationTitle(viewModel.source.discoveryListTitle)
     .toolbar { selectableEpisodesToolbarItems(viewModel: viewModel) }
     .toolbarRole(.editor)
+    .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
     .onChange(of: viewModel.discoveryListState, initial: true) { _, state in
       viewModel.syncEntries(for: state)
     }
@@ -57,7 +58,6 @@ struct SearchDiscoveryListView: View {
       .episodeContextMenu(viewModel: viewModel, episode: episode)
     }
     .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
-    .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
   }
 
   // MARK: - Placeholder

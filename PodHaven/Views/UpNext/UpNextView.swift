@@ -64,9 +64,9 @@ struct UpNextView: View {
       .navigationTitle("Up Next")
       .environment(\.editMode, $viewModel.editMode)
       .motionAnimation(.default, value: viewModel.episodeList.allEntries)
-      .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
       .toolbar { toolbar }
       .toolbarRole(.editor)
+      .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
     }
     .task(viewModel.execute)
   }

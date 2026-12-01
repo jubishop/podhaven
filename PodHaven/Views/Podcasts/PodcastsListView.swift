@@ -58,6 +58,7 @@ struct PodcastsListView: View {
     }
     .toolbar { toolbar }
     .toolbarRole(.editor)
+    .motionAnimation(.default, value: viewModel.podcastList.isSelecting)
     .task(viewModel.execute)
   }
 
@@ -88,7 +89,6 @@ struct PodcastsListView: View {
       } else {
         podcastList
           .motionAnimation(.default, value: viewModel.podcastList.filteredEntries)
-          .motionAnimation(.default, value: viewModel.podcastList.isSelecting)
       }
     case .failed:
       failureMessage
