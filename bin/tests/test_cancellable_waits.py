@@ -2,13 +2,13 @@
 
 A test whose wait ignores cancellation outlives its .timeLimit and runs until Xcode relaunches the test
 host, failing every test running beside it. AsyncSemaphore.wait() ignores cancellation, and awaiting a
-Task's value waits for the task even after the awaiting test is cancelled, so tests and their helpers wait
-with waitUnlessCancelled() and valueUnlessCancelled(). This check flags a non-throwing
-`await <name>.wait()`, and an `await <name>.value` on a task the same function starts and cancels at most
-in a defer, in a function body under PodHavenTests, including its control-flow blocks and the
-LogCapture.withSink closures that wrap test bodies. It skips other closures, such as #expect(throws:)
-bodies that check how a task fails, and PodHavenTests/Fakes, since those stand in for production code, as a
-fake's handler does, and the test releases their waits itself."""
+Task's value or result waits for the task even after the awaiting test is cancelled, so tests and their
+helpers wait with waitUnlessCancelled() and valueUnlessCancelled(). This check flags a non-throwing
+`await <name>.wait()`, and an `await <name>.value` or `await <name>.result` on a task the same function
+starts and cancels at most in a defer, in a function body under PodHavenTests, including its control-flow
+blocks and the LogCapture.withSink closures that wrap test bodies. It skips other closures, such as
+#expect(throws:) bodies that check how a task fails, and PodHavenTests/Fakes, since those stand in for
+production code, as a fake's handler does, and the test releases their waits itself."""
 
 from pathlib import Path
 import re
@@ -25,7 +25,7 @@ WORD = re.compile(r"[@#]?[A-Za-z_][A-Za-z_0-9]*")
 OPERATOR = re.compile(r"[-+*/%<>=!&|^~?.]+")
 RAW_QUOTE = re.compile(r'#+"')
 WAIT = re.compile(r"await\s+([A-Za-z_][A-Za-z_0-9.]*)\.wait\(\)")
-VALUE = re.compile(r"await\s+([A-Za-z_][A-Za-z_0-9]*)\??\.value\b")
+VALUE = re.compile(r"await\s+([A-Za-z_][A-Za-z_0-9]*)\??\.(?:value|result)\b")
 
 CONTROL = {"if", "else", "guard", "for", "while", "repeat", "do", "catch", "switch", "defer"}
 DECLARATIONS = {"func", "init", "deinit", "subscript", "get", "set", "willSet", "didSet"}
@@ -187,9 +187,9 @@ def following(found, index, count):
 
 
 def unbounded_task_values(source):
-    """Yield the line and name of each await on a task's value in a function body, outside other closures,
-    when that function starts the task, as `let name = Task` or `let name: Task` declares it, and cancels
-    it only in a defer, which runs after the await returns."""
+    """Yield the line and name of each await on a task's value or result in a function body, outside other
+    closures, when that function starts the task, as `let name = Task` or `let name: Task` declares it, and
+    cancels it only in a defer, which runs after the await returns."""
     found = tokens(source)
     functions = []
     for index, scopes in walk(found):
@@ -285,11 +285,11 @@ struct ThingTests {
 
 class TaskValueTests(unittest.TestCase):
     def test_tests_await_task_values_cancellably(self):
-        found = [f"{path.relative_to(ROOT)}:{line}: await {name}.value"
+        found = [f"{path.relative_to(ROOT)}:{line}: await on task {name}"
                  for path in application_test_files() for line, name in unbounded_task_values(path.read_text())]
-        self.assertFalse(found, "Cancelling a test doesn't end its await on a task's value, so its time limit "
-                         "can't end it. Use try await <name>.valueUnlessCancelled() instead, in a suite with a "
-                         ".timeLimit:\n" + "\n".join(found))
+        self.assertFalse(found, "Cancelling a test doesn't end its await on a task's value or result, so its time "
+                         "limit can't end it. Use try await <name>.valueUnlessCancelled() instead, in a suite "
+                         "with a .timeLimit:\n" + "\n".join(found))
 
     def test_flags_values_of_tasks_the_function_starts(self):
         source = """\
@@ -306,6 +306,7 @@ struct ThingTests {
     #expect(try await load.value)
     if let pending { _ = try? await pending.value }
     try await pending?.value
+    _ = await load.result
     let logs = try await LogCapture.withSink { sink in
       let restore = Task { await player.restore() }
       return await restore.value
@@ -319,7 +320,7 @@ struct ThingTests {
 }
 """
         self.assertEqual([name for _, name in unbounded_task_values(source)],
-                         ["seek", "load", "pending", "pending", "restore", "task"])
+                         ["seek", "load", "pending", "pending", "load", "restore", "task"])
 
     def test_skips_cancelled_tasks_closures_other_values_and_text(self):
         source = """\

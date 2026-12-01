@@ -166,7 +166,7 @@ import Testing
     try await waitForPosition(seekTime, of: podcastEpisode)
 
     try await PlayHelpers.recoverAudioSessionConfiguration()
-    _ = await load.result
+    _ = try? await load.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
     try await PlayHelpers.waitFor(.paused)

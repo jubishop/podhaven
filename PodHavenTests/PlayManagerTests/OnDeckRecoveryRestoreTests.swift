@@ -77,10 +77,10 @@ import Testing
     let selection = Task { try await playManager.play(selected) }
     try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
     fakeRepo.podcastEpisodeFetchHold.release()
-    _ = await load.result
+    _ = try? await load.valueUnlessCancelled()
 
     try await PlayHelpers.recoverAudioSessionConfiguration()
-    _ = try await selection.value
+    _ = try await selection.valueUnlessCancelled()
     try await PlayHelpers.waitForOnDeck(selected)
     let queuedIDs = try await PlayHelpers.queuedEpisodeIDs
     #expect(queuedIDs.contains(podcastEpisode.id))
