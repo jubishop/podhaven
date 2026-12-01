@@ -99,6 +99,24 @@ actor FakeSleeper: Sleepable {
     )
   }
 
+  // Returns the pending durations once they hold still for `stableRounds` polls,
+  // so a check that nothing is asleep runs after work already started has
+  // requested any sleep it was going to.
+  nonisolated func settledPendingDurations(stableRounds: Int = 10) async throws -> [Duration] {
+    let progress = ThreadSafe<(pending: [Duration], stable: Int)>(([], 0))
+    try await Wait.until(
+      {
+        let pending = self.pendingDurations()
+        return progress { box in
+          box = box.pending == pending ? (pending, box.stable + 1) : (pending, 0)
+          return box.stable >= stableRounds
+        }
+      },
+      { "Pending sleeps kept changing: \(self.pendingDurations())" }
+    )
+    return progress().pending
+  }
+
   nonisolated func waitForRequestedSleeps(for duration: Duration, count: Int) async throws {
     try await Wait.until(
       { self.requestedCount(for: duration) >= count },

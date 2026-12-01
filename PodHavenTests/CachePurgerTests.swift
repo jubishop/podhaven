@@ -543,9 +543,13 @@ import UIKit
 
   @Test("executePurge handles empty cache directory")
   func executePurgeHandlesEmptyCacheDirectory() async throws {
-    // Don't create any episodes
-    // Just run purge to ensure it doesn't crash
-    try await cachePurger.executePurge()
+    let problems = try await LogCapture.withSink { sink in
+      try await cachePurger.executePurge()
+      return sink.captured().filter { $0.label == "Cache/purger" && $0.level >= .warning }
+    }
+
+    #expect(problems.isEmpty)
+    #expect(try fileManager.contentsOfDirectory(at: CacheManager.cacheDirectory).isEmpty)
   }
 
   @Test("executePurge logs missing cached file at debug during size-based purge")
