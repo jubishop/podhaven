@@ -7,7 +7,7 @@ import Tagged
 typealias ITunesPodcastID = Tagged<ITunesURL, Int>
 
 struct ITunesURL {
-  private static let log = Log.as("ITunesURL")
+  private static let log = Log.as(LogSubsystem.App.iTunesURL)
   private static let podcastEntity = "podcast"
   private static let podcastsHost = "podcasts.apple.com"
 

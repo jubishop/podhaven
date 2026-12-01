@@ -372,7 +372,7 @@ class EmbeddingRepoTests {
   func v90RetriesEmptyTitleQuarantine() async throws {
     let pe = try await createPodcastEpisode(title: "12:30", description: "Description body")
     #expect(EmbeddingService.cleanText(pe.episode.title).isEmpty)
-    let embedding = ContextualEmbedding(embedding: ScriptedEmbeddable { _ in [1, 0, 0] })
+    let embedding = Container.shared.useEmbeddable(ScriptedEmbeddable { _ in [1, 0, 0] })
     await embedding.requestAndLoadAssetsIfNeeded()
     let pipelineVersion = EmbeddingPipelineVersion(
       embeddingRevision: embedding.revision,

@@ -87,7 +87,7 @@ struct EmbeddingProcessor: Sendable {
     }
   }
 
-  init() {
+  fileprivate init() {
     backgroundTaskScheduler = BackgroundTaskScheduler(
       identifier: Self.backgroundTaskIdentifier,
       cadence: .minutes(1),

@@ -1,10 +1,8 @@
 // Copyright Justin Bishop, 2025
 
 import FactoryKit
-import GRDB
 import Logging
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct DebugSection: View {
   @State private var viewModel = DebugSectionViewModel()
@@ -86,32 +84,11 @@ struct DebugSection: View {
   }
 }
 
-// In the Simulator the iOS share sheet can't reach the Mac, so exports write
-// straight to the host Desktop via the path the Simulator injects.
-private func simulatorDesktopURL(for filename: String) -> URL? {
-  guard let hostHome = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"] else {
-    return nil
-  }
-  return URL(filePath: hostHome).appending(path: "Desktop").appending(path: filename)
-}
-
-private func isExportCancelled(_ error: any Error) -> Bool {
-  let nsError = error as NSError
-  return nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError
-}
-
 private struct LogFileExportButton<Label: View>: View {
-  let sourceURL: URL
   let previewTitle: String
-  let exportFilename: String
-  let flushBeforeExport: Bool
   let label: () -> Label
 
-  @DynamicInjected(\.alert) private var alert
-  @State private var exportDocument: LogFileDocument?
-  @State private var isExporting = false
-
-  private static var log: Logger { Log.as(LogSubsystem.SettingsView.main) }
+  @State private var viewModel: LogFileExportViewModel
 
   init(
     sourceURL: URL,
@@ -120,125 +97,41 @@ private struct LogFileExportButton<Label: View>: View {
     flushBeforeExport: Bool,
     @ViewBuilder label: @escaping () -> Label
   ) {
-    self.sourceURL = sourceURL
+    self._viewModel = State(
+      initialValue: LogFileExportViewModel(
+        sourceURL: sourceURL,
+        exportFilename: exportFilename,
+        flushBeforeExport: flushBeforeExport
+      )
+    )
     self.previewTitle = previewTitle
-    self.exportFilename = exportFilename
-    self.flushBeforeExport = flushBeforeExport
     self.label = label
   }
 
   var body: some View {
     switch AppInfo.environment {
     case .macDev:
-      Button(action: startExport, label: label)
+      Button(action: viewModel.startExport, label: label)
         .fileExporter(
-          isPresented: $isExporting,
-          document: exportDocument,
+          isPresented: $viewModel.isExporting,
+          document: viewModel.exportDocument,
           contentType: LogFilePayload.contentType,
-          defaultFilename: exportFilename,
-          onCompletion: completeExport
+          defaultFilename: viewModel.exportFilename,
+          onCompletion: viewModel.completeExport
         )
     case .simulator:
-      Button(action: copyToHostDesktop, label: label)
+      Button(action: viewModel.copyToHostDesktop, label: label)
     default:
       ShareLink(
         item: LogFileShareItem(
-          sourceURL: sourceURL,
-          exportFilename: exportFilename,
-          flushBeforeExport: flushBeforeExport
+          sourceURL: viewModel.sourceURL,
+          exportFilename: viewModel.exportFilename,
+          flushBeforeExport: viewModel.flushBeforeExport
         ),
         preview: SharePreview(previewTitle),
         label: label
       )
     }
-  }
-
-  private func startExport() {
-    do {
-      exportDocument = LogFileDocument(
-        payload: try LogFilePayload.load(
-          sourceURL: sourceURL,
-          exportFilename: exportFilename,
-          flushBeforeExport: flushBeforeExport
-        )
-      )
-      isExporting = true
-    } catch {
-      Self.log.caughtError("Log export: failed to prepare \(exportFilename)", error)
-      alert(title: "Failed to Export Logs", "Could not prepare \(exportFilename).")
-    }
-  }
-
-  private func copyToHostDesktop() {
-    guard let destination = simulatorDesktopURL(for: exportFilename) else {
-      Self.log.error("Log export: SIMULATOR_HOST_HOME unset; cannot copy \(exportFilename)")
-      alert(title: "Failed to Export Logs", "Simulator host path unavailable.")
-      return
-    }
-    do {
-      let payload = try LogFilePayload.load(
-        sourceURL: sourceURL,
-        exportFilename: exportFilename,
-        flushBeforeExport: flushBeforeExport
-      )
-      try payload.data.write(to: destination, options: .atomic)
-      alert(title: "Logs Saved", "Saved to \(destination.path)")
-    } catch {
-      Self.log.caughtError("Log export: failed to copy \(exportFilename) to host Desktop", error)
-      alert(title: "Failed to Export Logs", "Could not copy \(exportFilename) to the Mac.")
-    }
-  }
-
-  private func completeExport(_ result: Result<URL, any Error>) {
-    defer { exportDocument = nil }
-    guard case .failure(let error) = result else { return }
-    guard !isExportCancelled(error) else { return }
-
-    Self.log.caughtError("Log export: failed to write \(exportFilename)", error)
-    alert(title: "Failed to Export Logs", "Could not export \(exportFilename).")
-  }
-}
-
-private struct LogFilePayload: Sendable {
-  let data: Data
-
-  static let contentType = UTType(filenameExtension: "ndjson") ?? .json
-  private static let log = Log.as(LogSubsystem.SettingsView.main)
-
-  static func load(
-    sourceURL: URL,
-    exportFilename: String,
-    flushBeforeExport: Bool
-  ) throws -> Self {
-    if flushBeforeExport {
-      FileLogHandler.flush(fileURL: sourceURL)
-    }
-
-    if FileManager.default.fileExists(atPath: sourceURL.path) {
-      return Self(data: try Data(contentsOf: sourceURL))
-    }
-
-    log.info("Log export: no file at \(sourceURL.path); exporting empty \(exportFilename)")
-    return Self(data: Data())
-  }
-}
-
-private struct LogFileDocument: FileDocument {
-  static var readableContentTypes: [UTType] { [LogFilePayload.contentType] }
-  static var writableContentTypes: [UTType] { [LogFilePayload.contentType] }
-
-  let data: Data
-
-  init(payload: LogFilePayload) {
-    self.data = payload.data
-  }
-
-  init(configuration: ReadConfiguration) throws {
-    self.data = configuration.file.regularFileContents ?? Data()
-  }
-
-  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-    FileWrapper(regularFileWithContents: data)
   }
 }
 
@@ -270,11 +163,7 @@ private struct LogFileShareItem: Transferable {
 private struct DatabaseExportButton<Label: View>: View {
   let label: () -> Label
 
-  @DynamicInjected(\.alert) private var alert
-  @State private var exportDocument: DatabaseDocument?
-  @State private var isExporting = false
-
-  private static var log: Logger { Log.as(LogSubsystem.Database.appDB) }
+  @State private var viewModel = DatabaseExportViewModel()
 
   init(@ViewBuilder label: @escaping () -> Label) {
     self.label = label
@@ -283,16 +172,16 @@ private struct DatabaseExportButton<Label: View>: View {
   var body: some View {
     switch AppInfo.environment {
     case .macDev:
-      Button(action: startExport, label: label)
+      Button(action: viewModel.startExport, label: label)
         .fileExporter(
-          isPresented: $isExporting,
-          document: exportDocument,
-          contentType: DatabaseExportItem.contentType,
-          defaultFilename: DatabaseExportItem.exportFilename,
-          onCompletion: completeExport
+          isPresented: $viewModel.isExporting,
+          document: viewModel.exportDocument,
+          contentType: DatabaseDocument.contentType,
+          defaultFilename: DatabaseDocument.exportFilename,
+          onCompletion: viewModel.completeExport
         )
     case .simulator:
-      Button(action: copyToHostDesktop, label: label)
+      Button(action: viewModel.copyToHostDesktop, label: label)
     default:
       ShareLink(
         item: DatabaseExportItem(),
@@ -304,77 +193,20 @@ private struct DatabaseExportButton<Label: View>: View {
       )
     }
   }
-
-  private func startExport() {
-    do {
-      exportDocument = DatabaseDocument(
-        data: try Container.shared.appDB()
-          .exportSnapshotData(in: DatabaseExportItem.exportDirectory)
-      )
-      isExporting = true
-    } catch {
-      Self.log.caughtError("Database export: failed to prepare snapshot", error)
-      alert(title: "Failed to Export Database", "Could not prepare the database snapshot.")
-    }
-  }
-
-  private func copyToHostDesktop() {
-    guard let destination = simulatorDesktopURL(for: DatabaseExportItem.exportFilename) else {
-      Self.log.error("Database export: SIMULATOR_HOST_HOME unset; cannot copy snapshot")
-      alert(title: "Failed to Export Database", "Simulator host path unavailable.")
-      return
-    }
-    do {
-      try Container.shared.appDB().exportSnapshot(to: destination)
-      alert(title: "Database Saved", "Saved to \(destination.path)")
-    } catch {
-      Self.log.caughtError("Database export: failed to copy snapshot to host Desktop", error)
-      alert(title: "Failed to Export Database", "Could not copy the database to the Mac.")
-    }
-  }
-
-  private func completeExport(_ result: Result<URL, any Error>) {
-    defer { exportDocument = nil }
-    guard case .failure(let error) = result else { return }
-    guard !isExportCancelled(error) else { return }
-
-    Self.log.caughtError("Database export: failed to write snapshot", error)
-    alert(title: "Failed to Export Database", "Could not export the database.")
-  }
-}
-
-private struct DatabaseDocument: FileDocument {
-  static var readableContentTypes: [UTType] { [DatabaseExportItem.contentType] }
-  static var writableContentTypes: [UTType] { [DatabaseExportItem.contentType] }
-
-  let data: Data
-
-  init(data: Data) {
-    self.data = data
-  }
-
-  init(configuration: ReadConfiguration) throws {
-    self.data = configuration.file.regularFileContents ?? Data()
-  }
-
-  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-    FileWrapper(regularFileWithContents: data)
-  }
 }
 
 private struct DatabaseExportItem: Transferable {
-  static let exportFilename = "db.sqlite"
-  static let contentType = UTType(filenameExtension: "sqlite") ?? .data
-  static let exportDirectory = FileManager.default.temporaryDirectory
-    .appendingPathComponent("DatabaseExport", isDirectory: true)
-
   private static let log = Log.as(LogSubsystem.Database.appDB)
 
   static var transferRepresentation: some TransferRepresentation {
-    FileRepresentation(exportedContentType: contentType) { _ in
+    FileRepresentation(exportedContentType: DatabaseDocument.contentType) { _ in
       do {
         return SentTransferredFile(
-          try Container.shared.appDB().exportSnapshot(named: exportFilename, in: exportDirectory),
+          try Container.shared.appDB()
+            .exportSnapshot(
+              named: DatabaseDocument.exportFilename,
+              in: Container.shared.databaseExportDirectory()
+            ),
           allowAccessingOriginalFile: true
         )
       } catch {

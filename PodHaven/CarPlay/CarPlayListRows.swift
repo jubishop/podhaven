@@ -11,7 +11,7 @@ import Nuke
 @MainActor
 final class CarPlayListRows<ID: Hashable & Sendable> {
   @DynamicInjected(\.imagePipeline) private var imagePipeline
-  private static var log: Logger { Log.as("CarPlayListRows") }
+  private static var log: Logger { Log.as(LogSubsystem.CarPlay.listRows) }
   private let template: CPListTemplate
   private let artwork: CarPlayArtwork
   private let subject: String

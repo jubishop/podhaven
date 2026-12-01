@@ -223,7 +223,7 @@ struct EmbeddingServiceTelemetryTests {
   private func makeContextualEmbedding(
     _ embeddable: some Embeddable & Sendable = FakeEmbeddable()
   ) async -> ContextualEmbedding {
-    let embedding = ContextualEmbedding(embedding: embeddable)
+    let embedding = Container.shared.useEmbeddable(embeddable)
     await embedding.requestAndLoadAssetsIfNeeded()
     return embedding
   }

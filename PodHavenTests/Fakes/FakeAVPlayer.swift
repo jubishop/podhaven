@@ -15,7 +15,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
 
   @DynamicInjected(\.notifier) private var notifier
 
-  private static let log = Log.as("FakeAVPlayer")
+  private static let log = Log.as(LogSubsystem.Play.avPlayer)
 
   // MARK: - Helper Classes
 

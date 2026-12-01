@@ -25,7 +25,7 @@ final class UserNotificationManager: Sendable {
     Container.shared.userNotificationCenter()
   }
 
-  private static let log = Log.as("UserNotificationManager")
+  private static let log = Log.as(LogSubsystem.NotificationService.userNotificationManager)
 
   // MARK: - State
 

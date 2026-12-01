@@ -16,7 +16,7 @@ struct ContextualEmbeddingTests {
   @Test("loads immediately when assets are available")
   func loadsWhenAssetsAvailable() async {
     let fake = ControllableEmbeddable(hasAvailableAssets: true)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
 
     #expect(!embedding.assetsLoaded.isOpen)
     await embedding.requestAndLoadAssetsIfNeeded()
@@ -28,7 +28,7 @@ struct ContextualEmbeddingTests {
   @Test("requests download when assets are not available")
   func requestsDownloadWhenAssetsUnavailable() async {
     let fake = ControllableEmbeddable(hasAvailableAssets: false)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
 
     await embedding.requestAndLoadAssetsIfNeeded()
     #expect(!embedding.assetsLoaded.isOpen)
@@ -39,7 +39,7 @@ struct ContextualEmbeddingTests {
   @Test("is idempotent once loaded")
   func idempotentOnceLoaded() async {
     let fake = ControllableEmbeddable(hasAvailableAssets: true)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
 
     await embedding.requestAndLoadAssetsIfNeeded()
     await embedding.requestAndLoadAssetsIfNeeded()
@@ -50,7 +50,7 @@ struct ContextualEmbeddingTests {
   @Test("does not request assets again if already requested")
   func doesNotReRequestAssets() async throws {
     let fake = ControllableEmbeddable(hasAvailableAssets: false)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
 
     await embedding.requestAndLoadAssetsIfNeeded()
     await embedding.requestAndLoadAssetsIfNeeded()
@@ -71,7 +71,7 @@ struct ContextualEmbeddingTests {
   @Test("loadAssetsIfAvailable loads when assets are on disk")
   func loadIfAvailableLoadsWhenOnDisk() async {
     let fake = ControllableEmbeddable(hasAvailableAssets: true)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
 
     await embedding.loadAssetsIfAvailable()
     #expect(embedding.assetsLoaded.isOpen)
@@ -82,7 +82,7 @@ struct ContextualEmbeddingTests {
   @Test("loadAssetsIfAvailable does not trigger a download")
   func loadIfAvailableDoesNotDownload() async {
     let fake = ControllableEmbeddable(hasAvailableAssets: false)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
 
     await embedding.loadAssetsIfAvailable()
     #expect(!embedding.assetsLoaded.isOpen)
@@ -93,7 +93,7 @@ struct ContextualEmbeddingTests {
   @Test("loadAssetsIfAvailable is a no-op when already loaded")
   func loadIfAvailableIdempotent() async {
     let fake = ControllableEmbeddable(hasAvailableAssets: true)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
 
     await embedding.loadAssetsIfAvailable()
     await embedding.loadAssetsIfAvailable()
@@ -105,7 +105,7 @@ struct ContextualEmbeddingTests {
   @Test("throws when not available")
   func vectorThrowsWhenUnavailable() async {
     let fake = ControllableEmbeddable(hasAvailableAssets: false)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
 
     await #expect(throws: EmbeddingError.modelUnavailable) {
       _ = try await embedding.vector(for: "test")
@@ -118,7 +118,7 @@ struct ContextualEmbeddingTests {
       hasAvailableAssets: true,
       vectors: [[1.0, 2.0, 3.0]]
     )
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     await embedding.requestAndLoadAssetsIfNeeded()
 
     let result = try await embedding.vector(for: "test")
@@ -134,7 +134,7 @@ struct ContextualEmbeddingTests {
         [6.0, 8.0],
       ]
     )
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     await embedding.requestAndLoadAssetsIfNeeded()
 
     let result = try await embedding.vector(for: "two tokens")
@@ -147,7 +147,7 @@ struct ContextualEmbeddingTests {
       hasAvailableAssets: true,
       vectors: []
     )
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     await embedding.requestAndLoadAssetsIfNeeded()
 
     await #expect(throws: EmbeddingError.noResult) {
@@ -160,7 +160,7 @@ struct ContextualEmbeddingTests {
   @Test("revision delegates to underlying embeddable")
   func revisionDelegates() {
     let fake = ControllableEmbeddable(hasAvailableAssets: true, revision: 42)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     #expect(embedding.revision == 42)
   }
 
@@ -169,7 +169,7 @@ struct ContextualEmbeddingTests {
   @Test("assetsLoaded.wait resumes when loadAssetsIfAvailable succeeds")
   func assetsLoadedLatchResumesOnLoad() async throws {
     let fake = ControllableEmbeddable(hasAvailableAssets: false)
-    let embedding = ContextualEmbedding(embedding: fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     let resumed = ThreadSafe(false)
     let latch = embedding.assetsLoaded
 

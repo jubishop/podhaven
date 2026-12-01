@@ -48,12 +48,7 @@ enum SearchRecommendationCollectorTestHelpers {
   }
 
   static func primeEngine(embeddable: ScriptedEmbeddable) async throws {
-    // Default test container already cached a ContextualEmbedding around
-    // FakeEmbeddable, so replace the resolved instance not just the
-    // underlying nlContextualEmbedding.
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: embeddable) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(embeddable)
 
     // Whitening on 3 signal episodes / dim-3 vectors produces NaN principal
     // components; Focused mode skips PCA entirely.

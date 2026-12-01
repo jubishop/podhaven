@@ -17,13 +17,12 @@ struct EmbeddingProcessorLifecycleTests {
   func cancelledOwnerResumesForeground(thermal: Bool) async throws {
     let fakeClock = Container.shared.fakeContinuousClock()
     fakeClock.freeze()
-    let embedding = ContextualEmbedding(
-      embedding: ScriptedEmbeddable { _ in
+    let embedding = Container.shared.useEmbeddable(
+      ScriptedEmbeddable { _ in
         fakeClock.advance(by: .seconds(1))
         return [1, 0, 0]
       }
     )
-    Container.shared.contextualEmbedding.reset().register { embedding }.scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
     let workDemand = Container.shared.embeddingWorkDemand()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)

@@ -114,6 +114,9 @@ extension Container: @retroactive AutoRegistering {
     userNotificationCenter.context(.test) { FakeUserNotificationCenter() }.scope(.cached)
 
     fileManager.context(.test) { FakeFileManager() }.scope(.cached)
+    databaseExportDirectory.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
+    // A test never writes to the real host Desktop, even when run in the Simulator.
+    simulatorHostDesktop.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
 
     submitSentryFeedback.context(.test) { [unowned self] in
       self.fakeSentryFeedbackCapture().submit
@@ -157,5 +160,14 @@ extension Container: @retroactive AutoRegistering {
       return ImagePipeline(configuration: configuration)
     }
     .scope(.cached)
+  }
+
+  // Swaps the on-device model for `embeddable`, and the contextual embedding for one built around it.
+  @discardableResult
+  func useEmbeddable(_ embeddable: some Embeddable) -> ContextualEmbedding {
+    nlContextualEmbedding.context(.test) { embeddable }
+    nlContextualEmbedding.reset(.scope)
+    contextualEmbedding.reset(.scope)
+    return contextualEmbedding()
   }
 }

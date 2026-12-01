@@ -15,7 +15,7 @@ final class CarPlayUpNext {
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.userSettings) private var userSettings
   @DynamicInjected(\.observatory) private var observatory
-  private static let log = Log.as("CarPlayUpNext")
+  private static let log = Log.as(LogSubsystem.CarPlay.upNext)
   private var observation: Task<Void, Never>?
   private var currentObservation: Task<Void, Never>?
   private var recommendationsObservation: Task<Void, Never>?

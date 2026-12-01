@@ -13,7 +13,7 @@ struct SentryLogHandlerTests {
   func readsLoggerReplacedAtStart() {
     let sdk = Container.shared.fakeSentrySDK()
     let placeholder = sdk.logger
-    let handler = SentryLogHandler(label: "PodHaven/LaunchTimeline")
+    let handler = SentryLogHandler(label: "App/LaunchTimeline")
     handler.log(
       event: LogEvent(
         level: .error,
@@ -44,7 +44,7 @@ struct SentryLogHandlerTests {
   @Test("MetricKit exit summaries forward only public aggregate fields")
   func forwardsOnlyPublicExitSummaryFields() throws {
     let logger = try #require(Container.shared.sentryLogger() as? FakeSentryLogger)
-    let handler = SentryLogHandler(label: "PodHaven/MetricKit")
+    let handler = SentryLogHandler(label: "App/MetricKit")
     handler.log(
       event: LogEvent(
         level: .critical,
@@ -81,10 +81,30 @@ struct SentryLogHandlerTests {
     #expect(record.attributes["buildNumber"] as? String == AppInfo.buildNumber)
   }
 
+  @Test("Exit summary fields forward only from the MetricKit logger")
+  func ignoresExitSummaryFieldsFromOtherSubsystems() throws {
+    let logger = try #require(Container.shared.sentryLogger() as? FakeSentryLogger)
+    SentryLogHandler(label: "Feed/MetricKit")
+      .log(
+        event: LogEvent(
+          level: .warning,
+          message: "same category, other subsystem",
+          metadata: ["metricKit.kind": "aggregate_exits", "appWatchdog": "2"],
+          source: "test",
+          file: #fileID,
+          function: #function,
+          line: #line
+        )
+      )
+    let record = try #require(logger.records.first)
+    #expect(record.attributes["metricKit.kind"] == nil)
+    #expect(record.attributes["metricKit.appWatchdog"] == nil)
+  }
+
   @Test("Layout-loop records forward their fields, bounded")
   func forwardsLayoutLoopFields() throws {
     let logger = try #require(Container.shared.sentryLogger() as? FakeSentryLogger)
-    let handler = SentryLogHandler(label: "PodHaven/Navigation")
+    let handler = SentryLogHandler(label: "App/Navigation")
     let geometries = [
       "1366.5x1024 safe(24,0,20,0)", "1366.5x974 safe(74,0,20,0)",
       "1366.5x1024 safe(24.5,0,20.5,0)", "1366.5x974 safe(74.5,0,20.5,0)",

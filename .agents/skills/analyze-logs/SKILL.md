@@ -32,7 +32,7 @@ PodHaven mirrors every swift-log entry to the unified log in Simulator, My Mac, 
 
 Only a `log stream --debug` running as the app logs gets `Debug` entries, most of PodHaven's: `log show`, on the live store or a `log collect` archive, never has them, and has `Info` entries only until the memory buffer rolls. So for a past failure, triage the file log with `log_summary.py`, then pull the same window with `log show --start/--end` for its OS events; to see PodHaven's debug entries among them, stream while the user reproduces.
 
-- Filter by process: `PodHaven` on the Simulator and My Mac alike. The extensions run as `PodHavenWidget`, `PodHavenShare`, and `PodHavenIntents`, and the last two log only here. Subsystems share no prefix: each is a `LogSubsystem` type's name, such as `Feed` or `Play`, `PodHaven` for `Log.as("…")` string loggers, or `PodHavenShare` for the share extension. A subsystem filter misses string loggers, in the file log too.
+- Filter by process: `PodHaven` on the Simulator and My Mac alike. The extensions run as `PodHavenWidget`, `PodHavenShare`, and `PodHavenIntents`, and the last two log only here. Subsystems share no prefix: each is a `LogSubsystem` type's name, such as `App`, `Feed`, or `Play`, `PodHaven` for the file log writer's own notices, or `PodHavenShare` for the share extension. Older builds logged some categories, such as `AppLauncher` and `SilenceProcessor`, under `PodHaven`, so filter their logs by category.
 - Levels remap: trace and debug to `Debug`, info to `Info`, notice to `Default`, warning and error to `Error`, and critical to `Fault`, so predicate on `messageType`.
 - Both commands hide `Debug` and `Info` without `--info --debug`.
 - Messages are public, never `<private>`.

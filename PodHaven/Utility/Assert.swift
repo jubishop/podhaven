@@ -2,7 +2,7 @@ import Logging
 import System
 
 enum Assert {
-  private static let log = Log.as("Assert", level: .critical)
+  private static let log = Log.as(LogSubsystem.App.assert)
 
   static func fatal(
     _ message: String,

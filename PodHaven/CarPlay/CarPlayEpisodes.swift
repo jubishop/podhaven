@@ -18,7 +18,7 @@ final class CarPlayEpisodes {
   @DynamicInjected(\.smartListRepo) private var smartListRepo
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.userSettings) private var userSettings
-  private static let log = Log.as("CarPlayEpisodes")
+  private static let log = Log.as(LogSubsystem.CarPlay.episodes)
   private var catalog = CarPlaySmartListHub.Content.loading
   private var definitions: [SmartList] = []
   private var counts: [SmartList.ID: Int] = [:]

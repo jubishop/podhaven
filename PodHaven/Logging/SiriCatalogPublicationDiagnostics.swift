@@ -35,7 +35,7 @@ struct SiriCatalogPublicationDiagnostics: Sendable {
 
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
 
-  private static let log = Log.as("SiriCatalogPublication")
+  private static let log = Log.as(LogSubsystem.Siri.catalogPublication)
   private static let slowThreshold: Duration = .seconds(1)
   private static let commitWarningInterval: Duration = .seconds(15 * 60)
 

@@ -63,7 +63,10 @@ struct SentryLogHandler: LogHandler {
       provider: metadataProvider,
       oneOff: event.metadata
     )
-    if category == "MetricKit", metadata["metricKit.kind"] == "aggregate_exits" {
+    let metricKit = LogSubsystem.App.metricKit
+    if subsystem == metricKit.subsystem, category == metricKit.category,
+      metadata["metricKit.kind"] == "aggregate_exits"
+    {
       for key in [
         "metricKit.kind", "metricKit.scope", "metricKit.periodStart", "metricKit.periodEnd",
         "metricKit.latestVersion", "metricKit.payloadBuild", "metricKit.multipleVersions",

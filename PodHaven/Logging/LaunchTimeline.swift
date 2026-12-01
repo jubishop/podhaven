@@ -64,7 +64,7 @@ struct LaunchTimeline: Sendable {
   private static let headerLimit = 2048
   private static let maximumFieldLength = 64
   private static let fileExtension = "launch"
-  private static let log = Log.as("LaunchTimeline")
+  private static let log = Log.as(LogSubsystem.App.launchTimeline)
 
   private struct Header: Codable {
     let pid: Int32

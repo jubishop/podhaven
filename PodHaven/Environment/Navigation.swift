@@ -21,13 +21,8 @@ extension Container {
   @ObservationIgnored @DynamicInjected(\.sheet) private var sheet
   @ObservationIgnored @DynamicInjected(\.userSettings) private var userSettings
 
-  @MainActor
-  protocol ManagingPath: AnyObject, Observable {
-    var path: [Destination] { get set }
-  }
-
   @MainActor @Observable
-  class PathManager: ManagingPath {
+  class PathManager {
     var path: [Destination] = [] {
       didSet {
         if path.count < oldValue.count {
@@ -36,10 +31,12 @@ extension Container {
       }
     }
 
-    private static let log = Log.as("Navigation")
+    private static let log = Log.as(LogSubsystem.App.navigation)
   }
 
-  private static let log = Log.as("Navigation")
+  private static let log = Log.as(LogSubsystem.App.navigation)
+
+  fileprivate init() {}
 
   // MARK: - Tab Management
 
@@ -297,7 +294,7 @@ extension Container {
   // deferred — the destination builder runs during the NavigationStack's
   // update pass, and writing the bound path mid-update is undefined behavior.
   // Color.clear rather than EmptyView because .task never fires on EmptyView.
-  private func deferredHubPop(_ manager: some ManagingPath, message: Logger.Message) -> some View {
+  private func deferredHubPop(_ manager: PathManager, message: Logger.Message) -> some View {
     Color.clear
       .task {
         Self.log.debug(message)
