@@ -28,7 +28,6 @@ import Testing
     Container.shared.mpRemoteCommandCenter() as! FakeMPRemoteCommandCenter
   }
   private var repo: FakeRepo { Container.shared.repo() as! FakeRepo }
-  private var sleeper: FakeSleeper { Container.shared.sleeper() as! FakeSleeper }
 
   init() async throws {
     stateManager.start()
@@ -150,8 +149,6 @@ import Testing
       currentTime: savedTime
     )
     let (otherEpisode, selectedEpisode) = try await Create.twoPodcastEpisodes()
-    // The superseded load ends its configuration backoff when cancelled.
-    sleeper.throwsOnCancellation(true)
     let inFlightLoad: Task<Void, any Error>?
     switch inFlight {
     case .idle:

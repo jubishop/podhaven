@@ -255,7 +255,9 @@ import Testing
       podcasts: [H.makeUnsavedRow(feedURL: fooFeed, iTunesID: ITunesPodcastID(1801))]
     )
 
-    try await H.fakeSleeper.waitForSleepRequests(count: 1)
+    try await H.fakeSleeper.waitForSleepRequests(
+      for: SearchRecommendationCollector.stableSourceDebounce
+    )
 
     let barSource = SearchRecommendationCollector.Source.search(query: "bar")
     collector.setActiveSource(barSource)
@@ -264,10 +266,10 @@ import Testing
       podcasts: [H.makeUnsavedRow(feedURL: barFeed, iTunesID: ITunesPodcastID(1802))]
     )
 
-    // Cancelling foo's task doesn't unblock its FakeSleeper continuation —
-    // wait for bar's sleep to also register so one advanceTime wakes both.
-    // foo's body should then see Task.isCancelled and bail before its action.
-    try await H.fakeSleeper.waitForSleepRequests(count: 2)
+    // Replacing foo cancelled its pending sleep, so the one left is bar's.
+    try await H.fakeSleeper.waitForSleepRequests(
+      for: SearchRecommendationCollector.stableSourceDebounce
+    )
     await H.fakeSleeper.advanceTime(by: SearchRecommendationCollector.stableSourceDebounce)
 
     try await Wait.until(

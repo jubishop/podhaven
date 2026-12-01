@@ -35,6 +35,11 @@ import UIKit
 
   private nonisolated static let purgeTaskName = "cachePurge"
 
+  // A launch's CacheManager creates the cache directory before any purge.
+  init() throws {
+    try fileManager.createDirectory(at: CacheManager.cacheDirectory)
+  }
+
   // MARK: - Background Scheduling Tests
 
   @Test("register installs a processing task handler and schedules the initial purge task")
@@ -242,7 +247,8 @@ import UIKit
         data: Data(count: Int(Double(cachePurger.cacheSizeLimit) * 0.3))
       )
     }
-    try await fakeSleeper.waitForSleepRequests(for: CachePurger.purgeDelay, count: 2)
+    // The second download's schedule re-arms the purge delay.
+    try await fakeSleeper.waitForRequestedSleeps(for: CachePurger.purgeDelay, count: 2)
     await fakeSleeper.advanceTime(by: CachePurger.purgeDelay)
 
     try await CacheHelpers.waitForCachedFileRemoved(olderCachedURL)
@@ -278,8 +284,7 @@ import UIKit
     #expect(renewedTask != expiredTask)
     #expect(application.hasActiveTask(identifier: renewedTask))
 
-    try await fakeSleeper.waitForSleepRequests(for: CachePurger.purgeDelay, count: 2)
-    await fakeSleeper.advanceTime(by: CachePurger.purgeDelay)
+    try await advancePastPurgeDelay()
 
     try await CacheHelpers.waitForCachedFileRemoved(olderCachedURL)
     try await waitForEnd(of: renewedTask)

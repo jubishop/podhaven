@@ -586,6 +586,7 @@ struct PodcastFeedTests {
   @Test("parsing with invalid feedURL throws error")
   func parseWithInvalidFeedURL() async throws {
     let url = URL(string: "file://invalid.url")!
+    await feedSession.respond(to: url, error: URLError(.fileDoesNotExist))
 
     await #expect(throws: (any Error).self) {
       try await PodcastFeed.parse(FeedURL(url))

@@ -32,6 +32,7 @@ import Testing
     try await RecommendationHelpers.embedEpisodes([podcastEpisode.episode])
     _ = try await RecommendationHelpers.startAndWaitForScores(for: [podcastEpisode.episode])
 
+    await FeedHelpers.failFetch(of: podcastEpisode.podcast.feedURL)
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
 
     viewModel.appear()
@@ -515,6 +516,7 @@ import Testing
         title: "Will Be Saved"
       )
     )
+    await FeedHelpers.failFetch(of: unsavedPodcastEpisode.unsavedPodcast.feedURL)
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(unsavedPodcastEpisode))
 
     viewModel.appear()

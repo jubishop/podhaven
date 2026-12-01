@@ -44,10 +44,21 @@ extension Container: @retroactive AutoRegistering {
     queue.context(.test) { FakeQueue(self.makeQueue()) }.scope(.cached)
     observatory.context(.test) { FakeObservatory(self.makeObservatory()) }.scope(.cached)
 
-    cacheManagerSession.context(.test) { FakeDataFetchable() }.scope(.cached)
-    iTunesServiceSession.context(.test) { FakeDataFetchable() }.scope(.cached)
-    podcastFeedSession.context(.test) { FakeDataFetchable() }.scope(.cached)
-    publisherTranscriptSession.context(.test) { FakeDataFetchable() }.scope(.cached)
+    // A request that no test configured fails the test instead of quietly succeeding.
+    let unconfiguredRequest: FakeDataFetchable.DataHandler = { url in
+      Issue.record("Request to unconfigured URL \(url)")
+      throw TestError.unconfiguredRequest(url)
+    }
+    cacheManagerSession.context(.test) { FakeDataFetchable(defaultHandler: unconfiguredRequest) }
+      .scope(.cached)
+    iTunesServiceSession.context(.test) { FakeDataFetchable(defaultHandler: unconfiguredRequest) }
+      .scope(.cached)
+    podcastFeedSession.context(.test) { FakeDataFetchable(defaultHandler: unconfiguredRequest) }
+      .scope(.cached)
+    publisherTranscriptSession.context(.test) {
+      FakeDataFetchable(defaultHandler: unconfiguredRequest)
+    }
+    .scope(.cached)
 
     notifications.context(.test) {
       { name in self.notifier().stream(for: name) }

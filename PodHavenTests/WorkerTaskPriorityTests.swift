@@ -18,13 +18,16 @@ struct WorkerTaskPriorityTests {
 
     var priority: TaskPriority { self == .feedRefresh ? .utility : .background }
 
-    func register() {
+    func register() throws {
       switch self {
       case .silenceAnalysis: Container.shared.silenceProcessor().register()
       case .transcription: Container.shared.transcriptionProcessor().register()
       case .embeddingComputation: Container.shared.embeddingProcessor().register()
       case .publisherTranscripts: Container.shared.publisherTranscriptProcessor().register()
-      case .cachePurge: Container.shared.cachePurger().register()
+      case .cachePurge:
+        // A launch's CacheManager creates the cache directory before any purge.
+        try Container.shared.fileManager().createDirectory(at: CacheManager.cacheDirectory)
+        Container.shared.cachePurger().register()
       case .feedRefresh: Container.shared.refreshScheduler().register()
       }
     }
@@ -38,7 +41,7 @@ struct WorkerTaskPriorityTests {
   func backgroundExecution(process: Process) async throws {
     _ = Container.shared.appDB()
     let fake = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-    process.register()
+    try process.register()
     let requests = ThreadSafe<[TaskPriority?]>([])
     Container.shared.taskPriority
       .context(.test) {

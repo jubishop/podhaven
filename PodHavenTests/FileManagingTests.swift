@@ -71,6 +71,89 @@ struct FileManagingTests {
     #expect(try fileManager.addedToDirectoryDate(for: destination).approximatelyEquals(Date()))
   }
 
+  enum Implementation: CaseIterable, Sendable {
+    case system
+    case fake
+
+    var fileManager: any FileManaging {
+      switch self {
+      case .system: FileManager.default
+      case .fake: FakeFileManager()
+      }
+    }
+  }
+
+  @Test(
+    "a move fails without replacing an existing destination or finding a missing source",
+    arguments: Implementation.allCases
+  )
+  func failedMoves(_ implementation: Implementation) throws {
+    let fileManager = implementation.fileManager
+    let directory = TestFiles.uniqueURL()
+    try fileManager.createDirectory(at: directory)
+    let source = directory.appendingPathComponent("source")
+    let destination = directory.appendingPathComponent("destination")
+    let missing = directory.appendingPathComponent("missing")
+    try fileManager.writeDataSynchronously(Data("source".utf8), to: source)
+    try fileManager.writeDataSynchronously(Data("destination".utf8), to: destination)
+
+    #expect {
+      try fileManager.moveItem(at: source, to: destination)
+    } throws: {
+      ($0 as? CocoaError)?.code == .fileWriteFileExists
+    }
+    #expect {
+      try fileManager.moveItem(at: missing, to: directory.appendingPathComponent("moved"))
+    } throws: {
+      ($0 as? CocoaError)?.code == .fileNoSuchFile && ErrorKit.isMissingFile($0)
+    }
+    #expect(try fileManager.readDataSynchronously(from: destination) == Data("destination".utf8))
+    #expect(try fileManager.readDataSynchronously(from: source) == Data("source".utf8))
+  }
+
+  @Test(
+    "a directory exists, and listing a missing one fails as missing",
+    arguments: Implementation.allCases
+  )
+  func directoryExistenceAndMissingListing(_ implementation: Implementation) throws {
+    let fileManager = implementation.fileManager
+    let directory = TestFiles.uniqueURL()
+    try fileManager.createDirectory(at: directory)
+
+    #expect(fileManager.fileExists(at: directory))
+    #expect(try fileManager.contentsOfDirectory(at: directory).isEmpty)
+    #expect {
+      try fileManager.contentsOfDirectory(at: directory.appendingPathComponent("missing"))
+    } throws: {
+      ($0 as? CocoaError)?.code == .fileReadNoSuchFile && ErrorKit.isMissingFile($0)
+    }
+  }
+
+  @Test(
+    "listing or removing a directory leaves a sibling whose name extends it alone",
+    arguments: Implementation.allCases
+  )
+  func siblingWithLongerName(_ implementation: Implementation) throws {
+    let fileManager = implementation.fileManager
+    let root = TestFiles.uniqueURL()
+    let directory = root.appendingPathComponent("dir")
+    let sibling = root.appendingPathComponent("dir2")
+    try fileManager.createDirectory(at: directory)
+    try fileManager.createDirectory(at: sibling)
+    let file = directory.appendingPathComponent("file")
+    let siblingFile = sibling.appendingPathComponent("file")
+    try fileManager.writeDataSynchronously(Data("file".utf8), to: file)
+    try fileManager.writeDataSynchronously(Data("sibling".utf8), to: siblingFile)
+
+    #expect(try fileManager.contentsOfDirectory(at: directory).map(\.lastPathComponent) == ["file"])
+    try fileManager.removeItem(at: directory)
+
+    #expect(!fileManager.fileExists(at: directory))
+    #expect(!fileManager.fileExists(at: file))
+    #expect(try fileManager.readDataSynchronously(from: siblingFile) == Data("sibling".utf8))
+    #expect(try fileManager.contentsOfDirectory(at: root).map(\.lastPathComponent) == ["dir2"])
+  }
+
   private func write(_ data: Data, to url: URL, using method: WriteMethod) async throws {
     switch method {
     case .asynchronous:

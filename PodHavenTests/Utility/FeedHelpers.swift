@@ -1,0 +1,15 @@
+// Copyright Justin Bishop, 2026
+
+import FactoryKit
+import Foundation
+
+@testable import PodHaven
+
+enum FeedHelpers {
+  // Fails fetches of `feedURL` as an unreachable host would. Saving an unsaved
+  // episode first fetches its whole series and, when that fails, saves it alone.
+  static func failFetch(of feedURL: FeedURL) async {
+    let session = Container.shared.podcastFeedSession() as! FakeDataFetchable
+    await session.respond(to: feedURL.rawValue, error: URLError(.cannotFindHost))
+  }
+}

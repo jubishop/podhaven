@@ -13,4 +13,5 @@ enum TestError: Error {
   case fileNotFound(URL)
   case notificationAuthorizationFailed
   case simulatedFailure
+  case unconfiguredRequest(URL)
 }

@@ -129,6 +129,27 @@ import Testing
     #expect(try await fileManager.readData(from: sharedURL.rawValue) == originalData)
   }
 
+  @Test("download finalization replaces an unreferenced file at the cache path")
+  func downloadFinalizationReplacesOrphanCacheFile() async throws {
+    let mediaURL = MediaURL(try #require(URL(string: "https://example.com/orphaned-download.mp3")))
+    let podcastEpisode = try await Create.podcastEpisode(
+      try Create.unsavedEpisode(mediaURL: mediaURL)
+    )
+    // A finalization whose transaction rolled back after its move leaves such a file.
+    let orphanURL = CacheManager.resolveCachedFilepath(
+      for: "\(mediaURL.rawValue.hash(to: 12)).mp3"
+    )
+    try await fileManager.writeData(Data("orphaned download".utf8), to: orphanURL.rawValue)
+
+    let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
+    let downloadedData = Data("fresh download".utf8)
+    try await CacheHelpers.simulateBackgroundFinish(taskID, data: downloadedData)
+    try await CacheHelpers.waitForNotDownloading(podcastEpisode.id)
+
+    #expect(try await repo.episode(podcastEpisode.id)?.cachedURL == orphanURL)
+    #expect(try await fileManager.readData(from: orphanURL.rawValue) == downloadedData)
+  }
+
   @Test("failed stale finalization preserves a shared file and replacement claim")
   func failedStaleFinalizationPreservesSharedFileAndReplacementClaim() async throws {
     enum ValidationFailure: Error, Sendable { case failed }

@@ -269,6 +269,7 @@ import Testing
         currentTime: CMTime.seconds(42)
       )
     )
+    await FeedHelpers.failFetch(of: unsavedPodcastEpisode.unsavedPodcast.feedURL)
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(unsavedPodcastEpisode))
 
     viewModel.appear()
