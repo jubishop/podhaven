@@ -67,7 +67,7 @@ take precedence over this block and the foundation pages wherever they differ.
 - Prefer `@DynamicInjected` where possible, otherwise just use `Container.shared`, but never pass a Factory around as a parameter.
 
 ## Errors and Logging
-- Log with `ErrorKit` formatting at the appropriate level; use static `Logger`s from `Log.as`.
+- Log with `ErrorKit` formatting at the appropriate level; use static `Logger`s from `Log.as(LogSubsystem…)`.
 - Catch where the code can recover, present a failure, or finish an operation that cannot propagate errors. Otherwise, propagate.
 - Add useful local context without hiding the failure. Never turn an error into a value that could be mistaken for success. Ensure errors are logged before they stop propagating, except for the silent cancellation checks and sleeps allowed below.
 - Keep `do`/`catch` around `try` calls only.

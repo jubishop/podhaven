@@ -15,7 +15,7 @@ final class CarPlaySelection {
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
-  private static let log = Log.as("CarPlaySelection")
+  private static let log = Log.as(LogSubsystem.CarPlay.selection)
   private enum ConnectionState { case connected, disconnected }
   private var connectionState = ConnectionState.disconnected
   private let handoff = PlaybackHandoff<Void>(failure: ())

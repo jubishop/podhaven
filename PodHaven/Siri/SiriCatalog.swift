@@ -296,7 +296,7 @@ struct SiriCatalogFile: Sendable {
   private let replaceContents: @Sendable (Data, URL) throws -> Void
   private let stageContents: @Sendable (Data, URL) async throws -> Void
   static let maximumBytes = 32 * 1024 * 1024
-  private static let log = Log.as("SiriCatalogFile")
+  private static let log = Log.as(LogSubsystem.Siri.catalogFile)
 
   // Staging writes through `replaceContents` unless `stageContents` replaces it.
   init(

@@ -40,7 +40,7 @@ def verify(logs, source, run):
     row = rows[0]
     message = row["message"]
     assert row["severity"] == "warn" and row["category"] == "SiriCatalogPublication"
-    assert row["subsystem"] == "PodHaven" and row["diagnostic-run"] == run
+    assert row["subsystem"] == "Siri" and row["diagnostic-run"] == run
     assert 0 < len(message.encode()) <= 512, "Unbounded publication summary"
     match = re.fullmatch("siriCatalogPublication " + " ".join(key + r"=(\S+)" for key in KEYS), message)
     assert match, f"Unexpected publication summary: {message}"

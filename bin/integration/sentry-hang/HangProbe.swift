@@ -109,7 +109,7 @@ private struct LayoutLoopStack: UIViewControllerRepresentable {
 
 @main
 struct HangProbe: App {
-  nonisolated private static let log = Log.as("ControlledHangProbe")
+  nonisolated private static let log = Log.as(LogSubsystem.App.main)
   // The hang outlasts the Sentry log batch's flush timeout and its delivery, and the background
   // write outlasts the hang, so it is still pending when the recovered event is captured.
   nonisolated private static let foregroundHangSeconds: TimeInterval = 20

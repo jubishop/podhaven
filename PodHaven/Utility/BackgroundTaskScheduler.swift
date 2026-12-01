@@ -71,7 +71,7 @@ struct BackgroundTaskScheduler: Sendable {
   @DynamicInjected(\.backgroundTaskRegistrationStates) private var registrationStates
   @DynamicInjected(\.taskPriority) private var taskPriority
 
-  private static let log = Log.as("BackgroundTaskScheduler")
+  private static let log = Log.as(LogSubsystem.App.backgroundTaskScheduler)
 
   private let identifier: String
   private let cadence: Duration

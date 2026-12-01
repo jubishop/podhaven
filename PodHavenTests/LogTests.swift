@@ -12,4 +12,11 @@ class LogTests {
     #expect(appDBEnum.subsystem == "Database")
     #expect(appDBEnum.category == "appDB")
   }
+
+  @Test("named categories keep their names and levels under their subsystem")
+  func namedCategories() {
+    #expect(Log.as(LogSubsystem.Play.silenceProcessor).label == "Play/SilenceProcessor")
+    #expect(Log.as(LogSubsystem.App.assert).logLevel == .critical)
+    #expect(Log.as(LogSubsystem.App.appLauncher).logLevel == .debug)
+  }
 }

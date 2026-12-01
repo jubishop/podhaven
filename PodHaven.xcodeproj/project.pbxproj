@@ -203,6 +203,7 @@
 				Logging/LogCategorizable.swift,
 				Logging/Logger.swift,
 				Logging/LogKit.swift,
+				Logging/LogSubsystem.swift,
 				Utility/Assert.swift,
 				Siri/SiriCatalog.swift,
 				Siri/SiriMediaIntentHandler.swift,

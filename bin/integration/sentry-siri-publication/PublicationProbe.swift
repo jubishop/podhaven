@@ -111,7 +111,7 @@ struct PublicationProbe: App {
         AppLauncher.fileLogHandlers(label: label) + [SentryLogHandler(label: label)]
       )
     }
-    Log.as("ControlledPublicationProbe").debug("controlled session ready run=\(run)")
+    Log.as(LogSubsystem.App.main).debug("controlled session ready run=\(run)")
   }
 
   var body: some Scene {

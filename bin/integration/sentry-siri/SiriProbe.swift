@@ -25,7 +25,7 @@ private struct SlowReadHandle: SiriCatalogReadHandle {
 
 @main
 struct SiriProbe: App {
-  nonisolated private static let log = Log.as("ControlledSiriProbe")
+  nonisolated private static let log = Log.as(LogSubsystem.App.main)
   private let run = ProcessInfo.processInfo.environment["PODHAVEN_SIRI_RUN"] ?? UUID().uuidString
 
   init() {

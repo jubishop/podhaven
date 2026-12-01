@@ -22,7 +22,7 @@ ROW = {
                "openMs=37 appState=inactive suppressed=0",
     "severity": "warn",
     "category": "SiriCatalogPublication",
-    "subsystem": "PodHaven",
+    "subsystem": "Siri",
     "version": "1.4.2",
     "buildNumber": "590",
     "gitCommitHash": "abc1234",

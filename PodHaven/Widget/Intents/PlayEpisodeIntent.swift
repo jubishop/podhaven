@@ -18,7 +18,7 @@ struct PlayEpisodeIntent: AudioPlaybackIntent {
     self.episodeID = Int(episodeID)
   }
 
-  private static let log = Log.as("PlayEpisodeIntent")
+  private static let log = Log.as(LogSubsystem.Widget.playEpisodeIntent)
 
   func perform() async throws -> some IntentResult {
     #if !WIDGET_EXTENSION

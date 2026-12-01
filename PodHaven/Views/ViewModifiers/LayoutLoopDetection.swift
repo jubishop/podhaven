@@ -51,7 +51,7 @@ final class LayoutLoopDetector {
   static let changeThreshold = 20
   private static let retainedGeometries = 4
 
-  private static let log = Log.as("Navigation")
+  private static let log = Log.as(LogSubsystem.App.navigation)
 
   private var turn = Turn.idle
 

@@ -16,7 +16,7 @@ struct SentryEventProcessor: Sendable {
     var podcastDetailPerformanceDiagnostics
   @DynamicInjected(\.processActivationDiagnostics) private var processActivationDiagnostics
 
-  private static let log = Log.as("SentryEventProcessor")
+  private static let log = Log.as(LogSubsystem.App.sentryEventProcessor)
 
   // Sentry keeps this MetricKit slug private, so the serialized mechanism
   // string is the only API available to event processors.

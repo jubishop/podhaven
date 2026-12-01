@@ -40,7 +40,7 @@ import UIKit
           try db.execute(sql: "INSERT INTO probeTest DEFAULT VALUES")
           return .commit
         }
-        return sink.captured().filter { $0.label == "PodHaven/WriteProbe" }
+        return sink.captured().filter { $0.label == "Database/WriteProbe" }
       }
     }
   }
@@ -107,7 +107,7 @@ import UIKit
           AppInfo.environment = .appStore
           return .commit
         }
-        return sink.captured().filter { $0.label == "PodHaven/WriteProbe" }
+        return sink.captured().filter { $0.label == "Database/WriteProbe" }
       }
     }
     #expect(logs.isEmpty)

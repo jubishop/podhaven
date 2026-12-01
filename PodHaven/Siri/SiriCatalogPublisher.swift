@@ -109,7 +109,7 @@ final class SiriCatalogPublisher: TransactionObserver, Sendable {
   private let reader: any DatabaseReader
   private let status: ThreadSafe<Status>
   private let finishObserver: FinishObserver
-  private static let log = Log.as("SiriCatalogPublisher")
+  private static let log = Log.as(LogSubsystem.Siri.catalogPublisher)
 
   init(file: SiriCatalogFile, reader: any DatabaseReader) {
     let status = ThreadSafe(Status())

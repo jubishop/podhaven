@@ -16,7 +16,7 @@ extension Container {
 actor SilenceProcessor {
   @DynamicInjected(\.taskPriority) private var taskPriority
 
-  private static let log = Log.as("SilenceProcessor")
+  private static let log = Log.as(LogSubsystem.Play.silenceProcessor)
   private let store = Container.shared.silenceStore()
   private let state = Container.shared.sharedState()
   private let settings = Container.shared.userSettings()

@@ -14,7 +14,7 @@ extension Container {
 @Observable @MainActor class Sheet {
   var config: SheetConfig?
 
-  fileprivate static let log = Log.as("Sheet")
+  fileprivate static let log = Log.as(LogSubsystem.App.sheet)
 
   fileprivate init() {}
 

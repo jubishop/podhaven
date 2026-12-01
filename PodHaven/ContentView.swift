@@ -8,7 +8,7 @@ struct ContentView: View {
   @DynamicInjected(\.processActivationDiagnostics) private var processActivationDiagnostics
   @DynamicInjected(\.userSettings) private var userSettings
 
-  private static let log = Log.as("ContentView")
+  private static let log = Log.as(LogSubsystem.App.contentView)
 
   private let playBarViewModel = PlayBarViewModel()
 

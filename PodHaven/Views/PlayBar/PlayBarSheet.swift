@@ -404,7 +404,7 @@ private struct PlaybackMetaLabelStyle: ViewModifier {
 
 #if DEBUG
 struct PlayBarSheetPreview: View {
-  private static let log = Log.as("PlayBarSheetPreview")
+  private static let log = Log.as(LogSubsystem.PlayBar.sheetPreview)
   private var sharedState: SharedState { Container.shared.sharedState() }
 
   let status: PlaybackStatus

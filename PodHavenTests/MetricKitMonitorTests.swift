@@ -62,7 +62,7 @@ struct MetricKitMonitorTests {
             backgroundExitCounts: BackgroundExitCounts(normalAppExit: 4)
           )
         )
-      let captured = sink.captured().filter { $0.label == "PodHaven/MetricKit" }
+      let captured = sink.captured().filter { $0.label == "App/MetricKit" }
       #expect(captured.count == 2)
       #expect(
         captured.contains {
