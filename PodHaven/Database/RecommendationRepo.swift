@@ -180,6 +180,15 @@ struct RecommendationRepo: Recommending {
     }
   }
 
+  func candidateEpisodes(for episodeIDs: [Episode.ID]) async throws -> [CandidateEpisode] {
+    guard !episodeIDs.isEmpty else { return [] }
+    return try await reader.read { db in
+      try CandidateEpisode
+        .filter(episodeIDs.contains(Episode.Columns.id))
+        .fetchAll(db)
+    }
+  }
+
   // Single-pass corpus scan: accumulates `sum` (for the mean) and
   // `outerSum = Σ xᵀx` simultaneously, then recovers the covariance via the
   // identity `Cov = outerSum/N - μμᵀ`. Skips the outer-product accumulation
