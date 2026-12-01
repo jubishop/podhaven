@@ -1,0 +1,371 @@
+"""Run bin/simulator-check in a disposable checkout with fake xcodebuild and simctl."""
+
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import hang_guard
+import service_guard
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "bin"))
+from _worktrees import xcode_hash
+
+STALE = "1" * 32
+LIVE = "2" * 32
+IOS = "com.apple.CoreSimulator.SimRuntime.iOS-27-0"
+RUNTIMES = [
+    {"identifier": "com.apple.CoreSimulator.SimRuntime.watchOS-12-0", "platform": "watchOS", "version": "12.0",
+     "isAvailable": True, "supportedDeviceTypes": []},
+    {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-28-0", "platform": "iOS", "version": "28.0",
+     "isAvailable": False, "supportedDeviceTypes": []},
+    {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-9-3", "platform": "iOS", "version": "9.3",
+     "isAvailable": True, "supportedDeviceTypes": [
+         {"name": "iPhone 6s", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-6s",
+          "productFamily": "iPhone"}]},
+    {"identifier": IOS, "platform": "iOS", "version": "27.0", "isAvailable": True, "supportedDeviceTypes": [
+        {"name": "iPad Pro 13-inch (M5)", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5",
+         "productFamily": "iPad"},
+        {"name": "iPhone 18 Pro", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro",
+         "productFamily": "iPhone"},
+        {"name": "iPhone 17", "identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
+         "productFamily": "iPhone"}]},
+]
+FAKE = r'''
+import json, os, pathlib, plistlib, signal, sys, uuid
+name = pathlib.Path(sys.argv[0]).name
+args = sys.argv[1:]
+base = pathlib.Path(os.environ["SIMULATOR_CHECK_FIXTURE"])
+with (base / "events").open("a") as stream:
+    stream.write(json.dumps([name, args, {"SDKROOT": os.environ.get("SDKROOT"),
+                                          "slot": os.environ.get("PODHAVEN_VALIDATION_SLOT")}]) + "\n")
+registry = base / "devices.json"
+devices = json.loads(registry.read_text())
+outcome = os.environ.get("TEST_OUTCOME", "passed")
+
+
+def device(udid):
+    return next(entry for entry in devices if entry["udid"] == udid)
+
+
+def save():
+    registry.write_text(json.dumps(devices))
+
+
+if name == "xcrun" and args[:3] == ["simctl", "list", "runtimes"]:
+    print(json.dumps({"runtimes": json.loads((base / "runtimes.json").read_text())}))
+elif name == "xcrun" and args[:3] == ["simctl", "list", "devices"]:
+    grouped = {}
+    for entry in devices:
+        grouped.setdefault(entry["runtime"], []).append({key: entry[key] for key in ("name", "udid", "state")})
+    print(json.dumps({"devices": grouped}))
+elif name == "xcrun" and args[:2] == ["simctl", "create"]:
+    udid = str(uuid.uuid4()).upper()
+    devices.append({"name": args[2], "udid": udid, "type": args[3], "runtime": args[4], "state": "Shutdown",
+                    "apps": []})
+    save()
+    print(udid)
+elif name == "xcrun" and args[:2] == ["simctl", "boot"]:
+    device(args[2])["state"] = "Booted"
+    save()
+elif name == "xcrun" and args[:2] == ["simctl", "bootstatus"]:
+    assert device(args[2])["state"] == "Booted"
+elif name == "xcrun" and args[:2] == ["simctl", "install"]:
+    assert pathlib.Path(args[3]).is_dir(), args[3]
+    device(args[2])["apps"].append(pathlib.Path(args[3]).name)
+    save()
+elif name == "xcrun" and args[:2] == ["simctl", "shutdown"]:
+    if device(args[2])["state"] != "Booted":
+        sys.exit("Unable to shutdown device in current state: Shutdown")
+    device(args[2])["state"] = "Shutdown"
+    save()
+elif name == "xcrun" and args[:2] == ["simctl", "delete"]:
+    devices.remove(device(args[2]))
+    save()
+elif name == "xcodebuild":
+    print("Command line invocation:")
+    action = args[0]
+    derived = pathlib.Path(args[args.index("-derivedDataPath") + 1])
+    udid = args[args.index("-destination") + 1].removeprefix("id=")
+    if action == "build-for-testing":
+        project = pathlib.Path(args[args.index("-project") + 1])
+        objects = plistlib.loads((project / "project.pbxproj").read_bytes())["objects"]
+        (base / "driver-project.json").write_text(json.dumps({
+            "sources": sorted(path.name for path in (project.parent / "SimulatorCheck").iterdir()),
+            "productTypes": [entry["productType"] for entry in objects.values() if "productType" in entry],
+            "deploymentTargets": [entry["buildSettings"]["IPHONEOS_DEPLOYMENT_TARGET"] for entry in objects.values()
+                                  if "IPHONEOS_DEPLOYMENT_TARGET" in entry.get("buildSettings", {})]}))
+        if os.environ.get("TEST_FAIL") == "driver":
+            print("HubCheck.swift:3:5: error: cannot find 'app' in scope")
+            sys.exit(65)
+        (derived / "Build/Products/Debug-iphonesimulator/SimulatorCheck-Runner.app").mkdir(parents=True)
+    elif action == "build":
+        if os.environ.get("TEST_FAIL") == "app":
+            print("PodHaven/App.swift:1:1: error: no such module 'GRDB'")
+            sys.exit(65)
+        (derived / "Build/Products/Development-iphonesimulator/PodHaven.app").mkdir(parents=True)
+    elif action == "test-without-building":
+        assert device(udid)["state"] == "Booted" and "PodHaven.app" in device(udid)["apps"]
+        if outcome == "hang":
+            with open(base / "started", "w") as started:
+                started.write("started")
+            signal.pause()
+        if outcome == "no-bundle":
+            print("Testing failed: Early unexpected exit, operation never finished bootstrapping")
+            print("xcodebuild: error: The test runner exited before it could start.")
+            sys.exit(65)
+        bundle = pathlib.Path(args[args.index("-resultBundlePath") + 1])
+        bundle.mkdir()
+        shots = [("01-hub", False), ("01-hub", False)]
+        summary = {"result": "Passed", "totalTestCount": 1, "passedTests": 1, "failedTests": 0, "testFailures": []}
+        if outcome == "failed":
+            shots = [("01-hub", False), ("Screenshot at failure", True)]
+            summary.update(result="Failed", passedTests=0, failedTests=1, testFailures=[
+                {"testName": "testHub()", "targetName": "SimulatorCheck", "failureText": "XCTAssertTrue failed"}])
+        elif outcome == "empty":
+            shots = []
+            summary.update(totalTestCount=0, passedTests=0)
+        (bundle / "summary.json").write_text(json.dumps(summary))
+        (bundle / "shots.json").write_text(json.dumps(shots))
+        sys.exit(65 if outcome == "failed" else 0)
+elif name == "xcrun" and args[:4] == ["xcresulttool", "get", "test-results", "summary"]:
+    print((pathlib.Path(args[args.index("--path") + 1]) / "summary.json").read_text())
+elif name == "xcrun" and args[:2] == ["xcresulttool", "export"]:
+    bundle = pathlib.Path(args[args.index("--path") + 1])
+    output = pathlib.Path(args[args.index("--output-path") + 1])
+    attachments = []
+    for index, (shot, failure) in enumerate(json.loads((bundle / "shots.json").read_text())):
+        exported = str(uuid.uuid4()).upper() + ".png"
+        (output / exported).write_bytes(b"png " + shot.encode())
+        attachments.append({"exportedFileName": exported, "isAssociatedWithFailure": failure, "timestamp": index,
+                            "suggestedHumanReadableName": f"{shot}_0_{str(uuid.uuid4()).upper()}.png"})
+    (output / "manifest.json").write_text(json.dumps(
+        [{"testIdentifier": "SimulatorCheck/testHub()", "attachments": attachments}] if attachments else []))
+else:
+    sys.exit(f"unexpected {name} {args}")
+'''
+
+
+class SimulatorCheckTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="podhaven simulator check ")
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        self.repo = self.base / "checkout"
+        self.home = self.base / "home"
+        self.home.mkdir()
+        (self.repo / "bin").mkdir(parents=True)
+        for name in ("simulator-check", "_validation_slot.py", "_worktrees.py", "_knowledge.py"):
+            shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
+        (self.repo / ".gitignore").write_text(".cache/\n")
+        commands = self.base / "commands"
+        commands.mkdir()
+        for name in ("xcodebuild", "xcrun"):
+            (commands / name).write_text(f"#!{sys.executable}\n{FAKE}")
+            (commands / name).chmod(0o755)
+        (self.base / "runtimes.json").write_text(json.dumps(RUNTIMES))
+        self.mine = {"name": "iPhone 17 (mine)", "udid": "MINE", "runtime": IOS, "state": "Booted", "apps": []}
+        self.write_devices([self.mine])
+        self.driver = self.base / "driver/HubCheck.swift"
+        self.driver.parent.mkdir()
+        self.driver.write_text("import XCTest\n")
+        self.env = {key: value for key, value in os.environ.items()
+                    if not key.startswith(("GIT_", "PODHAVEN_", "TEST_"))}
+        self.env.update(PATH=str(commands) + os.pathsep + os.environ["PATH"], HOME=str(self.home),
+                        SIMULATOR_CHECK_FIXTURE=str(self.base), SDKROOT="iphoneos", GIT_CONFIG_NOSYSTEM="1",
+                        GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1")
+        self.git("init", "--quiet", "--initial-branch=main")
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+                 "commit", "--quiet", "-m", "fixture")
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def write_devices(self, devices):
+        (self.base / "devices.json").write_text(json.dumps(devices))
+
+    def devices(self):
+        return json.loads((self.base / "devices.json").read_text())
+
+    def events(self):
+        path = self.base / "events"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def command(self, *args):
+        return [sys.executable, str(self.repo / "bin/simulator-check"), *map(str, args)]
+
+    def check(self, *args, **env):
+        return hang_guard.run(self.command(*(args or (self.driver,))), cwd=self.base, env={**self.env, **env},
+                              capture_output=True, text=True)
+
+    def work_root(self):
+        return self.home / ".cache/podhaven/simulator-check"
+
+    def assert_left_nothing_behind(self):
+        self.assertEqual(self.devices(), [self.mine])
+        self.assertEqual([path.name for path in self.work_root().iterdir()], [".sweep.lock"])
+
+    def steps(self):
+        return [" ".join(args[:2]) if name == "xcrun" else args[0] for name, args, _ in self.events()]
+
+    def test_passing_driver_prints_its_result_and_screenshots_and_leaves_nothing_behind(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.steps(), [
+            "simctl list", "simctl list", "simctl create", "build-for-testing", "build", "simctl boot",
+            "simctl bootstatus", "simctl install", "test-without-building", "xcresulttool get",
+            "xcresulttool export", "simctl shutdown", "simctl delete"])
+        events = {args[0]: (args, environment) for name, args, environment in self.events() if name == "xcodebuild"}
+        udid = next(args[2] for name, args, _ in self.events() if args[:2] == ["simctl", "delete"])
+        packages = (self.home / "Library/Developer/Xcode/DerivedData"
+                    / ("PodHaven-" + xcode_hash(self.repo / "PodHaven.xcodeproj")) / "SourcePackages")
+        app, environment = events["build"]
+        self.assertEqual(app[app.index("-project") + 1], str(self.repo / "PodHaven.xcodeproj"))
+        self.assertEqual(app[app.index("-configuration") + 1], "Development")
+        self.assertEqual(app[app.index("-clonedSourcePackagesDirPath") + 1], str(packages))
+        self.assertNotIn("CODE_SIGNING_ALLOWED=NO", app)
+        for args, environment in events.values():
+            self.assertIn("-hideShellScriptEnvironment", args)
+            self.assertEqual(args[args.index("-destination") + 1], "id=" + udid)
+            self.assertTrue(args[args.index("-derivedDataPath") + 1].startswith(str(self.work_root()) + "/"))
+            self.assertIsNone(environment["SDKROOT"])
+            self.assertTrue(environment["slot"].endswith("/.cache/podhaven/validation-slot-1.lock"))
+        test = events["test-without-building"][0]
+        self.assertEqual(test[test.index("-parallel-testing-enabled") + 1], "NO")
+        created = next(args for name, args, _ in self.events() if args[:2] == ["simctl", "create"])
+        self.assertEqual(created[3:], ["com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", IOS])
+        self.assertEqual(json.loads((self.base / "driver-project.json").read_text()), {
+            "sources": ["HubCheck.swift"], "productTypes": ["com.apple.product-type.bundle.ui-testing"],
+            "deploymentTargets": ["27.0"]})
+        self.assert_left_nothing_behind()
+        evidence = Path(test[test.index("-resultBundlePath") + 1]).parent
+        self.assertEqual(evidence.parent, self.repo / ".cache/simulator-check")
+        shots = [evidence / "attachments/01-hub.png", evidence / "attachments/01-hub-2.png"]
+        self.assertEqual(set((evidence / "attachments").iterdir()), set(shots))
+        self.assertEqual(result.stdout.splitlines()[-6:], [
+            "Simulator check passed: 1 of 1 tests passed.", "Attachments:", *(f"  {shot}" for shot in shots),
+            f"Log: {evidence / 'test.log'}", f"Result: {evidence / 'result.json'}"])
+        report = json.loads((evidence / "result.json").read_text())
+        self.assertEqual({key: report[key] for key in ("result", "device", "runtime", "revision", "cleanCheckout")},
+                         {"result": "passed", "device": "iPhone 18 Pro", "runtime": "27.0",
+                          "revision": self.git("rev-parse", "HEAD"), "cleanCheckout": True})
+        self.assertEqual([attachment["path"] for attachment in report["attachments"]], [str(shot) for shot in shots])
+
+    def test_failing_driver_prints_its_failures_and_still_exports_screenshots(self):
+        result = self.check(TEST_OUTCOME="failed")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Simulator check failed: 0 of 1 tests passed.\n  testHub(): XCTAssertTrue failed\n",
+                      result.stdout)
+        evidence = next((self.repo / ".cache/simulator-check").iterdir())
+        failure = evidence / "attachments/Screenshot at failure.png"
+        self.assertIn(f"  {failure}\n", result.stdout)
+        report = json.loads((evidence / "result.json").read_text())
+        self.assertEqual([attachment["failure"] for attachment in report["attachments"]], [False, True])
+        self.assert_left_nothing_behind()
+
+    def test_driver_that_runs_no_tests_fails(self):
+        result = self.check(TEST_OUTCOME="empty")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Simulator check failed: 0 of 0 tests passed.", result.stdout)
+        self.assert_left_nothing_behind()
+
+    def test_driver_that_never_starts_reports_the_test_log_errors(self):
+        result = self.check(TEST_OUTCOME="no-bundle")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Simulator check failed: the driver did not run.\n"
+                      "  xcodebuild: error: The test runner exited before it could start.\n", result.stdout)
+        self.assert_left_nothing_behind()
+
+    def test_build_failure_stops_before_booting_and_cleans_up(self):
+        for failure, message, steps in (
+                ("driver", "  HubCheck.swift:3:5: error: cannot find 'app' in scope", ["build-for-testing"]),
+                ("app", "  PodHaven/App.swift:1:1: error: no such module 'GRDB'", ["build-for-testing", "build"])):
+            with self.subTest(failure):
+                (self.base / "events").unlink(missing_ok=True)
+                result = self.check(TEST_FAIL=failure)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"Simulator check failed: the {failure} build failed.\n{message}\n", result.stdout)
+                self.assertEqual(self.steps(), ["simctl list", "simctl list", "simctl create", *steps,
+                                                "simctl shutdown", "simctl delete"])
+                self.assert_left_nothing_behind()
+
+    def test_chooses_the_requested_iphone_on_the_newest_available_ios_runtime(self):
+        result = self.check(self.driver, "--device-type", "iPhone 17")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        created = next(args for name, args, _ in self.events() if args[:2] == ["simctl", "create"])
+        self.assertEqual(created[3:], ["com.apple.CoreSimulator.SimDeviceType.iPhone-17", IOS])
+        udid = next(args[2] for name, args, _ in self.events() if args[:2] == ["simctl", "delete"])
+        self.assertIn(f"Created the Simulator {udid}: iPhone 17, iOS 27.0\n", result.stdout)
+
+    def test_rejects_an_unknown_device_type_or_driver_before_creating_a_simulator(self):
+        result = self.check(self.driver, "--device-type", "iPhone 6s")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("iOS 27.0 has no iPhone Simulator named 'iPhone 6s'; choose one of: iPhone 18 Pro, iPhone 17",
+                      result.stderr)
+        self.driver.with_suffix(".txt").write_text("")
+        for driver in (self.driver.with_suffix(".txt"), self.base / "missing.swift"):
+            with self.subTest(driver=driver.name):
+                result = self.check(driver)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("is not a Swift file", result.stderr)
+        self.assertEqual(self.steps(), ["simctl list"])
+        self.assertEqual(self.devices(), [self.mine])
+
+    def test_removes_what_interrupted_runs_left_and_keeps_live_runs(self):
+        root = self.work_root()
+        for run in (STALE, LIVE):
+            (root / run / "DerivedData").mkdir(parents=True)
+            (root / f"{run}.lock").write_text("")
+        live = (root / f"{LIVE}.lock").open("a")
+        self.addCleanup(live.close)
+        fcntl.flock(live, fcntl.LOCK_EX)
+        orphan = "3" * 32
+        stale = [{"name": f"PodHaven simulator-check {run}", "udid": run.upper(), "runtime": IOS, "state": state,
+                  "apps": []} for run, state in ((STALE, "Booted"), (orphan, "Shutdown"))]
+        kept = {"name": f"PodHaven simulator-check {LIVE}", "udid": "LIVE", "runtime": IOS, "state": "Booted",
+                "apps": []}
+        self.write_devices([self.mine, *stale, kept])
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.devices(), [self.mine, kept])
+        self.assertEqual(sorted(path.name for path in root.iterdir()), [".sweep.lock", LIVE, f"{LIVE}.lock"])
+
+    def test_interrupted_run_deletes_its_simulator_and_build_output(self):
+        # The fake test run opens this pipe once it runs, and the open waits for this test to read it.
+        os.mkfifo(self.base / "started")
+        process = hang_guard.start(self.command(self.driver), cwd=self.base, env={**self.env, "TEST_OUTCOME": "hang"},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(hang_guard.stop, process)
+        with open(self.base / "started") as started:
+            self.assertEqual(started.read(), "started")
+        process.send_signal(signal.SIGTERM)
+        stdout, stderr = hang_guard.finish(process)
+        self.assertEqual(process.returncode, 128 + signal.SIGTERM, stdout + stderr)
+        self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+        self.assert_left_nothing_behind()
+
+    def test_keeps_only_the_newest_runs_evidence(self):
+        output = self.repo / ".cache/simulator-check"
+        earlier = [f"{index:032x}" for index in range(6)]
+        for index, name in enumerate(earlier):
+            (output / name).mkdir(parents=True)
+            os.utime(output / name, ns=((index + 1) * 10**9,) * 2)
+        (output / "notes.txt").write_text("keep")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        runs = {path.name for path in output.iterdir()} - {"notes.txt", *earlier}
+        self.assertEqual(len(runs), 1)
+        self.assertEqual({path.name for path in output.iterdir()}, {"notes.txt", *earlier[-4:], *runs})
+
+
+if __name__ == "__main__":
+    unittest.main()

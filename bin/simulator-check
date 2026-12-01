@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""Run a throwaway XCUITest driver against the Development app in a dedicated iOS Simulator, unattended.
+
+The driver is one Swift file of XCTestCase tests that launch the app with
+XCUIApplication(bundleIdentifier: "com.artisanalsoftware.PodHaven.dev") and attach screenshots with
+XCTAttachment. The command creates a Simulator of its own, builds the app and the driver into build output of
+their own, installs the app, runs the driver, and prints the result and the exported attachments' paths. It then
+deletes the Simulator and the build output, and removes any that an interrupted earlier run left behind. It holds a
+validation slot while it works, and keeps the logs, result bundle, attachments, and result.json of its newest runs
+under .cache/simulator-check."""
+
+import argparse
+from contextlib import contextmanager
+import fcntl
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import uuid
+
+sys.dont_write_bytecode = True
+from _validation_slot import locked, validation_slot
+from _worktrees import package_folder
+
+ROOT = Path(__file__).resolve().parents[1]
+BUNDLE = "com.artisanalsoftware.PodHaven.dev"
+TARGET = "SimulatorCheck"
+SIMULATOR_PREFIX = "PodHaven simulator-check "
+RUN_NAME = re.compile(r"[0-9a-f]{32}")
+RETAINED_RUNS = 5
+# An interrupted run exits through its cleanup.
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+# The export names a file <attachment name>_<index>_<UUID>.<extension>.
+EXPORT_SUFFIX = re.compile(r"_\d+_[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}(?=\.[^.]*$|$)")
+
+
+def simctl(*args):
+    return subprocess.run(["xcrun", "simctl", *map(str, args)], check=True, capture_output=True,
+                          text=True).stdout
+
+
+def work_root():
+    return Path.home() / ".cache/podhaven/simulator-check"
+
+
+def choose_device(name):
+    """Return the newest available iOS runtime and its first iPhone type, or the one named name."""
+    runtimes = [runtime for runtime in json.loads(simctl("list", "runtimes", "--json"))["runtimes"]
+                if runtime.get("platform") == "iOS" and runtime.get("isAvailable")]
+    if not runtimes:
+        raise LookupError("No iOS Simulator runtime is available; install one in Xcode's Components settings.")
+    runtime = max(runtimes, key=lambda runtime: tuple(int(part) for part in runtime["version"].split(".")))
+    iphones = [kind for kind in runtime["supportedDeviceTypes"] if kind.get("productFamily") == "iPhone"]
+    matches = [kind for kind in iphones if name in (None, kind["name"], kind["identifier"])]
+    if not matches:
+        raise LookupError(f"iOS {runtime['version']} has no iPhone Simulator named {name!r}; choose one of: "
+                          + ", ".join(kind["name"] for kind in iphones))
+    return runtime, matches[0]
+
+
+def delete_simulator(udid):
+    # Shutting down a Simulator that isn't booted fails harmlessly.
+    subprocess.run(["xcrun", "simctl", "shutdown", udid], capture_output=True)
+    simctl("delete", udid)
+
+
+def sweep(root):
+    """Delete the Simulators and build output of runs that no live process holds."""
+    live = {path.stem for path in root.glob("*.lock") if RUN_NAME.fullmatch(path.stem) and locked(path)}
+    for devices in json.loads(simctl("list", "devices", "--json"))["devices"].values():
+        for device in devices:
+            run = device["name"].removeprefix(SIMULATOR_PREFIX)
+            if device["name"].startswith(SIMULATOR_PREFIX) and RUN_NAME.fullmatch(run) and run not in live:
+                try:
+                    delete_simulator(device["udid"])
+                except subprocess.CalledProcessError as error:
+                    # A leftover that resists deletion mustn't block new checks; the next sweep tries again.
+                    print(f"Could not delete the earlier run's Simulator {device['udid']}: {error.stderr.strip()}",
+                          file=sys.stderr, flush=True)
+    for path in root.iterdir():
+        run = path.name.removesuffix(".lock")
+        if RUN_NAME.fullmatch(run) and run not in live:
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
+
+
+@contextmanager
+def registered_run():
+    """Yield a new run's name and build folder, holding its lock so no other run's sweep removes them.
+
+    Runs register and sweep under one lock, so a sweep never finds a run between creating its lock and taking it."""
+    root = work_root()
+    root.mkdir(parents=True, exist_ok=True)
+    run = uuid.uuid4().hex
+    with (root / ".sweep.lock").open("a") as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        lock = (root / f"{run}.lock").open("w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        sweep(root)
+    work = root / run
+    work.mkdir()
+    try:
+        yield run, work
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        (root / f"{run}.lock").unlink(missing_ok=True)
+        lock.close()
+
+
+def start_evidence(run):
+    output = ROOT / ".cache/simulator-check"
+    output.mkdir(parents=True, exist_ok=True)
+    earlier = sorted((path for path in output.iterdir()
+                      if RUN_NAME.fullmatch(path.name) and path.is_dir() and not path.is_symlink()),
+                     key=lambda path: path.stat().st_mtime_ns, reverse=True)
+    for path in earlier[RETAINED_RUNS - 1:]:
+        shutil.rmtree(path)
+    evidence = output / run
+    evidence.mkdir()
+    return evidence
+
+
+def driver_project(folder, driver, deployment_target):
+    """Write a project whose one target is a UI test bundle of the driver, with no target app to build."""
+    (folder / TARGET).mkdir(parents=True)
+    shutil.copy2(driver, folder / TARGET / driver.name)
+    names = ("project", "main", "products", "sources", "product", "target", "compile", "link",
+             "project configurations", "project debug", "target configurations", "target debug")
+    ids = {name: f"5C{index:022X}" for index, name in enumerate(names, 1)}
+
+    def phase(isa):
+        return {"isa": isa, "buildActionMask": "2147483647", "files": [], "runOnlyForDeploymentPostprocessing": "0"}
+
+    def configurations(debug):
+        return {"isa": "XCConfigurationList", "buildConfigurations": [debug], "defaultConfigurationIsVisible": "0",
+                "defaultConfigurationName": "Debug"}
+
+    objects = {
+        ids["project"]: {"isa": "PBXProject", "attributes": {"BuildIndependentTargetsInParallel": "1"},
+                         "buildConfigurationList": ids["project configurations"], "developmentRegion": "en",
+                         "hasScannedForEncodings": "0", "knownRegions": ["en", "Base"], "mainGroup": ids["main"],
+                         "minimizedProjectReferenceProxies": "1", "preferredProjectObjectVersion": "77",
+                         "productRefGroup": ids["products"], "projectDirPath": "", "projectRoot": "",
+                         "targets": [ids["target"]]},
+        ids["main"]: {"isa": "PBXGroup", "children": [ids["sources"], ids["products"]], "sourceTree": "<group>"},
+        ids["products"]: {"isa": "PBXGroup", "children": [ids["product"]], "name": "Products",
+                          "sourceTree": "<group>"},
+        ids["sources"]: {"isa": "PBXFileSystemSynchronizedRootGroup", "path": TARGET, "sourceTree": "<group>"},
+        ids["product"]: {"isa": "PBXFileReference", "explicitFileType": "wrapper.cfbundle", "includeInIndex": "0",
+                         "path": TARGET + ".xctest", "sourceTree": "BUILT_PRODUCTS_DIR"},
+        ids["target"]: {"isa": "PBXNativeTarget", "buildConfigurationList": ids["target configurations"],
+                        "buildPhases": [ids["compile"], ids["link"]], "buildRules": [], "dependencies": [],
+                        "fileSystemSynchronizedGroups": [ids["sources"]], "name": TARGET, "productName": TARGET,
+                        "productReference": ids["product"],
+                        "productType": "com.apple.product-type.bundle.ui-testing"},
+        ids["compile"]: phase("PBXSourcesBuildPhase"),
+        ids["link"]: phase("PBXFrameworksBuildPhase"),
+        ids["project configurations"]: configurations(ids["project debug"]),
+        ids["project debug"]: {"isa": "XCBuildConfiguration", "name": "Debug", "buildSettings": {
+            "IPHONEOS_DEPLOYMENT_TARGET": deployment_target, "SDKROOT": "iphoneos", "SWIFT_VERSION": "6.0"}},
+        ids["target configurations"]: configurations(ids["target debug"]),
+        # The driver is ad hoc signed, so the run needs no provisioning profile.
+        ids["target debug"]: {"isa": "XCBuildConfiguration", "name": "Debug", "buildSettings": {
+            "CODE_SIGN_IDENTITY": "-", "CODE_SIGN_STYLE": "Manual", "GENERATE_INFOPLIST_FILE": "YES",
+            "PRODUCT_BUNDLE_IDENTIFIER": "com.artisanalsoftware.PodHaven.simulator-check",
+            "PRODUCT_NAME": "$(TARGET_NAME)", "TARGETED_DEVICE_FAMILY": "1"}},
+    }
+    project = folder / (TARGET + ".xcodeproj")
+    project.mkdir()
+    (project / "project.pbxproj").write_bytes(plistlib.dumps(
+        {"archiveVersion": "1", "classes": {}, "objectVersion": "77", "objects": objects,
+         "rootObject": ids["project"]}))
+    return project
+
+
+def xcodebuild(log, *args):
+    """Run xcodebuild into log, letting Xcode choose the SDK for the destination, and return its exit status."""
+    print(f"  log: {log}", flush=True)
+    environment = {key: value for key, value in os.environ.items() if key != "SDKROOT"}
+    with log.open("w") as stream:
+        return subprocess.run(["xcodebuild", *args[:1], "-hideShellScriptEnvironment", *map(str, args[1:])],
+                              cwd=ROOT, env=environment, stdout=stream, stderr=subprocess.STDOUT).returncode
+
+
+def error_lines(log, limit=20):
+    return [line for line in log.read_text(errors="replace").splitlines() if "error:" in line][:limit]
+
+
+def export_attachments(bundle, output):
+    """Export the result bundle's attachments into output, named for their attachment names."""
+    output.mkdir()
+    subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(bundle),
+                    "--output-path", str(output)], check=True, capture_output=True, text=True)
+    manifest = output / "manifest.json"
+    exported = []
+    for test in json.loads(manifest.read_text()):
+        for attachment in sorted(test["attachments"], key=lambda attachment: attachment.get("timestamp", 0)):
+            name = EXPORT_SUFFIX.sub("", Path(attachment["suggestedHumanReadableName"]).name) or "attachment"
+            stem, suffix = os.path.splitext(name)
+            path, copy = output / name, 1
+            while path.exists():
+                copy += 1
+                path = output / f"{stem}-{copy}{suffix}"
+            (output / attachment["exportedFileName"]).rename(path)
+            exported.append({"path": str(path), "test": test["testIdentifier"],
+                             "failure": attachment.get("isAssociatedWithFailure", False)})
+    manifest.unlink()
+    return exported
+
+
+def check(driver, packages, runtime, device_type, run, work, evidence):
+    """Return the run's result, deleting its Simulator before returning."""
+    udid = None
+    try:
+        udid = simctl("create", SIMULATOR_PREFIX + run, device_type["identifier"], runtime["identifier"]).strip()
+        print(f"Created the Simulator {udid}: {device_type['name']}, iOS {runtime['version']}", flush=True)
+        destination = "id=" + udid
+        project = driver_project(work / "Driver", driver, runtime["version"])
+        print("Building the driver", flush=True)
+        log = evidence / "build-driver.log"
+        if xcodebuild(log, "build-for-testing", "-project", project, "-scheme", TARGET, "-destination", destination,
+                      "-derivedDataPath", work / "DriverData"):
+            return {"result": "driver build failed", "log": str(log), "errors": error_lines(log)}
+        print("Building the Development app", flush=True)
+        log = evidence / "build-app.log"
+        derived = work / "DerivedData"
+        # Default Simulator signing embeds the entitlements, such as the app group the app needs at launch.
+        if xcodebuild(log, "build", "-project", ROOT / "PodHaven.xcodeproj", "-scheme", "PodHaven",
+                      "-configuration", "Development", "-destination", destination, "-derivedDataPath", derived,
+                      "-clonedSourcePackagesDirPath", packages, "-skipMacroValidation",
+                      "LM_FORCE_LINK_GENERATION=YES"):
+            return {"result": "app build failed", "log": str(log), "errors": error_lines(log)}
+        print("Booting the Simulator and installing the app", flush=True)
+        simctl("boot", udid)
+        simctl("bootstatus", udid, "-b")
+        simctl("install", udid, derived / "Build/Products/Development-iphonesimulator/PodHaven.app")
+        print("Running the driver", flush=True)
+        log = evidence / "test.log"
+        bundle = evidence / "test.xcresult"
+        # Parallel testing would run the driver on a clone of the Simulator, which lacks the app.
+        xcodebuild(log, "test-without-building", "-project", project, "-scheme", TARGET, "-destination", destination,
+                   "-derivedDataPath", work / "DriverData", "-parallel-testing-enabled", "NO",
+                   "-resultBundlePath", bundle)
+        if not bundle.is_dir():
+            return {"result": "driver did not run", "log": str(log), "errors": error_lines(log)}
+        summary = json.loads(subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path",
+                                             str(bundle)], check=True, capture_output=True, text=True).stdout)
+        passed = summary["result"] == "Passed" and summary["passedTests"] == summary["totalTestCount"] > 0
+        return {"result": "passed" if passed else "failed", "log": str(log), "resultBundle": str(bundle),
+                "passed": summary["passedTests"], "tests": summary["totalTestCount"],
+                "failures": [f"{failure['testName']}: {failure['failureText']}"
+                             for failure in summary["testFailures"]],
+                "attachments": export_attachments(bundle, evidence / "attachments")}
+    finally:
+        # Let an interrupted run finish its cleanup.
+        for signum in SIGNALS:
+            signal.signal(signum, signal.SIG_IGN)
+        if udid:
+            print(f"Deleting the Simulator {udid}", flush=True)
+            delete_simulator(udid)
+
+
+def report(outcome, evidence):
+    if outcome["result"] in ("passed", "failed"):
+        print(f"Simulator check {outcome['result']}: {outcome['passed']} of {outcome['tests']} tests passed.")
+    else:
+        print(f"Simulator check failed: the {outcome['result']}.")
+    for line in outcome.get("failures", []) + outcome.get("errors", []):
+        print("  " + line)
+    if outcome.get("attachments"):
+        print("Attachments:")
+        for attachment in outcome["attachments"]:
+            print("  " + attachment["path"])
+    print(f"Log: {outcome['log']}")
+    print(f"Result: {evidence / 'result.json'}")
+
+
+def interrupted(signum, frame):
+    raise SystemExit(128 + signum)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="bin/simulator-check", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("driver", type=Path, help="Swift file of XCUITest tests to run")
+    parser.add_argument("--device-type", help="iPhone Simulator type, such as 'iPhone 17'; defaults to the first "
+                                              "iPhone the newest iOS runtime lists")
+    args = parser.parse_args()
+    driver = args.driver.resolve()
+    if driver.suffix != ".swift" or not driver.is_file():
+        parser.error(f"{args.driver} is not a Swift file")
+    for signum in SIGNALS:
+        signal.signal(signum, interrupted)
+    try:
+        packages = package_folder(ROOT)
+        runtime, device_type = choose_device(args.device_type)
+        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True,
+                                  text=True).stdout.strip()
+        clean = not subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, check=True, capture_output=True,
+                                   text=True).stdout
+        with validation_slot(f"bin/simulator-check {driver.name} in {ROOT}"), registered_run() as (run, work):
+            evidence = start_evidence(run)
+            outcome = check(driver, packages, runtime, device_type, run, work, evidence)
+    except (LookupError, OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+        detail = getattr(error, "stderr", None)
+        print(f"simulator-check: {error}" + (f"\n{detail.strip()}" if detail else ""), file=sys.stderr)
+        sys.exit(1)
+    outcome.update(driver=str(driver), device=device_type["name"], runtime=runtime["version"], appBundleID=BUNDLE,
+                   revision=revision, cleanCheckout=clean)
+    (evidence / "result.json").write_text(json.dumps(outcome, indent=2) + "\n")
+    report(outcome, evidence)
+    sys.exit(0 if outcome["result"] == "passed" else 1)
+
+
+if __name__ == "__main__":
+    main()
