@@ -50,7 +50,7 @@ import Testing
     let onDeckID = sharedState.onDeck?.id
     let playCount = avPlayer.playCallCount
     let queuedIDs = try await PlayHelpers.queuedEpisodeIDs
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     await recovery.value
 
     #expect(playManager.playbackRequestRevision == revision)
@@ -80,7 +80,7 @@ import Testing
     try await entered.waitUnlessCancelled()
     let revision = playManager.playbackRequestRevision
     await assetLoader.clearCustomHandler(for: replacement.episode)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     await recovery.value
     #expect(playManager.playbackRequestRevision == revision)
     release.signal()
@@ -239,7 +239,7 @@ import Testing
     try await playManager.play(failed)
     let recovery = try await suspendRecovery(at: .reload)
     try await playManager.play(failed)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     await recovery.value
 
     await playManager.handlePlaybackFailure()
@@ -660,13 +660,13 @@ import Testing
   }
 
   private func suspendRecovery(at lookup: Lookup) async throws -> Task<Void, Never> {
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let recovery = Task { await playManager.handlePlaybackFailure() }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     if lookup == .reload {
-      repo.pendingPodcastEpisodeFetchSuspend(true)
-      await repo.resumeAllPodcastEpisodeFetchSuspensions()
-      try await repo.waitForPodcastEpisodeFetchSuspended()
+      repo.podcastEpisodeFetchHold.holdNext()
+      repo.podcastEpisodeFetchHold.release()
+      try await repo.podcastEpisodeFetchHold.awaitParked()
     }
     return recovery
   }

@@ -41,7 +41,7 @@ import Testing
     let (coordinator, controller, rows) = try await connect([episode])
     defer { coordinator.disconnect(controller) }
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     let firstCompleted = AsyncLatch<Void>()
     let secondCompleted = AsyncLatch<Void>()
@@ -51,13 +51,13 @@ import Testing
       count { $0 += 1 }
       firstCompleted.open()
     }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     handler(row) {
       count { $0 += 1 }
       secondCompleted.open()
     }
     #expect(count() == 0)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     try await firstCompleted.wait()
     try await secondCompleted.wait()
     #expect(count() == 2, "Both callbacks must complete once")
@@ -81,12 +81,12 @@ import Testing
     let (coordinator, controller, rows) = try await connect([first, second])
     defer { coordinator.disconnect(controller) }
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let old = ThreadSafe(0)
     let latest = ThreadSafe(0)
     let latestCompleted = AsyncLatch<Void>()
     rows[0].handler?(rows[0]) { old { $0 += 1 } }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     rows[1].handler?(rows[1]) {
       latest { $0 += 1 }
       latestCompleted.open()
@@ -94,7 +94,7 @@ import Testing
     try await latestCompleted.wait()
     #expect(latest() == 1, "Newer selection must finish once")
     #expect(old() == 1)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     #expect(
       await Container.shared.fakeEpisodeAssetLoader().responseCount(for: first.episode.mediaURL)
         == 0
@@ -104,19 +104,19 @@ import Testing
     #expect(controller.alerts.isEmpty)
   }
 
-  @Test("a newer phone play request wins over a pending CarPlay lookup")
+  @Test("a newer phone play request wins over a pending CarPlay lookup", .timeLimit(.minutes(5)))
   func phoneDuringLookup() async throws {
     let first = try await Create.podcastEpisode()
     let phone = try await Create.podcastEpisode()
     let (coordinator, controller, rows) = try await connect([first])
     defer { coordinator.disconnect(controller) }
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     rows[0].handler?(rows[0]) { count { $0 += 1 } }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     try await Container.shared.playManager().play(phone)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     try await Wait.until({ count() == 1 }, { "Superseded callback must complete" })
     #expect(Container.shared.sharedState().currentEpisodeID == phone.id)
     #expect(controller.pushed.isEmpty)
@@ -127,7 +127,11 @@ import Testing
     )
   }
 
-  @Test("remote toggle supersedes a pending CarPlay lookup", arguments: [false, true])
+  @Test(
+    "remote toggle supersedes a pending CarPlay lookup",
+    .timeLimit(.minutes(5)),
+    arguments: [false, true]
+  )
   func toggleDuringLookup(playing: Bool) async throws {
     let selected = try await Create.podcastEpisode()
     let current = try await Create.podcastEpisode()
@@ -138,10 +142,10 @@ import Testing
     if playing { await player.play() }
     try await PlayHelpers.waitFor(playing ? .playing : .paused)
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     rows[0].handler?(rows[0]) { count { $0 += 1 } }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     do {
       Container.shared.commandCenterStream().continuation.yield(.togglePlayPause)
       try await PlayHelpers.waitFor(playing ? .paused : .playing)
@@ -150,29 +154,32 @@ import Testing
         { "Remote toggle must promptly complete the superseded CarPlay callback" }
       )
     } catch {
-      await repo.resumeAllPodcastEpisodeFetchSuspensions()
+      repo.podcastEpisodeFetchHold.release()
       throw error
     }
     #expect(Container.shared.sharedState().currentEpisodeID == current.id)
     #expect(controller.pushed.isEmpty)
     #expect(controller.alerts.isEmpty)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     #expect(
       await Container.shared.fakeEpisodeAssetLoader().responseCount(for: selected.episode.mediaURL)
         == 0
     )
   }
 
-  @Test("disconnect completes pending lookup without playing or navigating on reconnect")
+  @Test(
+    "disconnect completes pending lookup without playing or navigating on reconnect",
+    .timeLimit(.minutes(5))
+  )
   func disconnectLookup() async throws {
     let episode = try await Create.podcastEpisode()
     let (coordinator, oldController, rows) = try await connect([episode])
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     let oldHandler = try #require(rows[0].handler)
     oldHandler(rows[0]) { count { $0 += 1 } }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     coordinator.disconnect(oldController)
     #expect(count() == 1)
     #expect(rows[0].handler == nil)
@@ -180,7 +187,7 @@ import Testing
     coordinator.connect(replacement)
     replacement.completions[0](true, nil)
     defer { coordinator.disconnect(replacement) }
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     #expect(
       await Container.shared.fakeEpisodeAssetLoader().responseCount(for: episode.episode.mediaURL)
         == 0
@@ -232,23 +239,26 @@ import Testing
     #expect(controller.pushed.isEmpty)
   }
 
-  @Test("stalled lookup reaches a bounded retry state and ignores late success")
+  @Test(
+    "stalled lookup reaches a bounded retry state and ignores late success",
+    .timeLimit(.minutes(5))
+  )
   func deadline() async throws {
     let episode = try await Create.podcastEpisode()
     let (coordinator, controller, rows) = try await connect([episode])
     defer { coordinator.disconnect(controller) }
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let sleeper = Container.shared.sleeper() as! FakeSleeper
     let count = ThreadSafe(0)
     rows[0].handler?(rows[0]) { count { $0 += 1 } }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     try await sleeper.waitForSleepRequests(for: .seconds(30))
     await sleeper.advanceTime(by: .seconds(30))
     try await Wait.until({ count() == 1 }, { "Deadline must finish the spinner" })
     #expect(controller.alerts.count == 1)
     #expect(rows[0].handler != nil)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     #expect(
       await Container.shared.fakeEpisodeAssetLoader().responseCount(for: episode.episode.mediaURL)
         == 0
@@ -280,20 +290,23 @@ import Testing
     #expect(controller.alerts.isEmpty)
     #expect(count() == 1)
   }
-  @Test("a callback retained by the system after disconnect cannot start playback")
+  @Test(
+    "a callback retained by the system after disconnect cannot start playback",
+    .timeLimit(.minutes(5))
+  )
   func retainedHandlerAfterDisconnect() async throws {
     let episode = try await Create.podcastEpisode()
     let (coordinator, controller, rows) = try await connect([episode])
     let handler = try #require(rows[0].handler)
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     handler(rows[0]) { count { $0 += 1 } }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     coordinator.disconnect(controller)
     handler(rows[0]) { count { $0 += 1 } }
     try await Wait.until({ count() == 2 }, { "Disconnected callbacks must finish" })
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     #expect(
       await Container.shared.fakeEpisodeAssetLoader().responseCount(for: episode.episode.mediaURL)
         == 0

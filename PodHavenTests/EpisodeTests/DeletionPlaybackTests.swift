@@ -18,7 +18,7 @@ import Testing
     PlayHelpers.setupCommandHandling()
   }
 
-  @Test("deletion owns cleanup of a suspended target playback load")
+  @Test("deletion owns cleanup of a suspended target playback load", .timeLimit(.minutes(5)))
   func deletionOwnsCleanupOfSuspendedTargetPlaybackLoad() async throws {
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -32,16 +32,16 @@ import Testing
     try await queue.unshift(queuedEpisode.id)
     #expect(try await queue.nextEpisode?.id == queuedEpisode.id)
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingPodcastEpisodeFetchSuspend(true)
+    fakeRepo.podcastEpisodeFetchHold.holdNext()
 
     let playManager = self.playManager
     let pendingPlay = Task { try await playManager.play(podcastEpisode) }
     defer { pendingPlay.cancel() }
-    try await fakeRepo.waitForPodcastEpisodeFetchSuspended()
+    try await fakeRepo.podcastEpisodeFetchHold.awaitParked()
     #expect(sharedState.onDeck == nil)
 
     #expect(try await repo.deletePodcast(series.podcast.id))
-    await fakeRepo.resumeAllPodcastEpisodeFetchSuspensions()
+    fakeRepo.podcastEpisodeFetchHold.release()
     await #expect(throws: CancellationError.self) {
       try await pendingPlay.value
     }

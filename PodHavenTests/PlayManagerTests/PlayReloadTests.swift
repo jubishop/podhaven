@@ -168,14 +168,14 @@ import Testing
       try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
     }
 
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let selection = Task { try await playManager.play(selectedEpisode) }
     defer { selection.cancel() }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
 
     await playManager.play()
     audioSession.configurationErrors([])
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
 
     #expect(try await selection.value == .ready)
     try await PlayHelpers.waitForOnDeck(selectedEpisode)

@@ -102,15 +102,15 @@ actor RefreshManagerNewEpisodeAutomationTests {
   func refreshSeriesSavesNewEpisodesAfterCancellation() async throws {
     let series = try await NewEpisodeFeed.insertSeries(cacheAllEpisodes: .save)
     await session.respond(to: series.podcast.feedURL.rawValue, data: NewEpisodeFeed.data)
-    fakeRepo.pendingSeriesFeedUpdateAfterWriteSuspend(true)
+    fakeRepo.seriesFeedUpdateAfterWriteHold.holdNext()
 
     let refreshManager = refreshManager
     let refreshTask = Task {
       try await refreshManager.refreshSeries(podcast: series.podcast)
     }
-    try await fakeRepo.waitForSeriesFeedUpdateAfterWriteSuspended()
+    try await fakeRepo.seriesFeedUpdateAfterWriteHold.waitForParked()
     refreshTask.cancel()
-    await fakeRepo.resumeAllSeriesFeedUpdateAfterWriteSuspensions()
+    fakeRepo.seriesFeedUpdateAfterWriteHold.release()
     try await refreshTask.value
 
     let newEpisode = try await Self.insertedEpisode(in: series)
