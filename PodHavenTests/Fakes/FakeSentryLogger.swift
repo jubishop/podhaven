@@ -1,6 +1,24 @@
 // Copyright Justin Bishop, 2026
 
+import FactoryKit
+
 @testable import PodHaven
+
+extension Container {
+  var fakeSentrySDK: Factory<FakeSentrySDK> {
+    Factory(self) { FakeSentrySDK() }.scope(.cached)
+  }
+}
+
+// Mirrors `SentrySDK.logger`, which reads the current hub's logger: starting the SDK replaces
+// the placeholder hub that served logs before.
+final class FakeSentrySDK {
+  private(set) var logger = FakeSentryLogger()
+
+  func start() {
+    logger = FakeSentryLogger()
+  }
+}
 
 final class FakeSentryLogger: SentryLogEmitting {
   struct Record {

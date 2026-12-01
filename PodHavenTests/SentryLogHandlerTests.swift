@@ -9,6 +9,38 @@ import Testing
 
 @Suite("Sentry structured log transport", .container)
 struct SentryLogHandlerTests {
+  @Test("An error logged before Sentry starts leaves later warnings reaching Sentry")
+  func readsLoggerReplacedAtStart() {
+    let sdk = Container.shared.fakeSentrySDK()
+    let placeholder = sdk.logger
+    let handler = SentryLogHandler(label: "PodHaven/LaunchTimeline")
+    handler.log(
+      event: LogEvent(
+        level: .error,
+        message: "before start",
+        metadata: nil,
+        source: "test",
+        file: #fileID,
+        function: #function,
+        line: #line
+      )
+    )
+    sdk.start()
+    handler.log(
+      event: LogEvent(
+        level: .warning,
+        message: "after start",
+        metadata: nil,
+        source: "test",
+        file: #fileID,
+        function: #function,
+        line: #line
+      )
+    )
+    #expect(placeholder.records.map(\.body) == ["before start"])
+    #expect(sdk.logger.records.map(\.body) == ["after start"])
+  }
+
   @Test("MetricKit exit summaries forward only public aggregate fields")
   func forwardsOnlyPublicExitSummaryFields() throws {
     let logger = try #require(Container.shared.sentryLogger() as? FakeSentryLogger)
