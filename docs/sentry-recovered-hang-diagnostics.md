@@ -161,8 +161,8 @@ turn ends, it logs a `Layout feedback loop ended` warning. Both carry these
 `layoutLoop.*` fields:
 
 - `role`: `root` or `destination`.
-- `tab`: the current tab.
-- `stackDepth`: the stack's depth when the record was written.
+- `tab` and `stackDepth`: the current tab and the stack's depth when the loop
+  was detected, which the end record repeats.
 - `changes`: the number of changes so far.
 - `elapsedMs`: the time since the turn's first change.
 - `geometries`: the last few distinct geometries, oldest first, each written as
