@@ -902,6 +902,8 @@ tests. The command:
   Development app, each into build output of its own, the app with the
   checkout's package clone and default Simulator signing, since a build
   without signing lacks the app group entitlement and stops at launch;
+- boots the Simulator and applies the
+  [settings options](#simulator-check-settings);
 - installs the app, runs the driver with parallel testing off, since a cloned
   Simulator lacks the app, and prints the result, any failures or build
   errors, and the paths of the attachments it exported;
@@ -912,8 +914,8 @@ holds a [validation slot](#validation-slots) and a lock of its own under
 `~/.cache/podhaven/simulator-check`. Before creating its Simulator, a run
 deletes each Simulator named `PodHaven simulator-check <run>` and each build
 folder there whose run holds no lock, so a killed run's leftovers go with the
-next run from any checkout. Logs, the result bundle, attachments, and
-`result.json` stay under `.cache/simulator-check/<run>`, for the newest
+next run from any checkout. Logs, the result bundle, attachments, any video,
+and `result.json` stay under `.cache/simulator-check/<run>`, for the newest
 `RETAINED_RUNS` runs. On this Mac on 2026-12-01, a one-test run took about
 two minutes, one of them for the app build.
 
@@ -946,6 +948,34 @@ final class HubCheck: XCTestCase {
   `AppIcon.delete`, not the `AppIcon` title.
 - A fresh install seeds the default Smart Lists, so hub checks need no
   fixture data; checks that need subscriptions or a queue need seeded data.
+
+#### Simulator check settings
+
+A driver runs inside the Simulator and can't call `simctl`, so these options
+apply before the driver launches the app, and `result.json` records them:
+
+- `--reduce-motion` turns on Reduce Motion with
+  `simctl spawn <udid> defaults write com.apple.Accessibility ReduceMotionEnabled -bool true`.
+  A new Simulator's one-time accessibility reset,
+  `+[AccessibilitySettingsLoader _resetD22ReduceMotion]`, turned that write
+  back off unless `AXSDidResetD22Preferences` already recorded the reset, so
+  the command writes that flag first. On iOS 27.0 on 2026-12-01, a runner
+  launched after the write, as the app is, read Reduce Motion as off without
+  the flag and as on with it, without a SpringBoard restart.
+- `--content-size <category>` sets the Dynamic Type size with
+  `simctl ui <udid> content_size <category>`, such as
+  `accessibility-extra-extra-extra-large`.
+- `--record-video` records the driver's run with
+  `simctl io <udid> recordVideo` into the run's `video.mov`, which the command
+  prints with the attachments. The driver starts once simctl reports the first
+  frame recorded, and SIGINT stops the recording, which finishes the file with
+  the default HEVC codec. Screenshots can't show whether something animates;
+  the video can, such as through frames `ffmpeg` extracts.
+
+A driver can confirm the settings took effect, since the runner reads the same
+system settings as the app: assert `UIAccessibility.isReduceMotionEnabled` and
+`UIApplication.shared.preferredContentSizeCategory`. Comparing a setting on
+with off takes two runs; no option changes a setting partway through one.
 
 ### Tooling pre-push gate
 
