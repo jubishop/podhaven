@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Transcriber", .container)
+@Suite("of Transcriber", .container, .timeLimit(.minutes(5)))
 struct TranscriberTests {
   private let fileURL = URL(fileURLWithPath: "/dev/null")
   private let logContext = TranscriptionLogContext(
@@ -358,7 +358,7 @@ struct TranscriberTests {
           onCheckpoint: { savedCheckpoint($0) }
         )
     }
-    await analyzerStarted.wait()
+    try await analyzerStarted.waitUnlessCancelled()
 
     task.cancel()
 
@@ -493,9 +493,9 @@ struct TranscriberTests {
       _ = try await Container.shared.transcriber()
         .transcribe(fileURL: fileURL, locale: locale, logContext: logContext)
     }
-    await analyzerStarted.wait()
+    try await analyzerStarted.waitUnlessCancelled()
     task.cancel()
-    await cancellationStarted.wait()
+    try await cancellationStarted.waitUnlessCancelled()
 
     do {
       try await Wait.until(
@@ -559,7 +559,7 @@ struct TranscriberTests {
       try await Container.shared.transcriber()
         .transcribe(fileURL: fileURL, locale: locale, logContext: logContext)
     }
-    await cancellationStarted.wait()
+    try await cancellationStarted.waitUnlessCancelled()
 
     task.cancel()
     cancellationRelease.signal()

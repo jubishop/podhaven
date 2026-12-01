@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of BackgroundTaskScheduler tests", .container)
+@Suite("of BackgroundTaskScheduler tests", .container, .timeLimit(.minutes(5)))
 struct BackgroundTaskSchedulerTests {
   @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
 
@@ -56,7 +56,6 @@ struct BackgroundTaskSchedulerTests {
 
   @Test(
     "execution applies each requested priority and injected override",
-    .timeLimit(.minutes(5)),
     arguments: [TaskPriority.background, .utility],
     PriorityOverride.allCases
   )
@@ -190,7 +189,7 @@ struct BackgroundTaskSchedulerTests {
     task.expire()
     task.expire()
 
-    await cancellationStarted.wait()
+    try await cancellationStarted.waitUnlessCancelled()
     do {
       try await Wait.until(
         { task.completionResults == [false] },
@@ -234,7 +233,7 @@ struct BackgroundTaskSchedulerTests {
     }
 
     let task = try #require(fake.launchTask(withIdentifier: Self.testIdentifier))
-    await executionStarted.wait()
+    try await executionStarted.waitUnlessCancelled()
     task.expire()
 
     do {
@@ -279,7 +278,7 @@ struct BackgroundTaskSchedulerTests {
     try await executionStarted.waitForEqual(to: true)
 
     task.expire()
-    await cancellationStarted.wait()
+    try await cancellationStarted.waitUnlessCancelled()
     #expect(task.completionResults.isEmpty)
 
     cancellationRelease.signal()

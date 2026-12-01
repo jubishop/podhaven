@@ -7,7 +7,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of TranscriptionProcessor", .container)
+@Suite("of TranscriptionProcessor", .container, .timeLimit(.minutes(5)))
 struct TranscriptionProcessorTests {
   @Test("drains queued episodes one at a time, writing transcripts")
   func drainsQueueWritingTranscripts() async throws {
@@ -117,7 +117,7 @@ struct TranscriptionProcessorTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await firstAnalysisStarted.wait()
+    try await firstAnalysisStarted.waitUnlessCancelled()
     try await Wait.until(
       { queue.progress[firstEpisode.id] != nil },
       { "active transcription did not publish progress" }
@@ -125,7 +125,7 @@ struct TranscriptionProcessorTests {
 
     try await processor.pause(firstEpisode.id)
     try await processor.pause(firstEpisode.id)
-    await cancellationStarted.wait()
+    try await cancellationStarted.waitUnlessCancelled()
 
     #expect(queue.status(for: firstEpisode.id, hasTranscript: false) == .pausing)
     #expect(queue.episodeIDs == [secondEpisode.id])
@@ -138,7 +138,7 @@ struct TranscriptionProcessorTests {
     )
 
     cancellationRelease.signal()
-    await secondAnalysisStarted.wait()
+    try await secondAnalysisStarted.waitUnlessCancelled()
 
     #expect(queue.episodeIDs == [secondEpisode.id])
     #expect(queue.progress[firstEpisode.id] == nil)
@@ -206,7 +206,7 @@ struct TranscriptionProcessorTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await analysisStarted.wait()
+    try await analysisStarted.waitUnlessCancelled()
     try await Wait.until(
       { queue.progress[episode.id] != nil },
       { "Active transcription did not publish progress" }
@@ -214,7 +214,7 @@ struct TranscriptionProcessorTests {
 
     try await processor.discardProgress(for: episode.id)
 
-    await cancellationStarted.wait()
+    try await cancellationStarted.waitUnlessCancelled()
     #expect(queue.status(for: episode.id, hasTranscript: false) == .discarding)
     cancellationRelease.signal()
     try await Wait.until(
@@ -296,21 +296,21 @@ struct TranscriptionProcessorTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await firstAnalysisStarted.wait()
+    try await firstAnalysisStarted.waitUnlessCancelled()
     try await Wait.until(
       { queue.progress[firstEpisode.id] != nil },
       { "Expected active episode to publish checkpoint progress" }
     )
 
     #expect(try await processor.reorder([secondEpisode.id, firstEpisode.id]))
-    await secondAnalysisStarted.wait()
+    try await secondAnalysisStarted.waitUnlessCancelled()
 
     #expect(queue.episodeIDs == [secondEpisode.id, firstEpisode.id])
     #expect(queue.progress[firstEpisode.id] == nil)
     #expect(try await repo.transcriptionCheckpoint(firstEpisode.id) == checkpoint)
 
     secondAnalysisRelease.signal()
-    await resumedFirstAnalysisStarted.wait()
+    try await resumedFirstAnalysisStarted.waitUnlessCancelled()
     try await Wait.until(
       { queue.episodeIDs.isEmpty },
       { "Reordered transcription queue did not finish: \(queue.episodeIDs)" }
@@ -367,7 +367,7 @@ struct TranscriptionProcessorTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await secondAnalysisStarted.wait()
+    try await secondAnalysisStarted.waitUnlessCancelled()
     #expect(queue.episodeIDs == [secondEpisode.id])
 
     try await processor.pause(firstEpisode.id)
@@ -467,7 +467,7 @@ struct TranscriptionProcessorTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await firstRemovalStarted.wait()
+    try await firstRemovalStarted.waitUnlessCancelled()
     let pauseTask = Task {
       try await processor.pause(secondEpisode.id)
     }
@@ -478,14 +478,14 @@ struct TranscriptionProcessorTests {
     )
 
     firstRemovalRelease.signal()
-    await secondRemovalStarted.wait()
-    await secondAnalysisStarted.wait()
+    try await secondRemovalStarted.waitUnlessCancelled()
+    try await secondAnalysisStarted.waitUnlessCancelled()
     #expect(queue.episodeIDs == [secondEpisode.id])
     #expect(queue.status(for: secondEpisode.id, hasTranscript: false) == .pausing)
 
     secondRemovalRelease.signal()
     try await pauseTask.value
-    await cancellationStarted.wait()
+    try await cancellationStarted.waitUnlessCancelled()
     #expect(queue.episodeIDs.isEmpty)
     #expect(queue.interruptions[secondEpisode.id] == .pausing)
 
@@ -732,7 +732,7 @@ struct TranscriptionProcessorTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await firstRemovalStarted.wait()
+    try await firstRemovalStarted.waitUnlessCancelled()
     let pauseTask = Task(priority: .high) {
       try await processor.pause(episode.id)
     }

@@ -5,8 +5,9 @@ ShellCheck lints the shell scripts the foundation checks skip, following their s
 workflows; and fish and Ruby check their scripts' syntax. The suites in bin/tests then run together, and unittest
 runs each skill and helper suite under .agents on its own, so a suite without a main block still runs its tests.
 Every check and suite runs even after one fails, all while holding a validation slot, or the one held by the
-bin/test-all or other run this runs inside. Swift application validation stays separate; see
-docs/development-workflow.md."""
+bin/test-all or other run this runs inside. Last, it fails on each Swift file of SWIFT_LINE_LIMIT lines or more,
+counted as wc -l does, since AGENTS.md keeps every Swift file under that limit. Swift application validation stays
+separate; see docs/development-workflow.md."""
 from contextlib import ExitStack
 import os
 from pathlib import Path
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # The interpreter a shebang names, directly or through env, with or without flags.
 SHEBANG = re.compile(rb"#![ \t]*(?:\S*/)?(?:env[ \t]+(?:-\S*[ \t]+)*)?([\w.+-]+)")
 SHELLS = {"sh", "bash", "dash", "ksh"}
+SWIFT_LINE_LIMIT = 1000
 
 
 def listed(*paths):
@@ -72,6 +74,13 @@ with ExitStack() as held:
             failed.append(label)
         elif subprocess.run([*map(str, command)], cwd=ROOT).returncode:
             failed.append(label)
+long_swift = []
+for path, _ in files:
+    if path.suffix == ".swift" and (lines := (ROOT / path).read_bytes().count(b"\n")) >= SWIFT_LINE_LIMIT:
+        long_swift.append(f"  {path}: {lines} lines")
+if long_swift:
+    print(f"Swift files must stay under {SWIFT_LINE_LIMIT} lines:", *long_swift, sep="\n", file=sys.stderr)
+    failed.append("Swift file length")
 if failed:
     print("Tooling checks failed: " + ", ".join(failed), file=sys.stderr)
 sys.exit(1 if failed else 0)

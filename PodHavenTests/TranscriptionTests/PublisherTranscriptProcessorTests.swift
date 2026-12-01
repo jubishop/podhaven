@@ -6,7 +6,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of PublisherTranscriptProcessor", .container)
+@Suite("of PublisherTranscriptProcessor", .container, .timeLimit(.minutes(5)))
 struct PublisherTranscriptProcessorTests {
   enum StaleFailure: Sendable {
     case terminal
@@ -139,7 +139,7 @@ struct PublisherTranscriptProcessorTests {
       fetch.finish.signal()
     }
 
-    await fetch.started.wait()
+    try await fetch.started.waitUnlessCancelled()
     _ = try await repo.updateSeriesFromFeed(
       podcast: series.podcast,
       updatedPodcast: nil,
@@ -233,7 +233,7 @@ struct PublisherTranscriptProcessorTests {
       fetch.finish.signal()
     }
 
-    await fetch.started.wait()
+    try await fetch.started.waitUnlessCancelled()
     _ = try await repo.updateSeriesFromFeed(
       podcast: series.podcast,
       updatedPodcast: nil,

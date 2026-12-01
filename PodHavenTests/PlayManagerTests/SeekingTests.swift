@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Seeking tests", .container)
+@Suite("of Seeking tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct SeekingTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
@@ -370,7 +370,7 @@ import Testing
       staleSeek.cancel()
       finishSwap.signal()
     }
-    await swapStarted.wait()
+    try await swapStarted.waitUnlessCancelled()
 
     try await playManager.load(incomingEpisode)
     finishSwap.signal()
@@ -430,14 +430,14 @@ import Testing
       }
 
       avPlayer.waitingToPlay()
-      await firstLoadStarted.wait()
+      try await firstLoadStarted.waitUnlessCancelled()
       let seekTask = Task { await playManager.seek(to: soughtTime) }
       defer {
         seekTask.cancel()
         finishFirstLoad.signal()
         finishSecondLoad.signal()
       }
-      await secondLoadStarted.wait()
+      try await secondLoadStarted.waitUnlessCancelled()
 
       finishSecondLoad.signal()
       await seekTask.value
@@ -516,11 +516,11 @@ import Testing
       finishOlderLoad.signal()
       finishNewerLoad.signal()
     }
-    await olderLoadStarted.wait()
+    try await olderLoadStarted.waitUnlessCancelled()
 
     let newerSeek = Task { await playManager.seek(to: newerTime) }
     defer { newerSeek.cancel() }
-    await newerLoadStarted.wait()
+    try await newerLoadStarted.waitUnlessCancelled()
 
     finishNewerLoad.signal()
     await newerSeek.value
@@ -549,7 +549,7 @@ import Testing
     }
 
     await playManager.seek(to: .seconds(1))
-    await seekStarted.wait()
+    try await seekStarted.waitUnlessCancelled()
     try await playManager.load(incomingEpisode)
     fakeRepo.clearAllCalls()
 

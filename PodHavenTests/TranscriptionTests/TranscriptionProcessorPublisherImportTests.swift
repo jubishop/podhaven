@@ -7,7 +7,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of TranscriptionProcessor publisher imports", .container)
+@Suite("of TranscriptionProcessor publisher imports", .container, .timeLimit(.minutes(5)))
 struct TranscriptionProcessorPublisherImportTests {
   @Test("publisher import wins an active on-device completion race")
   func publisherImportWinsActiveCompletionRace() async throws {
@@ -93,7 +93,7 @@ struct TranscriptionProcessorPublisherImportTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await analysisStarted.wait()
+    try await analysisStarted.waitUnlessCancelled()
     await publisherProcessor.makeForegroundProgress()
 
     let stored = try #require(try await repo.episode(episode.id))
@@ -139,7 +139,7 @@ struct TranscriptionProcessorPublisherImportTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await fetch.started.wait()
+    try await fetch.started.waitUnlessCancelled()
     let podcast = try #require(try await repo.podcast(episode.podcastID))
     try await repo.updateSeriesFromFeed(
       podcast: podcast,

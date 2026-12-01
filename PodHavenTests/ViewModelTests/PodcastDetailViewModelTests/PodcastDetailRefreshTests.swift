@@ -6,7 +6,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of PodcastDetailViewModel refresh tests", .container)
+@Suite("of PodcastDetailViewModel refresh tests", .container, .timeLimit(.minutes(5)))
 @MainActor final class PodcastDetailRefreshTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.connectionState) private var connectionState

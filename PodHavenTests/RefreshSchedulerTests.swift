@@ -10,7 +10,7 @@ import UIKit
 
 @testable import PodHaven
 
-@Suite("of RefreshScheduler tests", .container)
+@Suite("of RefreshScheduler tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct RefreshSchedulerTests {
   @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
   @DynamicInjected(\.cacheManagerSession) private var cacheManagerSession
