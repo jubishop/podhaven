@@ -18,7 +18,7 @@ import unittest
 
 import hang_guard
 import service_guard
-from test_test_all import PHASES, TestAllFixture, make_container
+from test_test_all import PHASES, XCODEBUILD_TESTS, TestAllFixture, make_container
 from test_validation_slot import BIN, driver
 
 SSH = r'''
@@ -229,7 +229,7 @@ class SecondMacTests(TestAllFixture):
         self.assertEqual(hang_guard.wait(focused), 0)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("Waiting", result.stderr)
-        self.assertEqual(self.owners(), [self.lane.resolve()] * 3)
+        self.assertEqual(self.owners(), [self.lane.resolve()] * XCODEBUILD_TESTS)
         (output,) = self.evidence()
         self.assertIn(f"Test evidence: {output}\n", result.stdout)
         self.assertIn(f"Running tooling; log: {output}/tooling.log\n", result.stdout)
@@ -267,7 +267,8 @@ class SecondMacTests(TestAllFixture):
         self.close_hold(writer)
         output, errors = hang_guard.finish(first)
         self.assertEqual(first.returncode, 0, output + errors)
-        self.assertEqual(self.owners(), [self.lane.resolve()] + [other.resolve()] * 3 + [self.lane.resolve()] * 2)
+        self.assertEqual(self.owners(), [self.lane.resolve()] + [other.resolve()] * XCODEBUILD_TESTS
+                         + [self.lane.resolve()] * (XCODEBUILD_TESTS - 1))
 
     def test_a_run_waiting_for_both_lanes_takes_whichever_frees_first(self):
         self.set_constants(REMOTE_POLL_SECONDS=0.2)
@@ -462,7 +463,7 @@ class SecondMacTests(TestAllFixture):
         self.assertIn(f"Running on this Mac: the second Mac, {HOST}, couldn't sign the test host, so bin/test-all "
                       "asked it to renew its signing\n", result.stdout)
         self.assertTrue(request.exists())
-        self.assertEqual(self.owners(), [self.lane.resolve()] + [self.repo.resolve()] * 3)
+        self.assertEqual(self.owners(), [self.lane.resolve()] + [self.repo.resolve()] * XCODEBUILD_TESTS)
         attempt, local = self.evidence()
         report = json.loads((attempt / "run.json").read_text())
         self.assertEqual(report["result"], "failed")
@@ -481,7 +482,7 @@ class SecondMacTests(TestAllFixture):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Could not prepare the second Mac's lane: ", result.stderr)
         self.assertIn(f"Running on this Mac: {reason}\n", result.stdout)
-        self.assertEqual(self.owners(), [self.repo.resolve()] * 3)
+        self.assertEqual(self.owners(), [self.repo.resolve()] * XCODEBUILD_TESTS)
         self.assertEqual(len(self.evidence()), 1)
         self.assertNotIn("remote", self.report())
         # A run there that dies sends the logs it wrote, which come back without a report.
@@ -491,7 +492,7 @@ class SecondMacTests(TestAllFixture):
         result = self.run_all(TEST_REMOTE_KILL_GATE="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"Running on this Mac: {reason}\n", result.stdout)
-        self.assertEqual(self.owners(), [self.repo.resolve()] * 3)
+        self.assertEqual(self.owners(), [self.repo.resolve()] * XCODEBUILD_TESTS)
         attempt, local = self.evidence()
         report = json.loads((attempt / "run.json").read_text())
         self.assertEqual((report["result"], report["error"], report["remote"]), ("failed", reason, {"host": HOST}))
@@ -595,7 +596,7 @@ class SecondMacTests(TestAllFixture):
         self.assertIn(f"Connection to {HOST} closed by remote host.\n", result.stderr)
         self.assertIn(f"Running on this Mac: the connection to the second Mac, {HOST}, failed during its run\n",
                       result.stdout)
-        self.assertEqual(self.owners(), [self.repo.resolve()] * 3)
+        self.assertEqual(self.owners(), [self.repo.resolve()] * XCODEBUILD_TESTS)
         self.assertEqual(len(self.evidence()), 1)
         self.assertNotIn("remote", self.report())
         # The host heard its input end, so it stopped its run, which frees the lane.
@@ -620,7 +621,7 @@ class SecondMacTests(TestAllFixture):
         self.assertRegex(result.stderr, r"went \d+ seconds without a heartbeat; stopping its run there\n")
         self.assertIn(f"Running on this Mac: the second Mac, {HOST}, stopped its run when this Mac's heartbeat "
                       "ended\n", result.stdout)
-        self.assertEqual(self.owners()[-3:], [self.repo.resolve()] * 3)
+        self.assertEqual(self.owners()[-XCODEBUILD_TESTS:], [self.repo.resolve()] * XCODEBUILD_TESTS)
         self.assertTrue(self.lane_free())
 
 

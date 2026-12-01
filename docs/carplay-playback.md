@@ -23,7 +23,8 @@ remaining time, current status, download text, and playback progress. Text is
 available before artwork. Rows retain their native identity while their
 episode remains visible. Artwork completion must still match both the row
 object and image URL. Leaving a page or disconnecting cancels artwork and
-clears the old handlers.
+clears the old handlers. Podcast lists share this row, artwork, and paging
+handling through `CarPlayListRows`.
 
 CarPlay scales each row image synchronously on the main thread. Episode and
 podcast rows therefore receive thumbnails that the image pipeline decodes in
@@ -91,7 +92,8 @@ empty unfinished results, loading, and artwork failure remain distinct.
 
 ## Selection ownership
 
-Each selected row passes its stable episode ID to `CarPlaySelection`.
+Each selected row passes its stable episode ID to `CarPlaySelection`, which
+hands it to the shared player through `PlaybackHandoff`, as Siri playback does.
 Repeated taps on the same pending selection share one request and retain each
 system completion. A different selection completes and invalidates its
 predecessor. Every callback completes once, including failure, deletion,

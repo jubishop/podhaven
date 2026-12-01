@@ -97,17 +97,14 @@ struct AppDB {
   }
 
   #if DEBUG
-  static let onDisk = { _onDisk }()
-  static func onDisk(_ fileName: String) -> AppDB {
-    Self.log.debug("creating onDisk AppDB in \(fileName)")
+  static func onDisk(at url: URL) -> AppDB {
+    Self.log.debug("creating onDisk AppDB at \(url.path)")
     do {
-      let dbQueue = try DatabaseQueue(
-        path: URL.temporaryDirectory.appendingPathComponent(fileName).path,
-        configuration: makeConfiguration()
-      )
-      return AppDB(dbQueue)
+      let dbPool = try DatabasePool(path: url.path, configuration: makeConfiguration())
+      try migratedInMemoryTemplate.backup(to: dbPool)
+      return AppDB(dbPool, migrate: false)
     } catch {
-      Assert.fatal("Failed to initialize onDisk AppDB queue: \(ErrorKit.message(for: error))")
+      Assert.fatal("Failed to initialize onDisk AppDB pool: \(ErrorKit.message(for: error))")
     }
   }
   #endif

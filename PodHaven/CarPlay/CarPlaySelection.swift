@@ -12,41 +12,14 @@ extension Container {
 
 @MainActor
 final class CarPlaySelection {
-  private final class Request {
-    let playbackID = UUID()
-    let episodeID: Episode.ID
-    var completions: [() -> Void]
-    var work: Task<Void, Never>?
-    var deadline: Task<Void, Never>?
-    var replacement: Task<Void, Never>?
-
-    init(_ episodeID: Episode.ID, completion: @escaping () -> Void) {
-      self.episodeID = episodeID
-      completions = [completion]
-    }
-
-    func finish() {
-      work?.cancel()
-      deadline?.cancel()
-      replacement?.cancel()
-      work = nil
-      deadline = nil
-      replacement = nil
-      let callbacks = completions
-      completions = []
-      for callback in callbacks { callback() }
-    }
-  }
-
-  @DynamicInjected(\.appLauncher) private var appLauncher
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
-  @DynamicInjected(\.sleeper) private var sleeper
   private static let log = Log.as("CarPlaySelection")
   private enum ConnectionState { case connected, disconnected }
   private var connectionState = ConnectionState.disconnected
-  private var request: Request?
+  private let handoff = PlaybackHandoff<Void>(failure: ())
+  private var pendingEpisodeID: Episode.ID?
   var showNowPlaying: (() -> Void)?
   var showError: ((String) -> Void)?
 
@@ -59,94 +32,66 @@ final class CarPlaySelection {
       completion()
       return
     }
-    if let request, request.episodeID == episodeID {
-      request.completions.append(completion)
+    if let request = handoff.request, pendingEpisodeID == episodeID {
+      request.join { completion() }
       return
     }
-    cancel()
-    let request = Request(episodeID, completion: completion)
-    self.request = request
-    let revision = playManager.playbackRequestRevision
-    let revisions = playManager.playbackRequests
-    request.replacement = Task { [weak self, weak request] in
-      for await changed in revisions {
-        guard !Task.isCancelled, let self, let request, self.request === request else { return }
-        if changed != revision && changed != request.playbackID {
-          self.cancel()
-          return
-        }
+    let request = handoff.begin(
+      completion: { completion() },
+      timedOut: { [weak self] in
+        Self.log.error("CarPlay selection timed out: episode=\(episodeID)")
+        self?.showError?("Playback is taking too long. Try again.")
       }
-    }
-    request.deadline = Task { [weak self, weak request, sleeper] in
-      do { try await sleeper.sleep(for: .seconds(30)) } catch { return }
-      guard !Task.isCancelled, let self, let request, self.request === request else { return }
-      self.request = nil
-      request.finish()
-      Self.log.error("CarPlay selection timed out: episode=\(episodeID)")
-      self.showError?("Playback is taking too long. Try again.")
-    }
-    request.work = Task { [weak self, weak request] in
-      guard let self, let request else { return }
-      defer {
-        if self.request === request { self.request = nil }
-        request.finish()
-      }
-      await appLauncher.prepareForPlayback()
-      guard !Task.isCancelled, self.request === request else { return }
-      do {
-        let episode = try await repo.podcastEpisode(episodeID)
-        guard !Task.isCancelled, self.request === request else { return }
-        guard playManager.playbackRequestRevision == revision else { return }
-        guard let episode else {
-          Self.log.error("CarPlay selected episode no longer exists: episode=\(episodeID)")
-          showError?("This episode is no longer available.")
-          return
-        }
-        if sharedState.currentEpisodeID == episodeID {
-          guard await playManager.settledOnDeckID == episodeID else {
-            showError?("This episode is not ready. Try again.")
-            return
-          }
-        } else {
-          let outcome = try await playManager.play(
-            episode,
-            replacing: revision,
-            requestID: request.playbackID
-          )
-          guard !Task.isCancelled, self.request === request else { return }
-          switch outcome {
-          case .superseded: return
-          case .unavailable:
-            showError?("Couldn't start this episode. Try again.")
-            return
-          case .ready: break
-          }
-        }
-        guard !Task.isCancelled, self.request === request,
-          await playManager.settledOnDeckID == episodeID
-        else { return }
-        guard sharedState.currentEpisodeID == episodeID,
-          [revision, request.playbackID].contains(playManager.playbackRequestRevision)
-        else { return }
-        showNowPlaying?()
-      } catch {
-        Self.log.caughtError("CarPlay selection failed: episode=\(episodeID)", error)
-        guard !Task.isCancelled, self.request === request, !(error is CancellationError) else {
-          return
-        }
-        guard [revision, request.playbackID].contains(playManager.playbackRequestRevision) else {
-          return
-        }
-        showError?("Couldn't play this episode. Try again.")
-      }
+    )
+    pendingEpisodeID = episodeID
+    handoff.perform(request) { [weak self] request in
+      await self?.play(episodeID, for: request)
     }
   }
 
-  func cancel() {
-    let old = request
-    request = nil
-    old?.finish()
+  private func play(_ episodeID: Episode.ID, for request: PlaybackHandoff<Void>.Request) async {
+    do {
+      let episode = try await repo.podcastEpisode(episodeID)
+      guard handoff.isCurrent(request) else { return }
+      guard playManager.playbackRequestRevision == request.revision else { return }
+      guard let episode else {
+        Self.log.error("CarPlay selected episode no longer exists: episode=\(episodeID)")
+        showError?("This episode is no longer available.")
+        return
+      }
+      if sharedState.currentEpisodeID == episodeID {
+        guard await playManager.settledOnDeckID == episodeID else {
+          showError?("This episode is not ready. Try again.")
+          return
+        }
+      } else {
+        let outcome = try await handoff.play(episode, for: request)
+        guard handoff.isCurrent(request) else { return }
+        switch outcome {
+        case .superseded: return
+        case .unavailable:
+          showError?("Couldn't start this episode. Try again.")
+          return
+        case .ready: break
+        }
+      }
+      guard handoff.isCurrent(request), await playManager.settledOnDeckID == episodeID else {
+        return
+      }
+      guard sharedState.currentEpisodeID == episodeID,
+        [request.revision, request.playbackID].contains(playManager.playbackRequestRevision)
+      else { return }
+      showNowPlaying?()
+    } catch {
+      Self.log.caughtError("CarPlay selection failed: episode=\(episodeID)", error)
+      guard handoff.isCurrent(request), !(error is CancellationError) else { return }
+      guard [request.revision, request.playbackID].contains(playManager.playbackRequestRevision)
+      else { return }
+      showError?("Couldn't play this episode. Try again.")
+    }
   }
+
+  func cancel() { handoff.cancel() }
 
   func disconnect() {
     connectionState = .disconnected

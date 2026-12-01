@@ -33,7 +33,7 @@ EVIDENCE_LINE = re.compile(r"^Test evidence: (.+)$")
 # xcodebuild's signing errors that a renewal on the host fixes, such as a profile a new extension needs.
 SIGNING_FAILURE = re.compile(r"No profiles for|doesn't include signing certificate|requires a provisioning profile"
                              r"|No signing certificate")
-SIGNING_LOGS = ("xcodebuild.log", "siri-performance.log", "opml-performance.log")
+SIGNING_LOGS = ("xcodebuild.log", "database-pool.log", "siri-performance.log", "opml-performance.log")
 
 
 def configured_host(root, environment):

@@ -526,7 +526,6 @@ import Testing
     try await playManager.play(earlier)
     await playManager.setRate(2)
     try await playManager.load(failed)
-    #expect(sharedState.playRate == 2)
     let originalItem = try #require(avPlayer.current as? FakeAVPlayerItem)
 
     originalItem.setStatus(.failed)
