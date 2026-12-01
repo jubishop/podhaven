@@ -396,15 +396,13 @@ final class PlayManager {
       phaseStart = Date()
       Self.log.debug("performLoad: setting playback rate")
       let rate: Float =
-        if isMediaServicesRecovery {
-          sharedState.playRate
-        } else if isPlaybackFailureRecovery {
-          // Until the episode plays, `playRate` can still hold an earlier episode's rate.
+        if continuesPlayback {
           await podAVPlayer.selectedRate
         } else {
           Float(incoming.podcast.defaultPlaybackRate ?? userSettings.defaultPlaybackRate)
         }
       await podAVPlayer.setRate(rate)
+      sharedState.setPlayRate(rate)
       try requireLoadTransitionOwnership(loadID)
       Self.log.debug(
         "performLoad: set playback rate in \(Date().timeIntervalSince(phaseStart)) seconds"
