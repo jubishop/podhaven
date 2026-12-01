@@ -223,7 +223,8 @@ class PlaybackCoverageRepoTests {
     }
     #expect(bitmap == nil)
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await recommendationRepo.allScoringContextInputs(embeddingRevision: 1)
+      .partialSignals
     #expect(partials.isEmpty)
   }
 

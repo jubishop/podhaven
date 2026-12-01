@@ -341,11 +341,10 @@ import Testing
       replacementClaimed(claimed > 0)
     }
 
-    await cacheBackgroundDelegate.urlSession(
-      session,
-      downloadTask: task,
-      didFinishDownloadingTo: tempFile
+    let finalization = try #require(
+      cacheBackgroundDelegate.finishDownload(task, in: session, at: tempFile)
     )
+    await finalization.value
 
     #expect(replacementClaimed())
     #expect(try await repo.episode(podcastEpisode.id)?.downloading == true)
@@ -473,11 +472,10 @@ import Testing
 
     let tempFile = TestFiles.uniqueURL()
     try await fileManager.writeData(Data.random(), to: tempFile)
-    await cacheBackgroundDelegate.urlSession(
-      session,
-      downloadTask: task,
-      didFinishDownloadingTo: tempFile
+    let finalization = try #require(
+      cacheBackgroundDelegate.finishDownload(task, in: session, at: tempFile)
     )
+    await finalization.value
 
     let updated2 = try await repo.episode(podcastEpisode2.id)!
     #expect(updated2.cacheStatus == .cached)
@@ -500,11 +498,10 @@ import Testing
 
     let tempFile = TestFiles.uniqueURL()
     try await fileManager.writeData(Data.random(), to: tempFile)
-    await cacheBackgroundDelegate.urlSession(
-      session,
-      downloadTask: task,
-      didFinishDownloadingTo: tempFile
+    let finalization = try #require(
+      cacheBackgroundDelegate.finishDownload(task, in: session, at: tempFile)
     )
+    await finalization.value
 
     // The give-up path must clear downloading too, not just skip the write;
     // .uncached asserts both (not cached, not downloading).
@@ -531,15 +528,15 @@ import Testing
     let fakeRepo = try #require(repo as? FakeRepo)
     fakeRepo.episodeFetchError(FinalizationInjectedRepoError())
 
-    await cacheBackgroundDelegate.urlSession(
-      session,
-      downloadTask: task,
-      didFinishDownloadingTo: tempFile
+    let finalization = try #require(
+      cacheBackgroundDelegate.finishDownload(task, in: session, at: tempFile)
     )
+    await finalization.value
 
     let updated = try await repo.episode(podcastEpisode.id)!
     #expect(updated.cacheStatus == .uncached)
-    #expect(!fileManager.fileExists(at: tempFile))
+    let stagedFile = try #require(fileManager.destination(ofMovedItem: tempFile))
+    #expect(!fileManager.fileExists(at: stagedFile))
   }
 
   @Test("didCompleteWithError clears state when the episode fetch throws")
@@ -555,11 +552,12 @@ import Testing
     let fakeRepo = try #require(repo as? FakeRepo)
     fakeRepo.episodeFetchError(FinalizationInjectedRepoError())
 
-    await cacheBackgroundDelegate.urlSession(
-      session,
-      task: task,
-      didCompleteWithError: FinalizationInjectedRepoError()
+    await cacheBackgroundDelegate.failDownload(
+      task,
+      in: session,
+      with: FinalizationInjectedRepoError()
     )
+    .value
 
     let updated = try await repo.episode(podcastEpisode.id)!
     #expect(updated.cacheStatus == .uncached)

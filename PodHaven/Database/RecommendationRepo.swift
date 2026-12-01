@@ -36,21 +36,6 @@ struct RecommendationRepo: Recommending {
 
   // MARK: - Recommendation Readers
 
-  func allRatedEpisodes() async throws -> [SignalEpisode] {
-    try await reader.read { db in
-      try SignalEpisode.filter(Episode.hasRatingSignal).fetchAll(db)
-    }
-  }
-
-  func allUnratedListenedEpisodes() async throws -> [PartialSignal] {
-    try await reader.read { db in
-      try PartialSignal
-        .filter(Episode.hasCoverage && !Episode.rated)
-        .fetchAll(db)
-        .filter(\.meetsSignalThreshold)
-    }
-  }
-
   func allScoringContextInputs(embeddingRevision: Int) async throws -> ScoringContextInputs {
     try await reader.read { db in
       try Self.scoringContextInputs(db, embeddingRevision: embeddingRevision) { db in
@@ -487,12 +472,6 @@ struct RecommendationRepo: Recommending {
   }
 
   // MARK: - Embedding Readers
-
-  func hasEmbeddings() async throws -> Bool {
-    try await reader.read { db in
-      try EpisodeEmbedding.fetchCount(db) > 0
-    }
-  }
 
   func embedding(for episodeID: Episode.ID) async throws -> EpisodeEmbedding? {
     try await reader.read { db in

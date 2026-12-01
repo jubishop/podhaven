@@ -593,13 +593,6 @@ struct TranscriptionQueue: Sendable {
     return true
   }
 
-  func clearFailed(_ episodeID: Episode.ID) {
-    mutationLock { _ in
-      $failed.update { _ = $0.remove(episodeID) }
-      $failedWorkModes.update { _ = $0.removeValue(forKey: episodeID) }
-    }
-  }
-
   private var projectedHeadWork: TranscriptionWork? {
     guard let episodeID = episodeIDs.first, let mode = workModes[episodeID]
     else { return nil }

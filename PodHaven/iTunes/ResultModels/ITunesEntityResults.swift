@@ -47,7 +47,6 @@ struct ITunesEntityResults: Decodable, Sendable {
     private let releaseDate: Date?
 
     private let kind: String?
-    private let wrapperType: String?
 
     var isPodcast: Bool {
       kind == Self.podcastKind

@@ -133,6 +133,17 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
     downloadTask: URLSessionDownloadTask,
     didFinishDownloadingTo location: URL
   ) {
+    finishDownload(downloadTask, in: session, at: location)
+  }
+
+  // URLSession deletes `location` once its callback returns, so this moves the
+  // file before returning; the returned task finalizes it.
+  @discardableResult
+  func finishDownload(
+    _ downloadTask: any DownloadingTask,
+    in session: any DataFetchable,
+    at location: URL
+  ) -> Task<Void, Never>? {
     let ownership = claimDownloadCompletion(for: downloadTask)
     let stagingDirectory = CacheManager.finishedDownloadsDirectory
     var safeTempURL = stagingDirectory.appendingPathComponent(UUID().uuidString)
@@ -150,7 +161,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
       switch ownership {
       case .claimed(let attempt):
         let finalizationSessionID = beginFinalization(for: sessionID(for: session))
-        Task { [weak self] in
+        return Task { [weak self] in
           guard let self else { return }
           await self.performProtectedFinalization(for: finalizationSessionID) {
             defer { self.cacheManager.signalDownloadComplete(for: attempt) }
@@ -160,14 +171,14 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
         }
       case .inactive(let attempt):
         cacheManager.signalDownloadComplete(for: attempt)
+        return nil
       case .unattributed:
-        break
+        return nil
       }
-      return
     }
 
     let finalizationSessionID = beginFinalization(for: sessionID(for: session))
-    Task { [weak self] in
+    return Task { [weak self] in
       guard let self else { return }
       await self.performProtectedFinalization(for: finalizationSessionID) {
         await self.processDownloadedFile(
@@ -176,22 +187,6 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
           ownership: ownership
         )
       }
-    }
-  }
-  func urlSession(
-    _ session: any DataFetchable,
-    downloadTask: any DownloadingTask,
-    didFinishDownloadingTo location: URL
-  ) async {
-    let ownership = claimDownloadCompletion(for: downloadTask)
-    let finalizationSessionID = beginFinalization(for: sessionID(for: session))
-    await performProtectedFinalization(for: finalizationSessionID) { [weak self] in
-      guard let self else { return }
-      await self.processDownloadedFile(
-        downloadTask: downloadTask,
-        location: location,
-        ownership: ownership
-      )
     }
   }
 
@@ -412,32 +407,28 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
     guard let downloadTask = task as? URLSessionDownloadTask
     else { Assert.fatal("didCompleteWithError passed non URLSessionDownloadTask? \(task)") }
 
-    guard let downloadError = error else { return }
-    let ownership = claimDownloadCompletion(for: downloadTask)
+    guard let error else { return }
+    failDownload(downloadTask, in: session, with: error)
+  }
+
+  @discardableResult
+  func failDownload(
+    _ task: any DownloadingTask,
+    in session: any DataFetchable,
+    with downloadError: any Error
+  ) -> Task<Void, Never> {
+    let ownership = claimDownloadCompletion(for: task)
     let finalizationSessionID = beginFinalization(for: sessionID(for: session))
-    Task { [weak self] in
+    return Task { [weak self] in
       guard let self else { return }
       await self.performProtectedFinalization(for: finalizationSessionID) {
         await self.processDownloadFailure(
-          task: downloadTask,
+          task: task,
           downloadError: downloadError,
           ownership: ownership
         )
       }
     }
-  }
-  func urlSession(
-    _ session: any DataFetchable,
-    task: any DownloadingTask,
-    didCompleteWithError error: (any Error)?
-  ) async {
-    guard let downloadError = error else { return }
-    let ownership = claimDownloadCompletion(for: task)
-    await processDownloadFailure(
-      task: task,
-      downloadError: downloadError,
-      ownership: ownership
-    )
   }
 
   private func processDownloadFailure(

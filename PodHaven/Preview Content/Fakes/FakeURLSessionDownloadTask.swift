@@ -40,12 +40,5 @@ actor FakeURLSessionDownloadTask: DownloadingTask {
       "Expected resumed to be \(resumed) but was \(isResumed())"
     )
   }
-
-  func assertCancelled(_ cancelled: Bool = true) {
-    Assert.precondition(
-      isCancelled() == cancelled,
-      "Expected cancelled to be \(cancelled) but was \(isCancelled())"
-    )
-  }
 }
 #endif

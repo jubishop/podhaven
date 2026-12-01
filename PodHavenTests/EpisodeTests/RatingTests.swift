@@ -30,6 +30,14 @@ class EpisodeRatingTests {
     return podcastEpisodes.first!.episode
   }
 
+  private func ratedSignals() async throws -> [SignalEpisode] {
+    try await recommendationRepo.allScoringContextInputs(embeddingRevision: 1).ratedSignals
+  }
+
+  private func partialSignals() async throws -> [PartialSignal] {
+    try await recommendationRepo.allScoringContextInputs(embeddingRevision: 1).partialSignals
+  }
+
   // MARK: - Persistence
 
   @Test("rating persists through save and fetch")
@@ -214,7 +222,7 @@ class EpisodeRatingTests {
 
   // MARK: - Signal Episodes
 
-  @Test("allRatedEpisodes returns only rated episodes (finished alone is no longer signal)")
+  @Test("rated signals include only rated episodes (finished alone is no longer signal)")
   func fetchSignalEpisodes() async throws {
     _ = try await createPodcastWithEpisode(rating: .loved, ratingDate: Date())
     _ = try await createPodcastWithEpisode(rating: .disliked, ratingDate: Date())
@@ -230,7 +238,7 @@ class EpisodeRatingTests {
 
     _ = try await createPodcastWithEpisode()
 
-    let signals = try await recommendationRepo.allRatedEpisodes()
+    let signals = try await ratedSignals()
     #expect(signals.count == 2)
 
     let ratings = signals.map(\.rating)
@@ -238,7 +246,7 @@ class EpisodeRatingTests {
     #expect(ratings.contains(.disliked))
   }
 
-  @Test("rated episodes appear in allRatedEpisodes regardless of finishDate")
+  @Test("rated episodes appear in rated signals regardless of finishDate")
   func ratedAndFinishedAppearAsRated() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     let bothRatedAndFinished = try Create.unsavedEpisode(
@@ -250,14 +258,14 @@ class EpisodeRatingTests {
       UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: bothRatedAndFinished)
     ])
 
-    let signals = try await recommendationRepo.allRatedEpisodes()
+    let signals = try await ratedSignals()
     #expect(signals.count == 1)
     #expect(signals.first?.rating == .liked)
   }
 
   // MARK: - Partial Signals
 
-  @Test("allUnratedListenedEpisodes returns played-but-unrated episodes with their coverage ratio")
+  @Test("partial signals include played-but-unrated episodes with their coverage ratio")
   func partialSignalsReturnsPlayedUnrated() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     let unsaved = try Create.unsavedEpisode(duration: CMTime.seconds(300))
@@ -274,14 +282,14 @@ class EpisodeRatingTests {
       now: Date()
     )
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await partialSignals()
     let partial = try #require(partials.first { $0.id == pe.episode.id })
     #expect(abs(partial.coverageRatio - 0.5) < 0.05)
     #expect(partial.lastPlayedDate != nil)
     #expect(partial.podcastID == pe.episode.podcastID)
   }
 
-  @Test("allUnratedListenedEpisodes excludes rated episodes (rating wins precedence)")
+  @Test("partial signals exclude rated episodes (rating wins precedence)")
   func partialSignalsExcludesRated() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     let unsaved = try Create.unsavedEpisode(
@@ -302,14 +310,14 @@ class EpisodeRatingTests {
       now: Date()
     )
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await partialSignals()
     #expect(partials.contains { $0.id == pe.episode.id } == false)
 
-    let signals = try await recommendationRepo.allRatedEpisodes()
+    let signals = try await ratedSignals()
     #expect(signals.contains { $0.id == pe.episode.id })
   }
 
-  @Test("allUnratedListenedEpisodes preserves bitmap across markFinished")
+  @Test("partial signals preserve the bitmap across markFinished")
   func partialSignalsSurvivesFinish() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     let unsaved = try Create.unsavedEpisode(duration: CMTime.seconds(300))
@@ -327,12 +335,12 @@ class EpisodeRatingTests {
     )
     try await repo.markFinished(pe.episode.id)
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await partialSignals()
     let partial = try #require(partials.first { $0.id == pe.episode.id })
     #expect(partial.coverageRatio >= 0.85)
   }
 
-  @Test("allUnratedListenedEpisodes excludes next-button finishes (no bitmap)")
+  @Test("partial signals exclude next-button finishes (no bitmap)")
   func partialSignalsExcludesNextButton() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     let unsaved = try Create.unsavedEpisode(
@@ -345,14 +353,14 @@ class EpisodeRatingTests {
       ])
       .first!
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await partialSignals()
     #expect(partials.contains { $0.id == pe.episode.id } == false)
 
-    let signals = try await recommendationRepo.allRatedEpisodes()
+    let signals = try await ratedSignals()
     #expect(signals.contains { $0.id == pe.episode.id } == false)
   }
 
-  @Test("allUnratedListenedEpisodes excludes episodes below the absolute-seconds floor")
+  @Test("partial signals exclude episodes below the absolute-seconds floor")
   func partialSignalsExcludesBelowAbsoluteFloor() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     // 200s episode played 0..30s: 30s covered (15% ratio passes the 10%
@@ -372,11 +380,11 @@ class EpisodeRatingTests {
       now: Date()
     )
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await partialSignals()
     #expect(partials.contains { $0.id == pe.episode.id } == false)
   }
 
-  @Test("allUnratedListenedEpisodes excludes episodes below the ratio floor")
+  @Test("partial signals exclude episodes below the ratio floor")
   func partialSignalsExcludesBelowRatioFloor() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     // 1000s episode played 0..90s: coveredSeconds=90 passes the 60s
@@ -396,11 +404,11 @@ class EpisodeRatingTests {
       now: Date()
     )
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await partialSignals()
     #expect(partials.contains { $0.id == pe.episode.id } == false)
   }
 
-  @Test("allUnratedListenedEpisodes includes episodes that just clear both floors")
+  @Test("partial signals include episodes that just clear both floors")
   func partialSignalsIncludesAtThreshold() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     // 600s episode played 0..60s: coveredSeconds=60 (==60 floor) and
@@ -419,7 +427,7 @@ class EpisodeRatingTests {
       now: Date()
     )
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await partialSignals()
     let partial = try #require(partials.first { $0.id == pe.episode.id })
     #expect(partial.coveredSeconds == 60)
     #expect(abs(partial.coverageRatio - 0.10) < 1e-9)
@@ -455,7 +463,7 @@ class EpisodeRatingTests {
 
   // MARK: - Not Interested
 
-  @Test("notInterested rating persists and is excluded from allRatedEpisodes")
+  @Test("notInterested rating persists and is excluded from rated signals")
   func notInterestedExcludedFromRatedSignals() async throws {
     let liked = try await createPodcastWithEpisode(rating: .liked, ratingDate: Date())
     let notInterested = try await createPodcastWithEpisode(
@@ -466,7 +474,7 @@ class EpisodeRatingTests {
     let fetched = try await repo.episode(notInterested.id)!
     #expect(fetched.rating == .notInterested)
 
-    let signals = try await recommendationRepo.allRatedEpisodes()
+    let signals = try await ratedSignals()
     let signalIDs = signals.map(\.id)
     #expect(signalIDs.contains(liked.id))
     #expect(signalIDs.contains(notInterested.id) == false)
@@ -509,10 +517,10 @@ class EpisodeRatingTests {
       now: Date()
     )
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await partialSignals()
     #expect(partials.contains { $0.id == pe.episode.id } == false)
 
-    let signals = try await recommendationRepo.allRatedEpisodes()
+    let signals = try await ratedSignals()
     #expect(signals.contains { $0.id == pe.episode.id } == false)
   }
 

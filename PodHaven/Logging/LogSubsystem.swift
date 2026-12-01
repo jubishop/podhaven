@@ -81,14 +81,12 @@ enum LogSubsystem {
 
   enum Play: String, LogCategorizable {
     case audioInterruption = "AudioInterruption"
-    case audioSession
     case avPlayer
     case commandCenter
     case manager
     case nowPlayingInfo
     case silenceDiagnostics = "SilenceDiagnostics"
     case silenceProcessor = "SilenceProcessor"
-    case state
   }
 
   enum PlayBar: String, LogCategorizable {
@@ -100,7 +98,6 @@ enum LogSubsystem {
     case detail
     case list
     case main
-    case podcastGrid
   }
 
   enum SearchView: String, LogCategorizable {

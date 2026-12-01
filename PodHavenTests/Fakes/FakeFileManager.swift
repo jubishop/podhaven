@@ -9,6 +9,7 @@ final class FakeFileManager: FileManaging, Sendable {
 
   private let inMemoryFiles = ThreadSafe<[URL: Data]>([:])
   private let addedDates = ThreadSafe<[URL: Date]>([:])
+  private let movedItemDestinations = ThreadSafe<[URL: URL]>([:])
   // Paths, not URLs: a directory URL may or may not end in a slash.
   private let createdDirectoryPaths = ThreadSafe<Set<String>>([])
   private let backupExcludedPaths = ThreadSafe<Set<String>>([])
@@ -107,6 +108,11 @@ final class FakeFileManager: FileManaging, Sendable {
     inMemoryFiles { $0.removeValue(forKey: sourceURL) }
     addedDates { $0.removeValue(forKey: sourceURL) }
     store(data, at: destinationURL)
+    movedItemDestinations[sourceURL] = destinationURL
+    // A removal hook follows its file, as a file keeps its identity across a move.
+    if let action = removeItemActions({ $0.removeValue(forKey: sourceURL) }) {
+      removeItemActions { $0[destinationURL] = action }
+    }
     let destinationPath = Self.itemPath(destinationURL)
     backupExcludedPaths { paths in
       if paths.remove(Self.itemPath(sourceURL)) != nil {
@@ -235,6 +241,10 @@ final class FakeFileManager: FileManaging, Sendable {
 
   func removeItemCallCount(for url: URL) -> Int {
     removeItemCallCounts()[url, default: 0]
+  }
+
+  func destination(ofMovedItem url: URL) -> URL? {
+    movedItemDestinations[url]
   }
 
   func setAddedToDirectoryDate(_ date: Date, for url: URL) {
