@@ -392,8 +392,9 @@ incremental build then needn't compile it again.
 
 My Mac also runs hosted UI tests that the iOS Simulator skips. When a change
 needs the app running in the Simulator, use a
-[Simulator check](#simulator-checks). Development checks use local targets; physical-device testing belongs to separate release
-workflows and must respect the [device restriction](../AGENTS.md#repo-guardrails).
+[Simulator check](#simulator-checks). Development checks use local targets;
+physical-device testing belongs to separate release workflows and must respect
+the [device restriction](../AGENTS.md#repo-guardrails).
 The local run is the test gate; GitHub does not run test CI.
 
 For focused application tests, use My Mac by default with
