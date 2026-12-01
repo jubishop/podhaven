@@ -7,27 +7,17 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct DebugSection: View {
-  @DynamicInjected(\.alert) private var alert
-  @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
-  @DynamicInjected(\.contextualEmbedding) private var contextualEmbedding
-  @DynamicInjected(\.userSettings) private var userSettings
-  @DynamicInjected(\.appDB) private var appDB
-
-  @State private var pendingEmbeddings: Int? = nil
-  @State private var dbStats: AppDB.FileStats? = nil
-
-  private static var log: Logger { Log.as(LogSubsystem.SettingsView.main) }
+  @State private var viewModel = DebugSectionViewModel()
 
   private var pendingEmbeddingsLabel: String {
-    if let pendingEmbeddings {
+    if let pendingEmbeddings = viewModel.pendingEmbeddings {
       return "Embeddings remaining: \(pendingEmbeddings.formatted())"
     }
     return "Embeddings remaining: …"
   }
 
   private var dbStatsLabel: String {
-    guard let dbStats else { return "Database: …" }
+    guard let dbStats = viewModel.dbStats else { return "Database: …" }
     let size = ByteCountFormatter.string(
       fromByteCount: Int64(dbStats.byteCount),
       countStyle: .file
@@ -45,25 +35,10 @@ struct DebugSection: View {
       Text("Environment: \(AppInfo.environment.rawValue)")
 
       Text(pendingEmbeddingsLabel)
-        .task {
-          do {
-            let ids = try await recommendationRepo.episodesNeedingEmbeddings(
-              revision: contextualEmbedding.revision
-            )
-            pendingEmbeddings = ids.count
-          } catch {
-            Self.log.caughtError("Failed to count pending embeddings", error)
-          }
-        }
+        .task(viewModel.loadPendingEmbeddings)
 
       Text(dbStatsLabel)
-        .task {
-          do {
-            dbStats = try await appDB.fileStats()
-          } catch {
-            Self.log.caughtError("Failed to read database file stats", error)
-          }
-        }
+        .task(viewModel.loadDBStats)
 
       Button("Copy Device ID") {
         UIPasteboard.general.string = AppInfo.deviceIdentifier
@@ -76,7 +51,7 @@ struct DebugSection: View {
           used to trace runaway DB-write loops.
           """
       ) {
-        Toggle("DB Write Probe", isOn: userSettings.$enableWriteProbe.binding)
+        Toggle("DB Write Probe", isOn: viewModel.enableWriteProbe)
       }
 
       #if DEBUG
@@ -88,20 +63,7 @@ struct DebugSection: View {
 
       Text("Git: \(AppInfo.gitCommitHash)")
 
-      Button("Show Pending Background Tasks") {
-        bgTaskScheduler.getPendingTaskRequests { requests in
-          let formatted = BackgroundTaskScheduler.formatPendingTasks(requests)
-          Task { @MainActor in
-            alert(
-              title: "Pending Tasks",
-              """
-              Pending Background Tasks:
-                \(formatted)
-              """
-            )
-          }
-        }
-      }
+      Button("Show Pending Background Tasks", action: viewModel.showPendingBackgroundTasks)
 
       LogFileExportButton(
         sourceURL: AppInfo.logFileURL,

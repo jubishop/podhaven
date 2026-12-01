@@ -32,6 +32,10 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   // subsequent calls reach the real repo.
   nonisolated let episodeFetchError = ThreadSafe<(any Error & Sendable)?>(nil)
 
+  // One-shot error to throw from `podcastEpisode(_:Episode.ID)`. Cleared on use
+  // so subsequent calls reach the real repo.
+  nonisolated let podcastEpisodeFetchError = ThreadSafe<(any Error & Sendable)?>(nil)
+
   // One-shot error to throw from `podcastEpisodes(_ episodeIDs:)`. Cleared on
   // use so subsequent calls reach the real repo.
   nonisolated let podcastEpisodesFetchError = ThreadSafe<(any Error & Sendable)?>(nil)
@@ -204,6 +208,13 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
 
   func podcastEpisode(_ episodeID: Episode.ID) async throws -> PodcastEpisode? {
     recordCall(methodName: "podcastEpisode", parameters: episodeID)
+    if let injected = podcastEpisodeFetchError({ error in
+      let captured = error
+      error = nil
+      return captured
+    }) {
+      throw injected
+    }
     let result = try await repo.podcastEpisode(episodeID)
     await withTaskCancellationHandler {
       await podcastEpisodeFetchHold.park()
