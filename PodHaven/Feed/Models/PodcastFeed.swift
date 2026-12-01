@@ -330,20 +330,10 @@ struct PodcastFeed: Sendable, Stringable {
     }
   }
 
-  func toUnsavedSeries(
-    merging podcastSeries: PodcastSeries? = nil,
-    iTunesID: ITunesPodcastID? = nil
-  )
-    throws -> UnsavedPodcastSeries
-  {
+  func toUnsavedSeries(iTunesID: ITunesPodcastID? = nil) throws -> UnsavedPodcastSeries {
     UnsavedPodcastSeries(
-      unsavedPodcast: try toUnsavedPodcast(merging: podcastSeries?.podcast, iTunesID: iTunesID),
-      unsavedEpisodes: toUnsavedEpisodes(
-        merging: podcastSeries?.episodes
-          .map {
-            FeedMergeEpisode(id: $0.id, from: $0.unsaved)
-          } ?? []
-      )
+      unsavedPodcast: try toUnsavedPodcast(iTunesID: iTunesID),
+      unsavedEpisodes: toUnsavedEpisodes()
     )
   }
 
@@ -367,10 +357,8 @@ struct PodcastFeed: Sendable, Stringable {
     )
   }
 
-  func toUnsavedEpisodes(merging episodes: [FeedMergeEpisode] = [])
-    -> IdentifiedArrayOf<UnsavedEpisode>
-  {
-    IdentifiedArrayOf(uniqueElements: toEpisodeMatches(merging: episodes).map(\.unsavedEpisode))
+  func toUnsavedEpisodes() -> IdentifiedArrayOf<UnsavedEpisode> {
+    IdentifiedArrayOf(uniqueElements: toEpisodeMatches(merging: []).map(\.unsavedEpisode))
   }
 
   // An item matches the stored episode holding its media URL, else the one
