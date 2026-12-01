@@ -60,10 +60,46 @@ TIMING_PHASES = (
     ("SiriPerformance", "siri-performance", "SiriLargeCatalogTests"),
     ("OPMLPerformance", "opml-performance", "OPMLLargeImportTests"),
 )
+# The other app tests open in-memory DatabaseQueues, so the suites in these files that use the database types directly
+# also run on the file-backed DatabasePool that production opens.
+DATABASE_POOL_SUITES = ("PodHavenTests/**/*RepoTests.swift", "PodHavenTests/TagsTests.swift",
+                        "PodHavenTests/DatabaseTests/RepoFreshnessCadenceTests.swift", "PodHavenTests/QueueTests.swift",
+                        "PodHavenTests/ObservatoryTests/*.swift")
+SUITE_ATTRIBUTE = re.compile(r"^@Suite\b", re.M)
+SUITE = re.compile(r"^@Suite\b.*\n(?:@\w+ |final )*(?:actor|class|enum|struct) (\w+)", re.M)
+
+
+def database_pool_selection():
+    """Return the -only-testing arguments for every top-level suite in the files DATABASE_POOL_SUITES matches."""
+    suites = set()
+    for pattern in DATABASE_POOL_SUITES:
+        paths = sorted(ROOT.glob(pattern))
+        if not paths:
+            raise RuntimeError(f"No test file matches {pattern}; update DATABASE_POOL_SUITES in bin/test-all")
+        found = set()
+        for path in paths:
+            text = path.read_text()
+            names = SUITE.findall(text)
+            if len(names) != len(SUITE_ATTRIBUTE.findall(text)):
+                raise RuntimeError(f"Could not read the name of each suite in {path.relative_to(ROOT)}; put each "
+                                   "top-level @Suite attribute on one line, just above its type's declaration")
+            found.update(names)
+        if not found:
+            raise RuntimeError(f"No suite found in the test files matching {pattern}; update DATABASE_POOL_SUITES in "
+                               "bin/test-all")
+        suites |= found
+    return [f"-only-testing:PodHavenTests/{suite}" for suite in sorted(suites)]
+
+
+# Each phase's result bundle, log, validation log, test selection, validation options, and test host environment; a
+# selection that is a function is read when the run starts. xcodebuild passes each TEST_RUNNER_ variable to the test
+# host without its prefix.
 SWIFT_PHASES = (
     ("TestResults", "xcodebuild", "swift-validation",
-     [f"-skip-testing:PodHavenTests/{suite}" for _, _, suite in TIMING_PHASES], ["--full"]),
-    *((bundle, log, f"{log}-validation", [f"-only-testing:PodHavenTests/{suite}"], [])
+     [f"-skip-testing:PodHavenTests/{suite}" for _, _, suite in TIMING_PHASES], ["--full"], {}),
+    ("DatabasePool", "database-pool", "database-pool-validation", database_pool_selection, [],
+     {"TEST_RUNNER_PODHAVEN_TEST_DATABASE": "pool"}),
+    *((bundle, log, f"{log}-validation", [f"-only-testing:PodHavenTests/{suite}"], [], {})
       for bundle, log, suite in TIMING_PHASES),
 )
 # The system, not the tests, keeps these in the test host's temporary directory.
@@ -303,11 +339,12 @@ def watch_xcodebuild(process, log):
                     return stop_stalled_build(process, log, tree)
 
 
-def run(command, output, name, *, check=True, require_unittest=False, pass_fds=(), watch=False):
+def run(command, output, name, *, check=True, require_unittest=False, pass_fds=(), watch=False, environment=None):
     log = output / f"{name}.log"
     print(f"Running {name}; log: {log}", flush=True)
-    with log.open("w") as stream, subprocess.Popen(command, cwd=ROOT, env=TEST_ENVIRONMENT, stdout=stream,
-                                                   stderr=subprocess.STDOUT, pass_fds=pass_fds) as process:
+    with log.open("w") as stream, subprocess.Popen(command, cwd=ROOT, env={**TEST_ENVIRONMENT, **(environment or {})},
+                                                   stdout=stream, stderr=subprocess.STDOUT,
+                                                   pass_fds=pass_fds) as process:
         stall = watch_xcodebuild(process, log) if watch else None
         returncode = process.wait()
     if returncode:
@@ -430,7 +467,7 @@ def reusable_evidence(report):
             artifacts = saved.get("artifacts")
             if (not isinstance(artifacts, dict)
                     or not {"tooling.log", "macros.log",
-                            *(f"{name}.log" for _, log, validation, _, _ in SWIFT_PHASES
+                            *(f"{name}.log" for _, log, validation, *_ in SWIFT_PHASES
                               for name in (log, validation))} <= artifacts.keys()
                     or not all((output / f"{bundle}.xcresult").is_dir() for bundle, *_ in SWIFT_PHASES)
                     or evidence_files(output) != artifacts
@@ -571,6 +608,8 @@ def accept_second_mac_run(report, output, remote, host):
 
 def run_here(report, output):
     """Run every phase on this Mac, holding the My Mac test lock for its xcodebuild test phases."""
+    swift_phases = [(bundle, log, validation, selection() if callable(selection) else selection, *rest)
+                    for bundle, log, validation, selection, *rest in SWIFT_PHASES]
     with phase(report, "tooling"):
         run([str(ROOT / "bin/check"), "--full", "--no-reuse"], output, "tooling", require_unittest=True)
     with phase(report, "swift-lint"):
@@ -590,10 +629,10 @@ def run_here(report, output):
     with my_mac_lock(f"bin/test-all in {ROOT}") as lock:
         earlier_entries = test_host_temporary_entries(test_host_data())
         try:
-            for number, (bundle_name, log_name, validation_name, selection, validation_options) in enumerate(
-                    SWIFT_PHASES):
+            for number, (bundle_name, log_name, validation_name, selection, validation_options,
+                         environment) in enumerate(swift_phases):
                 with phase(report, log_name):
-                    # The first build compiles every project source; the timing phases' builds then compile none.
+                    # The first build compiles every project source; the later phases' builds then compile none.
                     rebuilt = [] if number else xcode_rebuilt()
                     remove_builds(rebuilt)
                     bundle = output / f"{bundle_name}.xcresult"
@@ -602,7 +641,7 @@ def run_here(report, output):
                         "-scheme", "PodHaven", "-testPlan", "PodHaven", "-destination", DESTINATION,
                         "-skipMacroValidation", "-resultBundlePath", str(bundle), *selection,
                         "LM_FORCE_LINK_GENERATION=YES",
-                    ], output, log_name, check=False, pass_fds=(lock,), watch=True)
+                    ], output, log_name, check=False, pass_fds=(lock,), watch=True, environment=environment)
                     samples = "".join(f"\nTest host sample: {path}"
                                       for path in sorted(output.glob(f"{log_name}-host-*.sample.txt")))
                     if not bundle.is_dir():
