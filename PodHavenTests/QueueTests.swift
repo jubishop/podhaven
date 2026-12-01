@@ -640,6 +640,39 @@ class QueueTests {
     #expect(ep3.queueOrder == nil)
   }
 
+  @Test("appending to a full queue keeps an already-queued episode and skips a new one")
+  func appendToFullQueueKeepsQueuedEpisode() async throws {
+    userSettings.$maxQueueLength.new(5)
+    let newEpisode = try await fetchEpisode("unqtop")
+    let queuedEpisode = try await fetchEpisode("middle")
+
+    try await queue.append([newEpisode.id, queuedEpisode.id])
+
+    #expect(try await fetchGUIDs() == ["top", "midtop", "midbottom", "bottom", "middle"])
+    #expect(try await fetchOrder() == [0, 1, 2, 3, 4])
+    #expect(try await fetchEpisode("unqtop").queueDate == nil)
+    #expect(try await fetchEpisode("middle").queueDate == queuedEpisode.queueDate)
+  }
+
+  @Test("appending past max queue length fills the room after already-queued episodes")
+  func appendPastMaxQueueLengthFillsRoomAfterQueuedEpisodes() async throws {
+    userSettings.$maxQueueLength.new(6)
+    let episodeIDs = [
+      try await fetchEpisode("unqtop").id,
+      try await fetchEpisode("unqmiddle").id,
+      try await fetchEpisode("middle").id,
+    ]
+
+    try await queue.append(episodeIDs)
+
+    #expect(
+      try await fetchGUIDs()
+        == ["top", "midtop", "midbottom", "bottom", "unqtop", "middle"]
+    )
+    #expect(try await fetchOrder() == [0, 1, 2, 3, 4, 5])
+    #expect(try await fetchEpisode("unqmiddle").queueOrder == nil)
+  }
+
   @Test("appending episodes works when under max queue length")
   func testAppendWorksWhenUnderMax() async throws {
     // Set max queue length to 10
