@@ -68,15 +68,15 @@ import Testing
     try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
     await playManager.seek(to: .seconds(130))
 
-    fakeRepo.pendingPodcastEpisodeFetchSuspend(true)
+    fakeRepo.podcastEpisodeFetchHold.holdNext()
     try await PlayHelpers.recoverAudioSessionConfiguration()
-    try await fakeRepo.waitForPodcastEpisodeFetchSuspended()
+    try await fakeRepo.podcastEpisodeFetchHold.awaitParked()
     #expect(sharedState.onDeck == nil)
 
     PlayHelpers.failAudioSessionConfiguration()
     let selection = Task { try await playManager.play(selected) }
     try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
-    await fakeRepo.resumeAllPodcastEpisodeFetchSuspensions()
+    fakeRepo.podcastEpisodeFetchHold.release()
     _ = await load.result
 
     try await PlayHelpers.recoverAudioSessionConfiguration()
