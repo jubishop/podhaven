@@ -5,9 +5,8 @@ import GRDB
 import Tagged
 
 // Narrow projection of `Episode` carrying only the columns scoring math
-// reads. `RecommendationRepo.allCandidateEpisodes` uses it so per-rebuild
-// fetches skip heavy payload columns (description, playbackCoverage, image)
-// on every candidate row.
+// reads, so `RecommendationRepo`'s scoring fetches skip heavy payload columns
+// such as description, transcript, playbackCoverage, and image.
 struct CandidateEpisode:
   Sendable,
   Identifiable,

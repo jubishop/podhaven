@@ -64,7 +64,6 @@ struct RecommendationEngine: Sendable {
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
-  @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sleeper) private var sleeper
   @DynamicInjected(\.taskPriority) private var taskPriority
 
@@ -242,19 +241,16 @@ struct RecommendationEngine: Sendable {
   func unscaledRecommendationScores(
     forEpisodeIDs episodeIDs: [Episode.ID]
   ) async throws -> [Episode.ID: Float] {
-    let episodes = try await recommendationRepo.episodes(for: episodeIDs)
-    return try await unscaledRecommendationScores(
-      for: episodes.map {
-        CandidateEpisode(id: $0.id, podcastID: $0.podcastID, pubDate: $0.pubDate)
-      }
+    try await unscaledRecommendationScores(
+      for: recommendationRepo.candidateEpisodes(for: episodeIDs)
     )
   }
 
   // Returns nil if the episode doesn't exist, has no current-revision
   // embedding, or the cache is cold.
   func recommendation(for episodeID: Episode.ID) async throws -> RecommendationScore? {
-    guard let episode = try await repo.episode(episodeID) else { return nil }
-    return try await recommendations(for: [episode])[episodeID]
+    let candidates = try await recommendationRepo.candidateEpisodes(for: [episodeID])
+    return try await recommendations(for: candidates)[episodeID]
   }
 
   // Scores each embedding against the cached centroid, positionally aligned

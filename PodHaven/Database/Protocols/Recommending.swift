@@ -13,6 +13,7 @@ protocol Recommending: Sendable {
   func allRatedEpisodes() async throws -> [SignalEpisode]
   func allUnratedListenedEpisodes() async throws -> [PartialSignal]
   func allCandidateEpisodes() async throws -> [CandidateEpisode]
+  func candidateEpisodes(for episodeIDs: [Episode.ID]) async throws -> [CandidateEpisode]
   func allScoringContextInputs(embeddingRevision: Int) async throws -> ScoringContextInputs
   func whiteningTransform(
     embeddingRevision: Int,
