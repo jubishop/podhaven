@@ -64,6 +64,9 @@ final class PlayManager {
   enum PendingPlaybackRequest {
     case none
     case play(Episode.ID)
+    // A play whose load stopped before its audio session was ready, which the
+    // first foreground retries.
+    case deferred(Episode.ID)
   }
 
   @DynamicInjected(\.audioSession) var audioSession
@@ -84,7 +87,7 @@ final class PlayManager {
   var alert: Alert { get async { await Container.shared.alert() } }
   var podAVPlayer: PodAVPlayer { get async { await Container.shared.podAVPlayer() } }
   var settledOnDeckID: Episode.ID? {
-    guard loadTransition == nil, case .none = pendingPlaybackRequest else { return nil }
+    guard loadTransition == nil, !pendingPlaybackRequest.isPlay else { return nil }
     return sharedState.onDeck?.id
   }
 
@@ -162,10 +165,14 @@ final class PlayManager {
     }
   }
 
+  // A caller that made this load's playback request passes the one it superseded.
   @discardableResult
-  func load(_ podcastEpisode: PodcastEpisode, preserving requestID: UUID? = nil) async throws
-    -> Bool
-  {
+  func load(
+    _ podcastEpisode: PodcastEpisode,
+    preserving requestID: UUID? = nil,
+    superseding supersededRequest: UUID? = nil
+  ) async throws -> Bool {
+    let supersededRequest = requestID == nil ? playbackRequestRevision : supersededRequest
     if let requestID {
       guard playbackRequestRevision == requestID else { throw CancellationError() }
     } else {
@@ -189,6 +196,9 @@ final class PlayManager {
         )
         let outcome: LoadTransitionOutcome = loaded ? .succeeded : .didNotLoad
         await finishLoadTransition(loadID, outcome: outcome)
+        if !loaded {
+          await deferPlayback(of: podcastEpisode.id, from: supersededRequest, to: acceptedRevision)
+        }
         return loaded
       } catch {
         await Task { [weak self] in
@@ -220,6 +230,7 @@ final class PlayManager {
   private func newPlaybackRequest(_ requestID: UUID) {
     playbackRevision.new(requestID)
     supersedeAutoAdvance(by: requestID)
+    if case .deferred = pendingPlaybackRequest { pendingPlaybackRequest = .none }
   }
 
   private func claimLoadTransition(for episodeID: Episode.ID?) -> UUID {
@@ -521,10 +532,7 @@ final class PlayManager {
   ) async {
     guard let transition = loadTransition, transition.id == loadID else { return }
 
-    if case .failed(let episodeID) = outcome,
-      case .play(let pendingEpisodeID) = pendingPlaybackRequest,
-      pendingEpisodeID == episodeID
-    {
+    if case .failed(let episodeID) = outcome, pendingPlaybackRequest.episodeID == episodeID {
       pendingPlaybackRequest = .none
     }
 
@@ -595,12 +603,13 @@ final class PlayManager {
       try Task.checkCancellation()
       guard playbackRequestRevision == revision else { return .superseded }
     }
+    let supersededRequest = playbackRequestRevision
     newPlaybackRequest(requestID)
     let isOnDeckRecovery = onDeckRecoveryEpisodeID == podcastEpisode.id
     pendingPlaybackRequest = .play(podcastEpisode.id)
     let loaded: Bool
     do {
-      loaded = try await load(podcastEpisode, preserving: requestID)
+      loaded = try await load(podcastEpisode, preserving: requestID, superseding: supersededRequest)
     } catch {
       guard revision != nil, playbackRequestRevision != requestID else { throw error }
       Self.log.caughtError(
@@ -723,9 +732,7 @@ final class PlayManager {
   func removeDeletedEpisodes(_ episodeIDs: Set<Episode.ID>) async {
     guard !episodeIDs.isEmpty else { return }
     clearOnDeckRecoveryIfDeleted(episodeIDs)
-    if case .play(let episodeID) = pendingPlaybackRequest,
-      episodeIDs.contains(episodeID)
-    {
+    if let episodeID = pendingPlaybackRequest.episodeID, episodeIDs.contains(episodeID) {
       pendingPlaybackRequest = .none
     }
 
@@ -754,7 +761,7 @@ final class PlayManager {
   // app state decides those toggles.
   func toggle() async {
     interruptedPlayback = .none
-    guard loadTransition == nil, case .none = pendingPlaybackRequest else {
+    guard loadTransition == nil, !pendingPlaybackRequest.isPlay else {
       Self.log.debug("toggle: pausing pending playback")
       return await pause()
     }
@@ -776,7 +783,7 @@ final class PlayManager {
     switch pendingPlaybackRequest {
     case .play:
       return true
-    case .none:
+    case .none, .deferred:
       return (playRequested && playbackRequestRevision == revision)
         || (autoAdvance != nil && loadTransition?.playback != .paused)
     }
@@ -885,7 +892,10 @@ final class PlayManager {
   private func advance(to replacement: PodcastEpisode, autoAdvanceID: UUID?) async throws {
     setAutoAdvancePhase(autoAdvanceID, to: .loading(replacement.id))
     let transition = loadTransition
-    guard try await load(replacement), settledOnDeckID == replacement.id else { return }
+    // A deferred selection here is newer than this load, so the replacement waits.
+    guard try await load(replacement), settledOnDeckID == replacement.id,
+      case .none = pendingPlaybackRequest
+    else { return }
     if case .paused = transition?.playback {
       Self.log.debug("advance: leaving \(replacement.toString) paused after a pause request")
       return

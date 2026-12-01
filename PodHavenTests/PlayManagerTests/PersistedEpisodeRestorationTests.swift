@@ -293,4 +293,44 @@ import Testing
     try await PlayHelpers.waitFor(.playing)
     #expect(sharedState.currentEpisodeID == podcastEpisode.id)
   }
+
+  @Test(
+    "the first foreground plays a selection stopped in preflight over the on-deck episode",
+    arguments: PlayHelpers.PreflightStop.allCases
+  )
+  func firstForegroundPlaysStoppedSelectionOverOnDeckEpisode(stop: PlayHelpers.PreflightStop)
+    async throws
+  {
+    await playManager.start()
+    let (onDeckEpisode, selectedEpisode) = try await Create.twoPodcastEpisodes()
+    try await playManager.load(onDeckEpisode)
+    try await PlayHelpers.stoppingInPreflight(stop) {
+      try await playManager.play(selectedEpisode)
+    }
+    #expect(await playManager.settledOnDeckID == onDeckEpisode.id)
+
+    await playManager.restorePersistedEpisodeForForeground()
+
+    try await PlayHelpers.waitForOnDeck(selectedEpisode)
+    try await PlayHelpers.waitFor(.playing)
+    try await PlayHelpers.waitForQueue([onDeckEpisode])
+  }
+
+  @Test(
+    "a newer load clears a selection stopped in preflight",
+    arguments: PlayHelpers.PreflightStop.allCases
+  )
+  func newerLoadClearsStoppedSelection(stop: PlayHelpers.PreflightStop) async throws {
+    await playManager.start()
+    let (stoppedEpisode, loadedEpisode) = try await Create.twoPodcastEpisodes()
+    try await PlayHelpers.stoppingInPreflight(stop) {
+      try await playManager.play(stoppedEpisode)
+    }
+    try await playManager.load(loadedEpisode)
+
+    await playManager.restorePersistedEpisodeForForeground()
+
+    #expect(sharedState.onDeck?.id == loadedEpisode.id)
+    #expect(await episodeAssetLoader.responseCount(for: stoppedEpisode.episode.mediaURL) == 0)
+  }
 }

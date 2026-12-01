@@ -3,6 +3,20 @@
 import Foundation
 import Logging
 
+extension PlayManager.PendingPlaybackRequest {
+  var episodeID: Episode.ID? {
+    switch self {
+    case .none: nil
+    case .play(let episodeID), .deferred(let episodeID): episodeID
+    }
+  }
+
+  var isPlay: Bool {
+    guard case .play = self else { return false }
+    return true
+  }
+}
+
 extension PlayManager {
   func restorePersistedEpisodeIfNeeded(preserving requestID: UUID) async {
     guard playbackRequestRevision == requestID else { return }
@@ -32,17 +46,31 @@ extension PlayManager {
     }
   }
 
+  // A load that stops before its audio session is ready leaves its play to the
+  // first foreground, and the on-deck episode gets back the play request that the
+  // load's request superseded.
+  func deferPlayback(of episodeID: Episode.ID, from supersededRequest: UUID?, to requestID: UUID)
+    async
+  {
+    guard playbackRequestRevision == requestID, sharedState.onDeck?.id != episodeID else { return }
+    if case .play(episodeID) = pendingPlaybackRequest {
+      Self.log.info("Deferring playback of episode \(episodeID)")
+      pendingPlaybackRequest = .deferred(episodeID)
+    }
+    guard let supersededRequest else { return }
+    await podAVPlayer.transferPlaybackRequest(from: supersededRequest, to: requestID)
+  }
+
   private func restorePendingPlaybackRequestIfNeeded(preserving requestID: UUID) async {
     guard playbackRequestRevision == requestID else { return }
-    guard case .play(let episodeID) = pendingPlaybackRequest else { return }
+    guard let episodeID = pendingPlaybackRequest.episodeID else { return }
     guard sharedState.onDeck?.id != episodeID else { return }
 
     Self.log.info("Loading episode \(episodeID) for pending playback")
     do {
       let podcastEpisode = try await repo.podcastEpisode(episodeID)
       guard playbackRequestRevision == requestID,
-        case .play(let pendingEpisodeID) = pendingPlaybackRequest,
-        pendingEpisodeID == episodeID
+        pendingPlaybackRequest.episodeID == episodeID
       else { return }
       guard let podcastEpisode else {
         Self.log.warning("Pending episode \(episodeID) not found in database")
@@ -65,11 +93,12 @@ extension PlayManager {
     let requestID = playbackRequestRevision
     await restorePendingPlaybackRequestIfNeeded(preserving: requestID)
     guard playbackRequestRevision == requestID else { return }
-    if case .play(let episodeID) = pendingPlaybackRequest {
+    if let episodeID = pendingPlaybackRequest.episodeID {
       guard sharedState.onDeck?.id == episodeID else {
         Self.log.info("Pending playback for episode \(episodeID) remains deferred")
         return
       }
+      pendingPlaybackRequest = .play(episodeID)
       await fulfillPendingPlaybackRequest(preserving: requestID)
       return
     }
