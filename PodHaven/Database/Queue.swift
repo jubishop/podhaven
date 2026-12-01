@@ -374,19 +374,21 @@ struct Queue: Queueing {
     Self.log.debug("queue: appending \(episodeIDs)")
 
     let maxQueueLength = Container.shared.userSettings().maxQueueLength
-    // The requested episodes leave their current positions before appending.
-    let remainingCount =
+    let queuedIDs = Set(
       try Episode
-      .all()
-      .queued()
-      .filter(!episodeIDs.contains(Episode.Columns.id))
-      .fetchCount(db)
-    let availableSpace = max(maxQueueLength - remainingCount, 0)
-    let episodesToAppend = Array(episodeIDs.prefix(availableSpace))
-
-    // Must update queueDate BEFORE dequeueing — _dequeue clears the rows we'd otherwise key on.
-    try _updateQueueDate(db, episodesToAppend)
-    try _dequeue(db, episodeIDs)
+        .all()
+        .queued()
+        .select(Episode.Columns.id, as: Episode.ID.self)
+        .fetchAll(db)
+    )
+    // Already-queued episodes only move, so new episodes get the room left after them.
+    let availableSpace = max(maxQueueLength - queuedIDs.count, 0)
+    let newIDsToAppend = Set(
+      episodeIDs.filter { !queuedIDs.contains($0) }.prefix(availableSpace)
+    )
+    let episodesToAppend = episodeIDs.filter {
+      queuedIDs.contains($0) || newIDsToAppend.contains($0)
+    }
 
     guard !episodesToAppend.isEmpty else {
       Self.log.debug(
@@ -407,6 +409,10 @@ struct Queue: Queueing {
         """
       )
     }
+
+    // Must update queueDate BEFORE dequeueing — _dequeue clears the rows we'd otherwise key on.
+    try _updateQueueDate(db, episodesToAppend)
+    try _dequeue(db, episodesToAppend)
 
     let maxPosition =
       try Episode
