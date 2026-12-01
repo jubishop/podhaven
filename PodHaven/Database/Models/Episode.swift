@@ -597,8 +597,4 @@ extension DerivableRequest<Episode> {
   func unqueued() -> Self {
     filter(Episode.unqueued)
   }
-
-  func cached() -> Self {
-    filter(Episode.cached)
-  }
 }
