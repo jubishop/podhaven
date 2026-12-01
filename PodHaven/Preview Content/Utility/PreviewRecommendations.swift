@@ -11,9 +11,8 @@ import Foundation
 // direction, so their scores land above the floor and surface as picks.
 enum PreviewRecommendations {
   static func seedScoringContext() async throws {
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: signalEmbeddable) }
-      .scope(.cached)
+    Container.shared.nlContextualEmbedding.reset().register { signalEmbeddable }
+    Container.shared.contextualEmbedding.reset(.scope)
 
     // Focused mode skips PCA whitening, which NaNs on the dim-3 signal vectors.
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)

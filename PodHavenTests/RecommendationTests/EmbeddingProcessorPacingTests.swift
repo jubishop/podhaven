@@ -13,23 +13,20 @@ struct EmbeddingProcessorPacingTests {
     let fakeClock = Container.shared.fakeContinuousClock()
     fakeClock.freeze()
     let embeddingCallCount = ThreadSafe(0)
-    let embedding = ContextualEmbedding(
-      embedding: ScriptedEmbeddable { _ in
+    Container.shared.useEmbeddable(
+      ScriptedEmbeddable { _ in
         embeddingCallCount { $0 += 1 }
         fakeClock.advance(by: .seconds(1))
         return [1, 0, 0]
       }
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { embedding }
-      .scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
 
     let fakeBGTaskScheduler = try #require(
       Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler
     )
     let fakeSleeper = try #require(Container.shared.sleeper() as? FakeSleeper)
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.isEmpty },
@@ -64,23 +61,20 @@ struct EmbeddingProcessorPacingTests {
     let fakeClock = Container.shared.fakeContinuousClock()
     fakeClock.freeze()
     let embeddingCallCount = ThreadSafe(0)
-    let embedding = ContextualEmbedding(
-      embedding: ScriptedEmbeddable { _ in
+    Container.shared.useEmbeddable(
+      ScriptedEmbeddable { _ in
         embeddingCallCount { $0 += 1 }
         fakeClock.advance(by: .seconds(1))
         return [1, 0, 0]
       }
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { embedding }
-      .scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
 
     let fakeBGTaskScheduler = try #require(
       Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler
     )
     let fakeSleeper = try #require(Container.shared.sleeper() as? FakeSleeper)
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.isEmpty },
@@ -122,16 +116,13 @@ struct EmbeddingProcessorPacingTests {
     let fakeClock = Container.shared.fakeContinuousClock()
     fakeClock.freeze()
     let embeddingCallCount = ThreadSafe(0)
-    let embedding = ContextualEmbedding(
-      embedding: ScriptedEmbeddable { _ in
+    let embedding = Container.shared.useEmbeddable(
+      ScriptedEmbeddable { _ in
         embeddingCallCount { $0 += 1 }
         fakeClock.advance(by: .seconds(1))
         return [1, 0, 0]
       }
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { embedding }
-      .scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
 
     let fakeBGTaskScheduler = try #require(
@@ -139,7 +130,7 @@ struct EmbeddingProcessorPacingTests {
     )
     let fakeSleeper = try #require(Container.shared.sleeper() as? FakeSleeper)
     let recommendationRepo = Container.shared.recommendationRepo()
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.isEmpty },

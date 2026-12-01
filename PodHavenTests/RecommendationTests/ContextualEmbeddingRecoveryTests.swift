@@ -13,7 +13,7 @@ struct ContextualEmbeddingRecoveryTests {
   @Test("present assets that fail to load recover through one asset request")
   func availableAssetsRecover() async throws {
     let fake = RecoveringEmbeddable(loadFailures: 1, automaticResult: .available)
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     let captured = try await LogCapture.withSink { sink in
       await embedding.requestAndLoadAssetsIfNeeded()
       try await Wait.until({ embedding.assetsLoaded.isOpen }) {
@@ -45,7 +45,7 @@ struct ContextualEmbeddingRecoveryTests {
   @Test("a failed load after download can request recovery without a stuck request state")
   func postDownloadLoadRecovers() async throws {
     let fake = RecoveringEmbeddable(assetsAvailable: false, loadFailures: 1)
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     await embedding.requestAndLoadAssetsIfNeeded()
     #expect(fake.requestCount == 1)
     fake.completeNextRequest(.available)
@@ -67,7 +67,7 @@ struct ContextualEmbeddingRecoveryTests {
   )
   func unavailableResultsDoNotLoad(_ result: NLContextualEmbedding.AssetsResult) async throws {
     let fake = RecoveringEmbeddable(assetsAvailable: false, automaticResult: result)
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     let captured = try await LogCapture.withSink { sink in
       await embedding.requestAndLoadAssetsIfNeeded()
       try await waitForRequestCompletion(sink)
@@ -92,7 +92,7 @@ struct ContextualEmbeddingRecoveryTests {
       automaticResult: .error,
       requestError: timeout
     )
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     let captured = try await LogCapture.withSink { sink in
       await embedding.requestAndLoadAssetsIfNeeded()
       try await Wait.until({ sink.captured().contains { $0.message.contains("timed out") } }) {
@@ -113,7 +113,7 @@ struct ContextualEmbeddingRecoveryTests {
       automaticResult: .available,
       requestError: RecoveringEmbeddable.compilationError
     )
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     let captured = try await LogCapture.withSink { sink in
       await embedding.requestAndLoadAssetsIfNeeded()
       try await Wait.until({
@@ -135,7 +135,7 @@ struct ContextualEmbeddingRecoveryTests {
   func persistentFailureIsBounded() async throws {
     Container.shared.fakeContinuousClock().freeze()
     let fake = RecoveringEmbeddable(loadFailures: 100, automaticResult: .available)
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     await embedding.requestAndLoadAssetsIfNeeded()
     try await Wait.until({ fake.loadCount == 2 }) {
       "Expected one initial load and one recovery load"
@@ -152,7 +152,7 @@ struct ContextualEmbeddingRecoveryTests {
   @Test("unsaved scoring stays non-cacheable until failed model recovery succeeds")
   @MainActor func scoringResumesAfterRecovery() async throws {
     let fake = RecoveringEmbeddable(loadFailures: 1)
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     await embedding.requestAndLoadAssetsIfNeeded()
     let scorer = UnsavedEpisodeEmbeddingScorer()
     let episode = UnsavedPodcastEpisode(
@@ -176,8 +176,8 @@ struct ContextualEmbeddingRecoveryTests {
   )
   func suspendedCompletionResumes(thermal: Bool) async throws {
     let fake = RecoveringEmbeddable(assetsAvailable: false)
-    let embedding = register(fake)
-    let processor = EmbeddingProcessor()
+    let embedding = Container.shared.useEmbeddable(fake)
+    let processor = Container.shared.embeddingProcessor()
     defer { processor.handleScenePhaseChange(to: .background) }
     let demand = Container.shared.embeddingWorkDemand()
     try await LogCapture.withSink { sink in
@@ -213,7 +213,7 @@ struct ContextualEmbeddingRecoveryTests {
   @Test("exhausted recovery requires a new activation and the cooldown")
   func foregroundActivationAndCooldown() async throws {
     let fake = RecoveringEmbeddable(loadFailures: 100, automaticResult: .available)
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     let clock = Container.shared.fakeContinuousClock()
     clock.freeze()
     let firstActivation = UUID()
@@ -237,7 +237,7 @@ struct ContextualEmbeddingRecoveryTests {
   @Test("concurrent callers share the request and duplicate callbacks are ignored")
   func concurrentCallersAndDuplicateCompletion() async throws {
     let fake = RecoveringEmbeddable(loadFailures: 1)
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     let activation = UUID()
     await withTaskGroup(of: Void.self) { group in
       for _ in 0..<30 {
@@ -258,10 +258,10 @@ struct ContextualEmbeddingRecoveryTests {
   @Test("request completion loads its originating actor after factory replacement")
   func completionBelongsToOriginatingActor() async throws {
     let fake = RecoveringEmbeddable(assetsAvailable: false)
-    let original = register(fake)
+    let original = Container.shared.useEmbeddable(fake)
     await original.requestAndLoadAssetsIfNeeded()
     let replacementFake = RecoveringEmbeddable()
-    let replacement = register(replacementFake)
+    let replacement = Container.shared.useEmbeddable(replacementFake)
     fake.completeNextRequest(.available)
     try await Wait.until({ original.assetsLoaded.isOpen }) { "Original model was not loaded" }
     #expect(!replacement.assetsLoaded.isOpen)
@@ -270,7 +270,7 @@ struct ContextualEmbeddingRecoveryTests {
 
   @Test("normal loading produces no recovery warning")
   func normalLoadIsQuiet() async {
-    let embedding = register(RecoveringEmbeddable())
+    let embedding = Container.shared.useEmbeddable(RecoveringEmbeddable())
     let captured = await LogCapture.withSink { sink in
       await embedding.requestAndLoadAssetsIfNeeded()
       return sink.captured()
@@ -282,7 +282,7 @@ struct ContextualEmbeddingRecoveryTests {
   @Test("cold background load failure waits for foreground recovery")
   func backgroundFailureWaitsForForeground() async throws {
     let fake = RecoveringEmbeddable(loadFailures: 1, automaticResult: .available)
-    let embedding = register(fake)
+    let embedding = Container.shared.useEmbeddable(fake)
     for _ in 0..<10 { await embedding.loadAssetsIfAvailable() }
     #expect(fake.loadCount == 1)
     #expect(fake.requestCount == 0)
@@ -290,12 +290,6 @@ struct ContextualEmbeddingRecoveryTests {
     try await Wait.until({ embedding.assetsLoaded.isOpen }) { "Foreground did not recover" }
     #expect(fake.loadCount == 2)
     #expect(fake.requestCount == 1)
-  }
-
-  private func register(_ fake: RecoveringEmbeddable) -> ContextualEmbedding {
-    let embedding = ContextualEmbedding(embedding: fake)
-    Container.shared.contextualEmbedding.reset().register { embedding }.scope(.cached)
-    return embedding
   }
 
   private func waitForRequestCompletion(_ sink: LogCapture.Sink) async throws {

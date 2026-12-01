@@ -25,7 +25,7 @@ class EmbeddingProcessorTests {
   @Test("registration leaves no background request pending when there is no work")
   func registrationWithoutWorkLeavesNoPendingRequest() async throws {
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
 
     processor.register()
 
@@ -38,7 +38,7 @@ class EmbeddingProcessorTests {
   @Test("background work schedules one deduplicated processing request one minute later")
   func backgroundWorkSchedulesOneMinuteRequest() async throws {
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await waitForNoPendingBackgroundRequest()
     let submissionCount = fakeBGTaskScheduler.submissions.count
@@ -67,7 +67,7 @@ class EmbeddingProcessorTests {
   func foregroundWorkSurvivesBackgroundHandoff() async throws {
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler
     let workDemand = embeddingWorkDemand
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await waitForNoPendingBackgroundRequest()
 
@@ -84,16 +84,13 @@ class EmbeddingProcessorTests {
 
   @Test("foreground inserts remain demanded while embedding assets are unavailable")
   func foregroundInsertBeforeAssetsSurvivesBackgroundHandoff() async throws {
-    let pendingEmbedding = ContextualEmbedding(embedding: PendingAssetEmbeddable())
-    Container.shared.contextualEmbedding.reset()
-      .register { pendingEmbedding }
-      .scope(.cached)
+    let pendingEmbedding = Container.shared.useEmbeddable(PendingAssetEmbeddable())
     Container.shared.embeddingWorkDemand.reset()
 
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler
     let fakeSleeper = try #require(Container.shared.sleeper() as? FakeSleeper)
     let workDemand = Container.shared.embeddingWorkDemand()
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await waitForNoPendingBackgroundRequest()
 
@@ -138,17 +135,14 @@ class EmbeddingProcessorTests {
       }
     ])
 
-    let orderedEmbedding = ContextualEmbedding(
-      embedding: AssetLoadOrderingEmbeddable {
+    Container.shared.useEmbeddable(
+      AssetLoadOrderingEmbeddable {
         eventOrder { $0.append("load") }
       }
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { orderedEmbedding }
-      .scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.handleScenePhaseChange(to: .active)
 
     try await Wait.until(
@@ -167,7 +161,7 @@ class EmbeddingProcessorTests {
       recommendationRepo as? FakeRecommendationRepo
     )
     let workDemand = embeddingWorkDemand
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await waitForNoPendingBackgroundRequest()
 
@@ -210,7 +204,7 @@ class EmbeddingProcessorTests {
       recommendationRepo as? FakeRecommendationRepo
     )
     let workDemand = embeddingWorkDemand
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await waitForNoPendingBackgroundRequest()
 
@@ -274,7 +268,7 @@ class EmbeddingProcessorTests {
     #expect(orderedIDs.count == episodes.count)
     let finalSlice = Set(orderedIDs.suffix(1))
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
@@ -345,7 +339,7 @@ class EmbeddingProcessorTests {
       recommendationRepo as? FakeRecommendationRepo
     )
     let workDemand = embeddingWorkDemand
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await waitForNoPendingBackgroundRequest()
 
@@ -429,7 +423,7 @@ class EmbeddingProcessorTests {
 
     #expect(workDemand.snapshot().requiresFullRefresh)
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
@@ -477,17 +471,14 @@ class EmbeddingProcessorTests {
   @Test("failed forced refresh preserves demand and its successor request")
   func failedForcedRefreshPreservesDemand() async throws {
     let failureMarker = "Forced Refresh Failure"
-    let failingEmbedding = ContextualEmbedding(
-      embedding: ScriptedEmbeddable(
+    let failingEmbedding = Container.shared.useEmbeddable(
+      ScriptedEmbeddable(
         errorFor: { text in
           text.contains(failureMarker) ? TestError.simulatedFailure : nil
         },
         vectorFor: { _ in [1, 0, 0] }
       )
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { failingEmbedding }
-      .scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
 
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler
@@ -523,7 +514,7 @@ class EmbeddingProcessorTests {
       ) == []
     )
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
@@ -545,17 +536,14 @@ class EmbeddingProcessorTests {
   @Test("persistent episode failure quiesces and retries after content changes")
   func persistentEpisodeFailureQuiescesAndRetriesAfterContentChange() async throws {
     let failureMarker = "Persistent Episode Failure"
-    let failingEmbedding = ContextualEmbedding(
-      embedding: ScriptedEmbeddable(
+    let failingEmbedding = Container.shared.useEmbeddable(
+      ScriptedEmbeddable(
         errorFor: { text in
           text.contains(failureMarker) ? TestError.simulatedFailure : nil
         },
         vectorFor: { _ in [1, 0, 0] }
       )
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { failingEmbedding }
-      .scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
 
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler
@@ -585,7 +573,7 @@ class EmbeddingProcessorTests {
     )
     let workDemand = Container.shared.embeddingWorkDemand()
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
@@ -688,20 +676,17 @@ class EmbeddingProcessorTests {
       ) == []
     )
 
-    let revisedEmbedding = ContextualEmbedding(
-      embedding: ScriptedEmbeddable(
+    let revisedEmbedding = Container.shared.useEmbeddable(
+      ScriptedEmbeddable(
         revision: initialPipelineVersion.embeddingRevision + 1,
         vectorFor: { _ in [1, 0, 0] }
       )
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { revisedEmbedding }
-      .scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
 
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler
     let revisedDemand = Container.shared.embeddingWorkDemand()
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
@@ -726,8 +711,8 @@ class EmbeddingProcessorTests {
   func transientEpisodeFailureRetriesOnNextBackgroundGrant() async throws {
     let failureMarker = "Transient Episode Failure"
     let remainingFailures = ThreadSafe(1)
-    let transientEmbedding = ContextualEmbedding(
-      embedding: ScriptedEmbeddable(
+    Container.shared.useEmbeddable(
+      ScriptedEmbeddable(
         errorFor: { text in
           guard text.contains(failureMarker) else { return nil }
           let shouldFail = remainingFailures { count in
@@ -740,9 +725,6 @@ class EmbeddingProcessorTests {
         vectorFor: { _ in [1, 0, 0] }
       )
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { transientEmbedding }
-      .scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
 
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler
@@ -754,7 +736,7 @@ class EmbeddingProcessorTests {
       episodeDescriptions: [failureMarker]
     )
     let episode = try #require(episodes.first)
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
@@ -810,7 +792,7 @@ class EmbeddingProcessorTests {
       podcastTitle: "Foreground"
     )
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.handleScenePhaseChange(to: .active)
 
     try await waitForEmbeddings(
@@ -834,7 +816,7 @@ class EmbeddingProcessorTests {
       podcastTitle: "Initial"
     )
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.handleScenePhaseChange(to: .active)
 
     try await waitForEmbeddings(of: initial, reason: "Initial backlog did not drain")
@@ -882,7 +864,7 @@ class EmbeddingProcessorTests {
       podcastTitle: "Idempotent"
     )
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.handleScenePhaseChange(to: .active)
     processor.handleScenePhaseChange(to: .active)
     processor.handleScenePhaseChange(to: .active)
@@ -922,7 +904,7 @@ class EmbeddingProcessorTests {
       podcastTitle: "Retry"
     )
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.handleScenePhaseChange(to: .active)
 
     let recommendationRepo = self.recommendationRepo

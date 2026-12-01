@@ -3,15 +3,14 @@
 import FactoryKit
 import SwiftUI
 
-struct NavStack<Manager, Content>: View
-where Manager: Navigation.ManagingPath, Content: View {
+struct NavStack<Content: View>: View {
   @DynamicInjected(\.navigation) private var navigation
 
-  @Bindable var manager: Manager
+  @Bindable var manager: Navigation.PathManager
   let content: () -> Content
 
   init(
-    manager: Manager,
+    manager: Navigation.PathManager,
     @ViewBuilder content: @escaping () -> Content
   ) {
     self.manager = manager

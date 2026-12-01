@@ -257,13 +257,7 @@ import Testing
   @Test("unsaved episode hides the score when the engine cache is cold")
   func unsavedEpisodeHidesScoreWhenCacheIsCold() async throws {
     let probe = EmbeddingProbe()
-    Container.shared.contextualEmbedding.reset()
-      .register {
-        ContextualEmbedding(
-          embedding: ProbingEmbeddable(assetsAvailable: true, probe: probe)
-        )
-      }
-      .scope(.cached)
+    Container.shared.useEmbeddable(ProbingEmbeddable(assetsAvailable: true, probe: probe))
 
     let unsavedPodcastEpisode = UnsavedPodcastEpisode(
       unsavedPodcast: try Create.unsavedPodcast(title: "Cold Cache Podcast"),
@@ -293,13 +287,7 @@ import Testing
   @Test("unsaved episode skips vector scoring when embedding assets are unavailable")
   func unsavedEpisodeSkipsVectorScoringWhenEmbeddingAssetsUnavailable() async throws {
     let probe = EmbeddingProbe()
-    Container.shared.contextualEmbedding.reset()
-      .register {
-        ContextualEmbedding(
-          embedding: ProbingEmbeddable(assetsAvailable: false, probe: probe)
-        )
-      }
-      .scope(.cached)
+    Container.shared.useEmbeddable(ProbingEmbeddable(assetsAvailable: false, probe: probe))
 
     let unsavedPodcastEpisode = UnsavedPodcastEpisode(
       unsavedPodcast: try Create.unsavedPodcast(title: "Unavailable Embedding Podcast"),
@@ -342,9 +330,7 @@ import Testing
     // Embedding model starts mid-download: assets are not on disk, so the
     // unsaved scorer can only produce nil.
     let embeddable = MutableEmbeddable(assetsAvailable: false)
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: embeddable) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(embeddable)
 
     let unsavedPodcastEpisode = UnsavedPodcastEpisode(
       unsavedPodcast: try Create.unsavedPodcast(title: "Late Assets Podcast"),
@@ -394,9 +380,7 @@ import Testing
     // its post-finish $scoringRevision observation captures this instance's
     // latch, not the test harness's default.
     let embeddable = MutableEmbeddable(assetsAvailable: false)
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: embeddable) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(embeddable)
 
     let (_, signalEpisodes) = try await RecommendationHelpers.createPodcastWithEpisodes(
       count: 3,
