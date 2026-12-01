@@ -123,14 +123,9 @@ final class CarPlaySmartListDetail {
         )
       }
       do {
-        let scores = try await recommendationEngine.unscaledRecommendationScores(for: candidates)
         return .cacheable(
           Ranking(
-            ids:
-              scores.sorted {
-                $0.value == $1.value ? $0.key > $1.key : $0.value > $1.value
-              }
-              .map(\.key),
+            ids: try await recommendationEngine.rankedEpisodeIDs(for: candidates),
             fallback: false
           )
         )

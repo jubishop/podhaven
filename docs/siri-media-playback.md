@@ -163,7 +163,8 @@ unfinished episode, with episode ID breaking date ties. A named finished
 episode can be replayed while the catalog includes it; see
 [catalog size](#catalog-size). Explicit play resumes the current episode.
 
-The main app owns request cancellation, deadlines, and callback completion.
+The main app owns request cancellation, deadlines, and callback completion,
+through the `PlaybackHandoff` that CarPlay selection also uses.
 Newer Siri or shared-player requests supersede obsolete work. A response reports
 success only after the shared player is ready and playing the requested item.
 CarPlay presentation remains owned by the current connection; voice playback
