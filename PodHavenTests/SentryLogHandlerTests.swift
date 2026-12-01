@@ -59,7 +59,7 @@ struct SentryLogHandlerTests {
     ]
     .joined(separator: " | ")
     let oversized = Array(repeating: geometries, count: 10).joined(separator: " | ")
-    for geometries in [geometries, oversized] {
+    for value in [geometries, oversized] {
       handler.log(
         event: LogEvent(
           level: .error,
@@ -67,7 +67,7 @@ struct SentryLogHandlerTests {
           metadata: [
             "layoutLoop.role": "root", "layoutLoop.tab": "settings",
             "layoutLoop.stackDepth": "2", "layoutLoop.changes": "20",
-            "layoutLoop.elapsedMs": "3", "layoutLoop.geometries": .string(geometries),
+            "layoutLoop.elapsedMs": "3", "layoutLoop.geometries": .string(value),
             "url": "private media URL",
           ],
           source: "test",
