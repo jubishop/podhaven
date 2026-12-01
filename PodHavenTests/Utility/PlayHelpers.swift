@@ -260,8 +260,6 @@ enum PlayHelpers {
     try await load(onDeck)
     try await play()
     if playback == .pausedBefore { try await pause() }
-    // Cancelling the first selection's load then ends its configuration backoff.
-    sleeper.throwsOnCancellation(true)
     let secondFailures = stop == .configurationFailed ? audioSessionRetryDelays.count + 1 : 0
     audioSession.configurationErrors(
       Array(repeating: TestError.simulatedFailure, count: 1 + secondFailures)
