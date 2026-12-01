@@ -250,14 +250,20 @@ enum PlayHelpers {
     }
   }
 
+  enum Selection: CaseIterable { case play, load }
   enum OnDeckPlayback: CaseIterable { case playing, pausedBefore, pausedBetween }
 
-  // Plays `onDeck`, then has a selection of `second` that stops in preflight
-  // supersede a selection of `first` during its configuration backoff.
+  nonisolated static let overlappingSelections = OnDeckPlayback.allCases.flatMap { playback in
+    Selection.allCases.flatMap { newer in PreflightStop.allCases.map { (playback, newer, $0) } }
+  }
+
+  // Plays `onDeck`, then has a newer play or load of `second` that stops in
+  // preflight supersede a selection of `first` during its configuration backoff.
   static func overlapSelectionsStoppedInPreflight(
     onDeck: PodcastEpisode,
     first: PodcastEpisode,
     second: PodcastEpisode,
+    newer: Selection,
     stop: PreflightStop,
     playback: OnDeckPlayback
   ) async throws {
@@ -274,10 +280,18 @@ enum PlayHelpers {
     if stop == .activationDeferred { deferAudioSessionActivation() }
     defer { audioSession.activationError { $0 = nil } }
 
-    let secondSelection = Task { try await playManager.play(second) }
+    let secondSelection = Task {
+      switch newer {
+      case .play: try await playManager.play(second) == .unavailable
+      case .load: try await !playManager.load(second)
+      }
+    }
     #expect(try await firstSelection.valueUnlessCancelled() == .superseded)
     if stop == .configurationFailed { try await advanceAudioSessionRetryBackoff() }
-    #expect(try await secondSelection.valueUnlessCancelled() == .unavailable)
+    #expect(
+      try await secondSelection.valueUnlessCancelled(),
+      "Expected the newer \(newer) to stop in preflight"
+    )
     #expect(await playManager.settledOnDeckID == onDeck.id)
   }
 
