@@ -152,7 +152,7 @@ struct PublisherTranscriptProcessorTests {
     }
     #expect(clearedJobCount == 0)
     fetch.finish.signal()
-    await drain.value
+    try await drain.valueUnlessCancelled()
 
     let stored = try #require(try await repo.episode(episode.id))
     #expect(stored.publisherTranscriptReferences.isEmpty)
@@ -244,8 +244,8 @@ struct PublisherTranscriptProcessorTests {
     defer { replacementDrain.cancel() }
 
     fetch.finish.signal()
-    await staleDrain.value
-    await replacementDrain.value
+    try await staleDrain.valueUnlessCancelled()
+    try await replacementDrain.valueUnlessCancelled()
 
     let stored = try #require(try await repo.episode(episode.id))
     #expect(stored.decodedTranscript?.segments.map(\.text) == ["Replacement words"])

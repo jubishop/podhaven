@@ -6,7 +6,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of CacheManager await-download API", .container)
+@Suite("of CacheManager await-download API", .container, .timeLimit(.minutes(5)))
 struct CacheManagerAwaitTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.repo) private var repo
@@ -94,7 +94,7 @@ struct CacheManagerAwaitTests {
     await #expect(throws: CancellationError.self) {
       _ = try await first.value
     }
-    _ = try await second.value
+    _ = try await second.valueUnlessCancelled()
   }
 
   @Test("cachedURL(downloadingIfNeeded:) starts a fresh download after an earlier attempt failed")
@@ -138,7 +138,7 @@ struct CacheManagerAwaitTests {
     try await fakeRepo.downloadingFalseHold.waitForParked()
 
     fakeRepo.downloadingFalseHold.release()
-    try await finishFirst.value
+    try await finishFirst.valueUnlessCancelled()
     #expect(try await firstPending == nil)
 
     fakeRepo.episodeFetchHold.holdNext()
@@ -172,7 +172,7 @@ struct CacheManagerAwaitTests {
     let data = Data.random()
     try await CacheHelpers.simulateBackgroundFinish(replacementTaskID, data: data)
 
-    let resolved = try #require(try await replacement.value)
+    let resolved = try #require(try await replacement.valueUnlessCancelled())
     let actualData = try await CacheHelpers.cachedFileData(for: resolved)
     #expect(actualData == data)
   }

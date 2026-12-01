@@ -5,7 +5,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of AsyncLatch tests")
+@Suite("of AsyncLatch tests", .timeLimit(.minutes(5)))
 struct AsyncLatchTests {
   @Test("isOpen is false on a fresh latch")
   func freshLatchIsClosed() {
@@ -51,7 +51,7 @@ struct AsyncLatchTests {
     #expect(resumed() == nil)
 
     latch.open(7)
-    try await waiter.value
+    try await waiter.valueUnlessCancelled()
     #expect(resumed() == 7)
   }
 
@@ -127,7 +127,7 @@ struct AsyncLatchTests {
     #expect(resumed() == nil)
 
     latch.open(2)
-    try await waiter.value
+    try await waiter.valueUnlessCancelled()
     #expect(resumed() == 2)
   }
 
@@ -143,7 +143,7 @@ struct AsyncLatchTests {
 
     for _ in 0..<10 { await Task.yield() }
     latch.open(11)
-    try await waiter.value
+    try await waiter.valueUnlessCancelled()
     latch.close()
 
     #expect(resumed() == 11)
@@ -166,7 +166,7 @@ struct AsyncLatchTests {
     #expect(resumed() == nil)
 
     latch.open(13)
-    try await waiter.value
+    try await waiter.valueUnlessCancelled()
     #expect(resumed() == 13)
   }
 

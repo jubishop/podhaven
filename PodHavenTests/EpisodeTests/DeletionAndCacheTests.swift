@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Episode deletion and cache tests", .container)
+@Suite("of Episode deletion and cache tests", .container, .timeLimit(.minutes(5)))
 class EpisodeDeletionAndCacheTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.playManager) private var playManager
@@ -262,8 +262,8 @@ class EpisodeDeletionAndCacheTests {
     if !targetCancelled {
       try await CacheHelpers.simulateBackgroundFailure(targetTaskID)
     }
-    #expect(try await firstWaiter.value == nil)
-    #expect(try await secondWaiter.value == nil)
+    #expect(try await firstWaiter.valueUnlessCancelled() == nil)
+    #expect(try await secondWaiter.valueUnlessCancelled() == nil)
     if targetCancelled {
       try await CacheHelpers.simulateBackgroundFailure(
         targetTaskID,
@@ -299,7 +299,7 @@ class EpisodeDeletionAndCacheTests {
 
     #expect(try await repo.deletePodcast(series.podcast.id))
     fakeRepo.downloadClaimHold.release()
-    #expect(try await pendingDownload.value == nil)
+    #expect(try await pendingDownload.valueUnlessCancelled() == nil)
 
     let description = String(episode.id.rawValue)
     let task = try #require(
@@ -346,7 +346,7 @@ class EpisodeDeletionAndCacheTests {
     #expect(await session.downloadTasks()[id: taskID]?.isCancelled() == false)
     let data = Data.random()
     try await CacheHelpers.simulateBackgroundFinish(taskID, data: data)
-    let cachedURL = try #require(try await waiter.value)
+    let cachedURL = try #require(try await waiter.valueUnlessCancelled())
     #expect(try await CacheHelpers.cachedFileData(for: cachedURL) == data)
     #expect(try await repo.episode(episode.id)?.cachedURL == cachedURL)
   }

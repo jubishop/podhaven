@@ -232,7 +232,7 @@ import Testing
     try await PlayHelpers.awaitStatus(.loading(podcastEpisode.episode.title))
 
     loadingSemaphore.signal()
-    #expect(try await loadTask.value == true)
+    #expect(try await loadTask.valueUnlessCancelled() == true)
     #expect(sharedState.playbackStatus == .paused)
   }
 
@@ -464,7 +464,7 @@ import Testing
     }
 
     incomingSemaphore.signal()
-    _ = try await incomingPlay.value
+    _ = try await incomingPlay.valueUnlessCancelled()
     try await PlayHelpers.waitForOnDeck(incomingEpisode)
     try await PlayHelpers.waitFor(.playing)
   }
@@ -531,7 +531,7 @@ import Testing
 
     try await playManager.play(podcastEpisode)
     finishDequeue.signal()
-    _ = try await originalPlay.value
+    _ = try await originalPlay.valueUnlessCancelled()
 
     try await PlayHelpers.waitFor(.playing)
   }
@@ -563,7 +563,7 @@ import Testing
       } == false
     )
     finishDequeue.signal()
-    #expect(try await establishedLoad.value == true)
+    #expect(try await establishedLoad.valueUnlessCancelled() == true)
 
     try await PlayHelpers.waitForOnDeck(establishedEpisode)
     try await PlayHelpers.waitForCurrentItem(establishedEpisode.episode.mediaURL)
@@ -745,7 +745,7 @@ import Testing
     }
     #expect(sharedState.playbackStatus == .loading(incomingEpisode.episode.title))
     incomingSemaphore.signal()
-    #expect(try await incomingLoad.value == true)
+    #expect(try await incomingLoad.valueUnlessCancelled() == true)
     try await PlayHelpers.waitForOnDeck(incomingEpisode)
     await playManager.play()
     try await PlayHelpers.waitFor(.playing)

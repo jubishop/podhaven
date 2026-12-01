@@ -11,7 +11,7 @@ import Testing
 
 // Timing suite: bin/test-all runs it in its own test host so other tests'
 // main-thread work cannot count against its budgets.
-@Suite("of large OPML imports", .container)
+@Suite("of large OPML imports", .container, .timeLimit(.minutes(5)))
 @MainActor struct OPMLLargeImportTests {
   @DynamicInjected(\.fileManager) private var fileManager
   @DynamicInjected(\.opmlViewModel) private var opmlViewModel
@@ -49,7 +49,7 @@ import Testing
       )
       let stopStarted = ContinuousClock.now
       opmlViewModel.stopDownloading()
-      await importTask.value
+      try await importTask.valueUnlessCancelled()
       try await Wait.until(
         { @MainActor in opmlViewModel.opmlFile == nil },
         { "Stopping the import did not dismiss its sheet" }

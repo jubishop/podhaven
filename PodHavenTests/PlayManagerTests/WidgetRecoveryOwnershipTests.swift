@@ -64,8 +64,8 @@ import Testing
       try await Self.supersede(manager, command: command, replacement: replacement)
     }
     #expect(manager.playbackRequestRevision != revision)
-    try await newer.value
-    await stale.value
+    try await newer.valueUnlessCancelled()
+    try await stale.valueUnlessCancelled()
   }
 
   @Test(
@@ -99,8 +99,8 @@ import Testing
       let pauses = avPlayer.pauseCallCount
       await sleeper.advanceTime(by: timingOut ? .seconds(10) : .seconds(1))
       let newerTask = try await Wait.forValue { newer() }
-      try await newerTask.value
-      await recoveryTask.value
+      try await newerTask.valueUnlessCancelled()
+      try await recoveryTask.valueUnlessCancelled()
 
       try await assertNewRequest(command, replacement: replacement)
       let expectedPlays = (timingOut ? 2 : 1) + (command == .play || command == .replace ? 1 : 0)
@@ -159,7 +159,7 @@ import Testing
     try await Self.supersede(manager, command: command, replacement: replacement)
     try await assertNewRequest(command, replacement: replacement)
     release.signal()
-    await recoveryTask.value
+    try await recoveryTask.valueUnlessCancelled()
     try await assertNewRequest(command, replacement: replacement)
     let recovery = await manager.widgetRouteRecovery
     #expect(recovery == nil || recovery?.requestID == manager.playbackRequestRevision)

@@ -323,7 +323,7 @@ struct TranscriptionQueueTests {
     await Task.yield()
     removalRelease.signal()
     try await enqueueStarted.waitUnlessCancelled()
-    await enqueueTask.value
+    try await enqueueTask.valueUnlessCancelled()
   }
 
   @Test("stream yields one queue head at a time")

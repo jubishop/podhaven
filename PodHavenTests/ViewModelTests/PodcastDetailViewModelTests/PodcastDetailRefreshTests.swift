@@ -102,7 +102,7 @@ import Testing
 
     viewModel.disappear()
     finish.signal()
-    await refresh.value
+    try await refresh.valueUnlessCancelled()
 
     #expect(alert.config == nil)
   }
