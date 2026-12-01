@@ -223,7 +223,7 @@ import Testing
     #expect(!completionCalled())
 
     assetRelease.signal()
-    await finalization.value
+    try await finalization.valueUnlessCancelled()
     try await Wait.until(
       { completionCalled() },
       { "Background completion never fired after finalization drained" }
@@ -302,7 +302,7 @@ import Testing
     #expect(duplicate == nil)
 
     assetRelease.signal()
-    _ = try await finish.value
+    _ = try await finish.valueUnlessCancelled()
     try await CacheHelpers.waitForCached(podcastEpisode.id)
   }
 
@@ -351,7 +351,7 @@ import Testing
 
     #expect(try await repo.deletePodcast(podcastEpisode.podcast.id))
     finishAssetLoad.signal()
-    let temporaryURL = try await finish.value
+    let temporaryURL = try await finish.valueUnlessCancelled()
 
     #expect(
       try fileManager.contentsOfDirectory(
@@ -410,7 +410,7 @@ import Testing
 
     #expect(try await repo.deletePodcast(targetSeries.podcast.id))
     finishAssetLoad.signal()
-    let temporaryURL = try await finish.value
+    let temporaryURL = try await finish.valueUnlessCancelled()
 
     #expect(try await repo.episode(targetEpisode.id) == nil)
     #expect(try await repo.episode(survivingEpisode.id)?.cachedURL == sharedCachedURL)
@@ -448,7 +448,7 @@ import Testing
         )
       }
     finishAssetLoad.signal()
-    let temporaryURL = try await finish.value
+    let temporaryURL = try await finish.valueUnlessCancelled()
 
     #expect(try await repo.episode(podcastEpisode.id) == nil)
     #expect(
@@ -620,7 +620,7 @@ import Testing
     try await CacheHelpers.awaitCancelled(taskID)
     try await CacheHelpers.simulateBackgroundFailure(taskID)
 
-    _ = try await clear.value
+    _ = try await clear.valueUnlessCancelled()
     try await CacheHelpers.waitForNotDownloading(podcastEpisode.id)
   }
 
@@ -641,9 +641,9 @@ import Testing
     }
 
     fakeRepo.downloadingFalseHold.release()
-    try await originalTerminal.value
+    try await originalTerminal.valueUnlessCancelled()
 
-    let replacementTaskID = try #require(try await replacement.value)
+    let replacementTaskID = try #require(try await replacement.valueUnlessCancelled())
     try await CacheHelpers.waitForResumed(replacementTaskID)
 
     let clear = Task {
@@ -663,7 +663,7 @@ import Testing
     let replacementCancelled = await overlappingTasks[id: replacementTaskID]?.isCancelled() == true
 
     try await CacheHelpers.simulateBackgroundFailure(replacementTaskID)
-    _ = try await clear.value
+    _ = try await clear.valueUnlessCancelled()
 
     #expect(!originalCancelled)
     #expect(replacementCancelled)
@@ -758,7 +758,7 @@ import Testing
 
     try await repo.updateCachedFilename(survivor.id, cachedFilename: cachedFilename)
     fakeRepo.episodeFetchHold.release()
-    _ = try await clear.value
+    _ = try await clear.valueUnlessCancelled()
 
     #expect(try await repo.episode(target.id)?.cacheStatus == .uncached)
     #expect(try await repo.episode(survivor.id)?.cachedURL == cachedURL)
@@ -781,7 +781,7 @@ import Testing
 
     _ = try await cacheManager.clearCache(for: episode.id)
     fakeRepo.episodeFetchHold.release()
-    _ = try await firstClear.value
+    _ = try await firstClear.valueUnlessCancelled()
 
     #expect(fileManager.removeItemCallCount(for: cachedURL.rawValue) == 1)
     #expect(try await repo.episode(episode.id)?.cacheStatus == .uncached)

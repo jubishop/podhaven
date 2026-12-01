@@ -177,10 +177,10 @@ import Testing
     audioSession.configurationErrors([])
     repo.podcastEpisodeFetchHold.release()
 
-    #expect(try await selection.value == .ready)
+    #expect(try await selection.valueUnlessCancelled() == .ready)
     try await PlayHelpers.waitForOnDeck(selectedEpisode)
     try await PlayHelpers.waitFor(.playing)
-    try await inFlightLoad?.value
+    try await inFlightLoad?.valueUnlessCancelled()
   }
 
   @Test(

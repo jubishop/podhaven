@@ -7,7 +7,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of detail description preparation", .container)
+@Suite("of detail description preparation", .container, .timeLimit(.minutes(5)))
 @MainActor struct DescriptionPreparationTests {
   @Test("episode and podcast preparation cache bounded content with the correct links")
   func preparesAndCaches() async throws {
@@ -63,7 +63,7 @@ import Testing
       { "Expected observed episode description update" }
     )
     await model.prepareDescription(font: .body)
-    await pending.value
+    try await pending.valueUnlessCancelled()
     #expect(
       model.descriptionBlocks.map { String($0.content.characters) } == ["New description at 12:34"]
     )
@@ -104,7 +104,7 @@ import Testing
       { "Expected observed podcast description update" }
     )
     await model.prepareDescription(font: .body)
-    await pending.value
+    try await pending.valueUnlessCancelled()
     #expect(
       model.descriptionBlocks.map { String($0.content.characters) } == ["New description at 12:34"]
     )

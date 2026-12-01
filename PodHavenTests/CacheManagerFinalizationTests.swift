@@ -171,7 +171,7 @@ import Testing
     try await CacheHelpers.waitForResumed(replacementTaskID)
 
     validationRelease.signal()
-    let staleTempFile = try await staleFinalization.value
+    let staleTempFile = try await staleFinalization.valueUnlessCancelled()
     try await CacheHelpers.waitForFileRemoved(staleTempFile)
 
     let claimedReplacement = try #require(try await repo.episode(target.id))
@@ -220,7 +220,7 @@ import Testing
     try await CacheHelpers.waitForResumed(replacementTaskID)
 
     validationRelease.signal()
-    let staleTempFile = try await staleFinalization.value
+    let staleTempFile = try await staleFinalization.valueUnlessCancelled()
     try await CacheHelpers.waitForFileRemoved(staleTempFile)
 
     let claimedReplacement = try #require(try await repo.episode(podcastEpisode.id))
@@ -261,7 +261,7 @@ import Testing
 
     #expect(try await cacheManager.clearCache(for: episodeID) == nil)
     fakeRepo.episodeFetchHold.release()
-    await delayedProgress.value
+    try await delayedProgress.valueUnlessCancelled()
     #expect(sharedState.downloadProgress[episodeID] == 0.9)
 
     let replacementTaskID = try #require(try await cacheManager.downloadToCache(for: episodeID))
@@ -291,7 +291,7 @@ import Testing
     let cachedURL = try await CacheHelpers.waitForCached(podcastEpisode.id)
 
     fakeRepo.episodeFetchHold.release()
-    let disposition = try #require(try await clear.value)
+    let disposition = try #require(try await clear.valueUnlessCancelled())
 
     #expect(disposition == .removed(cachedURL))
     try await CacheHelpers.waitForNotCached(podcastEpisode.id)
@@ -385,7 +385,7 @@ import Testing
     #expect(sharedState.downloadProgress[podcastEpisode.id] == nil)
 
     fakeRepo.episodeFetchHold.release()
-    await delayedProgress.value
+    try await delayedProgress.valueUnlessCancelled()
 
     #expect(sharedState.downloadProgress[podcastEpisode.id] == nil)
   }
@@ -419,7 +419,7 @@ import Testing
     try await CacheHelpers.waitForProgress(podcastEpisode.id, progress: 0.1)
 
     fakeRepo.episodeFetchHold.release()
-    await staleProgress.value
+    try await staleProgress.valueUnlessCancelled()
 
     #expect(sharedState.downloadProgress[podcastEpisode.id] == 0.1)
 

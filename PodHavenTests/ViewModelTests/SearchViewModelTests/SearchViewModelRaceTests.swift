@@ -7,7 +7,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of SearchViewModel race tests", .container)
+@Suite("of SearchViewModel race tests", .container, .timeLimit(.minutes(5)))
 @MainActor final class SearchViewModelRaceTests {
   @DynamicInjected(\.iTunesServiceSession) private var iTunesServiceSession
   @DynamicInjected(\.sleeper) private var sleeper
@@ -129,7 +129,7 @@ import Testing
       #expect(viewModel.currentTrendingSection.state == .loaded)
 
       firstRefreshHang.signal()
-      await firstRefresh.value
+      try await firstRefresh.valueUnlessCancelled()
 
       try await Wait.until(
         { @MainActor in

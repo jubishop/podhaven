@@ -762,7 +762,7 @@ actor RefreshManagerTests {
     #expect(fakeRepo.refreshEpisodeRowsRead() == 0)
 
     finish.signal()
-    try await refresh.value
+    try await refresh.valueUnlessCancelled()
 
     #expect(fakeRepo.refreshEpisodeRowsRead() == feedEpisodes.count)
   }
@@ -796,7 +796,7 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     finishSemaphore.signal()
-    try await first.value
+    try await first.valueUnlessCancelled()
 
     _ = try fakeRepo.expectCalls(methodName: "updateSeriesFromFeed", count: 1)
   }
@@ -832,7 +832,7 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     fakeRepo.updateLastUpdatesHold.release()
-    try await refresh.value
+    try await refresh.valueUnlessCancelled()
 
     #expect(await session.requests.count == 1)
     try fakeRepo.expectNoCall(methodName: "updateSeriesFromFeed")

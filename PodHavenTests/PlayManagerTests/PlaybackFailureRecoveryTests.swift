@@ -51,7 +51,7 @@ import Testing
     let playCount = avPlayer.playCallCount
     let queuedIDs = try await PlayHelpers.queuedEpisodeIDs
     repo.podcastEpisodeFetchHold.release()
-    await recovery.value
+    try await recovery.valueUnlessCancelled()
 
     #expect(playManager.playbackRequestRevision == revision)
     #expect(PlayHelpers.currentAssetURL == currentURL)
@@ -81,10 +81,10 @@ import Testing
     let revision = playManager.playbackRequestRevision
     await assetLoader.clearCustomHandler(for: replacement.episode)
     repo.podcastEpisodeFetchHold.release()
-    await recovery.value
+    try await recovery.valueUnlessCancelled()
     #expect(playManager.playbackRequestRevision == revision)
     release.signal()
-    _ = try await playing.value
+    _ = try await playing.valueUnlessCancelled()
 
     #expect(sharedState.onDeck?.id == replacement.id)
     #expect(avPlayer.timeControlStatus == .playing)
@@ -110,7 +110,7 @@ import Testing
     await playManager.pause()
     let revision = playManager.playbackRequestRevision
     release.signal()
-    await recovery.value
+    try await recovery.valueUnlessCancelled()
 
     #expect(playManager.playbackRequestRevision == revision)
     #expect(sharedState.onDeck?.id == failed.id)
@@ -147,11 +147,11 @@ import Testing
     try await newerEntered.waitUnlessCancelled()
     let revision = playManager.playbackRequestRevision
     failedRelease.signal()
-    await recovery.value
+    try await recovery.valueUnlessCancelled()
     #expect(playManager.playbackRequestRevision == revision)
     #expect(alert.config == nil)
     newerRelease.signal()
-    _ = try await playing.value
+    _ = try await playing.valueUnlessCancelled()
 
     #expect(sharedState.onDeck?.id == replacement.id)
     #expect(avPlayer.timeControlStatus == .playing)
@@ -178,7 +178,7 @@ import Testing
     try await playManager.play(replacement)
     let revision = playManager.playbackRequestRevision
     release.signal()
-    await recovery.value
+    try await recovery.valueUnlessCancelled()
 
     #expect(playManager.playbackRequestRevision == revision)
     #expect(sharedState.onDeck?.id == replacement.id)
@@ -240,7 +240,7 @@ import Testing
     let recovery = try await suspendRecovery(at: .reload)
     try await playManager.play(failed)
     repo.podcastEpisodeFetchHold.release()
-    await recovery.value
+    try await recovery.valueUnlessCancelled()
 
     await playManager.handlePlaybackFailure()
 
@@ -358,7 +358,7 @@ import Testing
 
       try await PlayHelpers.recoverAudioSessionConfiguration()
 
-      #expect(try await selection.value == .ready)
+      #expect(try await selection.valueUnlessCancelled() == .ready)
       try await yieldForSpuriousAsyncWork()
       #expect(playManager.playbackRequestRevision == requestID)
       #expect(sharedState.onDeck?.id == selected.id)
@@ -408,7 +408,7 @@ import Testing
       }
       try await waitForItemFailureHandling(in: sink, preserving: revision)
       release.signal()
-      await finishing.value
+      try await finishing.valueUnlessCancelled()
 
       try await PlayHelpers.waitForOnDeck(next)
       try await PlayHelpers.waitFor(.playing)
@@ -434,7 +434,7 @@ import Testing
       defer { selection.cancel() }
 
       try await PlayHelpers.advanceAudioSessionRetryBackoff()
-      #expect(try await selection.value == .unavailable)
+      #expect(try await selection.valueUnlessCancelled() == .unavailable)
 
       _ = try await waitForRecoveredItem(replacing: failedItem, status: .playing)
       #expect(sharedState.onDeck?.id == failed.id)

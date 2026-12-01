@@ -136,7 +136,7 @@ import Testing
       try await interruptedLoad.value
     }
     replacementRelease.signal()
-    #expect(try await replacementLoad.value == true)
+    #expect(try await replacementLoad.valueUnlessCancelled() == true)
 
     try await PlayHelpers.waitForOnDeck(replacementEpisode)
     try await PlayHelpers.waitForQueue([interruptedEpisode, playingEpisode])
@@ -204,12 +204,12 @@ import Testing
       try await PlayHelpers.waitForQueue([playingEpisode])
     } catch {
       loadingSemaphore.signal()
-      _ = try? await loadTask.value
+      _ = try? await loadTask.valueUnlessCancelled()
       throw error
     }
 
     loadingSemaphore.signal()
-    _ = try await loadTask.value
+    _ = try await loadTask.valueUnlessCancelled()
 
     try await PlayHelpers.waitForOnDeck(incomingEpisode)
     try await PlayHelpers.waitForQueue([playingEpisode])
@@ -236,7 +236,7 @@ import Testing
       try await PlayHelpers.waitForQueue([playingEpisode])
     } catch {
       failureSemaphore.signal()
-      _ = try? await loadTask.value
+      _ = try? await loadTask.valueUnlessCancelled()
       throw error
     }
 

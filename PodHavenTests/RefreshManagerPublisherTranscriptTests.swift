@@ -136,7 +136,7 @@ struct RefreshManagerPublisherTranscriptTests {
     #expect(queue.episodeIDs == [newEpisode.id])
 
     fetch.finish.signal()
-    try await refreshTask.value
+    try await refreshTask.valueUnlessCancelled()
     #expect(queue.episodeIDs.isEmpty)
   }
 
@@ -173,7 +173,7 @@ struct RefreshManagerPublisherTranscriptTests {
     #expect(notificationCenter.addedRequests.count == 1)
 
     fetch.finish.signal()
-    try await refreshTask.value
+    try await refreshTask.valueUnlessCancelled()
   }
 
   @Test("expired background refresh leaves demand for a network publisher task")
@@ -592,7 +592,7 @@ struct RefreshManagerPublisherTranscriptTests {
     )
 
     fetch.finish.signal()
-    try await refreshTask.value
+    try await refreshTask.valueUnlessCancelled()
 
     let stored = try #require(try await repo.episode(episode.id))
     #expect(stored.decodedTranscript == competingTranscript)

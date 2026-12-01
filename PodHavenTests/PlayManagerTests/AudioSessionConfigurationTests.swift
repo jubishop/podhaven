@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of AudioSessionConfiguration tests", .container)
+@Suite("of AudioSessionConfiguration tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct AudioSessionConfigurationTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
@@ -24,7 +24,7 @@ import Testing
     let configuration = Task { await PlayManager.configureAudioSession() }
     let delays = try await advanceBackoff(steps: attempt - 1)
 
-    #expect(await configuration.value)
+    #expect(try await configuration.valueUnlessCancelled())
     #expect(delays == Array(PlayHelpers.audioSessionRetryDelays.prefix(attempt - 1)))
     #expect(audioSession.configureCallCount == attempt)
     #expect(audioSession.category == .playback)
@@ -41,7 +41,7 @@ import Testing
     let configuration = Task { await PlayManager.configureAudioSession() }
     let delays = try await advanceBackoff(steps: PlayHelpers.audioSessionRetryDelays.count)
 
-    #expect(await configuration.value == false)
+    #expect(try await configuration.valueUnlessCancelled() == false)
     #expect(delays == PlayHelpers.audioSessionRetryDelays)
     #expect(audioSession.configureCallCount == PlayHelpers.audioSessionRetryDelays.count + 1)
     #expect(audioSession.category != .playback)

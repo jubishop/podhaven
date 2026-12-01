@@ -225,7 +225,7 @@ enum PlayHelpers {
     failAudioSessionConfiguration()
     let task = Task { try await operation() }
     try await advanceAudioSessionRetryBackoff()
-    return try await task.value
+    return try await task.valueUnlessCancelled()
   }
 
   enum PreflightStop: CaseIterable { case configurationFailed, activationDeferred }
