@@ -71,11 +71,11 @@ import Testing
       to: URL(string: "https://api.substack.com/feed/podcast/10845.rss")!,
       data: PreviewBundle.loadAsset(named: "lenny", in: .FeedRSS)
     )
+    let lookalikeURL = URL(string: "\(origin)/us/podcast/lenny/id\(itunesID)")!
+    await feedSession.respond(to: lookalikeURL, data: Data("<html></html>".utf8))
 
     await #expect(throws: (any Error).self) {
-      try await self.shareService.handleIncomingURL(
-        ShareHelpers.shareURL(with: URL(string: "\(origin)/us/podcast/lenny/id\(itunesID)")!)
-      )
+      try await self.shareService.handleIncomingURL(ShareHelpers.shareURL(with: lookalikeURL))
     }
 
     #expect(await itunesSession.requests.isEmpty)
@@ -158,6 +158,7 @@ import Testing
   @Test("that an error is thrown for unknown urls")
   func errorForUnknownURLs() async throws {
     let unsupportedURL = URL(string: "https://example.com/podcast")!
+    await feedSession.respond(to: unsupportedURL, data: Data("<html></html>".utf8))
     let shareURL = ShareHelpers.shareURL(with: unsupportedURL)
 
     await #expect(throws: (any Error).self) {

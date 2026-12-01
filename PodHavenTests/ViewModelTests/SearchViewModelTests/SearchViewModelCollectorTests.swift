@@ -49,6 +49,7 @@ import Testing
         ]
       )
     )
+    await failOtherTrendingFeeds()
 
     let viewModel = SearchViewModel()
     viewModel.appear()
@@ -118,6 +119,7 @@ import Testing
         ]
       )
     )
+    await failOtherTrendingFeeds()
 
     await SearchViewModelTestHelpers.configureITunesResponses(emptyForSearchTerm: "emptyterm")
 
@@ -197,6 +199,7 @@ import Testing
         ]
       )
     )
+    await failOtherTrendingFeeds()
 
     let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
     let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
@@ -275,6 +278,14 @@ import Testing
           .map(\.episode.feedURL.absoluteString)
         return "Expected 'growth' overlay to be dropped after erroring next query; got \(pickURLs)"
       }
+    )
+  }
+
+  // The trending rows besides Lenny's.
+  private func failOtherTrendingFeeds() async {
+    await FeedHelpers.failFetch(of: FeedURL(URL(string: "https://feeds.simplecast.com/54nAGcIl")!))
+    await FeedHelpers.failFetch(
+      of: FeedURL(URL(string: "https://api.sciencefriday.com/podcast/feed.rss")!)
     )
   }
 }

@@ -54,7 +54,6 @@ import Testing
 
   @Test("cancellation during backoff fails without an alert or another attempt")
   func cancellationDuringBackoffFailsWithoutAlert() async throws {
-    sleeper.throwsOnCancellation(true)
     PlayHelpers.failAudioSessionConfiguration()
 
     let configuration = Task { await PlayManager.configureAudioSession() }

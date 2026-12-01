@@ -29,6 +29,7 @@ import Testing
       )
     )
     let tag = try await repo.insertTag(UnsavedTag(name: "Recovered"))
+    await FeedHelpers.failFetch(of: podcastEpisode.podcast.feedURL)
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
 
     viewModel.appear()

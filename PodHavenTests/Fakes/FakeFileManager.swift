@@ -48,8 +48,7 @@ final class FakeFileManager: FileManaging, Sendable {
   // MARK: - Data Operations
 
   func writeData(_ data: Data, to url: URL) async throws {
-    inMemoryFiles[url] = data
-    addedDates[url] = Date()
+    store(data, at: url)
   }
 
   func readData(from url: URL) async throws -> Data {
@@ -60,8 +59,7 @@ final class FakeFileManager: FileManaging, Sendable {
   }
 
   func writeDataSynchronously(_ data: Data, to url: URL) throws {
-    inMemoryFiles[url] = data
-    addedDates[url] = Date()
+    store(data, at: url)
   }
 
   func readDataSynchronously(from url: URL) throws -> Data {
@@ -79,48 +77,36 @@ final class FakeFileManager: FileManaging, Sendable {
       try action()
     }
     if let error = removeItemErrors({ $0.removeValue(forKey: url) }) { throw error }
-    // Match the real FileManager's missing-file error shape so production code
-    // discriminating via ErrorKit.isMissingFile behaves the same in tests.
-    // A directory exists when it holds any in-memory file.
-    let directoryPrefix = url.standardizedFileURL.path + "/"
-    guard
-      fileExists(atPath: url.path)
-        || inMemoryFiles().keys
-          .contains(where: {
-            $0.standardizedFileURL.path.hasPrefix(directoryPrefix)
-          })
-    else {
-      throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: url.path])
+    guard fileExists(at: url) else { throw Self.cocoaError(.fileNoSuchFile, .ENOENT, at: url) }
+    let removedPath = Self.itemPath(url)
+    let isRemoved = { (path: String) in
+      path == removedPath || Self.isDescendant(path, of: removedPath)
     }
-    let urlString = url.absoluteString
     inMemoryFiles { files in
-      files.removeValue(forKey: url)
-      let keysToRemove = files.keys.filter { $0.absoluteString.hasPrefix(urlString) }
-      for key in keysToRemove {
-        files.removeValue(forKey: key)
-      }
+      files = files.filter { !isRemoved(Self.itemPath($0.key)) }
     }
     addedDates { dates in
-      dates = dates.filter { $0.key != url && !$0.key.absoluteString.hasPrefix(urlString) }
+      dates = dates.filter { !isRemoved(Self.itemPath($0.key)) }
     }
-    let removedPath = Self.itemPath(url)
+    createdDirectoryPaths { paths in
+      paths = paths.filter { !isRemoved($0) }
+    }
     backupExcludedPaths { paths in
-      paths = paths.filter { $0 != removedPath && !$0.hasPrefix(removedPath + "/") }
+      paths = paths.filter { !isRemoved($0) }
     }
   }
 
   func moveItem(at sourceURL: URL, to destinationURL: URL) throws {
-    guard let data = inMemoryFiles[sourceURL]
-    else { throw TestError.fileNotFound(sourceURL) }
+    guard !fileExists(at: destinationURL) else {
+      throw Self.cocoaError(.fileWriteFileExists, .EEXIST, at: destinationURL)
+    }
+    guard let data = inMemoryFiles[sourceURL] else {
+      throw Self.cocoaError(.fileNoSuchFile, .ENOENT, at: sourceURL)
+    }
 
-    inMemoryFiles { files in
-      files[destinationURL] = data
-      files.removeValue(forKey: sourceURL)
-    }
-    addedDates { dates in
-      dates[destinationURL] = Date()
-      dates.removeValue(forKey: sourceURL)
-    }
+    inMemoryFiles { $0.removeValue(forKey: sourceURL) }
+    addedDates { $0.removeValue(forKey: sourceURL) }
+    store(data, at: destinationURL)
     let destinationPath = Self.itemPath(destinationURL)
     backupExcludedPaths { paths in
       if paths.remove(Self.itemPath(sourceURL)) != nil {
@@ -142,8 +128,9 @@ final class FakeFileManager: FileManaging, Sendable {
   // MARK: - File Attribute Operations
 
   func fileExists(atPath path: String) -> Bool {
-    let url = URL(fileURLWithPath: path)
-    return inMemoryFiles[url] != nil
+    let itemPath = Self.itemPath(URL(filePath: path))
+    return inMemoryFiles().keys.contains { Self.itemPath($0) == itemPath }
+      || directoryExists(atPath: itemPath)
   }
 
   func contentsOfDirectory(
@@ -151,20 +138,22 @@ final class FakeFileManager: FileManaging, Sendable {
     includingPropertiesForKeys keys: [URLResourceKey]?,
     options mask: FileManager.DirectoryEnumerationOptions
   ) throws -> [URL] {
-    // Return all files that have this url as a parent directory
-    let urlString = url.absoluteString
-    return inMemoryFiles().keys
-      .filter { fileURL in
-        let fileURLString = fileURL.absoluteString
+    let directoryPath = Self.itemPath(url)
+    guard directoryExists(atPath: directoryPath) else {
+      throw Self.cocoaError(.fileReadNoSuchFile, .ENOENT, at: url)
+    }
 
-        // Check if file is in this directory (not in subdirectories)
-        guard fileURLString.hasPrefix(urlString) else { return false }
-
-        // Ensure it's a direct child (no more slashes after directory)
-        let remainingPath = fileURLString.dropFirst(urlString.count)
-        return !remainingPath.isEmpty && !remainingPath.dropFirst().contains("/")
-      }
-      .sorted { $0.absoluteString < $1.absoluteString }
+    let files = inMemoryFiles().keys
+      .filter { Self.itemPath($0.deletingLastPathComponent()) == directoryPath }
+    let subdirectoryNames = Set(
+      createdDirectoryPaths()
+        .filter { Self.isDescendant($0, of: directoryPath) }
+        .compactMap { $0.dropFirst(directoryPath.count + 1).split(separator: "/").first }
+    )
+    let subdirectories = subdirectoryNames.map {
+      url.appending(path: String($0), directoryHint: .isDirectory)
+    }
+    return (files + subdirectories).sorted { $0.absoluteString < $1.absoluteString }
   }
 
   // MARK: - Backup Exclusion
@@ -180,12 +169,43 @@ final class FakeFileManager: FileManaging, Sendable {
   }
 
   private func requireItem(at url: URL) throws {
-    guard fileExists(at: url) || createdDirectoryPaths().contains(Self.itemPath(url))
-    else { throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: url.path]) }
+    guard fileExists(at: url) else { throw Self.cocoaError(.fileNoSuchFile, .ENOENT, at: url) }
+  }
+
+  // A written file's directory exists from then on, since a real write needs it.
+  private func store(_ data: Data, at url: URL) {
+    inMemoryFiles[url] = data
+    addedDates[url] = Date()
+    createdDirectoryPaths { $0.insert(Self.itemPath(url.deletingLastPathComponent())) }
+  }
+
+  // Creating a directory creates its ancestors too.
+  private func directoryExists(atPath path: String) -> Bool {
+    createdDirectoryPaths().contains { $0 == path || Self.isDescendant($0, of: path) }
   }
 
   private static func itemPath(_ url: URL) -> String {
     url.standardizedFileURL.path
+  }
+
+  private static func isDescendant(_ path: String, of ancestorPath: String) -> Bool {
+    path.hasPrefix(ancestorPath + "/")
+  }
+
+  // Matches the real FileManager's error shapes.
+  private static func cocoaError(
+    _ code: CocoaError.Code,
+    _ posixCode: POSIXErrorCode,
+    at url: URL
+  ) -> CocoaError {
+    CocoaError(
+      code,
+      userInfo: [
+        NSFilePathErrorKey: url.path,
+        NSURLErrorKey: url,
+        NSUnderlyingErrorKey: POSIXError(posixCode),
+      ]
+    )
   }
 
   func containerURL(forSecurityApplicationGroupIdentifier groupIdentifier: String) -> URL? {

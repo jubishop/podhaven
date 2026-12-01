@@ -28,6 +28,7 @@ struct EmbeddingProcessorLifecycleTests {
     let workDemand = Container.shared.embeddingWorkDemand()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
     let pacingSleeper = try #require(Container.shared.sleeper() as? FakeSleeper)
+    let repo = try #require(Container.shared.recommendationRepo() as? FakeRecommendationRepo)
     let processor = Container.shared.embeddingProcessor()
     processor.register()
     defer { processor.handleScenePhaseChange(to: .background) }
@@ -39,16 +40,19 @@ struct EmbeddingProcessorLifecycleTests {
     let identifier = try #require(scheduler.pendingIdentifiers.first)
     let task = try #require(scheduler.launchTask(withIdentifier: identifier))
     try await pacingSleeper.waitForSleepRequests(count: 1)
-    let pacingDelay = try #require(pacingSleeper.pendingDurations().first)
 
-    // Control the next foreground timer independently of the already suspended pacing sleep.
-    let foregroundSleeper = FakeSleeper()
-    Container.shared.sleeper.register { foregroundSleeper }
+    // Cancellation ends the pacing sleep, and the owner keeps ownership while it
+    // flushes the embeddings it finished.
+    repo.armEmbeddingUpsertGate()
+    defer { repo.releaseEmbeddingUpsertGate() }
     if thermal {
       processor.handleThermalPressureChange(to: .serious)
       processor.handleThermalPressureChange(to: .nominal)
     } else {
       task.expire()
+    }
+    try await Wait.until({ repo.isEmbeddingUpsertGateSuspended }) {
+      "Cancelled owner did not reach its flush"
     }
     try await LogCapture.withSink { sink in
       processor.handleScenePhaseChange(to: .active)
@@ -64,8 +68,7 @@ struct EmbeddingProcessorLifecycleTests {
     #expect(processor.isComputing)
     #expect(task.completionResults.isEmpty)
 
-    fakeClock.advance(by: pacingDelay)
-    await pacingSleeper.advanceTime(by: pacingDelay)
+    repo.releaseEmbeddingUpsertGate()
     try await RecommendationHelpers.untilAdvancing({ !workDemand.hasWork }) {
       "Cancelled owner lost the foreground retry; pending work needs another trigger"
     }

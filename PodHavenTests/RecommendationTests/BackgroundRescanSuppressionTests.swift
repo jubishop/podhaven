@@ -271,6 +271,8 @@ class BackgroundRescanSuppressionTests {
   func twoCacheRebuildTriggersWithinDebounceCoalesce() async throws {
     let fakeSleeper = self.fakeSleeper
     let fakeRepo = self.fakeRecommendationRepo
+    // RecommendationEngine's cache-rebuild debounce.
+    let debounce: Duration = .seconds(5)
 
     let userSettings = Container.shared.userSettings()
     userSettings.$recommendationDeconeMode.new(.focused)
@@ -304,10 +306,14 @@ class BackgroundRescanSuppressionTests {
     await fakeSleeper.advanceTime(by: .seconds(2))
     for _ in 0..<5 { await Task.yield() }
 
-    // Trigger 2: flip decone mode again, within the debounce window.
-    let pendingBeforeTrigger2 = fakeSleeper.pendingCount()
+    // Trigger 2: flip decone mode again, within the debounce window. Its
+    // re-armed sleep replaces the first one.
+    let requestedBeforeTrigger2 = fakeSleeper.requestedCount(for: debounce)
     userSettings.$recommendationDeconeMode.new(.focused)
-    try await fakeSleeper.waitForSleepRequests(count: pendingBeforeTrigger2 + 1)
+    try await fakeSleeper.waitForRequestedSleeps(
+      for: debounce,
+      count: requestedBeforeTrigger2 + 1
+    )
 
     // Drain everything so any debounce that was going to fire has fired and
     // any work it kicked off has completed.
