@@ -465,6 +465,46 @@ import Testing
     #expect(!sharedState.stopAfterCurrentEpisode)
   }
 
+  @Test("recovery keeps the playback rate the user picked for the episode")
+  func recoveryKeepsSelectedRate() async throws {
+    let failed = try await Create.podcastEpisode()
+    PlayHelpers.setupCommandHandling()
+    try await playManager.play(failed)
+    await playManager.setRate(1.75)
+    let originalItem = try #require(avPlayer.current as? FakeAVPlayerItem)
+
+    originalItem.setStatus(.failed)
+    _ = try await waitForRecoveredItem(replacing: originalItem, status: .playing)
+    #expect(sharedState.onDeck?.id == failed.id)
+    #expect(avPlayer.rate == 1.75)
+    #expect(sharedState.playRate == 1.75)
+  }
+
+  @Test("recovery of an episode that hasn't played applies its loaded rate, not an earlier one")
+  func recoveryBeforePlaybackKeepsLoadedRate() async throws {
+    let earlier = try await Create.podcastEpisode()
+    let failed = try await Create.podcastEpisode(
+      UnsavedPodcastEpisode(
+        unsavedPodcast: try Create.unsavedPodcast(defaultPlaybackRate: 1.25),
+        unsavedEpisode: try Create.unsavedEpisode()
+      )
+    )
+    PlayHelpers.setupCommandHandling()
+    try await playManager.play(earlier)
+    await playManager.setRate(2)
+    try await playManager.load(failed)
+    #expect(sharedState.playRate == 2)
+    let originalItem = try #require(avPlayer.current as? FakeAVPlayerItem)
+
+    originalItem.setStatus(.failed)
+    _ = try await waitForRecoveredItem(replacing: originalItem, status: .paused)
+    #expect(sharedState.onDeck?.id == failed.id)
+    #expect(avPlayer.defaultRate == 1.25)
+    await playManager.play()
+    try await PlayHelpers.waitFor(.playing)
+    #expect(avPlayer.rate == 1.25)
+  }
+
   @Test(
     "recovery keeps the episode's silence choices until a repeat failure returns it to Up Next",
     arguments: [false, true]
