@@ -5,7 +5,7 @@ import SwiftUI
 import Tagged
 
 struct PodcastListView<Podcast: PodcastListable>: View {
-  private let imageSize: CGFloat = 76
+  @ScaledMetric(relativeTo: .body) private var imageSize: CGFloat = 76
 
   private let podcastWithMetadata: PodcastWithEpisodeMetadata<Podcast>
   private let isSelecting: Bool
@@ -77,28 +77,41 @@ struct PodcastListView<Podcast: PodcastListable>: View {
 
 #if DEBUG
 #Preview("All Podcast States") {
-  @Previewable @State var displayedPodcasts: [PodcastWithEpisodeMetadata<UnsavedPodcast>] = []
-  @Previewable @State var selectedStates: [Bool] = []
-  @Previewable @State var isSelected = BindableDictionary<FeedURL, Bool>(defaultValue: false)
+  PodcastListStatesPreview()
+}
 
-  NavigationStack {
-    List {
-      ForEach(Array(displayedPodcasts.enumerated()), id: \.element.feedURL) { index, podcast in
-        NavigationLink {
-        } label: {
-          PodcastListView(
-            podcastWithMetadata: podcast,
-            isSelecting: selectedStates[safe: index] ?? false,
-            isSelected: $isSelected[podcast.feedURL]
-          )
-          .listRowSeparator()
+#Preview("All Podcast States · largest list text") {
+  PodcastListStatesPreview()
+    .dynamicTypeSize(.xxxLarge)
+}
+
+private struct PodcastListStatesPreview: View {
+  @State private var displayedPodcasts: [PodcastWithEpisodeMetadata<UnsavedPodcast>] = []
+  @State private var selectedStates: [Bool] = []
+  @State private var isSelected = BindableDictionary<FeedURL, Bool>(defaultValue: false)
+
+  var body: some View {
+    NavigationStack {
+      List {
+        ForEach(Array(displayedPodcasts.enumerated()), id: \.element.feedURL) { index, podcast in
+          NavigationLink {
+          } label: {
+            PodcastListView(
+              podcastWithMetadata: podcast,
+              isSelecting: selectedStates[safe: index] ?? false,
+              isSelected: $isSelected[podcast.feedURL]
+            )
+            .listRowSeparator()
+          }
+          .listRow()
         }
-        .listRow()
       }
     }
+    .preview()
+    .task { await loadPodcasts() }
   }
-  .preview()
-  .task {
+
+  private func loadPodcasts() async {
     do {
       let allThumbnails = PreviewBundle.loadAllThumbnails()
       var podcasts: [PodcastWithEpisodeMetadata<UnsavedPodcast>] = []

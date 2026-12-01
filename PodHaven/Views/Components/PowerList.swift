@@ -12,9 +12,7 @@ where Item.ID: Sendable {
   private var _isSelecting = false
   var isSelecting: Bool { _isSelecting }
   func setSelecting(_ value: Bool) {
-    withAnimation {
-      _isSelecting = value
-    }
+    _isSelecting = value
     // Ending a selection session discards its picks so a stale checkmark
     // can't leak into a later session.
     if !value {
