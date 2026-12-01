@@ -137,8 +137,12 @@ enum PlayHelpers {
       )
   }
 
-  // Loses the route of active playback, which AVPlayer answers by pausing.
+  // Loses the route of active playback, which AVPlayer answers by pausing. The
+  // date stays pinned so the pause pairs with the loss within the route change
+  // association window however slowly a loaded host delivers it.
   static func loseAudioRoute(playerPausesFirst: Bool = false) async throws {
+    let fakeDate = Container.shared.fakeDate()
+    fakeDate.freeze(at: fakeDate.now)
     try await waitFor(.playing)
     let revision = playManager.playbackRequestRevision
     if playerPausesFirst {
