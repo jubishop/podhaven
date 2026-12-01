@@ -282,7 +282,7 @@ import Testing
 
     let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
     let opmlURL = try sharedContainerURL()
-      .appendingPathComponent("shared_file_\(UUID().uuidString).\(fileExtension)")
+      .appendingPathComponent(ShareExtensionContract.sharedFileName(pathExtension: fileExtension))
     let opmlData = PreviewBundle.loadAsset(named: "techdirt", in: .OPML)
     try await fakeFileManager.writeData(opmlData, to: opmlURL)
     #expect(opmlViewModel.opmlFile == nil)
@@ -332,7 +332,9 @@ import Testing
   func sharedNonOPMLFileIsDeleted(file: SharedNonOPMLFile) async throws {
     let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
     let fileURL = try sharedContainerURL()
-      .appendingPathComponent("shared_file_\(UUID().uuidString).\(file.fileExtension)")
+      .appendingPathComponent(
+        ShareExtensionContract.sharedFileName(pathExtension: file.fileExtension)
+      )
     try await fakeFileManager.writeData(file.data, to: fileURL)
 
     await #expect(throws: URLError.self) {
@@ -407,15 +409,16 @@ import Testing
     case outsideContainer, unprefixedName, subdirectory, parentTraversal
 
     func url(in container: URL) -> URL {
-      switch self {
+      let sharedOPMLName = ShareExtensionContract.sharedFileName(pathExtension: "opml")
+      return switch self {
       case .outsideContainer:
-        container.deletingLastPathComponent().appendingPathComponent("shared_file_outside.opml")
+        container.deletingLastPathComponent().appendingPathComponent(sharedOPMLName)
       case .unprefixedName:
         container.appendingPathComponent("library.opml")
       case .subdirectory:
-        container.appendingPathComponent("Library/shared_file_nested.opml")
+        container.appendingPathComponent("Library").appendingPathComponent(sharedOPMLName)
       case .parentTraversal:
-        URL(string: container.absoluteString + "/../shared_file_escape.opml")!
+        URL(string: container.absoluteString + "/../" + sharedOPMLName)!
       }
     }
   }
@@ -729,16 +732,23 @@ import Testing
     let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
     let container = try sharedContainerURL()
     let staleCopies = [
-      container.appendingPathComponent("shared_file_\(UUID().uuidString).opml"),
-      container.appendingPathComponent("shared_file_\(UUID().uuidString).mp3"),
+      container.appendingPathComponent(
+        ShareExtensionContract.sharedFileName(pathExtension: "opml")
+      ),
+      container.appendingPathComponent(ShareExtensionContract.sharedFileName(pathExtension: "mp3")),
     ]
-    let freshCopy = container.appendingPathComponent("shared_file_\(UUID().uuidString).opml")
+    let freshCopy = container.appendingPathComponent(
+      ShareExtensionContract.sharedFileName(pathExtension: "opml")
+    )
     let otherFiles = [
       container.appendingPathComponent("widget-queue.json"),
-      container.appendingPathComponent("old_shared_file_\(UUID().uuidString).opml"),
-      container.appendingPathComponent("Library/shared_file_\(UUID().uuidString).opml"),
+      container.appendingPathComponent(
+        "old_" + ShareExtensionContract.sharedFileName(pathExtension: "opml")
+      ),
+      container.appendingPathComponent("Library")
+        .appendingPathComponent(ShareExtensionContract.sharedFileName(pathExtension: "opml")),
       container.deletingLastPathComponent()
-        .appendingPathComponent("shared_file_\(UUID().uuidString).opml"),
+        .appendingPathComponent(ShareExtensionContract.sharedFileName(pathExtension: "opml")),
     ]
     for url in staleCopies + otherFiles {
       try await writeSharedFile(at: url, age: ShareService.staleSharedFileAge + .seconds(1))
@@ -768,8 +778,12 @@ import Testing
     Container.shared.fakeDate().freeze()
     let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
     let container = try sharedContainerURL()
-    let failingCopy = container.appendingPathComponent("shared_file_\(UUID().uuidString).opml")
-    let otherCopy = container.appendingPathComponent("shared_file_\(UUID().uuidString).opml")
+    let failingCopy = container.appendingPathComponent(
+      ShareExtensionContract.sharedFileName(pathExtension: "opml")
+    )
+    let otherCopy = container.appendingPathComponent(
+      ShareExtensionContract.sharedFileName(pathExtension: "opml")
+    )
     for url in [failingCopy, otherCopy] {
       try await writeSharedFile(at: url, age: ShareService.staleSharedFileAge + .seconds(1))
     }

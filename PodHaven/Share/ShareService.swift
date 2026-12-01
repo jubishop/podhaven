@@ -20,13 +20,12 @@ struct ShareService {
   private var navigation: Navigation { get async { await Container.shared.navigation() } }
 
   private static let log = Log.as(LogSubsystem.ShareService.main)
-  private static let sharedFilePrefix = "shared_file_"
   static let staleSharedFileAge: Duration = .hours(24)
 
   // MARK: - URL Analysis
 
   static func isShareURL(_ url: URL) -> Bool {
-    url.host == "share" || ShareURL.universalLinkDestination(url) != nil
+    url.host == ShareExtensionContract.urlHost || ShareURL.universalLinkDestination(url) != nil
   }
 
   // MARK: - URL Handling
@@ -43,7 +42,7 @@ struct ShareService {
       return
     }
 
-    guard sharedURL.host == "share" else { throw URLError(.badURL) }
+    guard sharedURL.host == ShareExtensionContract.urlHost else { throw URLError(.badURL) }
 
     guard let extractedURL = extractURLParameter(from: sharedURL) else {
       throw URLError(.badURL)
@@ -163,7 +162,7 @@ struct ShareService {
     else { return nil }
 
     let fileURL = URL(filePath: url.path(percentEncoded: false))
-    guard fileURL.lastPathComponent.hasPrefix(Self.sharedFilePrefix),
+    guard fileURL.lastPathComponent.hasPrefix(ShareExtensionContract.sharedFilePrefix),
       fileURL.deletingLastPathComponent().pathComponents == container.pathComponents
     else { return nil }
 
@@ -194,7 +193,8 @@ struct ShareService {
     let cutoff = Container.shared.dateProvider().now
       .addingTimeInterval(-staleSharedFileAge.asTimeInterval)
     var removedCount = 0
-    for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(sharedFilePrefix) {
+    for fileURL in fileURLs
+    where fileURL.lastPathComponent.hasPrefix(ShareExtensionContract.sharedFilePrefix) {
       do {
         guard try fileManager.addedToDirectoryDate(for: fileURL) < cutoff else { continue }
         try fileManager.removeItem(at: fileURL)
@@ -217,9 +217,10 @@ struct ShareService {
   // MARK: - Private URL Analysis
 
   private func extractURLParameter(from url: URL) -> URL? {
+    let urlQueryItemName = ShareExtensionContract.urlQueryItemName
     guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
       let queryItems = components.queryItems,
-      let urlParam = queryItems.first(where: { $0.name == "url" })?.value,
+      let urlParam = queryItems.first(where: { $0.name == urlQueryItemName })?.value,
       let extractedURL = URL(string: urlParam)
     else {
       Self.log.warning("Failed to extract url parameter from: \(url)")

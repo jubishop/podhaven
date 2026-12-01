@@ -17,19 +17,7 @@ struct QueueProvider: TimelineProvider {
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<QueueEntry>) -> Void) {
-    do {
-      let acknowledgment = try WidgetInfo.recordExtensionTimelineRequest()
-      Self.log.debug(
-        """
-        Queue getTimeline called (family=\(context.family), \
-        extensionBuild=\(acknowledgment.buildNumber), \
-        timelineRequestAt=\(acknowledgment.timelineRequestAt))
-        """
-      )
-    } catch {
-      Self.log.caughtError("Queue getTimeline: failed to persist extension acknowledgment", error)
-      Self.log.debug("Queue getTimeline called (family=\(context.family))")
-    }
+    recordTimelineRequest(in: context, log: Self.log)
     let entry = makeEntry()
     let timeline = Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(3600)))
     completion(timeline)

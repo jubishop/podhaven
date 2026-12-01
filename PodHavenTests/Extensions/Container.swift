@@ -22,7 +22,9 @@ extension Container: @retroactive AutoRegistering {
     opmlDiagnosticCapture.context(.test) { { _, _ in } }
     siriAuthorized.context(.test) { { true } }
     siriCatalogFile.context(.test) {
-      SiriCatalogFile(url: TestFiles.uniqueURL().appendingPathComponent("siri-media.json"))
+      SiriCatalogFile(
+        url: TestFiles.uniqueURL().appendingPathComponent(SiriAppGroupFile.catalog.rawValue)
+      )
     }
     .scope(.cached)
     carPlayNowPlaying.context(.test) { MainActor.assumeIsolated { FakeCarPlayNowPlaying() } }

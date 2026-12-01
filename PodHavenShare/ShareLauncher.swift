@@ -76,8 +76,7 @@ enum ShareLauncher {
     guard fileSize <= ShareExtensionContract.opmlByteLimit
     else { throw ShareExtensionError.fileTooLarge(fileSize) }
 
-    let fileExtension = sourceURL.pathExtension
-    let filename = "shared_file_\(UUID().uuidString).\(fileExtension)"
+    let filename = ShareExtensionContract.sharedFileName(pathExtension: sourceURL.pathExtension)
     let shareURL = sharedContainer.appendingPathComponent(filename)
 
     try FileManager.default.copyItem(at: sourceURL, to: shareURL)
@@ -87,34 +86,17 @@ enum ShareLauncher {
   }
 
   private static func launchPodHaven(from application: UIApplication, with url: URL) async throws {
-    let scheme = getURLScheme()
+    guard let scheme = Bundle.main.object(forInfoDictionaryKey: "URLScheme") as? String,
+      !scheme.isEmpty
+    else { throw ShareExtensionError.urlSchemeMissing }
 
-    var components = URLComponents()
-    components.scheme = scheme
-    components.host = "share"
-    components.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
-
-    guard let podhavenURL = components.url
+    guard let podhavenURL = ShareExtensionContract.url(scheme: scheme, sharing: url)
     else { throw ShareExtensionError.invalidURLScheme }
 
     log.info("Launching PodHaven with URL: \(podhavenURL, privacy: .public)")
 
     await application.open(podhavenURL) { success in
       log.debug("Launch result: \(success)")
-    }
-  }
-
-  private static func getURLScheme() -> String {
-    guard let bundleIdentifier = Bundle.main.bundleIdentifier else {
-      return "podhaven"  // fallback
-    }
-
-    if bundleIdentifier.contains(".debug.") {
-      return "podhaven-debug"
-    } else if bundleIdentifier.contains(".dev.") {
-      return "podhaven-dev"
-    } else {
-      return "podhaven"
     }
   }
 }

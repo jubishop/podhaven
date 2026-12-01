@@ -277,6 +277,19 @@ protocol SiriCatalogReadHandle {
 
 extension FileHandle: SiriCatalogReadHandle {}
 
+enum SiriAppGroupFile: String {
+  case catalog = "siri-media.json"
+  case appResolutions = "siri-app-resolutions.json"
+  case extensionResolutions = "siri-extension-resolutions.json"
+
+  var url: URL? {
+    guard let group = Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String,
+      let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+    else { return nil }
+    return container.appendingPathComponent(rawValue)
+  }
+}
+
 struct SiriCatalogFile: Sendable {
   let url: URL
   private let openForReading: @Sendable (URL) async throws -> any SiriCatalogReadHandle

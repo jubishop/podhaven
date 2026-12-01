@@ -14,6 +14,54 @@ struct WidgetExtensionTimelineRequestAcknowledgment: Equatable, Sendable {
   let timelineRequestAt: Date
 }
 
+enum WidgetDeepLink: Equatable, Sendable {
+  case nowPlaying
+  case nowPlayingEpisode
+  case queue
+  case queueEpisode(Int64)
+
+  static let host = "widget"
+  private static let nowPlayingPath = "now-playing"
+  private static let episodePath = "episode"
+  private static let queuePath = "queue"
+
+  init?(url: URL) {
+    guard url.host == Self.host else { return nil }
+    let pathComponents = url.pathComponents.filter { $0 != "/" }
+    let subpath = pathComponents.dropFirst().first
+    switch pathComponents.first {
+    case Self.nowPlayingPath:
+      self = subpath == Self.episodePath ? .nowPlayingEpisode : .nowPlaying
+    case Self.queuePath:
+      if let subpath, let episodeID = Int64(subpath) {
+        self = .queueEpisode(episodeID)
+      } else {
+        self = .queue
+      }
+    default:
+      return nil
+    }
+  }
+
+  var url: URL {
+    var components = URLComponents()
+    components.scheme = "podhaven"
+    components.host = Self.host
+    components.path = "/" + pathComponents.joined(separator: "/")
+    guard let url = components.url else { Assert.fatal("Failed to build widget deep link \(self)") }
+    return url
+  }
+
+  private var pathComponents: [String] {
+    switch self {
+    case .nowPlaying: [Self.nowPlayingPath]
+    case .nowPlayingEpisode: [Self.nowPlayingPath, Self.episodePath]
+    case .queue: [Self.queuePath]
+    case .queueEpisode(let episodeID): [Self.queuePath, String(episodeID)]
+    }
+  }
+}
+
 enum WidgetInfo {
   private static let extensionAcknowledgmentWrite = ThreadSafe(())
 
