@@ -88,7 +88,7 @@ struct EpisodesView: View {
       .onDelete(perform: viewModel.deleteSmartList(at:))
     }
     .environment(\.editMode, $viewModel.editMode)
-    .animation(.default, value: viewModel.smartLists)
+    .motionAnimation(.default, value: viewModel.smartLists)
   }
 
   private var emptyState: some View {

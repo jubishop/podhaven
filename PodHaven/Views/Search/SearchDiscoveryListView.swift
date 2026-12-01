@@ -3,6 +3,7 @@
 import SwiftUI
 
 struct SearchDiscoveryListView: View {
+  @ScaledMetric(relativeTo: .largeTitle) private var placeholderIconSize: CGFloat = 48
   @State private var viewModel: SearchDiscoveryListViewModel
 
   init(viewModel: SearchDiscoveryListViewModel) {
@@ -55,7 +56,8 @@ struct SearchDiscoveryListView: View {
       .episodeSwipeActions(viewModel: viewModel, episode: episode)
       .episodeContextMenu(viewModel: viewModel, episode: episode)
     }
-    .animation(.default, value: viewModel.episodeList.filteredEntries)
+    .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
+    .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
   }
 
   // MARK: - Placeholder
@@ -75,7 +77,7 @@ struct SearchDiscoveryListView: View {
   private var emptyPlaceholder: some View {
     VStack(spacing: 16) {
       AppIcon.search.image
-        .font(.system(size: 48))
+        .font(.system(size: placeholderIconSize))
       Text("No top picks left")
         .font(.headline)
       Text("You've worked through all the picks here.")
@@ -87,3 +89,28 @@ struct SearchDiscoveryListView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
+
+// MARK: - Preview
+
+#if DEBUG
+#Preview("No picks left · largest text") {
+  NoPicksLeftPreview()
+    .preview()
+    .dynamicTypeSize(.accessibility5)
+}
+
+// Builds the collector in `body`, after `.preview()` registers the preview
+// network session.
+private struct NoPicksLeftPreview: View {
+  var body: some View {
+    NavigationStack {
+      SearchDiscoveryListView(
+        viewModel: SearchDiscoveryListViewModel(
+          collector: SearchRecommendationCollector(),
+          source: .search(query: "swift")
+        )
+      )
+    }
+  }
+}
+#endif

@@ -87,7 +87,8 @@ struct PodcastsListView: View {
         noPodcastsMessage
       } else {
         podcastList
-          .animation(.default, value: viewModel.podcastList.filteredEntries)
+          .motionAnimation(.default, value: viewModel.podcastList.filteredEntries)
+          .motionAnimation(.default, value: viewModel.podcastList.isSelecting)
       }
     case .failed:
       failureMessage

@@ -17,7 +17,7 @@ struct TranscriptionQueueView: View {
       .toolbar { toolbar }
       .environment(\.editMode, $viewModel.editMode)
       .toolbarRole(.editor)
-      .animation(.default, value: viewModel.entries)
+      .motionAnimation(.default, value: viewModel.entries)
       .task(viewModel.execute)
   }
 

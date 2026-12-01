@@ -10,6 +10,7 @@ struct SearchView: View {
 
   @DynamicInjected(\.navigation) private var navigation
 
+  @ScaledMetric(relativeTo: .largeTitle) private var placeholderIconSize: CGFloat = 48
   @State private var isShowingManualFeedEntry = false
   @State private var viewModel: SearchViewModel
 
@@ -172,7 +173,7 @@ struct SearchView: View {
         )
       } else {
         resultsView
-          .animation(.default, value: viewModel.podcastList.allEntries)
+          .motionAnimation(.default, value: viewModel.podcastList.allEntries)
       }
     case .error(let message):
       errorView(title: "Unable to Load", message: message)
@@ -214,6 +215,7 @@ struct SearchView: View {
         .listRow()
       }
     }
+    .motionAnimation(.default, value: viewModel.podcastList.isSelecting)
   }
 
   // MARK: - Recommendation Banner
@@ -323,7 +325,7 @@ struct SearchView: View {
     ScrollView {
       VStack(spacing: 16) {
         icon.image
-          .font(.system(size: 48))
+          .font(.system(size: placeholderIconSize))
         Text(title)
           .font(.headline)
         Text(message)
@@ -355,9 +357,15 @@ struct SearchView: View {
   SearchPreview(serveFeeds: true, seedRecommendations: true)
 }
 
+#Preview("Unable to Load · largest text") {
+  SearchPreview(serveFeeds: false, seedRecommendations: false, failsTrending: true)
+    .dynamicTypeSize(.accessibility5)
+}
+
 private struct SearchPreview: View {
   let serveFeeds: Bool
   let seedRecommendations: Bool
+  var failsTrending = false
 
   @State private var isSetupComplete = false
 
@@ -371,7 +379,7 @@ private struct SearchPreview: View {
     }
     .preview()
     .task {
-      await configureSearchPreviewDataFetcher(serveFeeds: serveFeeds)
+      await configureSearchPreviewDataFetcher(serveFeeds: serveFeeds, failsTrending: failsTrending)
       if seedRecommendations {
         do {
           try await PreviewRecommendations.seedScoringContext()
@@ -385,14 +393,14 @@ private struct SearchPreview: View {
 }
 
 @MainActor
-private func configureSearchPreviewDataFetcher(serveFeeds: Bool) async {
+private func configureSearchPreviewDataFetcher(serveFeeds: Bool, failsTrending: Bool) async {
   let topTechnologyFeed = PreviewBundle.loadAsset(named: "top_technology_feed", in: .iTunesResults)
   let topLookup = PreviewBundle.loadAsset(named: "top_technology_lookup", in: .iTunesResults)
   let searchTechnology = PreviewBundle.loadAsset(named: "search_technology", in: .iTunesResults)
 
   await PreviewHelpers.dataFetcher.setDefaultHandler { url in
     if url.path.contains("/rss/toppodcasts") {
-      return (topTechnologyFeed, URL.response(url))
+      return (failsTrending ? Data() : topTechnologyFeed, URL.response(url))
     } else if url.path.contains("/lookup") {
       return (topLookup, URL.response(url))
     } else if url.path.contains("/search") {

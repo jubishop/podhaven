@@ -232,7 +232,8 @@ struct PodcastDetailView: View {
       .padding(.horizontal)
     }
     .refreshable(action: viewModel.refreshSeries)
-    .animation(.default, value: viewModel.episodeList.filteredEntries)
+    .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
+    .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
   }
 
   private var noEpisodesMessage: some View {

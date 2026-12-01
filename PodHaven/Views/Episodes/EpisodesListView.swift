@@ -24,7 +24,8 @@ struct EpisodesListView: View {
     // loading/empty/list content beneath it doesn't drop its keyboard focus.
     VStack(spacing: 0) {
       episodesView
-        .animation(.default, value: viewModel.episodeList.filteredEntries)
+        .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
+        .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
     }
     .safeAreaInset(edge: .top, spacing: 0) {
       VStack(spacing: 8) {

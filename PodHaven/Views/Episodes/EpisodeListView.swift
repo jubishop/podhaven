@@ -9,7 +9,8 @@ struct EpisodeListView<Episode: EpisodeListable>: View {
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.userSettings) private var userSettings
 
-  private let imageSize: CGFloat = 64
+  @ScaledMetric(relativeTo: .body) private var imageSize: CGFloat = 64
+  @ScaledMetric(relativeTo: .caption) private var statusIconSize: CGFloat = 12
 
   private let episode: Episode
   private let alwaysShowPodcastImage: Bool
@@ -31,7 +32,7 @@ struct EpisodeListView<Episode: EpisodeListable>: View {
   var body: some View {
     HStack(spacing: 4) {
       episodeImage
-      StatusIconColumn(episode: episode, iconSpacing: 10, iconSize: 12)
+      StatusIconColumn(episode: episode, iconSpacing: 10, iconSize: statusIconSize)
       episodeInfoSection
     }
   }
@@ -97,28 +98,41 @@ struct EpisodeListView<Episode: EpisodeListable>: View {
 
 #if DEBUG
 #Preview("All Episode Status Icons & States") {
-  @Previewable @State var displayedEpisodes: [DisplayedEpisode] = []
-  @Previewable @State var selectedStates: [Bool] = []
-  @Previewable @State var isSelected = BindableDictionary<MediaGUID, Bool>(defaultValue: false)
+  EpisodeListStatesPreview()
+}
 
-  NavigationStack {
-    List {
-      ForEach(Array(displayedEpisodes.enumerated()), id: \.element.mediaGUID) { index, episode in
-        NavigationLink {
-        } label: {
-          EpisodeListView(
-            episode: episode,
-            isSelecting: selectedStates[safe: index] ?? false,
-            isSelected: $isSelected[episode.mediaGUID]
-          )
-          .listRowSeparator()
+#Preview("All Episode Status Icons & States · largest list text") {
+  EpisodeListStatesPreview()
+    .dynamicTypeSize(.xxxLarge)
+}
+
+private struct EpisodeListStatesPreview: View {
+  @State private var displayedEpisodes: [DisplayedEpisode] = []
+  @State private var selectedStates: [Bool] = []
+  @State private var isSelected = BindableDictionary<MediaGUID, Bool>(defaultValue: false)
+
+  var body: some View {
+    NavigationStack {
+      List {
+        ForEach(Array(displayedEpisodes.enumerated()), id: \.element.mediaGUID) { index, episode in
+          NavigationLink {
+          } label: {
+            EpisodeListView(
+              episode: episode,
+              isSelecting: selectedStates[safe: index] ?? false,
+              isSelected: $isSelected[episode.mediaGUID]
+            )
+            .listRowSeparator()
+          }
+          .listRow()
         }
-        .listRow()
       }
     }
+    .preview()
+    .task { await loadEpisodes() }
   }
-  .preview()
-  .task {
+
+  private func loadEpisodes() async {
     do {
       let sharedState = Container.shared.sharedState()
       let repo = Container.shared.repo()
