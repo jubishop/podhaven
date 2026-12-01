@@ -59,12 +59,8 @@ final class CarPlaySelection {
         showError?("This episode is no longer available.")
         return
       }
-      if sharedState.currentEpisodeID == episodeID {
-        guard await playManager.settledOnDeckID == episodeID else {
-          showError?("This episode is not ready. Try again.")
-          return
-        }
-      } else {
+      let selectedCurrent = sharedState.currentEpisodeID == episodeID
+      if !selectedCurrent {
         let outcome = try await handoff.play(episode, for: request)
         guard handoff.isCurrent(request) else { return }
         switch outcome {
@@ -75,7 +71,10 @@ final class CarPlaySelection {
         case .ready: break
         }
       }
-      guard handoff.isCurrent(request), await playManager.settledOnDeckID == episodeID else {
+      let settledOnDeckID = await playManager.settledOnDeckID
+      guard handoff.isCurrent(request) else { return }
+      guard settledOnDeckID == episodeID else {
+        if selectedCurrent { showError?("This episode is not ready. Try again.") }
         return
       }
       guard sharedState.currentEpisodeID == episodeID,

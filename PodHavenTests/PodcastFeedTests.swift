@@ -723,7 +723,7 @@ struct PodcastFeedTests {
     clearedSettings.alwaysTranscribeNewEpisodes = false
     clearedSettings.freshnessCadence = nil
     _ = try await repo.updatePodcastSettings(inserted.podcast.id, clearedSettings)
-    let refreshed = try #require(try await repo.podcastSeries(inserted.podcast.id))
+    let refreshed = try #require(try await repo.storedSeries(inserted.podcast.id))
     let mergedAuto = try feed.toUnsavedPodcast(merging: refreshed.podcast)
     #expect(!mergedAuto.alwaysTranscribeNewEpisodes)
     #expect(mergedAuto.freshnessCadence == nil)

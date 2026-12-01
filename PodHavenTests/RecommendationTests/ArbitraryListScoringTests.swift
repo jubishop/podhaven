@@ -3,14 +3,12 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
-import GRDB
 import Testing
 
 @testable import PodHaven
 
 @Suite("RecommendationEngine arbitrary-list scoring tests", .container)
 class ArbitraryListScoringTests {
-  @DynamicInjected(\.appDB) private var appDB
   @DynamicInjected(\.recommendationEngine) private var engine
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
@@ -95,32 +93,26 @@ class ArbitraryListScoringTests {
   func recommendationForEpisodeIDSelectsNoTranscript() async throws {
     let episode = try await scoredEpisodeWithTranscript()
 
-    let (score, selects) = try await tracingSelects {
+    let (score, selects) = try await SelectTrace.during {
       try await self.engine.recommendation(for: episode.id)
     }
 
     #expect(score != nil)
-    #expect(selects.sql.contains { $0.contains("\"episode\"") }, "\(selects.sql)")
-    #expect(
-      selects.columns.allSatisfy { !$0.contains(Episode.Columns.transcript.name) },
-      "\(selects.sql)"
-    )
+    #expect(selects.readsEpisodes, "\(selects.sql)")
+    #expect(!selects.selectsTranscript, "\(selects.sql)")
   }
 
   @Test("unscaledRecommendationScores(forEpisodeIDs:) scores without selecting transcripts")
   func unscaledScoresForEpisodeIDsSelectNoTranscript() async throws {
     let episode = try await scoredEpisodeWithTranscript()
 
-    let (scores, selects) = try await tracingSelects {
+    let (scores, selects) = try await SelectTrace.during {
       try await self.engine.unscaledRecommendationScores(forEpisodeIDs: [episode.id])
     }
 
     #expect(scores[episode.id] != nil)
-    #expect(selects.sql.contains { $0.contains("\"episode\"") }, "\(selects.sql)")
-    #expect(
-      selects.columns.allSatisfy { !$0.contains(Episode.Columns.transcript.name) },
-      "\(selects.sql)"
-    )
+    #expect(selects.readsEpisodes, "\(selects.sql)")
+    #expect(!selects.selectsTranscript, "\(selects.sql)")
   }
 
   @Test("recommendations(for:) with empty input returns empty without touching the cache")
@@ -233,27 +225,4 @@ class ArbitraryListScoringTests {
     return episode
   }
 
-  private struct TracedSelects {
-    let sql: [String]
-    let columns: [[String]]
-  }
-
-  private func tracingSelects<T>(
-    _ body: () async throws -> T
-  ) async throws -> (T, TracedSelects) {
-    let sql = ThreadSafe<[String]>([])
-    try await appDB.unsafeTestDB.write { db in
-      db.trace { event in
-        guard case .statement(let statement) = event, statement.sql.hasPrefix("SELECT")
-        else { return }
-        sql { $0.append(statement.sql) }
-      }
-    }
-    let value = try await body()
-    let columns = try await appDB.unsafeTestDB.write { db in
-      db.trace(options: [])
-      return try sql().map { try db.makeStatement(sql: $0).columnNames }
-    }
-    return (value, TracedSelects(sql: sql(), columns: columns))
-  }
 }

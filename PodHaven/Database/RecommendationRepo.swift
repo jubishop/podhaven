@@ -541,10 +541,10 @@ struct RecommendationRepo: Recommending {
     }
   }
 
-  func episodes(for episodeIDs: [Episode.ID]) async throws -> [Episode] {
+  func episodes(for episodeIDs: [Episode.ID]) async throws -> [EmbeddingSourceEpisode] {
     guard !episodeIDs.isEmpty else { return [] }
     return try await reader.read { db in
-      try Episode
+      try EmbeddingSourceEpisode
         .filter(episodeIDs.contains(Episode.Columns.id))
         .fetchAll(db)
     }

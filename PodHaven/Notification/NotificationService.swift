@@ -71,8 +71,8 @@ struct NotificationService {
         Self.log.debug("Notification deep link: podcast \(podcastID)")
 
         do {
-          if let podcastSeries = try await repo.podcastSeries(podcastID) {
-            await navigation.showPodcast(podcastSeries.podcast)
+          if let podcast = try await repo.podcast(podcastID) {
+            await navigation.showPodcast(podcast)
           } else {
             Self.log.warning("Notification deep link: podcast \(podcastID) not found")
             await navigation.showPodcastList(.subscribed)
