@@ -3,6 +3,7 @@
 import Foundation
 
 enum ShareExtensionError: Error, LocalizedError {
+  case urlSchemeMissing
   case invalidURLScheme
   case noInputItems
   case noURLFound
@@ -16,6 +17,8 @@ enum ShareExtensionError: Error, LocalizedError {
 
   var errorDescription: String? {
     switch self {
+    case .urlSchemeMissing:
+      return "URL scheme not found for ShareLauncher"
     case .invalidURLScheme:
       return "Failed to create PodHaven URL scheme"
     case .noInputItems:

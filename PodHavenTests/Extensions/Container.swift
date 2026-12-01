@@ -22,7 +22,9 @@ extension Container: @retroactive AutoRegistering {
     opmlDiagnosticCapture.context(.test) { { _, _ in } }
     siriAuthorized.context(.test) { { true } }
     siriCatalogFile.context(.test) {
-      SiriCatalogFile(url: TestFiles.uniqueURL().appendingPathComponent("siri-media.json"))
+      SiriCatalogFile(
+        url: TestFiles.uniqueURL().appendingPathComponent(SiriAppGroupFile.catalog.rawValue)
+      )
     }
     .scope(.cached)
     carPlayNowPlaying.context(.test) { MainActor.assumeIsolated { FakeCarPlayNowPlaying() } }
@@ -36,7 +38,7 @@ extension Container: @retroactive AutoRegistering {
     }
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
 
-    appDB.context(.test) { AppDB.inMemory() }.scope(.cached)
+    appDB.context(.test) { TestDatabase.make() }.scope(.cached)
     repo.context(.test) { FakeRepo(self.makeRepo()) }.scope(.cached)
     recommendationRepo.context(.test) {
       FakeRecommendationRepo(self.makeRecommendationRepo())

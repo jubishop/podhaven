@@ -5,7 +5,7 @@ import shutil
 import sys
 
 import fake_caffeinate
-from test_test_all import FAKE as PLATFORM_FAKE, GATE, make_container, write_package_pins
+from test_test_all import FAKE as PLATFORM_FAKE, GATE, make_container, write_package_pins, write_suite_files
 
 FAKE = PLATFORM_FAKE.replace("base / 'events'", "base / 'gate-events'")
 
@@ -25,6 +25,7 @@ def install_gate(repo, commands):
     fake_caffeinate.install(commands)
     (repo / ".gitignore").write_text(".cache/\n.build/\n")
     write_package_pins(repo)
+    write_suite_files(repo)
     home = commands.parent / "home"
     home.mkdir(exist_ok=True)
     make_container(home, "test-host")

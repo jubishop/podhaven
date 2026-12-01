@@ -8,24 +8,12 @@ struct QueueEntry: TimelineEntry {
   let date: Date
   let items: [QueueEntryItem]
 
-  private static let queueBaseURL: URL = {
-    guard let url = URL(string: "podhaven://widget/queue/") else {
-      Assert.fatal("Failed to build widget queue URL")
-    }
-
-    return url
-  }()
-
   struct QueueEntryItem: Identifiable {
     let id: Int64
     let episodeTitle: String
     let pubDateFormatted: String
     let durationFormatted: String
     let artwork: UIImage?
-
-    var deepLinkURL: URL {
-      QueueEntry.queueBaseURL.appending(path: String(id))
-    }
   }
 
   static func items(from snapshot: QueueSnapshot) -> [QueueEntryItem] {

@@ -25,7 +25,7 @@ struct SiriResolutionDiagnostics: Sendable {
   fileprivate init() {
     let directory = Container.shared.siriCatalogFile().url.deletingLastPathComponent()
     journal = SiriResolutionJournal(
-      url: directory.appendingPathComponent("siri-app-resolutions.json"),
+      url: directory.appendingPathComponent(SiriAppGroupFile.appResolutions.rawValue),
       sessionID: FileLogHandler.sessionID,
       version: AppInfo.version,
       build: AppInfo.buildNumber,
@@ -33,7 +33,7 @@ struct SiriResolutionDiagnostics: Sendable {
       process: "app"
     )
     extensionJournal = SiriResolutionJournal(
-      url: directory.appendingPathComponent("siri-extension-resolutions.json"),
+      url: directory.appendingPathComponent(SiriAppGroupFile.extensionResolutions.rawValue),
       sessionID: FileLogHandler.sessionID,
       version: AppInfo.version,
       build: AppInfo.buildNumber,
@@ -63,18 +63,21 @@ struct SiriResolutionDiagnostics: Sendable {
   }
 
   func attachments() -> [Sentry.Attachment] {
-    [("siri-app-resolutions.json", journal), ("siri-extension-resolutions.json", extensionJournal)]
-      .compactMap { name, journal in
-        let records = journal.read()
-        guard !records.isEmpty else { return nil }
-        let data: Data
-        do { data = try JSONEncoder().encode(records) } catch {
-          Self.log.caughtError("Could not encode retained Siri summaries", error)
-          return nil
-        }
-        guard data.count <= SiriResolutionJournal.maximumBytes else { return nil }
-        return Sentry.Attachment(data: data, filename: name, contentType: "application/json")
+    let journals: [(SiriAppGroupFile, SiriResolutionJournal)] = [
+      (.appResolutions, journal),
+      (.extensionResolutions, extensionJournal),
+    ]
+    return journals.compactMap { file, journal in
+      let records = journal.read()
+      guard !records.isEmpty else { return nil }
+      let data: Data
+      do { data = try JSONEncoder().encode(records) } catch {
+        Self.log.caughtError("Could not encode retained Siri summaries", error)
+        return nil
       }
+      guard data.count <= SiriResolutionJournal.maximumBytes else { return nil }
+      return Sentry.Attachment(data: data, filename: file.rawValue, contentType: "application/json")
+    }
   }
 
   private func captureIfNeeded(

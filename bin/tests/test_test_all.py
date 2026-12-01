@@ -22,7 +22,11 @@ import service_guard
 
 
 ROOT = Path(__file__).resolve().parents[2]
+# The suites that the database pool phase runs from the fixture's SUITE_FILES.
+POOL_SUITES = ["EmbeddingRepoTests", "MetadataTests", "ObservatoryQueueTests", "QueueTests",
+               "RepoFreshnessCadenceTests", "SmartListRepoTests", "TagsTests"]
 FAKE = r'''
+POOL_SUITES = __POOL_SUITES__
 import fcntl, hashlib, json, os, pathlib, re, signal, subprocess, sys, time, uuid
 name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
@@ -144,13 +148,17 @@ elif name == 'xcodebuild':
         print(f'2026-11-25 21:03:31.908701-0800 PodHaven[{os.getpid()}:686543358] [default] Launched', flush=True)
         time.sleep(seconds)
     timing = {'SiriPerformance': 'SiriLargeCatalogTests', 'OPMLPerformance': 'OPMLLargeImportTests'}
-    performance = bundle.stem in timing
+    selections = {'TestResults': ['-skip-testing:PodHavenTests/' + suite for suite in timing.values()],
+                  'DatabasePool': ['-only-testing:PodHavenTests/' + suite for suite in POOL_SUITES],
+                  **{bundle: ['-only-testing:PodHavenTests/' + suite] for bundle, suite in timing.items()}}
+    app = bundle.stem == 'TestResults'
     fault = (os.environ.get('TEST_PERFORMANCE_FAULT')
              if bundle.stem == os.environ.get('TEST_PERFORMANCE_PHASE', 'SiriPerformance') else None)
-    assert [arg for arg in args if arg.startswith(('-only-testing', '-skip-testing'))] == (
-        ['-only-testing:PodHavenTests/' + timing[bundle.stem]] if performance
-        else ['-skip-testing:PodHavenTests/' + suite for suite in timing.values()])
-    if os.environ.get('TEST_HOLD_FIFO') and not performance:
+    assert [arg for arg in args if arg.startswith(('-only-testing', '-skip-testing'))] == selections[bundle.stem]
+    # xcodebuild passes the variable to the test host without its prefix.
+    assert os.environ.get('TEST_RUNNER_PODHAVEN_TEST_DATABASE') == (
+        'pool' if bundle.stem == 'DatabasePool' else None)
+    if os.environ.get('TEST_HOLD_FIFO') and app:
         pathlib.Path(os.environ['TEST_HOLD_FIFO']).read_text()
     stalled = os.environ.get('TEST_HOST_STALL') == bundle.stem
     if stalled:
@@ -164,7 +172,7 @@ elif name == 'xcodebuild':
         print(f"Test suite 'Selected tests' started on 'My Mac - PodHaven ({host.pid})'", flush=True)
         host.wait()
         print(f"Test case 'StalledTests/waits()' failed on 'My Mac - PodHaven ({host.pid})' (600.000 seconds)")
-    if os.environ.get('TEST_HOST_BUSY') and not performance:
+    if os.environ.get('TEST_HOST_BUSY') and app:
         quiet = float(os.environ['TEST_HOST_BUSY'])
         time.sleep(quiet * 1.5)
         host = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
@@ -259,7 +267,7 @@ elif name in ('check', 'lint-swift-format'):
     if name == 'check': (base / 'check-passed').touch()
 else:
     raise SystemExit('Unexpected command: ' + repr([name, args]))
-'''
+'''.replace('__POOL_SUITES__', repr(POOL_SUITES))
 
 # Loaded at interpreter startup, so bin/test-all reads the load the fixture's load file sets.
 LOAD = r'''
@@ -282,7 +290,27 @@ BASE_LOAD = [1.5, 1.25, 1.0]
 # bin/test-all and the scripts and modules it uses.
 GATE = ("test-all", "check-swift-results", "_my_mac_lock.py", "_test_lane.py", "_test_lane_host.py",
         "_validation_slot.py", "_worktrees.py", "_knowledge.py")
-PHASES = ["tooling", "swift-lint", "macros", "xcodebuild", "siri-performance", "opml-performance"]
+PHASES = ["tooling", "swift-lint", "macros", "xcodebuild", "database-pool", "siri-performance", "opml-performance"]
+# Test files whose suites the database pool phase runs, as their patterns in bin/test-all match them, with one that
+# none matches. A fixture's commit holds them, so each run's checkout has them.
+SUITE_FILES = {
+    "PodHavenTests/SmartListRepoTests.swift":
+        '@Suite("of SmartListRepo tests", .container)\nclass SmartListRepoTests {}\n',
+    "PodHavenTests/RecommendationTests/EmbeddingRepoTests.swift":
+        '@Suite("Embedding repo tests", .container)\nfinal class EmbeddingRepoTests {\n'
+        '  @Suite("nested") struct Nested {}\n}\n',
+    "PodHavenTests/TagsTests.swift": '@Suite("of Tag tests", .container)\nclass TagsTests {}\n',
+    "PodHavenTests/DatabaseTests/RepoFreshnessCadenceTests.swift":
+        '@Suite("of Repo freshness cadence tests", .container)\nclass RepoFreshnessCadenceTests {}\n',
+    "PodHavenTests/QueueTests.swift": '@Suite("of Queue repo tests", .container)\nclass QueueTests {}\n',
+    "PodHavenTests/ObservatoryTests/ObservatoryQueueTests.swift":
+        '@Suite("of Observatory queue tests", .container)\n@MainActor actor ObservatoryQueueTests {}\n\n'
+        '@Suite("of Observatory metadata tests", .container)\nstruct MetadataTests {}\n',
+    "PodHavenTests/ObservatoryTests/ObservatoryFixtures.swift": "enum ObservatoryFixtures {}\n",
+    "PodHavenTests/OtherTests.swift": '@Suite("of other tests", .container)\nstruct OtherTests {}\n',
+}
+# How many xcodebuild test phases a complete run takes.
+XCODEBUILD_TESTS = len(PHASES) - PHASES.index("xcodebuild")
 FOCUSED = ("/bin/sh", "-c", "echo held; read line; true")
 TEST_HOST = "com.artisanalsoftware.PodHaven.debug"
 APP_RESOLVED = "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
@@ -307,6 +335,12 @@ def write_package_pins(repo, app_pins=APP_PINS, macro_pins=MACRO_PINS):
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"originHash": name, "pins": pins, "version": 3}, indent=2) + "\n")
+
+
+def write_suite_files(repo):
+    for name, text in SUITE_FILES.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text)
 
 
 def make_container(home, name, identifier=TEST_HOST):
@@ -347,6 +381,7 @@ class TestAllFixture(unittest.TestCase):
             '#!/bin/bash\nprintf shell > "$TEST_ALL_FIXTURE/shell-ran"\n')
         (self.repo / ".gitignore").write_text('.cache/\n.build/\n')
         (self.repo / "source.txt").write_text("original")
+        write_suite_files(self.repo)
         write_package_pins(self.repo)
         (self.base / "home").mkdir()
         self.host_temporary = make_container(self.base / "home", "2D1F")
@@ -437,10 +472,13 @@ class TestAllTests(TestAllFixture):
                           for args in builds],
                          [["-skip-testing:PodHavenTests/SiriLargeCatalogTests",
                            "-skip-testing:PodHavenTests/OPMLLargeImportTests"],
+                          [f"-only-testing:PodHavenTests/{suite}" for suite in POOL_SUITES],
                           ["-only-testing:PodHavenTests/SiriLargeCatalogTests"],
                           ["-only-testing:PodHavenTests/OPMLLargeImportTests"]])
         bundles = [args[args.index("-resultBundlePath") + 1] for args in builds]
-        self.assertEqual(len(set(bundles)), 3)
+        self.assertEqual([Path(bundle).name for bundle in bundles],
+                         ["TestResults.xcresult", "DatabasePool.xcresult", "SiriPerformance.xcresult",
+                          "OPMLPerformance.xcresult"])
         for bundle in bundles:
             for command in (["get", "test-results", "summary"], ["get", "build-results"],
                             ["get", "test-results", "tests"], ["export", "diagnostics"]):
@@ -448,12 +486,33 @@ class TestAllTests(TestAllFixture):
                                     and args[args.index("--path") + 1] == bundle
                                     for name, args in events))
         artifacts = self.report()["artifacts"]
-        for log in ("siri-performance", "opml-performance"):
+        for log in ("database-pool", "siri-performance", "opml-performance"):
             self.assertIn(f"{log}.log", artifacts)
             self.assertIn(f"{log}-validation.log", artifacts)
 
-    def test_timing_suite_failures_never_leave_a_passing_report(self):
-        for phase in ("SiriPerformance", "OPMLPerformance"):
+    def test_unreadable_database_pool_suites_stop_the_run_before_any_phase(self):
+        for name, text, message in (
+                ("PodHavenTests/QueueTests.swift", None, "No test file matches PodHavenTests/QueueTests.swift"),
+                ("PodHavenTests/ObservatoryTests/ObservatoryQueueTests.swift", "enum ObservatoryFixtures {}\n",
+                 "No suite found in the test files matching PodHavenTests/ObservatoryTests/*.swift"),
+                ("PodHavenTests/TagsTests.swift", '@Suite(\n  "of Tag tests",\n  .container\n)\nclass TagsTests {}\n',
+                 "Could not read the name of each suite in PodHavenTests/TagsTests.swift")):
+            with self.subTest(name=name):
+                original = (self.repo / name).read_text()
+                if text is None:
+                    (self.repo / name).unlink()
+                else:
+                    (self.repo / name).write_text(text)
+                (self.base / "events").unlink(missing_ok=True)
+                result = self.run_all()
+                (self.repo / name).write_text(original)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(self.events(), [["xcodebuild", ["-hideShellScriptEnvironment", "-version"]],
+                                                 ["xcrun", ["swift", "--version"]], ["sw_vers", ["-productVersion"]]])
+
+    def test_separate_phase_failures_never_leave_a_passing_report(self):
+        for phase in ("DatabasePool", "SiriPerformance", "OPMLPerformance"):
             for fault in ("build", "missing-bundle", "failed-result", "empty", "skipped", "warning", "runtime"):
                 with self.subTest(phase=phase, fault=fault):
                     shutil.rmtree(self.repo / ".cache", ignore_errors=True)
@@ -508,7 +567,7 @@ class TestAllTests(TestAllFixture):
         events = [json.loads(line) for line in (self.base / "events").read_text().splitlines()]
         owners = [Path(args[args.index("-resultBundlePath") + 1]).parents[3]
                   for name, args in events if name == "xcodebuild" and "test" in args]
-        self.assertEqual(owners, [self.repo.resolve()] * 3 + [other.resolve()] * 3)
+        self.assertEqual(owners, [self.repo.resolve()] * XCODEBUILD_TESTS + [other.resolve()] * XCODEBUILD_TESTS)
 
     def test_a_third_concurrent_run_waits_for_one_of_the_two_validation_slots(self):
         repos = [self.repo, self.base / "second", self.base / "third"]
@@ -639,7 +698,7 @@ class TestAllTests(TestAllFixture):
         result = self.run_all()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         assertions = (self.base / "display-assertions").read_text().splitlines()
-        self.assertEqual(len(assertions), len(PHASES) - PHASES.index("xcodebuild"))
+        self.assertEqual(len(assertions), XCODEBUILD_TESTS)
         self.assertEqual(len(set(assertions)), 1)
         run, _ = assertions[0].split()
         self.assertEqual(fake_caffeinate.holders(run), [])
@@ -687,7 +746,7 @@ class TestAllTests(TestAllFixture):
                 result = self.run_all(TEST_HOST_COVERAGE=str(data), TEST_BUILD_FAILURE=failure)
                 self.assertEqual(result.returncode != 0, bool(failure), result.stdout + result.stderr)
                 made = (self.base / "coverage").read_text().split()
-                self.assertEqual(len(made), 1 if failure else 3)
+                self.assertEqual(len(made), 1 if failure else XCODEBUILD_TESTS)
                 self.assertEqual({path.name for path in data.iterdir()}, kept)
 
     def test_missing_test_host_container_fails_the_run(self):
