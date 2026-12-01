@@ -43,4 +43,25 @@ final class SavedMacroTests: XCTestCase {
       indentationWidth: .spaces(2)
     )
   }
+
+  func testSavedMacroWithoutGenericParameterReportsError() {
+    assertMacroExpansion(
+      """
+      @Saved
+      struct Test {}
+      """,
+      expandedSource: """
+        struct Test {}
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message: "@Saved requires a generic parameter specifying the unsaved type",
+          line: 1,
+          column: 1
+        )
+      ],
+      macros: ["Saved": SavedMacro.self],
+      indentationWidth: .spaces(2)
+    )
+  }
 }
