@@ -10,11 +10,15 @@ import Testing
 
 @Suite("of CacheManager stale-download reconciliation", .container, .timeLimit(.minutes(5)))
 struct CacheManagerReconcileTests {
+  @DynamicInjected(\.cacheBackgroundDelegate) private var cacheBackgroundDelegate
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
 
+  private var fileManager: FakeFileManager {
+    Container.shared.fileManager() as! FakeFileManager
+  }
   private var session: FakeDataFetchable {
     Container.shared.cacheManagerSession() as! FakeDataFetchable
   }
@@ -111,5 +115,67 @@ struct CacheManagerReconcileTests {
 
     _ = try await CacheHelpers.simulateBackgroundFinish(restoredTaskID)
     _ = try await CacheHelpers.waitForCached(restored.id)
+  }
+
+  @Test("start() removes finished downloads stranded for over a day and nothing else")
+  func removesStrandedFinishedDownloadsOnStart() async throws {
+    let fileManager = self.fileManager
+    Container.shared.fakeDate().freeze()
+    let mediaURL = MediaURL(try #require(URL(string: "https://example.com/staged.mp3")))
+    let podcastEpisode = try await Create.podcastEpisode(
+      try Create.unsavedEpisode(mediaURL: mediaURL)
+    )
+    try await repo.updateDownloading(podcastEpisode.id, downloading: true)
+    let stagedURL = ThreadSafe<URL?>(nil)
+    await episodeAssetLoader.setDefaultHandler { url in
+      stagedURL(url)
+      return (true, CMTime.seconds(30))
+    }
+    let urlSession = URLSession(configuration: .ephemeral)
+    defer { urlSession.invalidateAndCancel() }
+    let downloadTask = urlSession.downloadTask(with: mediaURL.rawValue)
+    downloadTask.taskDescription = String(podcastEpisode.id.rawValue)
+    let downloadedURL = TestFiles.uniqueURL()
+    try await fileManager.writeData(Data.random(), to: downloadedURL)
+
+    let downloadDelegate: any URLSessionDownloadDelegate = cacheBackgroundDelegate
+    downloadDelegate.urlSession(
+      urlSession,
+      downloadTask: downloadTask,
+      didFinishDownloadingTo: downloadedURL
+    )
+    _ = try await CacheHelpers.waitForCached(podcastEpisode.id)
+
+    let stagingDirectory = try #require(stagedURL()).deletingLastPathComponent()
+    #expect(
+      stagingDirectory.deletingLastPathComponent().standardizedFileURL.path
+        == fileManager.temporaryDirectory.standardizedFileURL.path
+    )
+    let stranded = stagingDirectory.appendingPathComponent("\(UUID().uuidString).mp3")
+    let recent = stagingDirectory.appendingPathComponent("\(UUID().uuidString).mp3")
+    let otherTemporaryFile = fileManager.temporaryDirectory
+      .appendingPathComponent("\(UUID().uuidString).mp3")
+    try await writeFile(at: stranded, age: CacheManager.strandedDownloadAge + .seconds(1))
+    try await writeFile(at: recent, age: CacheManager.strandedDownloadAge - .minutes(1))
+    try await writeFile(at: otherTemporaryFile, age: CacheManager.strandedDownloadAge * 2)
+
+    cacheManager.start()
+    // The startup pass excludes the cache directory from backup last.
+    try await Wait.until(
+      { try fileManager.isExcludedFromBackup(CacheManager.cacheDirectory) },
+      { "The startup pass never finished" }
+    )
+
+    #expect(!fileManager.fileExists(at: stranded))
+    #expect(fileManager.fileExists(at: recent))
+    #expect(fileManager.fileExists(at: otherTemporaryFile))
+  }
+
+  private func writeFile(at url: URL, age: Duration) async throws {
+    try await fileManager.writeData(Data.random(), to: url)
+    fileManager.setAddedToDirectoryDate(
+      Container.shared.fakeDate().now.addingTimeInterval(-age.asTimeInterval),
+      for: url
+    )
   }
 }

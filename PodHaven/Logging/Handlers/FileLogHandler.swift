@@ -95,6 +95,7 @@ struct FileLogHandler: LogHandler {
         label: "\(AppInfo.bundleIdentifier).FileLogHandler.Writer.\(fileName)",
         qos: .background
       )
+      queue.async { Self.removeLeftoverTruncationFiles(of: fileURL) }
     }
 
     deinit {
@@ -365,7 +366,7 @@ struct FileLogHandler: LogHandler {
 
       // Atomic swap so a crash mid-rewrite can't leave a corrupt log.
       let tempURL = fileURL.deletingLastPathComponent()
-        .appendingPathComponent("truncate-\(UUID().uuidString)")
+        .appendingPathComponent(Self.truncationFilePrefix(for: fileURL) + UUID().uuidString)
       do {
         FileManager.default.createFile(atPath: tempURL.path, contents: nil)
         let writer = try FileHandle(forWritingTo: tempURL)
@@ -392,6 +393,43 @@ struct FileLogHandler: LogHandler {
       closeAppendHandle()
 
       return (originalSize: Int(fileSize), newSize: Int(fileSize - cutOffset))
+    }
+
+    private static func truncationFilePrefix(for fileURL: URL) -> String {
+      "\(fileURL.lastPathComponent).truncate-"
+    }
+
+    // A process that exits mid-truncation leaves its temp file behind. Writers share a
+    // directory, so each removes only its own and the legacy-named ones that earlier versions
+    // wrote, never another writer's in-flight file.
+    private static func removeLeftoverTruncationFiles(of fileURL: URL) {
+      let directory = fileURL.deletingLastPathComponent()
+      let ownPrefix = truncationFilePrefix(for: fileURL)
+      let legacyPrefix = "truncate-"
+      let names: [String]
+      do {
+        names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+      } catch {
+        writerOSLog.error(
+          "Failed to list leftover truncation files: \(error.localizedDescription, privacy: .public)"
+        )
+        return
+      }
+      for name in names {
+        let legacy =
+          name.hasPrefix(legacyPrefix)
+          && UUID(uuidString: String(name.dropFirst(legacyPrefix.count))) != nil
+        guard name.hasPrefix(ownPrefix) || legacy else { continue }
+        do {
+          try FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        } catch CocoaError.fileNoSuchFile {
+          // Already removed.
+        } catch {
+          writerOSLog.error(
+            "Failed to remove leftover truncation file: \(error.localizedDescription, privacy: .public)"
+          )
+        }
+      }
     }
 
     private static func completeTail(

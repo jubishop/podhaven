@@ -107,8 +107,20 @@ struct SilenceCacheTests {
     #expect(try await store.content(for: url.lastPathComponent)?.failureCount == 2)
   }
 
-  @Test("startup removes metadata whose media no longer exists")
+  @Test("startup removes exactly the metadata whose media no longer exists")
   func orphanCleanup() async throws {
+    let store = Container.shared.silenceStore()
+    let (kept, missing) = try await Create.twoPodcastEpisodes()
+    for episode in [kept, missing] {
+      let task = try await CacheHelpers.downloadToCache(episode.id)
+      try await CacheHelpers.simulateBackgroundFinish(task)
+    }
+    let keptURL = try await CacheHelpers.waitForCached(kept.id)
+    let missingURL = try await CacheHelpers.waitForCached(missing.id)
+    for url in [keptURL, missingURL] {
+      _ = try #require(try await store.content(for: url.lastPathComponent))
+    }
+    try Container.shared.fileManager().removeItem(at: missingURL.rawValue)
     try await Container.shared.appDB().unsafeTestDB
       .write { db in
         try db.execute(
@@ -116,12 +128,31 @@ struct SilenceCacheTests {
             "INSERT INTO cachedAudioContent (filename, generation) VALUES ('orphan.mp3', 'orphan')"
         )
       }
-    try await Container.shared.silenceStore().pruneOrphans()
+    try await store.pruneOrphans()
     #expect(
       try await Container.shared.appDB().reader
         .read { db in
-          try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM cachedAudioContent")
-        } == 0
+          try String.fetchAll(db, sql: "SELECT filename FROM cachedAudioContent")
+        } == [keptURL.lastPathComponent]
     )
+  }
+
+  @Test("startup cleanup with nothing obsolete opens no write")
+  func orphanCleanupWithoutOrphansDoesNotWrite() async throws {
+    let episode = try await Create.podcastEpisode()
+    let task = try await CacheHelpers.downloadToCache(episode.id)
+    try await CacheHelpers.simulateBackgroundFinish(task)
+    let url = try await CacheHelpers.waitForCached(episode.id)
+    let store = Container.shared.silenceStore()
+    let content = try #require(try await store.content(for: url.lastPathComponent))
+    let commits = CommitCounter()
+    let db = Container.shared.appDB().unsafeTestDB
+    db.add(transactionObserver: commits)
+    defer { db.remove(transactionObserver: commits) }
+
+    try await store.pruneOrphans()
+
+    #expect(commits() == 0)
+    #expect(try await store.content(for: url.lastPathComponent) == content)
   }
 }
