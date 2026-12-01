@@ -10,7 +10,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Playback controls tests", .container)
+@Suite("of Playback controls tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct PlaybackControlsTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
@@ -548,7 +548,7 @@ import Testing
     func waitUntilSuspended() async throws {
       switch phase {
       case .audioSession: try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
-      case .asset: await assetStarted.wait()
+      case .asset: try await assetStarted.waitUnlessCancelled()
       }
     }
 

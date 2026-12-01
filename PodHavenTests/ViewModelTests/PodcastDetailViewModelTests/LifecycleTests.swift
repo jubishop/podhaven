@@ -49,7 +49,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
   }
 }
 
-@Suite("of PodcastDetailViewModel lifecycle tests", .container)
+@Suite("of PodcastDetailViewModel lifecycle tests", .container, .timeLimit(.minutes(5)))
 @MainActor final class LifecycleTests {
   @DynamicInjected(\.fakeDataLoader) private var fakeDataLoader
   @DynamicInjected(\.observatory) private var observatory
@@ -402,7 +402,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(savedSeries.podcast))
 
     viewModel.appear()
-    await fetchStarted.wait()
+    try await fetchStarted.waitUnlessCancelled()
 
     viewModel.disappear()
 
@@ -498,7 +498,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(savedSeries.podcast))
 
     viewModel.appear()
-    await fetchStarted.wait()
+    try await fetchStarted.waitUnlessCancelled()
 
     try await Wait.until(
       { @MainActor in viewModel.episodeList.allEntries.count >= 1 },
@@ -755,7 +755,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     )
 
     viewModel.appear()
-    await parseStarted.wait()
+    try await parseStarted.waitUnlessCancelled()
     viewModel.appear()
 
     parseFinish.signal()
@@ -807,7 +807,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
     let requestsBeforeDelete = await feedSession.requests.filter { $0 == feedURL.rawValue }.count
     try await repo.deletePodcast(savedSeries.id)
-    await parseStarted.wait()
+    try await parseStarted.waitUnlessCancelled()
 
     viewModel.disappear()
     viewModel.appear()

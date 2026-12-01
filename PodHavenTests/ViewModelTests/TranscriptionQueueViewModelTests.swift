@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of TranscriptionQueueViewModel tests", .container)
+@Suite("of TranscriptionQueueViewModel tests", .container, .timeLimit(.minutes(5)))
 @MainActor final class TranscriptionQueueViewModelTests {
   @DynamicInjected(\.appDB) private var appDB
   @DynamicInjected(\.repo) private var repo
@@ -119,7 +119,7 @@ import Testing
 
     let visibleWhilePending = [episodes[0].id, episodes[1].id]
     #expect(viewModel.entries.map(\.id) == visibleWhilePending)
-    await reorderStarted.wait()
+    try await reorderStarted.waitUnlessCancelled()
     #expect(viewModel.entries.map(\.id) == visibleWhilePending)
 
     reorderRelease.signal()
@@ -177,7 +177,7 @@ import Testing
     )
 
     viewModel.moveToTop(episodes[2].id)
-    await firstReorderStarted.wait()
+    try await firstReorderStarted.waitUnlessCancelled()
     #expect(viewModel.entries.map(\.id) == [episodes[0].id, episodes[1].id])
 
     let finalOrder = [episodes[2].id, episodes[1].id, episodes[0].id]
@@ -185,7 +185,7 @@ import Testing
     #expect(viewModel.entries.map(\.id) == [episodes[1].id])
 
     firstReorderRelease.signal()
-    await secondReorderStarted.wait()
+    try await secondReorderStarted.waitUnlessCancelled()
 
     #expect(queue.episodeIDs == [episodes[2].id, episodes[0].id, episodes[1].id])
     #expect(viewModel.entries.map(\.id) == [episodes[2].id, episodes[1].id])
@@ -248,7 +248,7 @@ import Testing
     )
 
     viewModel.remove(episodes[1].id)
-    await firstRemovalStarted.wait()
+    try await firstRemovalStarted.waitUnlessCancelled()
     viewModel.moveToTop(episodes[2].id)
     #expect(viewModel.entries.map(\.id) == [episodes[0].id])
 
@@ -263,7 +263,7 @@ import Testing
     )
 
     viewModel.moveToBottom(episodes[0].id)
-    await newerReorderStarted.wait()
+    try await newerReorderStarted.waitUnlessCancelled()
     #expect(viewModel.entries.isEmpty)
 
     await fakeRepo.resumeAllPodcastEpisodesFetchSuspensions()
@@ -319,7 +319,7 @@ import Testing
 
     let visibleWhilePending = [episodes[0].id, episodes[1].id]
     #expect(viewModel.entries.map(\.id) == visibleWhilePending)
-    await reorderStarted.wait()
+    try await reorderStarted.waitUnlessCancelled()
     #expect(viewModel.entries.map(\.id) == visibleWhilePending)
 
     reorderRelease.signal()
@@ -618,7 +618,7 @@ import Testing
     let firstOrder = [episodes[1].id, episodes[2].id, episodes[0].id]
     viewModel.move(fromOffsets: IndexSet(integer: 0), toOffset: 3)
     #expect(viewModel.entries.map(\.id) == firstOrder)
-    await firstReorderStarted.wait()
+    try await firstReorderStarted.waitUnlessCancelled()
 
     let secondOrder = [episodes[2].id, episodes[1].id, episodes[0].id]
     viewModel.move(fromOffsets: IndexSet(integer: 1), toOffset: 0)
@@ -674,7 +674,7 @@ import Testing
 
     let firstOrder = [episodes[1].id, episodes[2].id, episodes[0].id]
     viewModel?.move(fromOffsets: IndexSet(integer: 0), toOffset: 3)
-    await firstReorderStarted.wait()
+    try await firstReorderStarted.waitUnlessCancelled()
 
     let secondOrder = [episodes[2].id, episodes[1].id, episodes[0].id]
     viewModel?.move(fromOffsets: IndexSet(integer: 1), toOffset: 0)
@@ -733,7 +733,7 @@ import Testing
 
     #expect(viewModel.entries.map(\.id) == [episodes[0].id, episodes[2].id])
     #expect(viewModel.selectedEpisodeIDs.isEmpty)
-    await removalStarted.wait()
+    try await removalStarted.waitUnlessCancelled()
     removalRelease.signal()
 
     let alert = Container.shared.alert()

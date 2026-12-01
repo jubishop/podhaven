@@ -10,7 +10,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of playback intent ownership", .container)
+@Suite("of playback intent ownership", .container, .timeLimit(.minutes(5)))
 @MainActor struct PlaybackIntentOwnershipTests {
   enum Restoration: CaseIterable { case startup, foreground, widget }
   enum Supersession: CaseIterable {
@@ -100,7 +100,7 @@ import Testing
     }
     let playing = Task { try await playManager.play(replacement) }
     defer { release.signal() }
-    await entered.wait()
+    try await entered.waitUnlessCancelled()
     await repo.resumeAllPodcastEpisodeFetchSuspensions()
     let staleLogs = await restoring.value
     release.signal()
@@ -128,7 +128,7 @@ import Testing
     }
     let loading = Task { try await playManager.load(episode) }
     defer { release.signal() }
-    await entered.wait()
+    try await entered.waitUnlessCancelled()
     let beforeStop = playManager.playbackRequestRevision
     let startStop = AsyncSemaphore(value: 0)
     let stopping = Task {
@@ -164,7 +164,7 @@ import Testing
     }
     let loading = Task { try await playManager.load(predecessor) }
     defer { release.signal() }
-    await entered.wait()
+    try await entered.waitUnlessCancelled()
     let beforeStop = playManager.playbackRequestRevision
     let stopping = Task { await playManager.stop() }
     try await Wait.until(
@@ -261,7 +261,7 @@ import Testing
     }
     let recovering = Task { await playManager.play(origin: .widget)?.value }
     defer { releaseRecovery.signal() }
-    await recoveryEntered.wait()
+    try await recoveryEntered.waitUnlessCancelled()
 
     let replacementEntered = AsyncSemaphore(value: 0)
     let releaseReplacement = AsyncSemaphore(value: 0)
@@ -272,7 +272,7 @@ import Testing
     }
     let replacing = Task { try await playManager.play(replacement) }
     defer { releaseReplacement.signal() }
-    await replacementEntered.wait()
+    try await replacementEntered.waitUnlessCancelled()
     Container.shared.alert().config = nil
     releaseRecovery.signal()
     await recovering.value

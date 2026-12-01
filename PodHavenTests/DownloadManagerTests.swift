@@ -6,7 +6,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of DownloadManager tests", .container)
+@Suite("of DownloadManager tests", .container, .timeLimit(.minutes(5)))
 struct DownloadManagerTests {
   private let session: FakeDataFetchable
 
@@ -818,7 +818,7 @@ struct DownloadManagerTests {
       return (url.dataRepresentation, URL.response(url))
     }
     let firstTask = await downloadManager.addURL(url)
-    await firstStarted.wait()
+    try await firstStarted.waitUnlessCancelled()
 
     let second = await session.releaseWaitRespond(to: url)
     switch cancellationPath {
@@ -828,7 +828,7 @@ struct DownloadManagerTests {
 
     let secondTask = await downloadManager.addURL(url)
     #expect(secondTask !== firstTask)
-    await second.started.wait()
+    try await second.started.waitUnlessCancelled()
 
     let otherURL = URL.valid()
     let otherTask = await downloadManager.addURL(otherURL)

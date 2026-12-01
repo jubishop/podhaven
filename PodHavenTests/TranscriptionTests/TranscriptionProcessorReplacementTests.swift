@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of TranscriptionProcessor publisher replacements", .container)
+@Suite("of TranscriptionProcessor publisher replacements", .container, .timeLimit(.minutes(5)))
 struct TranscriptionProcessorReplacementTests {
   private func insertPublisherTranscriptJob(_ episodeID: Episode.ID) async throws {
     let nextAttemptAt = Container.shared.dateProvider().now
@@ -417,12 +417,12 @@ struct TranscriptionProcessorReplacementTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await firstAnalysisStarted.wait()
+    try await firstAnalysisStarted.waitUnlessCancelled()
     let importTask = Task {
       await publisherProcessor.makeForegroundProgress()
     }
     defer { importTask.cancel() }
-    await cancellationStarted.wait()
+    try await cancellationStarted.waitUnlessCancelled()
 
     try await processor.enqueuePublisherReplacement(episode.id)
     #expect(queue.work(for: episode.id)?.mode == .onDeviceReplacement)
@@ -509,7 +509,7 @@ struct TranscriptionProcessorReplacementTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await analysisStarted.wait()
+    try await analysisStarted.waitUnlessCancelled()
     let checkpoint = TranscriptionCheckpoint(
       segments: [TranscriptSegment(start: 0, end: 1, text: "Partial replacement")],
       audioTime: 1,
@@ -706,14 +706,14 @@ struct TranscriptionProcessorReplacementTests {
         replacementEpisode.id,
       ])
     }
-    await reorderPersisted.wait()
+    try await reorderPersisted.waitUnlessCancelled()
 
     await fakeRepo.resumeAllPublisherReplacementSuspensions()
     try await fakeRepo.waitForPublisherReplacementAfterWriteSuspended()
     reorderReturnRelease.signal()
     #expect(try await reorderTask.value)
     await fakeRepo.resumeAllPublisherReplacementAfterWriteSuspensions()
-    await waitingAnalysisStarted.wait()
+    try await waitingAnalysisStarted.waitUnlessCancelled()
 
     #expect(queue.episodeIDs == [waitingEpisode.id])
     #expect(

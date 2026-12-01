@@ -489,8 +489,8 @@ enum PlayHelpers {
       return asyncProperties
     }
     Task {
-      await loadSemaphoreBegun.wait()
       do {
+        try await loadSemaphoreBegun.waitUnlessCancelled()
         try await block()
       } catch {
         Issue.record(error)
@@ -513,8 +513,8 @@ enum PlayHelpers {
       return uiImage.pngData()!
     }
     Task {
-      await fetchSemaphoreBegun.wait()
       do {
+        try await fetchSemaphoreBegun.waitUnlessCancelled()
         try await block()
       } catch {
         Issue.record(error)
@@ -535,8 +535,8 @@ enum PlayHelpers {
       return finished
     }
     Task {
-      await seekSemaphoreBegun.wait()
       do {
+        try await seekSemaphoreBegun.waitUnlessCancelled()
         try await block()
       } catch {
         Issue.record(error)

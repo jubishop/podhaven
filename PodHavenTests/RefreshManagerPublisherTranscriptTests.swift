@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of RefreshManager publisher transcript tests", .container)
+@Suite("of RefreshManager publisher transcript tests", .container, .timeLimit(.minutes(5)))
 struct RefreshManagerPublisherTranscriptTests {
   private var feedSession: FakeDataFetchable {
     Container.shared.podcastFeedSession() as! FakeDataFetchable
@@ -127,7 +127,7 @@ struct RefreshManagerPublisherTranscriptTests {
       refreshTask.cancel()
       fetch.finish.signal()
     }
-    await fetch.started.wait()
+    try await fetch.started.waitUnlessCancelled()
 
     let refreshed = try #require(try await repo.podcastSeries(series.id))
     let newEpisode = try #require(
@@ -168,7 +168,7 @@ struct RefreshManagerPublisherTranscriptTests {
       refreshTask.cancel()
       fetch.finish.signal()
     }
-    await fetch.started.wait()
+    try await fetch.started.waitUnlessCancelled()
 
     #expect(notificationCenter.addedRequests.count == 1)
 
@@ -229,7 +229,7 @@ struct RefreshManagerPublisherTranscriptTests {
       feedTask.expire()
       fetch.finish.signal()
     }
-    await fetch.started.wait()
+    try await fetch.started.waitUnlessCancelled()
 
     let committedSeries = try #require(try await repo.podcastSeries(series.id))
     let committedEpisode = try #require(
@@ -576,7 +576,7 @@ struct RefreshManagerPublisherTranscriptTests {
       fetch.finish.signal()
     }
 
-    await fetch.started.wait()
+    try await fetch.started.waitUnlessCancelled()
     let committedSeries = try #require(try await repo.podcastSeries(series.id))
     let episode = try #require(
       committedSeries.episodes.first { $0.guid == GUID("publisher-new") }
