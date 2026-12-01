@@ -251,14 +251,14 @@ import Testing
 
     let fakeRepo = try #require(repo as? FakeRepo)
     let completedFetchCount = fakeRepo.completedEpisodeFetchCount()
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
 
     cacheBackgroundDelegate.urlSession(
       backgroundSession,
       task: task as URLSessionTask,
       didCompleteWithError: InjectedRepoError()
     )
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
+    try await fakeRepo.episodeFetchHold.waitForParked()
 
     let application = try #require(uiApplication as? FakeApplication)
     #expect(application.activeTaskCount == 1)
@@ -269,7 +269,7 @@ import Testing
     try await yieldForSpuriousAsyncWork()
     #expect(!completionCalled())
 
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
     try await fakeRepo.waitForEpisodeFetchCompleted(count: completedFetchCount + 1)
     try await Wait.until(
       { completionCalled() },
@@ -629,18 +629,18 @@ import Testing
     let podcastEpisode = try await Create.podcastEpisode()
     let originalTaskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingDownloadingFalseSuspend(true)
-    defer { Task { await fakeRepo.resumeAllDownloadingFalseSuspensions() } }
+    fakeRepo.downloadingFalseHold.holdNext()
+    defer { fakeRepo.downloadingFalseHold.release() }
 
     let originalTerminal = Task {
       try await CacheHelpers.simulateBackgroundFailure(originalTaskID)
     }
-    try await fakeRepo.waitForDownloadingFalseSuspended()
+    try await fakeRepo.downloadingFalseHold.waitForParked()
     let replacement = Task {
       try await cacheManager.downloadToCache(for: podcastEpisode.id)
     }
 
-    await fakeRepo.resumeAllDownloadingFalseSuspensions()
+    fakeRepo.downloadingFalseHold.release()
     try await originalTerminal.value
 
     let replacementTaskID = try #require(try await replacement.value)
@@ -750,14 +750,14 @@ import Testing
     let cachedData = Data("concurrently retained cache".utf8)
     try await fileManager.writeData(cachedData, to: cachedURL.rawValue)
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
     let clear = Task {
       try await cacheManager.clearCache(for: target.id)
     }
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
+    try await fakeRepo.episodeFetchHold.waitForParked()
 
     try await repo.updateCachedFilename(survivor.id, cachedFilename: cachedFilename)
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
     _ = try await clear.value
 
     #expect(try await repo.episode(target.id)?.cacheStatus == .uncached)
@@ -773,14 +773,14 @@ import Testing
     )
     let cachedURL = try #require(episode.cachedURL)
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
     let firstClear = Task {
       try await cacheManager.clearCache(for: episode.id)
     }
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
+    try await fakeRepo.episodeFetchHold.waitForParked()
 
     _ = try await cacheManager.clearCache(for: episode.id)
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
     _ = try await firstClear.value
 
     #expect(fileManager.removeItemCallCount(for: cachedURL.rawValue) == 1)

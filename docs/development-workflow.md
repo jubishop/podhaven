@@ -331,16 +331,17 @@ For the final clean revision that requires full validation, run:
 bin/test-all --ensure --revision <sha>
 ```
 
-Replace `<sha>` with the full commit hash being validated. The command requires
-a clean checkout at that revision. It searches the retained reports newest
-first and reuses the first passing one whose revision, checkout contents,
-toolchain, macOS version, destination, and evidence artifacts still match, so a
-newer failed, interrupted, or other-checkout run does not hide it. Otherwise,
-it runs the complete suite. A new commit or
-change to the integration base requires a fresh full run.
-`bin/test-all --verify --revision <sha>` checks existing evidence without running
-tests and fails when it cannot reuse that evidence. Plain `bin/test-all` always
-runs the complete suite and also supports uncommitted development work.
+Replace `<sha>` with the full or abbreviated hash of the commit being
+validated. The command requires a clean checkout at that revision. It searches
+the retained reports newest first and reuses the first passing one whose
+revision, checkout contents, toolchain, macOS version, destination, and
+evidence artifacts still match, so a newer failed, interrupted, or
+other-checkout run does not hide it. Otherwise, it runs the complete suite. A
+new commit or change to the integration base requires a fresh full run.
+`bin/test-all --verify --revision <sha>` checks existing evidence without
+running tests and fails when it cannot reuse that evidence. Plain
+`bin/test-all` always runs the complete suite and also supports uncommitted
+development work.
 
 `bin/test-all` runs repository checks, Python skill and helper tests, shell
 tooling tests, Swift formatting checks, macro tests, and the complete

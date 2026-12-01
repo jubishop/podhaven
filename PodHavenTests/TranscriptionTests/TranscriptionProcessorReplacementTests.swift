@@ -298,17 +298,17 @@ struct TranscriptionProcessorReplacementTests {
     try await insertForcedReplacement(episode.id)
     let repo = Container.shared.repo()
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingPublisherReplacementSuspend(true)
+    fakeRepo.publisherReplacementHold.holdNext()
     let queue = Container.shared.transcriptionQueue()
     await queue.waitUntilLoaded()
     let processor = Container.shared.transcriptionProcessor()
     processor.handleScenePhaseChange(to: .active)
     defer {
-      Task { await fakeRepo.resumeAllPublisherReplacementSuspensions() }
       processor.handleScenePhaseChange(to: .background)
+      fakeRepo.publisherReplacementHold.release()
     }
 
-    try await fakeRepo.waitForPublisherReplacementSuspended()
+    try await fakeRepo.publisherReplacementHold.waitForParked()
     let checkpoint = try #require(try await repo.transcriptionCheckpoint(episode.id))
 
     let pauseTask = Task {
@@ -319,7 +319,7 @@ struct TranscriptionProcessorReplacementTests {
       { "Processor did not claim final promotion for pausing" }
     )
     #expect(queue.status(for: episode.id, hasTranscript: true) == .pausing)
-    await fakeRepo.resumeAllPublisherReplacementSuspensions()
+    fakeRepo.publisherReplacementHold.release()
     try await pauseTask.value
 
     try await Wait.until(
@@ -496,7 +496,7 @@ struct TranscriptionProcessorReplacementTests {
     )
     let repo = Container.shared.repo()
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingPublisherTranscriptStoreAfterWriteSuspend(true)
+    fakeRepo.publisherTranscriptStoreAfterWriteHold.holdNext()
     try await insertPublisherTranscriptJob(episode.id)
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
@@ -504,9 +504,9 @@ struct TranscriptionProcessorReplacementTests {
     try await processor.enqueuePublisherReplacement(episode.id)
     processor.handleScenePhaseChange(to: .active)
     defer {
-      Task { await fakeRepo.resumeAllPublisherTranscriptStoreAfterWriteSuspensions() }
       analysisRelease.signal()
       processor.handleScenePhaseChange(to: .background)
+      fakeRepo.publisherTranscriptStoreAfterWriteHold.release()
     }
 
     try await analysisStarted.waitUnlessCancelled()
@@ -523,10 +523,10 @@ struct TranscriptionProcessorReplacementTests {
     }
     defer { importTask.cancel() }
 
-    try await fakeRepo.waitForPublisherTranscriptStoreAfterWriteSuspended()
+    try await fakeRepo.publisherTranscriptStoreAfterWriteHold.waitForParked()
     #expect(try await repo.transcriptionCheckpoint(episode.id) == checkpoint)
 
-    await fakeRepo.resumeAllPublisherTranscriptStoreAfterWriteSuspensions()
+    fakeRepo.publisherTranscriptStoreAfterWriteHold.release()
     await importTask.value
     #expect(cancellationCount() == 0)
 
@@ -582,18 +582,18 @@ struct TranscriptionProcessorReplacementTests {
 
     let repo = Container.shared.repo()
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingPublisherReplacementSuspend(true)
+    fakeRepo.publisherReplacementHold.holdNext()
     let queue = Container.shared.transcriptionQueue()
     await queue.waitUntilLoaded()
     let processor = Container.shared.transcriptionProcessor()
     processor.handleScenePhaseChange(to: .active)
     defer {
-      Task { await fakeRepo.resumeAllPublisherReplacementSuspensions() }
       reorderStoreRelease.signal()
       processor.handleScenePhaseChange(to: .background)
+      fakeRepo.publisherReplacementHold.release()
     }
 
-    try await fakeRepo.waitForPublisherReplacementSuspended()
+    try await fakeRepo.publisherReplacementHold.waitForParked()
     let reorderTask = Task(priority: .high) {
       try await processor.reorder([episode.id])
     }
@@ -602,7 +602,7 @@ struct TranscriptionProcessorReplacementTests {
       { "Queue reorder did not overlap final promotion" }
     )
 
-    await fakeRepo.resumeAllPublisherReplacementSuspensions()
+    fakeRepo.publisherReplacementHold.release()
     reorderStoreRelease.signal()
     let reordered = try await reorderTask.value
 
@@ -683,23 +683,21 @@ struct TranscriptionProcessorReplacementTests {
 
     let repo = Container.shared.repo()
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingPublisherReplacementSuspend(true)
-    fakeRepo.pendingPublisherReplacementAfterWriteSuspend(true)
+    fakeRepo.publisherReplacementHold.holdNext()
+    fakeRepo.publisherReplacementAfterWriteHold.holdNext()
     let queue = Container.shared.transcriptionQueue()
     await queue.waitUntilLoaded()
     let processor = Container.shared.transcriptionProcessor()
     processor.handleScenePhaseChange(to: .active)
     defer {
-      Task {
-        await fakeRepo.resumeAllPublisherReplacementSuspensions()
-        await fakeRepo.resumeAllPublisherReplacementAfterWriteSuspensions()
-      }
       reorderReturnRelease.signal()
       waitingAnalysisRelease.signal()
       processor.handleScenePhaseChange(to: .background)
+      fakeRepo.publisherReplacementHold.release()
+      fakeRepo.publisherReplacementAfterWriteHold.release()
     }
 
-    try await fakeRepo.waitForPublisherReplacementSuspended()
+    try await fakeRepo.publisherReplacementHold.waitForParked()
     let reorderTask = Task {
       try await processor.reorder([
         waitingEpisode.id,
@@ -708,11 +706,11 @@ struct TranscriptionProcessorReplacementTests {
     }
     try await reorderPersisted.waitUnlessCancelled()
 
-    await fakeRepo.resumeAllPublisherReplacementSuspensions()
-    try await fakeRepo.waitForPublisherReplacementAfterWriteSuspended()
+    fakeRepo.publisherReplacementHold.release()
+    try await fakeRepo.publisherReplacementAfterWriteHold.waitForParked()
     reorderReturnRelease.signal()
     #expect(try await reorderTask.value)
-    await fakeRepo.resumeAllPublisherReplacementAfterWriteSuspensions()
+    fakeRepo.publisherReplacementAfterWriteHold.release()
     try await waitingAnalysisStarted.waitUnlessCancelled()
 
     #expect(queue.episodeIDs == [waitingEpisode.id])

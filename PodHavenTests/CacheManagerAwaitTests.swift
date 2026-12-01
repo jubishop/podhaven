@@ -131,17 +131,17 @@ struct CacheManagerAwaitTests {
     let firstTaskID = try await CacheHelpers.waitForDownloadTask(episodeID)
     try await CacheHelpers.waitForResumed(firstTaskID)
 
-    fakeRepo.pendingDownloadingFalseSuspend(true)
+    fakeRepo.downloadingFalseHold.holdNext()
     let finishFirst = Task {
       try await CacheHelpers.simulateBackgroundFailure(firstTaskID)
     }
-    try await fakeRepo.waitForDownloadingFalseSuspended()
+    try await fakeRepo.downloadingFalseHold.waitForParked()
 
-    await fakeRepo.resumeAllDownloadingFalseSuspensions()
+    fakeRepo.downloadingFalseHold.release()
     try await finishFirst.value
     #expect(try await firstPending == nil)
 
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
     let replacement = Task {
       try await cacheManager.cachedURL(downloadingIfNeeded: episodeID)
     }
@@ -155,16 +155,16 @@ struct CacheManagerAwaitTests {
         .taskID
     }
     try await CacheHelpers.waitForResumed(replacementTaskID)
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
+    try await fakeRepo.episodeFetchHold.waitForParked()
 
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
     let cancelledPeer = Task {
       try await cacheManager.cachedURL(downloadingIfNeeded: episodeID)
     }
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 2)
+    try await fakeRepo.episodeFetchHold.waitForParked(count: 2)
 
     cancelledPeer.cancel()
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
     await #expect(throws: CancellationError.self) {
       _ = try await cancelledPeer.value
     }

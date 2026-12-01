@@ -233,19 +233,19 @@ class EpisodeDeletionAndCacheTests {
     let fakeRepo = try #require(repo as? FakeRepo)
     let cacheManager = self.cacheManager
 
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
     let firstWaiter = Task {
       try await cacheManager.cachedURL(downloadingIfNeeded: targetEpisode.id)
     }
     let targetTaskID = try await CacheHelpers.waitForDownloadTask(targetEpisode.id)
     try await CacheHelpers.waitForResumed(targetTaskID)
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
+    try await fakeRepo.episodeFetchHold.waitForParked()
 
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
     let secondWaiter = Task {
       try await cacheManager.cachedURL(downloadingIfNeeded: targetEpisode.id)
     }
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 2)
+    try await fakeRepo.episodeFetchHold.waitForParked(count: 2)
 
     let unrelatedTaskID = try await CacheHelpers.downloadToCache(unrelatedEpisode.id)
 
@@ -258,7 +258,7 @@ class EpisodeDeletionAndCacheTests {
     #expect(targetCancelled)
     #expect(!unrelatedCancelled)
 
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
     if !targetCancelled {
       try await CacheHelpers.simulateBackgroundFailure(targetTaskID)
     }
@@ -289,16 +289,16 @@ class EpisodeDeletionAndCacheTests {
     )
     let episode = try #require(series.episodes.first)
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingDownloadClaimSuspend(true)
+    fakeRepo.downloadClaimHold.holdNext()
     let cacheManager = self.cacheManager
     let pendingDownload = Task {
       try await cacheManager.downloadToCache(for: episode.id)
     }
     defer { pendingDownload.cancel() }
-    try await fakeRepo.waitForDownloadClaimSuspended()
+    try await fakeRepo.downloadClaimHold.waitForParked()
 
     #expect(try await repo.deletePodcast(series.podcast.id))
-    await fakeRepo.resumeAllDownloadClaimSuspensions()
+    fakeRepo.downloadClaimHold.release()
     #expect(try await pendingDownload.value == nil)
 
     let description = String(episode.id.rawValue)
