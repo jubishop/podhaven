@@ -285,7 +285,7 @@ actor ObservatoryOnDeckTests {
 
     let updateCount = Counter()
 
-    Task {
+    let task = Task {
       do {
         for try await _ in observatory.onDeck(episode.id) {
           await updateCount.increment()
@@ -294,6 +294,7 @@ actor ObservatoryOnDeckTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     // Wait for initial emission
     try await updateCount.wait(for: 1)
@@ -317,7 +318,7 @@ actor ObservatoryOnDeckTests {
 
     let updateCount = Counter()
 
-    Task {
+    let task = Task {
       do {
         for try await _ in observatory.onDeck(episode.id) {
           await updateCount.increment()
@@ -326,6 +327,7 @@ actor ObservatoryOnDeckTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     // Wait for initial emission
     try await updateCount.wait(for: 1)
@@ -342,7 +344,7 @@ actor ObservatoryOnDeckTests {
     let receivedNonNil = ActorContainer<Bool>()
     let receivedNil = ActorContainer<Bool>()
 
-    Task {
+    let task = Task {
       do {
         for try await onDeck in observatory.onDeck(episode.id) {
           if onDeck != nil {
@@ -355,6 +357,7 @@ actor ObservatoryOnDeckTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     // Wait for initial non-nil emission
     try await receivedNonNil.waitForItem()
