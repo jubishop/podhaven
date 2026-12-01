@@ -59,21 +59,35 @@ struct SilenceStore: Sendable {
   }
 
   func pruneOrphans() async throws {
-    try await writer.write { db in
-      let referenced = Set(
-        try Episode.select(Episode.Columns.cachedFilename)
-          .filter(Episode.Columns.cachedFilename != nil).asRequest(of: String.self).fetchAll(db)
+    let candidates = try await reader.read { db in
+      try Self.obsoleteFilenames(
+        among: CachedAudioContent.select(Column("filename")).asRequest(of: String.self)
+          .fetchAll(db),
+        in: db
       )
-      let saved = try CachedAudioContent.select(Column("filename")).asRequest(of: String.self)
-        .fetchAll(db)
-      let obsolete = saved.filter { filename in
-        !referenced.contains(filename)
-          || !Container.shared.fileManager()
-            .fileExists(
-              at: CacheManager.resolveCachedFilepath(for: filename).rawValue
-            )
-      }
+    }
+    guard !candidates.isEmpty else { return }
+    // A download can install a candidate's file after the read.
+    try await writer.write { db in
+      let obsolete = try Self.obsoleteFilenames(among: candidates, in: db)
       try CachedAudioContent.filter(obsolete.contains(Column("filename"))).deleteAll(db)
+    }
+  }
+
+  private static func obsoleteFilenames(
+    among filenames: [String],
+    in db: Database
+  ) throws -> [String] {
+    let referenced = Set(
+      try Episode.select(Episode.Columns.cachedFilename)
+        .filter(Episode.Columns.cachedFilename != nil).asRequest(of: String.self).fetchAll(db)
+    )
+    return filenames.filter { filename in
+      !referenced.contains(filename)
+        || !Container.shared.fileManager()
+          .fileExists(
+            at: CacheManager.resolveCachedFilepath(for: filename).rawValue
+          )
     }
   }
 
