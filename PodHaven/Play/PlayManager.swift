@@ -401,8 +401,8 @@ final class PlayManager {
         } else {
           Float(incoming.podcast.defaultPlaybackRate ?? userSettings.defaultPlaybackRate)
         }
-      await podAVPlayer.setRate(rate)
       sharedState.setPlayRate(rate)
+      await podAVPlayer.setRate(rate)
       try requireLoadTransitionOwnership(loadID)
       Self.log.debug(
         "performLoad: set playback rate in \(Date().timeIntervalSince(phaseStart)) seconds"
