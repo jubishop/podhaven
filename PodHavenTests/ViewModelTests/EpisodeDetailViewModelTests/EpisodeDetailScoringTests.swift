@@ -9,6 +9,7 @@ import Testing
 
 @Suite("of EpisodeDetailViewModel scoring tests", .container)
 @MainActor final class EpisodeDetailScoringTests {
+  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.repo) private var repo
 
   @Test("saved episode bootstraps a recommendation score and re-bootstraps after delete + re-save")
@@ -584,14 +585,15 @@ import Testing
     _ = try await RecommendationHelpers.startAndWaitForScores(for: [podcastEpisode.episode])
 
     // Arm the suspend hook before opening the view so the bootstrap fetch
-    // parks inside `engine.recommendation(for:)` → `repo.episode(_:)`.
-    let fakeRepo = repo as! FakeRepo
-    fakeRepo.episodeFetchHold.holdNext()
+    // parks inside `engine.recommendation(for:)` →
+    // `recommendationRepo.candidateEpisodes(for:)`.
+    let fakeRecommendationRepo = recommendationRepo as! FakeRecommendationRepo
+    fakeRecommendationRepo.candidateEpisodesFetchHold.holdNext()
 
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
     viewModel.appear()
 
-    try await fakeRepo.episodeFetchHold.waitForParked()
+    try await fakeRecommendationRepo.candidateEpisodesFetchHold.waitForParked()
 
     // Saved-side scoring is parked. Delete the podcast — observation flips
     // state to `.unsaved`; `transition(to:)` calls
@@ -622,13 +624,13 @@ import Testing
     // Release the parked saved-side fetch. Without the coordinator's
     // `Task.isCancelled` check and snapshot stale-drop in `runPass`, its
     // tail would overwrite `.similarity` with a stale `.recommendation`.
-    fakeRepo.episodeFetchHold.release()
+    fakeRecommendationRepo.candidateEpisodesFetchHold.release()
 
     // Deterministic barrier — fires the instant the parked continuation
     // returns; the saved-side tail (score compute + MainActor hop into
     // `runPass`'s cancellation / snapshot gates) is then the only
     // outstanding work.
-    try await fakeRepo.waitForEpisodeFetchCompleted(count: 1)
+    try await fakeRecommendationRepo.waitForCandidateEpisodesFetchCompleted(count: 1)
     // Drain the MainActor queue so the saved-side tail's gates run before
     // we assert.
     try await yieldForSpuriousAsyncWork()

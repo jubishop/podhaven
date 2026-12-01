@@ -24,6 +24,11 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
   // lets timing tests advance their injected clock before returning the error.
   let episodeHydrationError = ThreadSafe<(@Sendable () -> any Error)?>(nil)
 
+  // `completedCandidateEpisodesFetchCount` counts `candidateEpisodes(for:)`
+  // fetches that returned, a parked one only once released.
+  let candidateEpisodesFetchHold = CallHold()
+  let completedCandidateEpisodesFetchCount = ThreadSafe<Int>(0)
+
   // One-shot suspend for the next matching `embeddings(for:)` call so tests
   // can interleave state changes with an in-flight scoring pass.
   //
@@ -203,6 +208,26 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
   func allCandidateEpisodes() async throws -> [CandidateEpisode] {
     recordCall(methodName: "allCandidateEpisodes", parameters: ())
     return try await recommendationRepo.allCandidateEpisodes()
+  }
+
+  func candidateEpisodes(for episodeIDs: [Episode.ID]) async throws -> [CandidateEpisode] {
+    recordCall(methodName: "candidateEpisodes", parameters: episodeIDs)
+    let result = try await recommendationRepo.candidateEpisodes(for: episodeIDs)
+    await candidateEpisodesFetchHold.park()
+    completedCandidateEpisodesFetchCount { $0 += 1 }
+    return result
+  }
+
+  func waitForCandidateEpisodesFetchCompleted(count: Int) async throws {
+    try await Wait.until(
+      { completedCandidateEpisodesFetchCount() >= count },
+      {
+        """
+        Expected at least \(count) completed candidate episode fetches, \
+        got \(completedCandidateEpisodesFetchCount())
+        """
+      }
+    )
   }
 
   func allScoringContextInputs(embeddingRevision: Int) async throws -> ScoringContextInputs {
