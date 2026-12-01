@@ -186,7 +186,7 @@ extension PlayManager {
     recordSystemPause(reason: "routeLoss")
   }
 
-  func handleWidgetRouteRecoveryStatus(_ event: PodAVPlayerEvent<PlaybackStatus>) async {
+  func handleWidgetRouteRecoveryStatus(_ event: PodAVPlayerEvent<PodAVPlayerControlStatus>) async {
     guard let requestID = widgetRouteRecovery?.requestID else { return }
     let snapshot = await podAVPlayer.playbackSnapshot()
     guard var recovery = ownedWidgetRouteRecovery(requestID: requestID),
@@ -199,12 +199,11 @@ extension PlayManager {
       return
     }
 
-    switch event.value {
+    switch event.value.status {
     case .waiting:
       switch recovery.phase {
       case .requested, .routeChanged, .waiting:
-        guard snapshot.waitingReason == AVPlayer.WaitingReason.evaluatingBufferingRate.rawValue
-        else { return }
+        guard event.value.waitingReason == .evaluatingBufferingRate else { return }
         let routeChangeID: UUID?
         if case .routeChanged(let id) = recovery.phase {
           routeChangeID = id
