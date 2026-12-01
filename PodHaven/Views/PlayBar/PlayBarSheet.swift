@@ -12,7 +12,6 @@ struct PlayBarSheet: View {
   private let spacing: CGFloat = 12
 
   @Bindable var viewModel: PlayBarViewModel
-  @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
   @Environment(\.colorScheme) private var colorScheme
   @State private var containerWidth: CGFloat = 1
   @State private var isShowingSpeedPopover = false
@@ -75,6 +74,7 @@ struct PlayBarSheet: View {
 
             Spacer()
           }
+          // Reduce Motion keeps this animation: motionTransition turns its scale into a crossfade.
           .animation(.easeInOut(duration: 0.2), value: viewModel.undoSeekDirection)
 
           progressBar
@@ -86,10 +86,7 @@ struct PlayBarSheet: View {
         } action: { newWidth in
           containerWidth = newWidth
         }
-        .animation(
-          accessibilityReduceMotion ? nil : .easeInOut(duration: 0.25),
-          value: selectedDetent
-        )
+        .motionAnimation(.easeInOut(duration: 0.25), value: selectedDetent)
       }
       .presentationDetents(availableDetents, selection: $selectedDetent)
       .presentationDragIndicator(viewModel.canExpandTranscript ? .visible : .automatic)
@@ -252,7 +249,7 @@ struct PlayBarSheet: View {
       .padding(spacing / 2)
       .glassEffect(.regular.interactive(), in: .capsule)
       .disabled(isShowingSpeedPopover)
-      .transition(.scale.combined(with: .opacity))
+      .motionTransition(.scale.combined(with: .opacity))
   }
 
   @ViewBuilder
@@ -300,7 +297,7 @@ struct PlayBarSheet: View {
           .font(.caption2)
           .foregroundColor(.primary)
           .scaleEffect(viewModel.isDragging ? progressDragScale : 1.0)
-          .animation(
+          .motionAnimation(
             .easeInOut(duration: progressAnimationDuration),
             value: viewModel.isDragging
           )
@@ -311,7 +308,7 @@ struct PlayBarSheet: View {
           .font(.caption2)
           .foregroundColor(.primary)
           .scaleEffect(viewModel.isDragging ? progressDragScale : 1.0)
-          .animation(
+          .motionAnimation(
             .easeInOut(duration: progressAnimationDuration),
             value: viewModel.isDragging
           )

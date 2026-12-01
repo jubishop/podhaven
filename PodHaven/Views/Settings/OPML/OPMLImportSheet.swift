@@ -129,9 +129,6 @@ func importOPMLFile(_ viewModel: OPMLViewModel, _ resource: String) {
     }
   }
   .preview()
-  .sheet(item: $viewModel.opmlFile) { opmlFile in
-    OPMLImportSheet(viewModel: viewModel, opmlFile: opmlFile)
-  }
 }
 
 #Preview("Review") {

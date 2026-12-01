@@ -72,7 +72,7 @@ and [test workflow](docs/foundation/engineering-policy.md#test-driven-developmen
 
 ### Build for Testing
 ```sh
-env -u SDKROOT xcodebuild build-for-testing -hideShellScriptEnvironment -project PodHaven.xcodeproj -scheme PodHaven -destination 'platform=macOS,name=My Mac' LM_FORCE_LINK_GENERATION=YES
+env -u SDKROOT xcodebuild build-for-testing -hideShellScriptEnvironment -project PodHaven.xcodeproj -scheme PodHaven -destination 'platform=macOS,name=My Mac' -skipMacroValidation LM_FORCE_LINK_GENERATION=YES
 ```
 
 ### Run All Tests

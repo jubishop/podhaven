@@ -15,14 +15,15 @@ import UIKit
     var showsPresenter = true
   }
 
-  private struct ProbeRoot: View {
+  private struct ProbeRoot<Root: View>: View {
     @Bindable var alert: PodHaven.Alert
     @Bindable var sheet: PodHaven.Sheet
     @Bindable var state: ProbeState
+    let root: Root
 
     var body: some View {
       if state.showsPresenter {
-        Text("probe root")
+        root
           .customAlert($alert.config, isEnabled: sheet.config == nil)
           .customSheet($sheet.config, alert: $alert.config)
       } else {
@@ -42,9 +43,12 @@ import UIKit
   private func makeWindow(
     alert: PodHaven.Alert,
     sheet: PodHaven.Sheet,
-    state: ProbeState
+    state: ProbeState,
+    root: some View = Text("probe root")
   ) async throws -> UIWindow {
-    let host = UIHostingController(rootView: ProbeRoot(alert: alert, sheet: sheet, state: state))
+    let host = UIHostingController(
+      rootView: ProbeRoot(alert: alert, sheet: sheet, state: state, root: root)
+    )
     let scene = try #require(
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     )
@@ -88,6 +92,9 @@ import UIKit
   func customSheetPresentation() async throws {
     try await rootAlertPresentsActionsAndDismisses()
     try await alertOverSheetPresents()
+    try await alertOverOPMLImportSheetPresents()
+    try await alertOverPodcastSettingsPresents()
+    try await alertOverManualFeedEntryPresents()
     try await sheetDismissalClearsPresentation()
     try await externalSheetDismissalClearsPresentation()
     try await staleSheetConfigClearsWhenPresenterDisappears()
@@ -143,6 +150,58 @@ import UIKit
       maxAttempts: 400,
       { @MainActor in Self.alertController(in: window) != nil },
       { @MainActor in "alert never presented over the sheet" }
+    )
+
+    alert.config = nil
+    sheet.config = nil
+    try await cleanUp(window)
+  }
+
+  private func alertOverOPMLImportSheetPresents() async throws {
+    let url = URL(string: "file:///sheet-alert.opml")!
+    let fakeFileManager = try #require(Container.shared.fileManager() as? FakeFileManager)
+    try await fakeFileManager.writeData(PreviewBundle.loadAsset(named: "small", in: .OPML), to: url)
+
+    try await alertPresentsOverAppSheet("the OPML import sheet", root: OPMLView()) {
+      await Container.shared.opmlViewModel().importOPMLFromURL(url: url)
+    }
+  }
+
+  private func alertOverPodcastSettingsPresents() async throws {
+    let podcast = try await Create.podcast()
+    let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(podcast))
+
+    try await alertPresentsOverAppSheet("Podcast Settings") { viewModel.showSettings() }
+  }
+
+  private func alertOverManualFeedEntryPresents() async throws {
+    let viewModel = SearchViewModel()
+
+    try await alertPresentsOverAppSheet("Manual Feed Entry") { viewModel.showManualFeedEntry() }
+  }
+
+  private func alertPresentsOverAppSheet(
+    _ name: String,
+    root: some View = Text("probe root"),
+    present: () async throws -> Void
+  ) async throws {
+    let (alert, sheet) = makeAlertAndSheet()
+    let window = try await makeWindow(alert: alert, sheet: sheet, state: ProbeState(), root: root)
+    defer { cleanUpImmediately(window) }
+
+    try await present()
+    try await Wait.until(
+      maxAttempts: 400,
+      { @MainActor in window.rootViewController?.presentedViewController != nil },
+      { @MainActor in "\(name) never presented" }
+    )
+
+    alert(title: "Probe", "raised over \(name)")
+
+    try await Wait.until(
+      maxAttempts: 400,
+      { @MainActor in Self.alertController(in: window) != nil },
+      { @MainActor in "alert never presented over \(name)" }
     )
 
     alert.config = nil

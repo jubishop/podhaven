@@ -18,8 +18,17 @@ class SearchViewModel:
   @ObservationIgnored @DynamicInjected(\.alert) private var alert
   @ObservationIgnored @DynamicInjected(\.iTunesService) private var iTunesService
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory
+  @ObservationIgnored @DynamicInjected(\.sheet) private var sheet
 
   nonisolated private static let log = Log.as(LogSubsystem.SearchView.main)
+
+  // MARK: - Manual Feed Entry
+
+  func showManualFeedEntry() {
+    sheet(id: "manual-feed-entry") {
+      ManualFeedEntryView(viewModel: ManualFeedEntryViewModel())
+    }
+  }
 
   // MARK: - Recommendation Collector
 

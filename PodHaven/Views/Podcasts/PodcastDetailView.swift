@@ -24,18 +24,7 @@ struct PodcastDetailView: View {
     contentView
       .toolbar { toolbar }
       .toolbarRole(.editor)
-      .sheet(isPresented: $viewModel.showingSettings) {
-        if let settings = viewModel.settings {
-          PodcastSettingsView(viewModel: viewModel, settings: settings)
-        }
-      }
-      .onChange(of: viewModel.showingSettings) { _, showing in
-        if showing {
-          Self.log.debug("PodcastSettings sheet presented (podcast: \(viewModel.podcast.toString))")
-        } else {
-          Self.log.debug("PodcastSettings sheet dismissed (podcast: \(viewModel.podcast.toString))")
-        }
-      }
+      .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
       .onAppear {
         Self.log.debug("PodcastDetailView appear")
         viewModel.appear()
@@ -110,7 +99,7 @@ struct PodcastDetailView: View {
         ToolbarItem(placement: .topBarLeading) {
           AppIcon.settings
             .labelButton {
-              viewModel.showingSettings = true
+              viewModel.showSettings()
             }
             .buttonStyle(.plain)  // Necessary to keep button coloring after sheet is dismissed
         }
@@ -232,7 +221,7 @@ struct PodcastDetailView: View {
       .padding(.horizontal)
     }
     .refreshable(action: viewModel.refreshSeries)
-    .animation(.default, value: viewModel.episodeList.filteredEntries)
+    .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
   }
 
   private var noEpisodesMessage: some View {

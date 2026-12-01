@@ -25,6 +25,7 @@ class PodcastDetailViewModel:
   @ObservationIgnored @DynamicInjected(\.refreshManager) private var refreshManager
   @ObservationIgnored @DynamicInjected(\.repo) private var repo
   @ObservationIgnored @DynamicInjected(\.sharedState) private var sharedState
+  @ObservationIgnored @DynamicInjected(\.sheet) private var sheet
   @ObservationIgnored @DynamicInjected(\.userNotificationManager) private
     var userNotificationManager
 
@@ -377,13 +378,22 @@ class PodcastDetailViewModel:
   // MARK: - Derived State
 
   var displayingAboutSection: Bool = false
-  var showingSettings: Bool = false
 
   // Non-nil iff `.saved`. `.initial` has no settings columns on the list row;
   // `.unsaved` has `UnsavedPodcast` defaults but no `Podcast.ID` to write back
   // to, so the settings sheet refuses to open there. This matches the toolbar
   // gating in `PodcastDetailView` exactly.
   var settings: PodcastSettings? { state.savedSeries?.podcast.unsaved.settings }
+
+  func showSettings() {
+    guard let podcastID = state.savedSeries?.id, let settings else {
+      Self.log.warning("Cannot show settings for unsaved podcast")
+      return
+    }
+    sheet(id: "podcast-settings-\(podcastID)") {
+      PodcastSettingsView(viewModel: self, settings: settings)
+    }
+  }
 
   func updateSettings(_ newSettings: PodcastSettings) {
     guard let podcastID = state.savedSeries?.id else {
