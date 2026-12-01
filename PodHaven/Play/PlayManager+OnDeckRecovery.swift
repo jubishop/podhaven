@@ -63,17 +63,26 @@ extension PlayManager {
     await restoreOnDeckRecoveryPresentation(podcastEpisode)
   }
 
-  func restoreOnDeckRecoveryPresentation(_ recoveryEpisode: PodcastEpisode) async {
+  func restoreOnDeckRecovery(
+    afterFailedLoad recoveryEpisode: PodcastEpisode,
+    unlessSuperseded isCurrent: () -> Bool
+  ) async {
     let podcastEpisode: PodcastEpisode
     do {
       podcastEpisode = try await latestOnDeckRecoveryEpisode(recoveryEpisode)
     } catch {
       Self.log.caughtError(
-        "restoreOnDeckRecoveryPresentation: failed to read latest episode \(recoveryEpisode.id)",
+        "restoreOnDeckRecovery: failed to read latest episode \(recoveryEpisode.id)",
         error
       )
       podcastEpisode = recoveryEpisode
     }
+    // A newer load that started during the read owns On Deck and the queue.
+    guard isCurrent() else { return }
+    await restoreOnDeckRecoveryPresentation(podcastEpisode)
+  }
+
+  func restoreOnDeckRecoveryPresentation(_ podcastEpisode: PodcastEpisode) async {
     guard onDeckRecoveryEpisodeID == podcastEpisode.id else { return }
     stateManager.setOnDeck(podcastEpisode)
     fetchImage(for: podcastEpisode)
