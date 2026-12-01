@@ -346,6 +346,51 @@ import Testing
   }
 
   @Test(
+    "a selection superseded while its episode settles neither navigates nor shows an error",
+    .timeLimit(.minutes(5))
+  )
+  func supersededWhileSettling() async throws {
+    let first = try await Create.podcastEpisode()
+    let second = try await Create.podcastEpisode()
+    let (coordinator, controller, rows) = try await connect([first, second])
+    defer { coordinator.disconnect(controller) }
+    let repo = Container.shared.repo() as! FakeRepo
+    let count = ThreadSafe(0)
+    let secondCompleted = AsyncLatch<Void>()
+    let interleaved = AsyncLatch<Void>()
+    let selectSecond: @MainActor () -> Void = {
+      repo.podcastEpisodeFetchHold.hold()
+      rows[1].handler?(rows[1]) { secondCompleted.open() }
+    }
+    // The first selection's load calls `play()` on the main actor and returns through
+    // `PlayActor` to the main actor, which hops to `PlayActor` for `settledOnDeckID` and back.
+    // Started inside `play()`, each hop of `alternate` queues behind the selection's matching
+    // hop, so the second selection lands while the first awaits `settledOnDeckID`, and
+    // `interleaved` opens once the first has resumed.
+    (Container.shared.avPlayer() as! FakeAVPlayer).beforeNextPlay = {
+      Task { @PlayActor in
+        await Self.alternate([{}, selectSecond, {}])
+        interleaved.open()
+      }
+    }
+    rows[0].handler?(rows[0]) { count { $0 += 1 } }
+    try await interleaved.wait()
+    #expect(count() == 1, "The superseded selection must complete once")
+    #expect(controller.pushed.isEmpty, "The superseded selection must not open Now Playing")
+    #expect(controller.alerts.isEmpty)
+    repo.podcastEpisodeFetchHold.release()
+    try await secondCompleted.wait()
+    #expect(Container.shared.sharedState().currentEpisodeID == second.id)
+    #expect(controller.pushed.count == 1)
+    #expect(controller.alerts.isEmpty)
+  }
+
+  // Runs each step on the main actor, returning to `PlayActor` before the next.
+  @PlayActor private static func alternate(_ steps: [@MainActor () -> Void]) async {
+    for step in steps { await step() }
+  }
+
+  @Test(
     "a stalled accepted load ends its spinner at the deadline without stale navigation",
     .timeLimit(.minutes(5))
   )
