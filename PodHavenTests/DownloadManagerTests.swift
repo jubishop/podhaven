@@ -758,7 +758,7 @@ struct DownloadManagerTests {
     let cancellationTask = Task(priority: .background) {
       await downloadManager.cancelAllDownloads()
     }
-    await cancellationTask.value
+    try await cancellationTask.valueUnlessCancelled()
 
     for activeTask in activeTasks {
       await #expect(throws: CancellationError.self) {

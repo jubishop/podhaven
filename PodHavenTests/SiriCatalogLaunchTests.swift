@@ -7,7 +7,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Siri catalog launch publication", .container)
+@Suite("of Siri catalog launch publication", .container, .timeLimit(.minutes(5)))
 @MainActor struct SiriCatalogLaunchTests {
   private func committedLibrary(in directory: URL) throws -> String {
     let path = directory.appendingPathComponent("db.sqlite").path
@@ -124,7 +124,7 @@ import Testing
     }
 
     storage.release()
-    try await rename.value
+    try await rename.valueUnlessCancelled()
     try await appDB.siriCatalogPublished()
     #expect(
       try await file.read().podcasts.flatMap(\.entries).map(\.displayTitle) == [
@@ -167,7 +167,7 @@ import Testing
     }
 
     storage.release()
-    try await rename.value
+    try await rename.valueUnlessCancelled()
     try await appDB.siriCatalogPublished()
     let catalog = try await file.read()
     #expect(catalog.generation != published)

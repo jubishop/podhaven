@@ -294,7 +294,7 @@ import Testing
     try await fakeRepo.currentTimeUpdateHold.waitForParked(count: 2)
     // The writer finishes saves in the order they started.
     fakeRepo.currentTimeUpdateHold.releaseFirst()
-    await pausing.value
+    try await pausing.valueUnlessCancelled()
     try await PlayHelpers.play()
     try await waitForTickSave(at: .seconds(123), count: 1, fakeRepo)
     #expect(fakeRepo.calls(of: PlaybackUpdate.self).map(\.parameters.playedFrom) == [seekTime])
@@ -374,7 +374,7 @@ import Testing
 
     try await playManager.load(incomingEpisode)
     finishSwap.signal()
-    await staleSeek.value
+    try await staleSeek.valueUnlessCancelled()
 
     #expect(PlayHelpers.currentAssetURL == incomingEpisode.episode.mediaURL.rawValue)
     #expect(sharedState.onDeck?.id == incomingEpisode.id)
@@ -440,7 +440,7 @@ import Testing
       try await secondLoadStarted.waitUnlessCancelled()
 
       finishSecondLoad.signal()
-      await seekTask.value
+      try await seekTask.valueUnlessCancelled()
       try await Wait.until(
         { @MainActor in avPlayer.currentTimeValue == soughtTime },
         { @MainActor in
@@ -523,9 +523,9 @@ import Testing
     try await newerLoadStarted.waitUnlessCancelled()
 
     finishNewerLoad.signal()
-    await newerSeek.value
+    try await newerSeek.valueUnlessCancelled()
     finishOlderLoad.signal()
-    await olderSeek.value
+    try await olderSeek.valueUnlessCancelled()
 
     #expect(avPlayer.seekRequests == [newerTime])
   }

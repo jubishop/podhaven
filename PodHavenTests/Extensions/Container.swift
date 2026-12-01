@@ -13,7 +13,8 @@ extension Container: @retroactive AutoRegistering {
     // serializing concurrent tests behind each other's dependency construction.
     manager.circularDependencyTesting = false
     LogCapture.installOnce()
-    sentryLogger.context(.test) { FakeSentryLogger() }.scope(.cached)
+    // Production's scope governs, so tests see whether the logger is read again after start.
+    sentryLogger.context(.test) { self.fakeSentrySDK().logger }
     appHangTracking.context(.test) { FakeAppHangTracking() }.scope(.cached)
     siriDiagnosticCapture.context(.test) { { _ in } }
     metricKitCrashCapture.context(.test) { { _, _ in } }

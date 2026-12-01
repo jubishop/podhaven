@@ -320,7 +320,7 @@ struct TranscriptionProcessorReplacementTests {
     )
     #expect(queue.status(for: episode.id, hasTranscript: true) == .pausing)
     fakeRepo.publisherReplacementHold.release()
-    try await pauseTask.value
+    try await pauseTask.valueUnlessCancelled()
 
     try await Wait.until(
       {
@@ -427,7 +427,7 @@ struct TranscriptionProcessorReplacementTests {
     try await processor.enqueuePublisherReplacement(episode.id)
     #expect(queue.work(for: episode.id)?.mode == .onDeviceReplacement)
     cancellationRelease.signal()
-    await importTask.value
+    try await importTask.valueUnlessCancelled()
 
     try await Wait.until(
       {
@@ -527,7 +527,7 @@ struct TranscriptionProcessorReplacementTests {
     #expect(try await repo.transcriptionCheckpoint(episode.id) == checkpoint)
 
     fakeRepo.publisherTranscriptStoreAfterWriteHold.release()
-    await importTask.value
+    try await importTask.valueUnlessCancelled()
     #expect(cancellationCount() == 0)
 
     analysisRelease.signal()
@@ -604,7 +604,7 @@ struct TranscriptionProcessorReplacementTests {
 
     fakeRepo.publisherReplacementHold.release()
     reorderStoreRelease.signal()
-    let reordered = try await reorderTask.value
+    let reordered = try await reorderTask.valueUnlessCancelled()
 
     try await Wait.until(
       {
@@ -709,7 +709,7 @@ struct TranscriptionProcessorReplacementTests {
     fakeRepo.publisherReplacementHold.release()
     try await fakeRepo.publisherReplacementAfterWriteHold.waitForParked()
     reorderReturnRelease.signal()
-    #expect(try await reorderTask.value)
+    #expect(try await reorderTask.valueUnlessCancelled())
     fakeRepo.publisherReplacementAfterWriteHold.release()
     try await waitingAnalysisStarted.waitUnlessCancelled()
 

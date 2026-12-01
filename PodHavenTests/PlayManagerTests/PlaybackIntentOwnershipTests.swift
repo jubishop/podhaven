@@ -58,7 +58,7 @@ import Testing
     let newerRevision = playManager.playbackRequestRevision
     let playCount = avPlayer.playCallCount
     repo.podcastEpisodeFetchHold.release()
-    let staleLogs = await restoring.value
+    let staleLogs = try await restoring.valueUnlessCancelled()
 
     #expect(playManager.playbackRequestRevision == newerRevision)
     #expect(avPlayer.playCallCount == playCount)
@@ -102,9 +102,9 @@ import Testing
     defer { release.signal() }
     try await entered.waitUnlessCancelled()
     repo.podcastEpisodeFetchHold.release()
-    let staleLogs = await restoring.value
+    let staleLogs = try await restoring.valueUnlessCancelled()
     release.signal()
-    _ = try await playing.value
+    _ = try await playing.valueUnlessCancelled()
 
     #expect(sharedState.onDeck?.id == replacement.id)
     #expect(avPlayer.timeControlStatus == .playing)
@@ -173,7 +173,7 @@ import Testing
     )
     try await playManager.play(replacement)
     release.signal()
-    await stopping.value
+    try await stopping.valueUnlessCancelled()
     await #expect(throws: CancellationError.self) { try await loading.value }
 
     #expect(sharedState.onDeck?.id == replacement.id)
@@ -212,7 +212,7 @@ import Testing
     let newerRevision = playManager.playbackRequestRevision
     let playCount = avPlayer.playCallCount
     repo.podcastEpisodeFetchHold.release()
-    let staleLogs = await recovering.value
+    let staleLogs = try await recovering.valueUnlessCancelled()
 
     #expect(playManager.playbackRequestRevision == newerRevision)
     #expect(avPlayer.playCallCount == playCount)
@@ -236,7 +236,7 @@ import Testing
     try await repo.podcastEpisodeFetchHold.awaitParked()
     let recoveryRevision = playManager.playbackRequestRevision
     repo.podcastEpisodeFetchHold.release()
-    let staleLogs = await recovering.value
+    let staleLogs = try await recovering.valueUnlessCancelled()
 
     #expect(playManager.playbackRequestRevision == recoveryRevision)
     #expect(sharedState.onDeck?.id == episode.id)
@@ -275,10 +275,10 @@ import Testing
     try await replacementEntered.waitUnlessCancelled()
     Container.shared.alert().config = nil
     releaseRecovery.signal()
-    await recovering.value
+    try await recovering.valueUnlessCancelled()
     #expect(Container.shared.alert().config == nil)
     releaseReplacement.signal()
-    _ = try await replacing.value
+    _ = try await replacing.valueUnlessCancelled()
 
     #expect(sharedState.onDeck?.id == replacement.id)
     #expect(avPlayer.timeControlStatus == .playing)
@@ -302,7 +302,7 @@ import Testing
     try await repo.podcastEpisodeFetchHold.awaitParked()
     try await playManager.play(episode, origin: .widget)
     repo.podcastEpisodeFetchHold.release()
-    let staleLogs = await restoring.value
+    let staleLogs = try await restoring.valueUnlessCancelled()
 
     #expect(sharedState.onDeck?.id == episode.id)
     #expect(avPlayer.timeControlStatus == .playing)

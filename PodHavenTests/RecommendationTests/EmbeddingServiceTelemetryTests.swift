@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("EmbeddingService telemetry tests", .container)
+@Suite("EmbeddingService telemetry tests", .container, .timeLimit(.minutes(5)))
 struct EmbeddingServiceTelemetryTests {
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.repo) private var repo
@@ -124,7 +124,7 @@ struct EmbeddingServiceTelemetryTests {
       )
     )
     fakeRecommendationRepo.releaseEmbeddingUpsertGate()
-    let result = try await embeddingTask.value
+    let result = try await embeddingTask.valueUnlessCancelled()
 
     #expect(result.failedEpisodeCount == 0)
     #expect(recorder.seenInputs().contains(updatedDescription))

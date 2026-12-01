@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of OPMLViewModel tests", .container)
+@Suite("of OPMLViewModel tests", .container, .timeLimit(.minutes(5)))
 @MainActor class OPMLViewModelTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fileManager) private var fileManager
@@ -418,7 +418,7 @@ import Testing
         { "Stopping the import did not dismiss its sheet" }
       )
       gated(false)
-      await importTask.value
+      try await importTask.valueUnlessCancelled()
       #expect(opmlFile.inProgressCount == 0)
       #expect(opmlFile.totalCount == feedCount)
       return sink.captured()

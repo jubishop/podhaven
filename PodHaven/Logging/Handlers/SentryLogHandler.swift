@@ -19,7 +19,8 @@ extension SentryLogger: SentryLogEmitting {}
 
 extension Container {
   var sentryLogger: Factory<any SentryLogEmitting> {
-    Factory(self) { SentrySDK.logger }.scope(.cached)
+    // Unscoped: `SentrySDK.start` replaces the hub that owns the logger read before it.
+    Factory(self) { SentrySDK.logger }
   }
 }
 

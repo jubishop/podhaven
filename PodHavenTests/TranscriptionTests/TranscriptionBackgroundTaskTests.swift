@@ -108,7 +108,7 @@ struct TranscriptionBackgroundTaskTests {
     #expect(!scheduler.pendingIdentifiers.contains(identifier))
 
     enqueueRelease.signal()
-    try await enqueueTask.value
+    try await enqueueTask.valueUnlessCancelled()
 
     #expect(queue.episodeIDs == [episodeID])
     #expect(scheduler.pendingIdentifiers.contains(identifier))
