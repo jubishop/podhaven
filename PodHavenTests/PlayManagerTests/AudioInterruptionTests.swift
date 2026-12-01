@@ -19,7 +19,6 @@ import Testing
     case pausedBefore, pausedDuring, toggledDuring, earlierEndDeclined
   }
   enum PendingPlayback: CaseIterable { case selection, advanceResolving, advanceLoading }
-  enum Selection: CaseIterable { case play, load }
   enum SystemPause: CaseIterable {
     case routeLost, routeLostAfterPlayerPaused, routeLostAfterUnendedInterruption
   }
@@ -288,11 +287,11 @@ import Testing
 
   @Test(
     "a selection stopped in preflight keeps the playing on-deck episode resumable",
-    arguments: Selection.allCases,
+    arguments: PlayHelpers.Selection.allCases,
     PlayHelpers.PreflightStop.allCases
   )
   func preflightStoppedSelectionKeepsOnDeckResumable(
-    selection: Selection,
+    selection: PlayHelpers.Selection,
     stop: PlayHelpers.PreflightStop
   ) async throws {
     await playManager.start()
@@ -316,11 +315,11 @@ import Testing
 
   @Test(
     "overlapping selections stopped in preflight keep only a playing on-deck episode resumable",
-    arguments: PlayHelpers.OnDeckPlayback.allCases,
-    PlayHelpers.PreflightStop.allCases
+    arguments: PlayHelpers.overlappingSelections
   )
   func overlappingPreflightStoppedSelectionsKeepOnDeckResumable(
     playback: PlayHelpers.OnDeckPlayback,
+    newer: PlayHelpers.Selection,
     stop: PlayHelpers.PreflightStop
   ) async throws {
     await playManager.start()
@@ -329,6 +328,7 @@ import Testing
       onDeck: onDeckEpisode,
       first: firstEpisode,
       second: secondEpisode,
+      newer: newer,
       stop: stop,
       playback: playback
     )
