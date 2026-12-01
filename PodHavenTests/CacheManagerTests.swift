@@ -10,7 +10,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of CacheManager tests", .container)
+@Suite("of CacheManager tests", .container, .timeLimit(.minutes(5)))
 @MainActor class CacheManagerTests {
   @DynamicInjected(\.cacheBackgroundDelegate) private var cacheBackgroundDelegate
   @DynamicInjected(\.cacheManager) private var cacheManager
@@ -209,7 +209,7 @@ import Testing
         didFinishDownloadingTo: tempFile
       )
     }
-    await assetStarted.wait()
+    try await assetStarted.waitUnlessCancelled()
 
     let application = try #require(uiApplication as? FakeApplication)
     let finalizationTasks = application.taskIdentifiers(named: "cacheDownloadFinalization")
@@ -296,7 +296,7 @@ import Testing
     // Drive completion concurrently; it parks in the gated asset load, before
     // the filename is written and flag cleared.
     let finish = Task { try await CacheHelpers.simulateBackgroundFinish(taskID) }
-    await assetStarted.wait()
+    try await assetStarted.waitUnlessCancelled()
 
     let duplicate = try await cacheManager.downloadToCache(for: podcastEpisode.id)
     #expect(duplicate == nil)
@@ -336,7 +336,7 @@ import Testing
       finish.cancel()
       finishAssetLoad.signal()
     }
-    await assetLoadStarted.wait()
+    try await assetLoadStarted.waitUnlessCancelled()
     let stagedURL = try #require(stagedFileURL())
     #expect(fileManager.fileExists(at: stagedURL))
     #expect(
@@ -405,7 +405,7 @@ import Testing
       finish.cancel()
       finishAssetLoad.signal()
     }
-    await assetLoadStarted.wait()
+    try await assetLoadStarted.waitUnlessCancelled()
     #expect(fileManager.fileExists(at: sharedCachedURL.rawValue))
 
     #expect(try await repo.deletePodcast(targetSeries.podcast.id))
@@ -438,7 +438,7 @@ import Testing
       finish.cancel()
       finishAssetLoad.signal()
     }
-    await assetLoadStarted.wait()
+    try await assetLoadStarted.waitUnlessCancelled()
 
     try await Container.shared.appDB().unsafeTestDB
       .write { db in
@@ -609,7 +609,7 @@ import Testing
 
   // MARK: - clearCache
 
-  @Test("clearCache stops in progress download", .timeLimit(.minutes(5)))
+  @Test("clearCache stops in progress download")
   func clearCacheStopsInProgressDownload() async throws {
     let podcastEpisode = try await Create.podcastEpisode()
     let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)

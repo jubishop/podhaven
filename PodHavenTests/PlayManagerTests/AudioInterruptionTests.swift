@@ -10,7 +10,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of audio interruption tests", .container)
+@Suite("of audio interruption tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct AudioInterruptionTests {
   enum PlayingInterruption: CaseIterable {
     case reported, playerPausedFirst, reportedTwice, itemFailedDuring, routeLostWhilePlaying
@@ -248,7 +248,7 @@ import Testing
       avPlayer.finishEpisode()
     }
     defer { selection?.cancel() }
-    await phaseStarted.wait()
+    try await phaseStarted.waitUnlessCancelled()
 
     try await PlayHelpers.beginAudioInterruption()
     finishPhase.signal()

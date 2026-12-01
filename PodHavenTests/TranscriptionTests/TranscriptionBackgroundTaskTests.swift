@@ -7,7 +7,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of TranscriptionProcessor background task", .container)
+@Suite("of TranscriptionProcessor background task", .container, .timeLimit(.minutes(5)))
 struct TranscriptionBackgroundTaskTests {
   enum RemovalFailureScenario: CaseIterable, Sendable {
     case completedTranscription
@@ -55,7 +55,7 @@ struct TranscriptionBackgroundTaskTests {
     let identifier = "\(AppInfo.bundleIdentifier).transcription"
     defer { fetchRelease.signal() }
 
-    await fetchStarted.wait()
+    try await fetchStarted.waitUnlessCancelled()
     processor.register()
     #expect(!scheduler.pendingIdentifiers.contains(identifier))
 
@@ -102,7 +102,7 @@ struct TranscriptionBackgroundTaskTests {
     let enqueueTask = Task {
       try await processor.enqueue(episodeID)
     }
-    await enqueueStarted.wait()
+    try await enqueueStarted.waitUnlessCancelled()
 
     processor.handleScenePhaseChange(to: .background)
     #expect(!scheduler.pendingIdentifiers.contains(identifier))
@@ -316,7 +316,7 @@ struct TranscriptionBackgroundTaskTests {
     let task = try #require(
       scheduler.launchTask(withIdentifier: "\(AppInfo.bundleIdentifier).transcription")
     )
-    await analyzerStarted.wait()
+    try await analyzerStarted.waitUnlessCancelled()
 
     let diagnostics = Container.shared.silenceDiagnostics().startRun(id: UUID(), background: true)
     let active = LogCapture.withSink { sink in
@@ -399,7 +399,7 @@ struct TranscriptionBackgroundTaskTests {
     try await queue.enqueue(episode.id)
 
     processor.handleScenePhaseChange(to: .active)
-    await analyzerStarted.wait()
+    try await analyzerStarted.waitUnlessCancelled()
     try await Wait.until(
       { queue.progress[episode.id] == 0.5 },
       { "transcription did not report progress: \(queue.progress)" }
@@ -478,7 +478,7 @@ struct TranscriptionBackgroundTaskTests {
 
     processor.register()
     processor.handleScenePhaseChange(to: .active)
-    await firstAnalyzerStarted.wait()
+    try await firstAnalyzerStarted.waitUnlessCancelled()
     processor.handleScenePhaseChange(to: .background)
     let task = try #require(
       scheduler.launchTask(withIdentifier: "\(AppInfo.bundleIdentifier).transcription")
@@ -552,14 +552,14 @@ struct TranscriptionBackgroundTaskTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await firstAnalysisStarted.wait()
+    try await firstAnalysisStarted.waitUnlessCancelled()
     processor.handleScenePhaseChange(to: .background)
     let task = try #require(
       scheduler.launchTask(withIdentifier: "\(AppInfo.bundleIdentifier).transcription")
     )
 
     try await processor.pause(firstEpisode.id)
-    await secondAnalysisStarted.wait()
+    try await secondAnalysisStarted.waitUnlessCancelled()
 
     #expect(queue.episodeIDs == [secondEpisode.id])
     #expect(queue.progress[firstEpisode.id] == nil)
@@ -623,7 +623,7 @@ struct TranscriptionBackgroundTaskTests {
 
       processor.register()
       processor.handleScenePhaseChange(to: .active)
-      await analyzerStarted.wait()
+      try await analyzerStarted.waitUnlessCancelled()
       #expect(queue.progress[episode.id] != nil)
 
       processor.handleScenePhaseChange(to: .background)
@@ -735,7 +735,7 @@ struct TranscriptionBackgroundTaskTests {
     let task = try #require(
       scheduler.launchTask(withIdentifier: "\(AppInfo.bundleIdentifier).transcription")
     )
-    await analyzerStarted.wait()
+    try await analyzerStarted.waitUnlessCancelled()
     #expect(queue.progress[episode.id] != nil)
 
     task.expire()
@@ -804,7 +804,7 @@ struct TranscriptionBackgroundTaskTests {
     let task = try #require(
       scheduler.launchTask(withIdentifier: "\(AppInfo.bundleIdentifier).transcription")
     )
-    await analyzerStarted.wait()
+    try await analyzerStarted.waitUnlessCancelled()
 
     processor.handleThermalPressureChange(to: .critical)
     do {

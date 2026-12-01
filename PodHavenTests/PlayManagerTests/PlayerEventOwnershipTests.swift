@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Player event ownership tests", .container)
+@Suite("of Player event ownership tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct PlayerEventOwnershipTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
@@ -68,10 +68,10 @@ import Testing
     replacementItem.setStatus(.failed)
 
     playManager.startStreamConsumers()
-    await failureHandled.wait()
+    try await failureHandled.waitUnlessCancelled()
 
     try #require(firstFailedEpisodeID() == replacementEpisode.id)
-    await replacementQueued.wait()
+    try await replacementQueued.waitUnlessCancelled()
     #expect(sharedState.onDeck == nil)
   }
 
@@ -98,7 +98,7 @@ import Testing
 
     playManager.startStreamConsumers()
     await podAVPlayer.seek(to: .seconds(5))
-    await replacementTimeApplied.wait()
+    try await replacementTimeApplied.waitUnlessCancelled()
 
     #expect(sharedState.onDeck?.id == replacementEpisode.id)
     #expect(sharedState.onDeck?.maxPlaybackTime == .seconds(5))
@@ -129,7 +129,7 @@ import Testing
 
     playManager.startStreamConsumers()
     avPlayer.waitingToPlay()
-    await waitingObserved.wait()
+    try await waitingObserved.waitUnlessCancelled()
 
     #expect(observedStatuses().contains(.playing) == false)
     #expect(sharedState.onDeck?.id == replacementEpisode.id)
@@ -161,7 +161,7 @@ import Testing
 
     playManager.startStreamConsumers()
     avPlayer.setRate(currentRate)
-    await currentRateObserved.wait()
+    try await currentRateObserved.waitUnlessCancelled()
 
     #expect(observedRates().contains(2) == false)
     #expect(sharedState.onDeck?.id == replacementEpisode.id)
@@ -210,7 +210,7 @@ import Testing
 
     fakeRepo.clearAllCalls()
     playManager.startStreamConsumers()
-    await nextEpisodeObserved.wait()
+    try await nextEpisodeObserved.waitUnlessCancelled()
     let followingEpisodePlaying = AsyncSemaphore(value: 0)
     let playbackStatusStream = sharedState.$playbackStatus.stream()
     let playbackStatusTask = Task {
@@ -228,8 +228,8 @@ import Testing
       object: nextItem
     )
     notifier.continuation(for: endNotification).yield(nextNotification)
-    await followingEpisodeObserved.wait()
-    await followingEpisodePlaying.wait()
+    try await followingEpisodeObserved.waitUnlessCancelled()
+    try await followingEpisodePlaying.waitUnlessCancelled()
 
     let finishedEpisodeIDs = fakeRepo.calls(of: MethodCall<Episode.ID>.self)
       .filter { $0.methodName == "markFinished" }

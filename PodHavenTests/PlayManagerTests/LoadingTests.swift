@@ -11,7 +11,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Loading tests", .container)
+@Suite("of Loading tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct LoadingTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
@@ -213,7 +213,7 @@ import Testing
     try await PlayHelpers.waitForAudioActive(false)
   }
 
-  @Test("loading an episode sets loading status", .timeLimit(.minutes(5)))
+  @Test("loading an episode sets loading status")
   func loadingEpisodeSetsLoadingStatus() async throws {
 
     await playManager.start()
@@ -325,7 +325,7 @@ import Testing
     try await playManager.load(podcastEpisode)
 
     // Wait for image loading to start (confirms fetchImage was called)
-    await imageLoadingStarted.wait()
+    try await imageLoadingStarted.waitUnlessCancelled()
 
     // Status should progress to paused even though image is stuck
     try await PlayHelpers.waitFor(.paused)
@@ -433,7 +433,7 @@ import Testing
     try await PlayHelpers.waitFor(.playing)
   }
 
-  @Test("new play survives cancellation cleanup from prior load", .timeLimit(.minutes(5)))
+  @Test("new play survives cancellation cleanup from prior load")
   func newPlaySurvivesCancellationCleanupFromPriorLoad() async throws {
     await playManager.start()
     let (originalEpisode, incomingEpisode) = try await Create.twoPodcastEpisodes()
@@ -469,7 +469,7 @@ import Testing
     try await PlayHelpers.waitFor(.playing)
   }
 
-  @Test("failed newer preflight terminates inherited load transition", .timeLimit(.minutes(5)))
+  @Test("failed newer preflight terminates inherited load transition")
   func failedNewerPreflightTerminatesInheritedLoadTransition() async throws {
     await playManager.start()
     let (originalEpisode, incomingEpisode) = try await Create.twoPodcastEpisodes()
@@ -526,7 +526,7 @@ import Testing
       originalPlay.cancel()
       finishDequeue.signal()
     }
-    await dequeueStarted.wait()
+    try await dequeueStarted.waitUnlessCancelled()
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
 
     try await playManager.play(podcastEpisode)
@@ -554,7 +554,7 @@ import Testing
       establishedLoad.cancel()
       finishDequeue.signal()
     }
-    await dequeueStarted.wait()
+    try await dequeueStarted.waitUnlessCancelled()
     try await PlayHelpers.waitForOnDeck(establishedEpisode)
 
     #expect(
@@ -714,7 +714,7 @@ import Testing
     #expect(try await playManager.load(podcastEpisode) == false)
   }
 
-  @Test("earlier load failure does not stop newer load", .timeLimit(.minutes(5)))
+  @Test("earlier load failure does not stop newer load")
   func earlierLoadFailureDoesNotStopNewerLoad() async throws {
     await playManager.start()
     let (originalEpisode, incomingEpisode) = try await Create.twoPodcastEpisodes()

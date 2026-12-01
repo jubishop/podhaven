@@ -6,7 +6,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of error tests")
+@Suite("of error tests", .timeLimit(.minutes(5)))
 struct ErrorTests {
   @Test("typeName() looks good for NSURLError errors")
   func testTypeNameLooksGoodForNSURLErrorErrors() async throws {
@@ -44,7 +44,7 @@ struct ErrorTests {
       cancellationSemaphor.signal()
       return await expect
     }
-    await cancellationSemaphor.wait()
+    try await cancellationSemaphor.waitUnlessCancelled()
     task.cancel()
   }
 

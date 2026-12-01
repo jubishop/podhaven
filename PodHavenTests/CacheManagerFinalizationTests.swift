@@ -10,7 +10,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of CacheManager finalization tests", .container)
+@Suite("of CacheManager finalization tests", .container, .timeLimit(.minutes(5)))
 @MainActor class CacheManagerFinalizationTests {
   @DynamicInjected(\.cacheBackgroundDelegate) private var cacheBackgroundDelegate
   @DynamicInjected(\.cacheManager) private var cacheManager
@@ -164,7 +164,7 @@ import Testing
         data: Data("invalid replacement".utf8)
       )
     }
-    await validationStarted.wait()
+    try await validationStarted.waitUnlessCancelled()
 
     #expect(try await cacheManager.clearCache(for: target.id) == nil)
     let replacementTaskID = try #require(try await cacheManager.downloadToCache(for: target.id))
@@ -211,7 +211,7 @@ import Testing
         data: Data("stale download".utf8)
       )
     }
-    await validationStarted.wait()
+    try await validationStarted.waitUnlessCancelled()
 
     #expect(try await cacheManager.clearCache(for: podcastEpisode.id) == nil)
     let replacementTaskID = try #require(

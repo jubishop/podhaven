@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Play reload tests", .container)
+@Suite("of Play reload tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct PlayReloadTests {
   @DynamicInjected(\.fakeAudioSession) private var audioSession
   @DynamicInjected(\.cacheManager) private var cacheManager
@@ -107,7 +107,6 @@ import Testing
 
   @Test(
     "a second play during a recovery reload's audio-session setup joins the reload",
-    .timeLimit(.minutes(5)),
     arguments: [OnDeckRecoveryState.Cause.failedRestore, .mediaServicesReset]
   )
   func secondPlayDuringRecoveryReloadJoinsIt(cause: OnDeckRecoveryState.Cause) async throws {
@@ -205,7 +204,7 @@ import Testing
     async throws
   {
     mpRemoteCommandCenter.firePlay()
-    await assetStarted.wait()
+    try await assetStarted.waitUnlessCancelled()
     let playRevision = playManager.playbackRequestRevision
     switch command {
     case .pause: mpRemoteCommandCenter.firePause()

@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of transcription deletion reconciliation", .container)
+@Suite("of transcription deletion reconciliation", .container, .timeLimit(.minutes(5)))
 struct TranscriptionDeletionTests {
   private let queue = Container.shared.transcriptionQueue()
   private let repo = Container.shared.repo()
@@ -122,7 +122,7 @@ struct TranscriptionDeletionTests {
     let activePodcastID = try #require(activeEpisode.podcastId)
     try await queue.enqueue([activeEpisode.id, survivingEpisode.id])
     processor.handleScenePhaseChange(to: .active)
-    await firstAnalysisStarted.wait()
+    try await firstAnalysisStarted.waitUnlessCancelled()
     try await Wait.until(
       { self.queue.progress[activeEpisode.id] != nil },
       { "Active transcription did not publish progress" }

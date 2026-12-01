@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Episode finishing tests", .container)
+@Suite("of Episode finishing tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct EpisodeFinishingTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeAudioSession) private var audioSession
@@ -218,7 +218,7 @@ import Testing
       pendingPlay.cancel()
       finishCleanup.signal()
     }
-    await cleanupStarted.wait()
+    try await cleanupStarted.waitUnlessCancelled()
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
 
     await playManager.finishEpisode(podcastEpisode.id)
@@ -259,7 +259,7 @@ import Testing
       finalization.cancel()
       finishMarking.signal()
     }
-    await markingStarted.wait()
+    try await markingStarted.waitUnlessCancelled()
 
     try await playManager.load(selectedEpisode)
     try await PlayHelpers.waitForOnDeck(selectedEpisode)
@@ -344,7 +344,7 @@ import Testing
       selectedPlay.cancel()
       finishRestoration.signal()
     }
-    await restorationStarted.wait()
+    try await restorationStarted.waitUnlessCancelled()
     #expect(sharedState.onDeck == nil)
 
     await playManager.finishEpisode(currentEpisode.id)
@@ -398,7 +398,7 @@ import Testing
       finalization.cancel()
       finishResolution.signal()
     }
-    await resolutionStarted.wait()
+    try await resolutionStarted.waitUnlessCancelled()
     #expect(sharedState.onDeck == nil)
 
     try await playManager.load(selectedEpisode)
@@ -436,7 +436,7 @@ import Testing
       finalization.cancel()
       finishAutomaticCleanup.signal()
     }
-    await automaticCleanupStarted.wait()
+    try await automaticCleanupStarted.waitUnlessCancelled()
     try await PlayHelpers.waitForOnDeck(automaticEpisode)
 
     PlayHelpers.failAudioSessionConfiguration()
@@ -479,7 +479,7 @@ import Testing
       finalization.cancel()
       finishAutomaticCleanup.signal()
     }
-    await automaticCleanupStarted.wait()
+    try await automaticCleanupStarted.waitUnlessCancelled()
     try await PlayHelpers.waitForOnDeck(automaticEpisode)
 
     try await PlayHelpers.failingAudioSessionConfiguration {
