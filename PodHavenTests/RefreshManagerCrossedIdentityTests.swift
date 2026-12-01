@@ -46,7 +46,7 @@ actor RefreshManagerCrossedIdentityTests {
     #expect(swappedSecond.guid == GUID("a"))
     #expect(swappedSecond.mediaURL == Self.mediaURL(2))
     #expect(swappedSecond.finishDate == nil)
-    let episodes = try #require(try await repo.podcastSeries(series.podcast.id)).episodes
+    let episodes = try #require(try await repo.storedSeries(series.podcast.id)).episodes
     #expect(episodes.count == 3)
     #expect(episodes.contains { $0.guid == GUID("c") && $0.mediaURL == Self.mediaURL(3) })
   }
@@ -79,7 +79,7 @@ actor RefreshManagerCrossedIdentityTests {
       with: [Item(guid: "x", episode: 1), Item(guid: "a", episode: 2)]
     )
 
-    let episodes = try #require(try await repo.podcastSeries(series.podcast.id)).episodes
+    let episodes = try #require(try await repo.storedSeries(series.podcast.id)).episodes
     #expect(episodes.count == 2)
     let mediaURLMatch = try #require(try await repo.episode(stored.id))
     #expect(mediaURLMatch.guid == GUID("x"))

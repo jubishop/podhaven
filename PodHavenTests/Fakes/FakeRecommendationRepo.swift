@@ -407,7 +407,7 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     return try await recommendationRepo.podcasts(for: podcastIDs)
   }
 
-  func episodes(for episodeIDs: [Episode.ID]) async throws -> [Episode] {
+  func episodes(for episodeIDs: [Episode.ID]) async throws -> [EmbeddingSourceEpisode] {
     recordCall(methodName: "episodes", parameters: episodeIDs)
     if let makeError = episodeHydrationError({ pending in
       let captured = pending

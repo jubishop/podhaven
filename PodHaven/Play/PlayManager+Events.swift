@@ -209,6 +209,17 @@ extension PlayManager {
     let previousPlaybackStatus = sharedState.playbackStatus
     let interruptedEpisodeID =
       sharedState.onDeck?.id ?? sharedState.currentEpisodeID ?? onDeckRecoveryEpisodeID
+    // An episode the player never loaded resumes at its default rate.
+    let interruptedRate: Float?
+    if case .awaitingUserAction(let episodeID, _, let rate) = onDeckRecoveryState,
+      episodeID == interruptedEpisodeID
+    {
+      interruptedRate = rate
+    } else if sharedState.onDeck != nil {
+      interruptedRate = await podAVPlayer.selectedRate
+    } else {
+      interruptedRate = nil
+    }
 
     await cancelLoadForMediaServicesReset()
 
@@ -245,7 +256,7 @@ extension PlayManager {
     await CommandCenter.registerRemoteCommandHandlers()
     Self.log.debug("handleMediaServicesReset: remote command handlers re-registered")
 
-    beginMediaServicesRecovery(interruptedEpisodeID: interruptedEpisodeID)
+    beginMediaServicesRecovery(interruptedEpisodeID: interruptedEpisodeID, rate: interruptedRate)
     Self.log.debug("handleMediaServicesReset: preserved interrupted playback for user action")
 
     let audioSessionConfigured = await Self.configureAudioSession()

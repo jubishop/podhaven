@@ -448,9 +448,8 @@ class EmbeddingServiceTests {
     )
     #expect(staleQueue.contains(pe.episode.id))
 
-    let refreshed = try await recommendationRepo.episodes(for: [pe.episode.id])
     try await EmbeddingService.upsertEpisodeEmbeddings(
-      for: refreshed,
+      forIDs: [pe.episode.id],
       embedding: embedding
     )
 

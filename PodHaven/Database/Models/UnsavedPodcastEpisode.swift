@@ -63,7 +63,7 @@ struct UnsavedPodcastEpisode:
     let repo = Container.shared.repo()
 
     let alreadySaved =
-      try await repo.podcastSeries(unsavedPodcast.feedURL, iTunesID: unsavedPodcast.iTunesID) != nil
+      try await repo.podcast(unsavedPodcast.feedURL, iTunesID: unsavedPodcast.iTunesID) != nil
     guard !alreadySaved else { return try await repo.upsertPodcastEpisode(self) }
 
     let series: UnsavedPodcastSeries

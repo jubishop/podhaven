@@ -51,7 +51,7 @@ actor RefreshManagerConditionalFetchTests {
     try await refreshStale(podcastID)
 
     #expect(await lastIfNoneMatch() == "\"v1\"")
-    #expect(try await repo.podcastSeries(podcastID)?.episodes.count == 2)
+    #expect(try await repo.storedSeries(podcastID)?.episodes.count == 2)
 
     try await refreshStale(podcastID)
 
@@ -164,7 +164,7 @@ actor RefreshManagerConditionalFetchTests {
   }
 
   private func podcast(_ podcastID: Podcast.ID) async throws -> Podcast {
-    try #require(try await repo.podcastSeries(podcastID)).podcast
+    try #require(try await repo.podcast(podcastID))
   }
 
   private func lastIfNoneMatch() async -> String? {

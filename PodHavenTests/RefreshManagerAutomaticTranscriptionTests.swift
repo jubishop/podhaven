@@ -31,7 +31,7 @@ actor RefreshManagerAutomaticTranscriptionTests {
 
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
-    let updatedSeries = try #require(try await repo.podcastSeries(podcastSeries.id))
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     let newEpisode = try #require(
       updatedSeries.episodes.first { !existingEpisodeIDs.contains($0.id) }
     )
@@ -76,7 +76,7 @@ actor RefreshManagerAutomaticTranscriptionTests {
     enqueueRelease.signal()
     try await refreshTask.value
 
-    let updatedSeries = try #require(try await repo.podcastSeries(podcastSeries.id))
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     let newEpisode = try #require(
       updatedSeries.episodes.first { !existingEpisodeIDs.contains($0.id) }
     )
@@ -112,7 +112,7 @@ actor RefreshManagerAutomaticTranscriptionTests {
 
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
-    let updatedSeries = try #require(try await repo.podcastSeries(podcastSeries.id))
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     #expect(updatedSeries.episodes.count == 3)
     #expect(transcriptionQueue.episodeIDs == fillerEpisodeIDs)
   }

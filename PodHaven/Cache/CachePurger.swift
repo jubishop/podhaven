@@ -233,7 +233,7 @@ struct CachePurger: Sendable {
 
   // MARK: - Dangling File Purge
 
-  private func purgeDanglingFiles(cachedEpisodes: [Episode]) async throws {
+  private func purgeDanglingFiles(cachedEpisodes: [CachedEpisode]) async throws {
     let cachedFiles = try fileManager.contentsOfDirectory(at: CacheManager.cacheDirectory)
     let episodeCachedFilenames = Set(cachedEpisodes.compactMap { $0.cachedURL?.lastPathComponent })
 
@@ -264,7 +264,7 @@ struct CachePurger: Sendable {
 
   // MARK: - Cached Episode Validation
 
-  private func validateCachedEpisodes(cachedEpisodes: [Episode]) async {
+  private func validateCachedEpisodes(cachedEpisodes: [CachedEpisode]) async {
     for episode in cachedEpisodes {
       guard let cachedURL = episode.cachedURL else { continue }
       guard !fileManager.fileExists(at: cachedURL.rawValue) else { continue }
@@ -332,7 +332,9 @@ struct CachePurger: Sendable {
 
   // MARK: - Episode Deletion Heuristic
 
-  private func getCachedEpisodesInDeletionOrder(cachedEpisodes: [Episode]) -> [Episode] {
+  private func getCachedEpisodesInDeletionOrder(
+    cachedEpisodes: [CachedEpisode]
+  ) -> [CachedEpisode] {
     let currentEpisodeID = Container.shared.sharedState().$currentEpisodeID.value
     let transcribingEpisodeIDs = Set(transcriptionQueue.progress.keys)
     let unqueuedEpisodes = cachedEpisodes.filter {
@@ -356,7 +358,7 @@ struct CachePurger: Sendable {
 
   // Moves and copies keep a file's source modification date; this date is when
   // the file entered the cache.
-  private func downloadDate(of episode: Episode) -> Date {
+  private func downloadDate(of episode: CachedEpisode) -> Date {
     guard let cachedURL = episode.cachedURL else { return .distantFuture }
 
     do {

@@ -11,7 +11,10 @@ import Testing
 
 @Suite("of Playback rate tests", .container)
 @MainActor struct PlaybackRateTests {
+  @DynamicInjected(\.alert) private var alert
+  @DynamicInjected(\.fakeAudioSession) private var audioSession
   @DynamicInjected(\.cacheManager) private var cacheManager
+  @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.stateManager) private var stateManager
@@ -188,25 +191,133 @@ import Testing
     try await playManager.load(earlier)
     await playManager.setRate(2)
     try await playManager.load(loaded)
-    let loadedPlayer = avPlayer
 
-    Container.shared.notifier()
-      .continuation(for: AVAudioSession.mediaServicesWereResetNotification)
-      .yield(Notification(name: AVAudioSession.mediaServicesWereResetNotification))
-    try await Wait.until(
-      { await avPlayer != loadedPlayer },
-      { "Expected a new AVPlayer after the media services reset" }
-    )
-    try await Wait.until(
-      { @MainActor in Container.shared.alert().config?.title == "Audio Services Restarted" },
-      { @MainActor in "Expected an audio-services reset explanation" }
-    )
-
+    try await resetMediaServices()
     await playManager.play()
 
     try await PlayHelpers.waitFor(.playing)
     #expect(avPlayer.rate == 1.25)
     #expect(sharedState.playRate == 1.25)
+  }
+
+  @Test("media services recovery of an episode that never loaded applies its default rate")
+  func mediaServicesRecoveryOfUnloadedEpisodeAppliesDefaultRate() async throws {
+    userSettings.$defaultPlaybackRate.new(1.5)
+    let podcastEpisode = try await Create.podcastEpisode()
+    sharedState.currentEpisodeID = podcastEpisode.id
+    audioSession.activationError {
+      $0 = NSError(
+        domain: NSOSStatusErrorDomain,
+        code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue
+      )
+    }
+    await playManager.start()
+    try #require(sharedState.onDeck == nil)
+
+    try await resetMediaServices()
+    audioSession.activationError { $0 = nil }
+    await playManager.play()
+
+    try await PlayHelpers.waitForOnDeck(podcastEpisode)
+    try await PlayHelpers.waitFor(.playing)
+    #expect(avPlayer.rate == 1.5)
+    #expect(sharedState.playRate == 1.5)
+  }
+
+  @Test(
+    "media services recovery resumes at its own rate after a replacement load fails",
+    arguments: [false, true]
+  )
+  func mediaServicesRecoveryKeepsItsRateAfterFailedReplacement(resetsAgain: Bool) async throws {
+    await playManager.start()
+    let interrupted = try await Create.podcastEpisode()
+    let replacement = try await Create.podcastEpisode(
+      UnsavedPodcastEpisode(
+        unsavedPodcast: try Create.unsavedPodcast(defaultPlaybackRate: 1.25),
+        unsavedEpisode: try Create.unsavedEpisode()
+      )
+    )
+    try await playManager.load(interrupted)
+    await playManager.play()
+    try await PlayHelpers.waitFor(.playing)
+    await playManager.setRate(1.5)
+    try await PlayHelpers.pause()
+    try await resetMediaServices()
+
+    await episodeAssetLoader.respond(
+      to: replacement.episode.mediaURL,
+      error: TestError.assetLoadFailure(replacement)
+    )
+    await #expect(throws: (any Error).self) {
+      try await playManager.play(replacement)
+    }
+    try #require(sharedState.onDeck?.id == interrupted.id)
+    #expect(sharedState.playRate == 1.5)
+    if resetsAgain { try await resetMediaServices() }
+    await playManager.play()
+
+    try await PlayHelpers.waitForOnDeck(interrupted)
+    try await PlayHelpers.waitFor(.playing)
+    #expect(avPlayer.rate == 1.5)
+    #expect(sharedState.playRate == 1.5)
+  }
+
+  @Test("a failed restore shows its default rate after a replacement load fails")
+  func failedRestoreShowsItsDefaultRateAfterFailedReplacement() async throws {
+    userSettings.$defaultPlaybackRate.new(1.5)
+    let (restored, replacement) = try await Create.twoPodcastEpisodes(
+      nil,
+      UnsavedPodcastEpisode(
+        unsavedPodcast: try Create.unsavedPodcast(defaultPlaybackRate: 1.25),
+        unsavedEpisode: try Create.unsavedEpisode()
+      )
+    )
+    sharedState.currentEpisodeID = restored.id
+    await episodeAssetLoader.respond(
+      to: restored.episode.mediaURL,
+      error: TestError.assetLoadFailure(restored)
+    )
+    await playManager.start()
+    try await PlayHelpers.waitForOnDeck(restored)
+
+    await episodeAssetLoader.respond(
+      to: replacement.episode.mediaURL,
+      error: TestError.assetLoadFailure(replacement)
+    )
+    await #expect(throws: (any Error).self) {
+      try await playManager.play(replacement)
+    }
+    try #require(sharedState.onDeck?.id == restored.id)
+    #expect(sharedState.playRate == 1.5)
+    await episodeAssetLoader.clearCustomHandler(for: restored.episode)
+    await playManager.play()
+
+    try await PlayHelpers.waitForOnDeck(restored)
+    try await PlayHelpers.waitFor(.playing)
+    #expect(avPlayer.rate == 1.5)
+    #expect(sharedState.playRate == 1.5)
+  }
+
+  @Test(
+    "a recovery reload applies the rate picked while it waits",
+    arguments: [OnDeckRecoveryState.Cause.failedRestore, .mediaServicesReset]
+  )
+  func recoveryReloadAppliesRatePickedWhileWaiting(cause: OnDeckRecoveryState.Cause)
+    async throws
+  {
+    let podcastEpisode = try await PlayHelpers.awaitOnDeckRecoveryReload(
+      cause,
+      duration: .seconds(240),
+      currentTime: .seconds(100)
+    )
+
+    await playManager.setRate(1.75)
+    await playManager.play()
+
+    try await PlayHelpers.waitForOnDeck(podcastEpisode)
+    try await PlayHelpers.waitFor(.playing)
+    #expect(avPlayer.rate == 1.75)
+    #expect(sharedState.playRate == 1.75)
   }
 
   @Test("default playback rate set before initialization is used when playing")
@@ -306,6 +417,24 @@ import Testing
     try await PlayHelpers.waitForNowPlayingInfo(
       key: MPNowPlayingInfoPropertyDefaultPlaybackRate,
       value: 2.0
+    )
+  }
+
+  // MARK: - Helpers
+
+  private func resetMediaServices() async throws {
+    let resetPlayer = avPlayer
+    alert.config = nil
+    Container.shared.notifier()
+      .continuation(for: AVAudioSession.mediaServicesWereResetNotification)
+      .yield(Notification(name: AVAudioSession.mediaServicesWereResetNotification))
+    try await Wait.until(
+      { await avPlayer != resetPlayer },
+      { "Expected a new AVPlayer after the media services reset" }
+    )
+    try await Wait.until(
+      { @MainActor in alert.config?.title == "Audio Services Restarted" },
+      { @MainActor in "Expected an audio-services reset explanation" }
     )
   }
 }

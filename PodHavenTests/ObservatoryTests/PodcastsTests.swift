@@ -247,7 +247,7 @@ actor PodcastsTests {
 
     // Step 5: Test subscription updates (modify existing podcast)
     try await repo.markSubscribed(podcast1.id)
-    let updatedPodcast1 = try await repo.podcastSeries(podcast1.id)!.podcast
+    let updatedPodcast1 = try await repo.podcast(podcast1.id)!
 
     // Wait for observation with updated podcast
     let expectedUpdatedPodcasts = Set([updatedPodcast1, podcast2])
