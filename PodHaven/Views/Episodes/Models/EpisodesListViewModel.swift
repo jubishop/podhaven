@@ -331,7 +331,7 @@ class EpisodesListViewModel:
 
   @ObservationIgnored
   private lazy var recommendationCoordinator = RecommendationScoringCoordinator<
-    ScoredInputsKey, [Episode.ID: Float]
+    ScoredInputsKey, [Episode.ID]
   >(
     makeSnapshot: { [weak self] in
       guard let self, let candidates = lastObservedCandidates else { return nil }
@@ -344,11 +344,14 @@ class EpisodesListViewModel:
     // `.cancelled` so no fabricated score is applied.
     score: { [weak self] in
       guard let self, let candidates = lastObservedCandidates, !candidates.isEmpty else {
-        return .cacheable([:])
+        return .cacheable([])
       }
       do {
         return .cacheable(
-          try await recommendationEngine.unscaledRecommendationScores(for: candidates)
+          try await recommendationEngine.rankedEpisodeIDs(
+            for: candidates,
+            limit: Self.displayLimit
+          )
         )
       } catch is CancellationError {
         return .cancelled
@@ -360,32 +363,20 @@ class EpisodesListViewModel:
     },
     apply: { [weak self] in
       guard let self else { return }
-      applyRecommendationScores($0)
+      applyRecommendationRanking($0)
     }
   )
 
-  private func applyRecommendationScores(_ scores: [Episode.ID: Float]) {
-    Self.log.debug("Recommendation scoring landed \(scores.count) scores")
+  private func applyRecommendationRanking(_ topIDs: [Episode.ID]) {
+    Self.log.debug("Recommendation scoring ranked \(topIDs.count) episodes")
     guard currentSortMethod == .recommendationScore else { return }
-    startRecommendationHydration(for: topEpisodeIDsByScore(from: scores))
+    startRecommendationHydration(for: topIDs)
   }
 
   private func handleRecommendationFailure() {
     guard !Task.isCancelled else { return }
     guard currentSortMethod == .recommendationScore else { return }
     loadingState = .failed
-  }
-
-  private func topEpisodeIDsByScore(from scores: [Episode.ID: Float]) -> [Episode.ID] {
-    guard !scores.isEmpty else { return [] }
-    return
-      scores
-      .sorted { lhs, rhs in
-        if lhs.value != rhs.value { return lhs.value > rhs.value }
-        return lhs.key > rhs.key
-      }
-      .prefix(Self.displayLimit)
-      .map(\.key)
   }
 
   // MARK: - Disappear

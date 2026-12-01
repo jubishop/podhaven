@@ -4,8 +4,6 @@ import AVFoundation
 import CarPlay
 import FactoryKit
 import Foundation
-import Logging
-import Nuke
 import SwiftUI
 
 struct CarPlayEpisodeRow: Equatable {
@@ -79,27 +77,19 @@ final class CarPlayEpisodeList {
     let limits: CarPlayListLimits
   }
 
-  @DynamicInjected(\.imagePipeline) private var imagePipeline
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.userSettings) private var userSettings
   @DynamicInjected(\.carPlayListLimits) private var limits
-  private static let log = Log.as("CarPlayEpisodeList")
   let template: CPListTemplate
   private let selection: CarPlaySelection
-  private let artwork: CarPlayArtwork
+  private let rows: CarPlayListRows<Episode.ID>
   private var sections: [Section] = []
   private var content: Content?
-  private var page = 0
   private var restricted = false
-  private var rows: [Episode.ID: CPListItem] = [:]
-  private var imageURLs: [Episode.ID: URL] = [:]
-  private var artworkTasks: [Episode.ID: Task<Void, Never>] = [:]
-  private var navigationRows: [CPListItem] = []
   private var leadingItems: [CPListItem] = []
   private let listeningState: Bool
   private var emptyTitle = "Your queue is empty"
   private var emptySubtitle = "Add episodes to Up Next in PodHaven."
-  private var artworkEnabled = true
 
   init(
     template: CPListTemplate,
@@ -109,7 +99,7 @@ final class CarPlayEpisodeList {
   ) {
     self.template = template
     self.selection = selection
-    self.artwork = artwork
+    rows = CarPlayListRows(template: template, artwork: artwork, subject: "episode")
     self.listeningState = listeningState
     template.emptyViewTitleVariants = ["Your queue is empty"]
     template.emptyViewSubtitleVariants = ["Add episodes to Up Next in PodHaven."]
@@ -147,40 +137,24 @@ final class CarPlayEpisodeList {
   private func render() {
     let limits = limits()
     let all = sections.flatMap { section in section.episodes.map { (section.title, $0) } }
-    let slice = CarPlayPage(
+    let slice = rows.slice(
       count: all.count,
-      page: page,
       limits: limits,
       restricted: restricted,
       leading: leadingItems.count
     )
-    if slice.limited && slice.range.isEmpty {
-      template.emptyViewTitleVariants = ["List unavailable"]
-      template.emptyViewSubtitleVariants = ["Content is limited by the vehicle."]
-    } else {
+    if !rows.showVehicleLimit(slice) {
       template.emptyViewTitleVariants = [emptyTitle]
       template.emptyViewSubtitleVariants = [emptySubtitle]
     }
-    page = slice.index
     let visible = Array(all[slice.range])
-    let visibleIDs = Set(visible.map { $0.1.id })
-    for (id, item) in rows where !visibleIDs.contains(id) {
-      item.handler = nil
-      artworkTasks.removeValue(forKey: id)?.cancel()
-      imageURLs.removeValue(forKey: id)
-    }
-    rows = rows.filter { visibleIDs.contains($0.key) }
-    for item in navigationRows { item.handler = nil }
-    navigationRows = []
+    rows.keep(Set(visible.map { $0.1.id }))
     var groups: [(String, [CPListItem])] = []
     if slice.leadingCount > 0 {
       groups.append(("", Array(leadingItems.prefix(slice.leadingCount))))
     }
     for (title, episode) in visible {
-      let item = rows[episode.id] ?? CPListItem(text: episode.title, detailText: nil)
-      rows[episode.id] = item
-      item.userInfo = episode.id
-      item.setText(episode.title)
+      let item = rows.row(episode.id, text: episode.title)
       let current = sharedState.currentEpisodeID == episode.id
       var detail = episode.detail(
         remaining: userSettings.showTimeRemainingInEpisodeLists,
@@ -204,45 +178,15 @@ final class CarPlayEpisodeList {
         }
         selection.select(episode.id, completion: completion)
       }
-      if artworkEnabled, imageURLs[episode.id] != episode.image {
-        artworkTasks.removeValue(forKey: episode.id)?.cancel()
-        imageURLs[episode.id] = episode.image
-        item.setImage(nil)
-        artworkTasks[episode.id] = Task { [weak self, weak item, imagePipeline, artwork] in
-          do {
-            let image = try await imagePipeline.image(for: artwork.request(episode.image))
-            guard !Task.isCancelled, let self, let item,
-              self.rows[episode.id] === item, self.imageURLs[episode.id] == episode.image
-            else { return }
-            item.setImage(image)
-          } catch {
-            Self.log.caughtError("CarPlay artwork unavailable: episode=\(episode.id)", error)
-          }
-        }
-      }
+      rows.loadArtwork(episode.image, for: episode.id, into: item)
       if groups.last?.0 == title {
         groups[groups.count - 1].1.append(item)
       } else {
         groups.append((title, [item]))
       }
     }
-    if slice.canPage {
-      var navigation: [CPListItem] = []
-      for (title, target) in slice.controls {
-        let item = CPListItem(text: title, detailText: "Page \(target + 1) of \(slice.last + 1)")
-        item.handler = { [weak self, weak item] _, completion in
-          completion()
-          guard let self, let item, self.navigationRows.contains(where: { $0 === item }) else {
-            return
-          }
-          self.page = target
-          self.render()
-        }
-        navigation.append(item)
-      }
-      navigationRows = navigation
-      groups.append(("Pages", navigation))
-    }
+    let navigation = rows.pageControls(slice) { [weak self] in self?.render() }
+    if slice.canPage { groups.append(("Pages", navigation)) }
     if groups.count > max(0, limits.sections) {
       let title = sections.count == 1 ? sections[0].title : ""
       groups = limits.sections > 0 ? [(title, groups.flatMap(\.1))] : []
@@ -253,29 +197,17 @@ final class CarPlayEpisodeList {
   }
 
   func setArtworkEnabled(_ enabled: Bool) {
-    guard artworkEnabled != enabled else { return }
-    artworkEnabled = enabled
-    if enabled { render() } else { cancelArtwork() }
-  }
-
-  private func cancelArtwork() {
-    for task in artworkTasks.values { task.cancel() }
-    artworkTasks = [:]
-    imageURLs = [:]
+    if rows.setArtworkEnabled(enabled) { render() }
   }
 
   func resetPage() {
-    page = 0
+    rows.resetPage()
     content = nil
   }
 
   func stop() {
-    cancelArtwork()
-    for item in rows.values { item.handler = nil }
-    for item in navigationRows { item.handler = nil }
+    rows.stop()
     for item in leadingItems { item.handler = nil }
-    rows = [:]
-    navigationRows = []
     leadingItems = []
     content = nil
   }
