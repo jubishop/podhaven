@@ -256,7 +256,8 @@ something needs attention; `--json` prints the full report.
 ## File organization
 
 Every Swift file must stay under 1000 lines, as required by
-[AGENTS.md](../AGENTS.md#coding-standards); other files follow the
+[AGENTS.md](../AGENTS.md#coding-standards) and enforced by
+`bin/check --full`, counting lines as `wc -l` does; other files follow the
 [file organization policy](foundation/engineering-policy.md#file-organization).
 Preserve the Swift extension rules in AGENTS.md when splitting Swift types.
 
@@ -838,7 +839,9 @@ actionlint lints the GitHub workflows; and fish and Ruby check the syntax of
 their scripts, including fastlane's. It then runs the suites in `bin/tests`
 together, then each Python skill and helper suite under `.agents` on its own
 through unittest, so a suite runs its tests even without a main block. It runs
-every check and suite even after one fails. Keep the existing Swift build
+every check and suite even after one fails, then fails on each Swift file
+that breaks the [line limit](#file-organization), tracked or untracked but not
+ignored, naming it. Keep the existing Swift build
 and test requirements for application changes; documentation-only delivery
 does not require building the Swift app.
 
