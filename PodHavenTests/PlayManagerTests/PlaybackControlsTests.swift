@@ -690,4 +690,26 @@ import Testing
     #expect(avPlayer.timeControlStatus == .paused)
     #expect(avPlayer.playCallCount == 0)
   }
+
+  @Test(
+    "toggle after a selection stopped in preflight plays the paused on-deck episode",
+    arguments: PlayHelpers.PreflightStop.allCases
+  )
+  func toggleAfterPreflightStoppedSelectionPlaysOnDeck(stop: PlayHelpers.PreflightStop)
+    async throws
+  {
+    await playManager.start()
+    let (onDeckEpisode, selectedEpisode) = try await Create.twoPodcastEpisodes()
+    try await playManager.load(onDeckEpisode)
+    try await PlayHelpers.play()
+    try await PlayHelpers.pause()
+    try await PlayHelpers.stoppingInPreflight(stop) {
+      try await playManager.play(selectedEpisode)
+    }
+
+    await playManager.toggle()
+
+    try await PlayHelpers.waitFor(.playing)
+    #expect(sharedState.onDeck?.id == onDeckEpisode.id)
+  }
 }

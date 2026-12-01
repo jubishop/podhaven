@@ -19,6 +19,7 @@ import Testing
     case pausedBefore, pausedDuring, toggledDuring, earlierEndDeclined
   }
   enum PendingPlayback: CaseIterable { case selection, advanceResolving, advanceLoading }
+  enum Selection: CaseIterable { case play, load }
   enum SystemPause: CaseIterable {
     case routeLost, routeLostAfterPlayerPaused, routeLostAfterUnendedInterruption
   }
@@ -258,6 +259,59 @@ import Testing
 
     PlayHelpers.endAudioInterruption(shouldResume: true)
     try await PlayHelpers.waitFor(.playing)
+  }
+
+  @Test(
+    "a selection stopped in preflight leaves the paused on-deck episode paused",
+    arguments: PlayHelpers.PreflightStop.allCases
+  )
+  func preflightStoppedSelectionLeavesOnDeckPaused(stop: PlayHelpers.PreflightStop) async throws {
+    await playManager.start()
+    let (onDeckEpisode, selectedEpisode) = try await Create.twoPodcastEpisodes()
+    try await playManager.load(onDeckEpisode)
+    try await PlayHelpers.play()
+    try await PlayHelpers.pause()
+
+    let result = try await PlayHelpers.stoppingInPreflight(stop) {
+      try await playManager.play(selectedEpisode)
+    }
+    #expect(result == .unavailable)
+    #expect(await playManager.settledOnDeckID == onDeckEpisode.id)
+    let playCount = avPlayer.playCallCount
+
+    try await PlayHelpers.beginAudioInterruption()
+    PlayHelpers.endAudioInterruption(shouldResume: true)
+    try await PlayHelpers.beginAudioInterruption()
+
+    #expect(avPlayer.playCallCount == playCount)
+  }
+
+  @Test(
+    "a selection stopped in preflight keeps the playing on-deck episode resumable",
+    arguments: Selection.allCases,
+    PlayHelpers.PreflightStop.allCases
+  )
+  func preflightStoppedSelectionKeepsOnDeckResumable(
+    selection: Selection,
+    stop: PlayHelpers.PreflightStop
+  ) async throws {
+    await playManager.start()
+    let (onDeckEpisode, selectedEpisode) = try await Create.twoPodcastEpisodes()
+    try await playManager.load(onDeckEpisode)
+    try await PlayHelpers.play()
+
+    try await PlayHelpers.stoppingInPreflight(stop) {
+      switch selection {
+      case .play: _ = try await playManager.play(selectedEpisode)
+      case .load: _ = try await playManager.load(selectedEpisode)
+      }
+    }
+    try await PlayHelpers.beginAudioInterruption()
+    try await PlayHelpers.waitFor(.paused)
+    PlayHelpers.endAudioInterruption(shouldResume: true)
+
+    try await PlayHelpers.waitFor(.playing)
+    #expect(await playManager.settledOnDeckID == onDeckEpisode.id)
   }
 
   @Test("interruption notifications missing their type or options are ignored")

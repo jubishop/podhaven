@@ -228,6 +228,29 @@ enum PlayHelpers {
     return try await task.value
   }
 
+  enum PreflightStop: CaseIterable { case configurationFailed, activationDeferred }
+
+  // Runs an operation whose loads stop before their audio session is ready.
+  @discardableResult
+  static func stoppingInPreflight<T: Sendable>(
+    _ stop: PreflightStop,
+    _ operation: @escaping @Sendable () async throws -> T
+  ) async throws -> T {
+    switch stop {
+    case .configurationFailed:
+      return try await failingAudioSessionConfiguration(operation)
+    case .activationDeferred:
+      audioSession.activationError {
+        $0 = NSError(
+          domain: NSOSStatusErrorDomain,
+          code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue
+        )
+      }
+      defer { audioSession.activationError { $0 = nil } }
+      return try await operation()
+    }
+  }
+
   // Other sleeps can share the backoff duration, so advance until the next
   // configuration attempt runs rather than once per matching sleep.
   private static func advanceAudioSessionBackoff(
