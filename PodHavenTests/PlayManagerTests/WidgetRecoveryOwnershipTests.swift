@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of widget recovery ownership across actor hops", .container)
+@Suite("of widget recovery ownership across actor hops", .container, .timeLimit(.minutes(5)))
 @MainActor struct WidgetRecoveryOwnershipTests {
   enum Command: CaseIterable, Sendable { case pause, play, stop, replace }
 
@@ -155,7 +155,7 @@ import Testing
     }
     defer { release.signal() }
     await sleeper.advanceTime(by: .seconds(10))
-    await entered.wait()
+    try await entered.waitUnlessCancelled()
     try await Self.supersede(manager, command: command, replacement: replacement)
     try await assertNewRequest(command, replacement: replacement)
     release.signal()

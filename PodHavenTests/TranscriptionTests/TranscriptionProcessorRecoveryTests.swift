@@ -7,7 +7,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of TranscriptionProcessor media recovery", .container)
+@Suite("of TranscriptionProcessor media recovery", .container, .timeLimit(.minutes(5)))
 struct TranscriptionProcessorRecoveryTests {
   enum MediaServicesRecoveryTrigger: CaseIterable, Sendable {
     case reset
@@ -16,7 +16,6 @@ struct TranscriptionProcessorRecoveryTests {
 
   @Test(
     "media services restart rebuilds active transcription from its checkpoint",
-    .timeLimit(.minutes(5)),
     arguments: MediaServicesRecoveryTrigger.allCases
   )
   func mediaServicesRestartRebuildsActiveTranscription(
@@ -114,7 +113,7 @@ struct TranscriptionProcessorRecoveryTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await firstConvertedInputConsumed.wait()
+    try await firstConvertedInputConsumed.waitUnlessCancelled()
     switch trigger {
     case .reset:
       notifier.post(AVAudioSession.mediaServicesWereResetNotification)
@@ -209,7 +208,7 @@ struct TranscriptionProcessorRecoveryTests {
       processor.handleScenePhaseChange(to: .background)
     }
 
-    await firstAnalysisStarted.wait()
+    try await firstAnalysisStarted.waitUnlessCancelled()
     notifier.post(AVAudioSession.mediaServicesWereLostNotification)
     try await Wait.until(
       { queue.progress[firstEpisode.id] == nil },
@@ -218,7 +217,7 @@ struct TranscriptionProcessorRecoveryTests {
     #expect(try await processor.reorder([secondEpisode.id, firstEpisode.id]))
 
     notifier.post(AVAudioSession.mediaServicesWereResetNotification)
-    await resumedAnalysisStarted.wait()
+    try await resumedAnalysisStarted.waitUnlessCancelled()
 
     #expect(queue.progress[secondEpisode.id] != nil)
     #expect(queue.progress[firstEpisode.id] == nil)

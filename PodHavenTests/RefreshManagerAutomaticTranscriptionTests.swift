@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of RefreshManager automatic transcription tests", .container)
+@Suite("of RefreshManager automatic transcription tests", .container, .timeLimit(.minutes(5)))
 actor RefreshManagerAutomaticTranscriptionTests {
   @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
@@ -71,7 +71,7 @@ actor RefreshManagerAutomaticTranscriptionTests {
       refreshTask.cancel()
       enqueueRelease.signal()
     }
-    await enqueueStarted.wait()
+    try await enqueueStarted.waitUnlessCancelled()
     refreshTask.cancel()
     enqueueRelease.signal()
     try await refreshTask.value

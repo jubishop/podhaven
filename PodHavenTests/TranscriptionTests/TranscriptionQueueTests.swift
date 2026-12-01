@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of TranscriptionQueue", .container)
+@Suite("of TranscriptionQueue", .container, .timeLimit(.minutes(5)))
 struct TranscriptionQueueTests {
   private let queue = Container.shared.transcriptionQueue()
 
@@ -279,16 +279,14 @@ struct TranscriptionQueueTests {
       projectionObserved(true)
     }
 
-    let enqueueCoordinator = Task {
-      await Self.coordinateWaitingEnqueue(
-        episodeID,
-        in: queue,
-        removalStarted: removalStarted,
-        removalRelease: removalRelease,
-        enqueueReady: enqueueReady,
-        enqueueStarted: enqueueStarted
-      )
-    }
+    async let enqueueCoordination: Void = Self.coordinateWaitingEnqueue(
+      episodeID,
+      in: queue,
+      removalStarted: removalStarted,
+      removalRelease: removalRelease,
+      enqueueReady: enqueueReady,
+      enqueueStarted: enqueueStarted
+    )
 
     switch interruption {
     case .pausing:
@@ -296,7 +294,7 @@ struct TranscriptionQueueTests {
     case .discarding:
       #expect(try await queue.beginDiscarding(episodeID))
     }
-    await enqueueCoordinator.value
+    try await enqueueCoordination
 
     #expect(projectionObservedAtEnqueue() == true)
   }
@@ -309,8 +307,8 @@ struct TranscriptionQueueTests {
     removalRelease: AsyncSemaphore,
     enqueueReady: AsyncSemaphore,
     enqueueStarted: AsyncSemaphore
-  ) async {
-    await removalStarted.wait()
+  ) async throws {
+    try await removalStarted.waitUnlessCancelled()
     let enqueueTask = Task(priority: .high) {
       enqueueReady.signal()
       do {
@@ -321,10 +319,10 @@ struct TranscriptionQueueTests {
         Issue.record("Unexpected enqueue error: \(error)")
       }
     }
-    await enqueueReady.wait()
+    try await enqueueReady.waitUnlessCancelled()
     await Task.yield()
     removalRelease.signal()
-    await enqueueStarted.wait()
+    try await enqueueStarted.waitUnlessCancelled()
     await enqueueTask.value
   }
 

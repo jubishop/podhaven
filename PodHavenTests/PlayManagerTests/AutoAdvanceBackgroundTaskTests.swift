@@ -10,7 +10,7 @@ import UIKit
 
 @testable import PodHaven
 
-@Suite("of automatic advancement background task tests", .container)
+@Suite("of automatic advancement background task tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct AutoAdvanceBackgroundTaskTests {
   enum Exit: CaseIterable { case stopAfterCurrentEpisode, noReplacement, loadFailure }
   enum NewerRequest: CaseIterable { case pause, stop, load, play }
@@ -194,7 +194,7 @@ import UIKit
     defer { finishPhase.signal() }
 
     avPlayer.finishEpisode()
-    await phaseStarted.wait()
+    try await phaseStarted.waitUnlessCancelled()
     let identifier = try autoAdvanceTask()
     switch request {
     case .pause: await playManager.pause()
@@ -237,7 +237,7 @@ import UIKit
     defer { finishPhase.signal() }
 
     avPlayer.finishEpisode()
-    await phaseStarted.wait()
+    try await phaseStarted.waitUnlessCancelled()
     let identifier = try autoAdvanceTask()
     await playManager.pause()
     await playManager.play()

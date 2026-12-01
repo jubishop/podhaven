@@ -10,7 +10,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Media services reset tests", .container)
+@Suite("of Media services reset tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct MediaServicesResetTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
@@ -727,7 +727,7 @@ import Testing
       finishLoading.signal()
     }
 
-    await loadStarted.wait()
+    try await loadStarted.waitUnlessCancelled()
     let initialAVPlayer = avPlayer
     let configureCallCount = audioSession.configureCallCount
 
@@ -792,7 +792,7 @@ import Testing
         recoveryTask.cancel()
         finishLoading.signal()
       }
-      await loadStarted.wait()
+      try await loadStarted.waitUnlessCancelled()
       let recoveryAVPlayer = avPlayer
 
       notifier.continuation(for: AVAudioSession.mediaServicesWereResetNotification)

@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of Queue management tests", .container)
+@Suite("of Queue management tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct QueueManagementTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
@@ -118,7 +118,7 @@ import Testing
       interruptedLoad.cancel()
       finishRestore.signal()
     }
-    await restoreStarted.wait()
+    try await restoreStarted.waitUnlessCancelled()
 
     let replacementRelease = await episodeAssetLoader.waitRespond(
       to: replacementEpisode.episode.mediaURL,

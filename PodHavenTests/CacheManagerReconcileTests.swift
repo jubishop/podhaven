@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of CacheManager stale-download reconciliation", .container)
+@Suite("of CacheManager stale-download reconciliation", .container, .timeLimit(.minutes(5)))
 struct CacheManagerReconcileTests {
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
   @DynamicInjected(\.cacheManager) private var cacheManager
@@ -71,7 +71,7 @@ struct CacheManagerReconcileTests {
     let relaunchedCacheManager = Container.shared.cacheManager()
 
     async let finalization = CacheHelpers.simulateBackgroundFinish(originalTaskID)
-    await assetStarted.wait()
+    try await assetStarted.waitUnlessCancelled()
     #expect(await session.downloadTasks()[id: originalTaskID] == nil)
 
     sharedState.currentEpisodeID = observerBootstrap.id

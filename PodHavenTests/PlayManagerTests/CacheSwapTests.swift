@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("Active stream cache swaps", .container)
+@Suite("Active stream cache swaps", .container, .timeLimit(.minutes(5)))
 @MainActor struct CacheSwapTests {
   enum Trigger: CaseIterable {
     case pause, buffering, seek
@@ -163,11 +163,11 @@ import Testing
       finishLoad.signal()
       finishSeek.signal()
     }
-    await loadStarted.wait()
+    try await loadStarted.waitUnlessCancelled()
     await Container.shared.playManager().pause()
     finishLoad.signal()
     await seek.value
-    await seekStarted.wait()
+    try await seekStarted.waitUnlessCancelled()
 
     #expect(player.current === originalItem)
     #expect(player.currentTime() == .seconds(12))
@@ -199,7 +199,7 @@ import Testing
       seek.cancel()
       finishLoad.signal()
     }
-    await loadStarted.wait()
+    try await loadStarted.waitUnlessCancelled()
 
     try await PlayHelpers.waitFor(seekTime)
     #expect(player.seekRequests.count == originalSeeks)
@@ -229,9 +229,9 @@ import Testing
       finishLoad.signal()
     }
     let firstSkip = Task { await Container.shared.playManager().seekForward(5) }
-    await loadStarted.wait()
+    try await loadStarted.waitUnlessCancelled()
     let secondSkip = Task { await Container.shared.playManager().seekForward(5) }
-    await loadStarted.wait()
+    try await loadStarted.waitUnlessCancelled()
 
     finishLoad.signal()
     finishLoad.signal()

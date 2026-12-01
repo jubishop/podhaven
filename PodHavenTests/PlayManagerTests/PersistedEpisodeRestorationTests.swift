@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of persisted episode restoration tests", .container)
+@Suite("of persisted episode restoration tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct PersistedEpisodeRestorationTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
@@ -109,7 +109,7 @@ import Testing
     }
     let start = Task { await playManager.start() }
     defer { failAsset.signal() }
-    await assetStarted.wait()
+    try await assetStarted.waitUnlessCancelled()
 
     await playManager.play()
     failAsset.signal()

@@ -10,7 +10,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of RefreshManager tests", .container)
+@Suite("of RefreshManager tests", .container, .timeLimit(.minutes(5)))
 actor RefreshManagerTests {
   @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
   @DynamicInjected(\.embeddingProcessor) private var embeddingProcessor
