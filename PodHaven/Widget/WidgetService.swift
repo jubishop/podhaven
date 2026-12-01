@@ -18,6 +18,8 @@ struct WidgetService {
 
   private static let log = Log.as(LogSubsystem.Widget.service)
 
+  fileprivate init() {}
+
   // MARK: - URL Analysis
 
   static func isWidgetURL(_ url: URL) -> Bool {

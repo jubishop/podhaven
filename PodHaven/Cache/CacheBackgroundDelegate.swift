@@ -55,6 +55,8 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
   private let completions = ThreadSafe<[URLSessionConfiguration.ID: @MainActor () -> Void]>([:])
   private let finalizations = ThreadSafe<[URLSessionConfiguration.ID: FinalizationState]>([:])
 
+  fileprivate override init() { super.init() }
+
   // MARK: - Completion Management
 
   func store(id: URLSessionConfiguration.ID, completion: @escaping @MainActor () -> Void) {

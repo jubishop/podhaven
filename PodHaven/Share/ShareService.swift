@@ -22,6 +22,8 @@ struct ShareService {
   private static let log = Log.as(LogSubsystem.ShareService.main)
   static let staleSharedFileAge: Duration = .hours(24)
 
+  fileprivate init() {}
+
   // MARK: - URL Analysis
 
   static func isShareURL(_ url: URL) -> Bool {

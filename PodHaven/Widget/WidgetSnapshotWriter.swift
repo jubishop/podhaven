@@ -52,6 +52,8 @@ final class WidgetSnapshotWriter: Sendable {
   private let heartbeatTask = ThreadSafe<Task<Void, Never>?>(nil)
   private let startOnce = Once()
 
+  fileprivate init() {}
+
   // MARK: - Start
 
   func start() {

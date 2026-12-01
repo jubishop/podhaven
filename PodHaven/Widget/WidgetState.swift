@@ -21,4 +21,6 @@ struct WidgetState: Sendable {
 
   @PersistedThreadSafe("lastWidgetUpgradeRecoveryBuild", store: Container.shared.sharedDefaults())
   var lastUpgradeRecoveryBuild: String? = nil
+
+  fileprivate init() {}
 }

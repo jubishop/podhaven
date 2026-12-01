@@ -18,6 +18,8 @@ struct NotificationService {
 
   private static let log = Log.as(LogSubsystem.NotificationService.main)
 
+  fileprivate init() {}
+
   // MARK: - URL Analysis
 
   static func isNotificationURL(_ url: URL) -> Bool {
