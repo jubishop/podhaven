@@ -8,7 +8,7 @@ struct QueueWidgetView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      OptionalLink(url: URL(string: "podhaven://widget/queue")) {
+      Link(destination: WidgetDeepLink.queue.url) {
         HStack {
           AppIcon.episodes.label("Up Next")
             .fontWeight(.semibold)

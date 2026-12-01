@@ -8,12 +8,9 @@ import Logging
 extension Container {
   var siriCatalogFile: Factory<SiriCatalogFile> {
     Factory(self) {
-      guard
-        let container = FileManager.default.containerURL(
-          forSecurityApplicationGroupIdentifier: AppInfo.appGroupID
-        )
+      guard let url = SiriAppGroupFile.catalog.url
       else { Assert.fatal("Siri app group is unavailable") }
-      return SiriCatalogFile(url: container.appendingPathComponent("siri-media.json"))
+      return SiriCatalogFile(url: url)
     }
     .scope(.cached)
   }

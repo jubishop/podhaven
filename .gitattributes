@@ -1,3 +1,4 @@
 # Xcode owns these files and indents with tabs by design.
 *.pbxproj -whitespace
-PodHaven/Info.plist whitespace=trailing-space
+# Xcode writes property lists with tab indentation.
+*.plist whitespace=trailing-space

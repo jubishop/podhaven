@@ -6,9 +6,7 @@ import Foundation
 
 enum ShareHelpers {
   static func shareURL(with url: URL) -> URL {
-    var components = URLComponents(string: "podhaven://share")!
-    components.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
-    return components.url!
+    ShareExtensionContract.url(scheme: "podhaven", sharing: url)!
   }
 
   static func itunesPodcastURL(for itunesID: String, withTitle title: String) -> URL {

@@ -16,7 +16,7 @@ struct SiriResolutionDiagnosticsTests {
     let file = Container.shared.siriCatalogFile()
     let journal = SiriResolutionJournal(
       url: file.url.deletingLastPathComponent()
-        .appendingPathComponent("siri-extension-resolutions.json"),
+        .appendingPathComponent(SiriAppGroupFile.extensionResolutions.rawValue),
       sessionID: "extension-session",
       version: "1",
       build: "extension-build",
@@ -226,7 +226,7 @@ struct SiriResolutionDiagnosticsTests {
     let file = Container.shared.siriCatalogFile()
     let journal = SiriResolutionJournal(
       url: file.url.deletingLastPathComponent()
-        .appendingPathComponent("siri-extension-resolutions.json"),
+        .appendingPathComponent(SiriAppGroupFile.extensionResolutions.rawValue),
       sessionID: "extension-session",
       version: "1",
       build: "extension-build",

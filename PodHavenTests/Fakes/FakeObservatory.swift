@@ -23,9 +23,9 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     [@Sendable () -> AsyncValueObservation<ScoringContextInputs>]
   >([])
 
-  // Same shape as `scoringContextInputsScript` but for podcastEpisodeWithTags.
-  let podcastEpisodeWithTagsScript = ThreadSafe<
-    [@Sendable (Episode.ID) -> AsyncValueObservation<PodcastEpisodeWithTags?>]
+  // Same shape as `scoringContextInputsScript` but for podcastEpisodeDetail.
+  let podcastEpisodeDetailScript = ThreadSafe<
+    [@Sendable (Episode.ID) -> AsyncValueObservation<PodcastEpisodeDetailWithTags?>]
   >([])
 
   let transcriptionCheckpointScript = ThreadSafe<
@@ -315,20 +315,20 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     return observatory.podcastSeriesDetail(podcastID)
   }
 
-  func podcastEpisodeWithTags(_ episodeID: Episode.ID)
-    -> SettledPlaybackObservation<PodcastEpisodeWithTags?>
+  func podcastEpisodeDetail(_ episodeID: Episode.ID)
+    -> SettledPlaybackObservation<PodcastEpisodeDetailWithTags?>
   {
-    recordCall(methodName: "podcastEpisodeWithTags", parameters: episodeID)
-    var script = podcastEpisodeWithTagsScript()
+    recordCall(methodName: "podcastEpisodeDetail", parameters: episodeID)
+    var script = podcastEpisodeDetailScript()
     if let next = script.first {
       script.removeFirst()
-      podcastEpisodeWithTagsScript(script)
+      podcastEpisodeDetailScript(script)
       return SettledPlaybackObservation(observe: { next(episodeID) }, refreshes: { [] })
     }
-    return observatory.podcastEpisodeWithTags(episodeID)
+    return observatory.podcastEpisodeDetail(episodeID)
   }
 
-  func transcript(_ episodeID: Episode.ID) -> AsyncValueObservation<Transcript?> {
+  func transcript(_ episodeID: Episode.ID) -> AsyncValueObservation<EpisodeTranscript?> {
     recordCall(methodName: "transcript", parameters: episodeID)
     return observatory.transcript(episodeID)
   }

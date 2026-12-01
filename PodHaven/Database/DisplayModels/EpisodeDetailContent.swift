@@ -26,7 +26,7 @@ struct EpisodeDetailContent:
   let podcastTitle: String
   let description: String?
   let queueDate: Date?
-  let loaded: DisplayedEpisode?
+  let isLoaded: Bool
 
   var id: MediaGUID { mediaGUID }
 
@@ -49,10 +49,10 @@ struct EpisodeDetailContent:
     podcastTitle = listed.podcastTitle
     description = listed.description
     queueDate = listed.queueDate
-    loaded = nil
+    isLoaded = false
   }
 
-  init(loaded displayed: DisplayedEpisode) {
+  init(loaded displayed: some EpisodeDisplayable) {
     episodeID = displayed.episodeID
     mediaGUID = displayed.mediaGUID
     feedURL = displayed.feedURL
@@ -71,6 +71,6 @@ struct EpisodeDetailContent:
     podcastTitle = displayed.podcastTitle
     description = displayed.description
     queueDate = displayed.queueDate
-    loaded = displayed
+    isLoaded = true
   }
 }

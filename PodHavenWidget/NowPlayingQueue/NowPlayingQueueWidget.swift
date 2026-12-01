@@ -1,6 +1,5 @@
 // Copyright Justin Bishop, 2026
 
-import FactoryKit
 import Logging
 import SwiftUI
 import WidgetKit
@@ -24,19 +23,7 @@ struct NowPlayingQueueProvider: TimelineProvider {
     in context: Context,
     completion: @escaping (Timeline<NowPlayingQueueEntry>) -> Void
   ) {
-    do {
-      let acknowledgment = try WidgetInfo.recordExtensionTimelineRequest()
-      Self.log.debug(
-        """
-        getTimeline called (family=\(context.family), \
-        extensionBuild=\(acknowledgment.buildNumber), \
-        timelineRequestAt=\(acknowledgment.timelineRequestAt))
-        """
-      )
-    } catch {
-      Self.log.caughtError("getTimeline: failed to persist extension acknowledgment", error)
-      Self.log.debug("getTimeline called (family=\(context.family))")
-    }
+    recordTimelineRequest(in: context, log: Self.log)
     let entry = makeEntry()
     var entries = [entry]
 
@@ -64,55 +51,47 @@ struct NowPlayingQueueProvider: TimelineProvider {
   }
 
   private func makeEntry() -> NowPlayingQueueEntry {
-    let state = Container.shared.widgetState()
-    state.$playbackStatus.refresh()
-    state.$skipForwardInterval.refresh()
-    state.$skipBackwardInterval.refresh()
-    let playbackStatus = state.playbackStatus
+    let source = NowPlayingSource.read()
     let queueItems = readQueue()
-
-    if let loadingTitle = playbackStatus.loadingTitle {
+    switch source.content {
+    case .loading(let loadingTitle):
       Self.log.debug("makeEntry: loading \(loadingTitle)")
       return NowPlayingQueueEntry(
         date: Date(),
         episodeTitle: loadingTitle,
-        playbackStatus: playbackStatus,
+        playbackStatus: source.playbackStatus,
         artwork: nil,
         skipForwardInterval: 0,
         skipBackwardInterval: 0,
         queueItems: queueItems
       )
-    }
 
-    guard
-      let snapshot = WidgetSnapshotReader.readNowPlaying(),
-      let nowPlaying = snapshot.nowPlaying
-    else {
+    case .unavailable:
       Self.log.debug("makeEntry: no now-playing snapshot, rendering placeholder header")
       return NowPlayingQueueEntry(
         date: Date(),
         episodeTitle: "",
         playbackStatus: .stopped,
         artwork: nil,
-        skipForwardInterval: state.skipForwardInterval,
-        skipBackwardInterval: state.skipBackwardInterval,
+        skipForwardInterval: source.skipForwardInterval,
+        skipBackwardInterval: source.skipBackwardInterval,
+        queueItems: queueItems
+      )
+
+    case .nowPlaying(let nowPlaying):
+      Self.log.debug(
+        "makeEntry: \(nowPlaying.episodeTitle) (\(source.playbackStatus)), queue=\(queueItems.count)"
+      )
+      return NowPlayingQueueEntry(
+        date: Date(),
+        episodeTitle: nowPlaying.episodeTitle,
+        playbackStatus: source.playbackStatus,
+        artwork: WidgetSnapshotReader.decodeArtwork(from: nowPlaying.artworkBase64),
+        skipForwardInterval: source.skipForwardInterval,
+        skipBackwardInterval: source.skipBackwardInterval,
         queueItems: queueItems
       )
     }
-
-    Self.log.debug(
-      "makeEntry: \(nowPlaying.episodeTitle) (\(playbackStatus)), queue=\(queueItems.count)"
-    )
-
-    return NowPlayingQueueEntry(
-      date: Date(),
-      episodeTitle: nowPlaying.episodeTitle,
-      playbackStatus: playbackStatus,
-      artwork: WidgetSnapshotReader.decodeArtwork(from: nowPlaying.artworkBase64),
-      skipForwardInterval: state.skipForwardInterval,
-      skipBackwardInterval: state.skipBackwardInterval,
-      queueItems: queueItems
-    )
   }
 
   private func readQueue() -> [QueueEntry.QueueEntryItem] {
@@ -131,7 +110,7 @@ struct NowPlayingQueueWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: kind, provider: NowPlayingQueueProvider()) { entry in
       NowPlayingQueueWidgetView(entry: entry)
-        .widgetURL(URL(string: "podhaven://widget/queue"))
+        .widgetURL(WidgetDeepLink.queue.url)
         .containerBackground(.fill.tertiary, for: .widget)
     }
     .configurationDisplayName("Now Playing & Up Next")

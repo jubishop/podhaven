@@ -738,6 +738,7 @@
 				SWIFT_STRICT_MEMORY_SAFETY = YES;
 				SWIFT_UPCOMING_FEATURE_INFER_ISOLATED_CONFORMANCES = YES;
 				SWIFT_VERSION = 6.0;
+				URL_SCHEME = "podhaven-dev";
 			};
 			name = Development;
 		};
@@ -790,7 +791,6 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				URL_SCHEME = "podhaven-dev";
 			};
 			name = Development;
 		};
@@ -1106,6 +1106,7 @@
 				SWIFT_STRICT_MEMORY_SAFETY = YES;
 				SWIFT_UPCOMING_FEATURE_INFER_ISOLATED_CONFORMANCES = YES;
 				SWIFT_VERSION = 6.0;
+				URL_SCHEME = "podhaven-debug";
 			};
 			name = Debug;
 		};
@@ -1173,6 +1174,7 @@
 				SWIFT_STRICT_MEMORY_SAFETY = YES;
 				SWIFT_UPCOMING_FEATURE_INFER_ISOLATED_CONFORMANCES = YES;
 				SWIFT_VERSION = 6.0;
+				URL_SCHEME = podhaven;
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -1226,7 +1228,6 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				URL_SCHEME = "podhaven-debug";
 			};
 			name = Debug;
 		};
@@ -1279,7 +1280,6 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				URL_SCHEME = podhaven;
 			};
 			name = Release;
 		};
