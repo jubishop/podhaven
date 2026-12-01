@@ -9,12 +9,17 @@ import Testing
 
 extension Container: @retroactive AutoRegistering {
   public func autoRegister() {
+    // The container stores these registrations, so they capture it unowned: a strong capture
+    // would keep each test's container, and everything it caches, alive until the test process
+    // exits. A closure a registration returns can outlive the container, so it captures the
+    // fakes it needs instead.
+
     // Debug circular-dependency checks hold one process-wide lock across every resolution,
     // serializing concurrent tests behind each other's dependency construction.
     manager.circularDependencyTesting = false
     LogCapture.installOnce()
     // Production's scope governs, so tests see whether the logger is read again after start.
-    sentryLogger.context(.test) { self.fakeSentrySDK().logger }
+    sentryLogger.context(.test) { [unowned self] in self.fakeSentrySDK().logger }
     appHangTracking.context(.test) { FakeAppHangTracking() }.scope(.cached)
     siriDiagnosticCapture.context(.test) { { _ in } }
     metricKitCrashCapture.context(.test) { { _, _ in } }
@@ -39,13 +44,14 @@ extension Container: @retroactive AutoRegistering {
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
 
     appDB.context(.test) { TestDatabase.make() }.scope(.cached)
-    repo.context(.test) { FakeRepo(self.makeRepo()) }.scope(.cached)
-    recommendationRepo.context(.test) {
+    repo.context(.test) { [unowned self] in FakeRepo(self.makeRepo()) }.scope(.cached)
+    recommendationRepo.context(.test) { [unowned self] in
       FakeRecommendationRepo(self.makeRecommendationRepo())
     }
     .scope(.cached)
-    queue.context(.test) { FakeQueue(self.makeQueue()) }.scope(.cached)
-    observatory.context(.test) { FakeObservatory(self.makeObservatory()) }.scope(.cached)
+    queue.context(.test) { [unowned self] in FakeQueue(self.makeQueue()) }.scope(.cached)
+    observatory.context(.test) { [unowned self] in FakeObservatory(self.makeObservatory()) }
+      .scope(.cached)
 
     // A request that no test configured fails the test instead of quietly succeeding.
     let unconfiguredRequest: FakeDataFetchable.DataHandler = { url in
@@ -63,10 +69,11 @@ extension Container: @retroactive AutoRegistering {
     }
     .scope(.cached)
 
-    notifications.context(.test) {
-      { name in self.notifier().stream(for: name) }
+    notifications.context(.test) { [unowned self] in
+      let notifier = self.notifier()
+      return { name in notifier.stream(for: name) }
     }
-    notificationObserver.context(.test) { self.notifier() }.scope(.cached)
+    notificationObserver.context(.test) { [unowned self] in self.notifier() }.scope(.cached)
 
     mpRemoteCommandCenter.context(.test) { FakeMPRemoteCommandCenter() }.scope(.cached)
     mpNowPlayingInfoCenter.context(.test) { FakeMPNowPlayingInfoCenter() }.scope(.cached)
@@ -85,26 +92,33 @@ extension Container: @retroactive AutoRegistering {
       MainActor.assumeIsolated { FakeAVPlayer() }
     }
     .scope(.cached)
-    loadEpisodeAsset.context(.test) { self.fakeEpisodeAssetLoader().loadEpisodeAsset }
-    audioSession.context(.test) { self.fakeAudioSession() }
+    loadEpisodeAsset.context(.test) { [unowned self] in
+      self.fakeEpisodeAssetLoader().loadEpisodeAsset
+    }
+    audioSession.context(.test) { [unowned self] in self.fakeAudioSession() }
 
     nlContextualEmbedding.context(.test) { FakeEmbeddable() }.scope(.cached)
 
     sleeper.context(.test) { FakeSleeper() }.scope(.cached)
 
-    continuousClockNow.context(.test) { { self.fakeContinuousClock().now } }
-      .scope(.cached)
+    continuousClockNow.context(.test) { [unowned self] in
+      let clock = self.fakeContinuousClock()
+      return { clock.now }
+    }
+    .scope(.cached)
 
     processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
 
-    dateProvider.context(.test) { self.fakeDate() }.scope(.cached)
+    dateProvider.context(.test) { [unowned self] in self.fakeDate() }.scope(.cached)
 
     userNotificationCenter.context(.test) { FakeUserNotificationCenter() }.scope(.cached)
 
     fileManager.context(.test) { FakeFileManager() }.scope(.cached)
 
-    submitSentryFeedback.context(.test) { self.fakeSentryFeedbackCapture().submit }
-      .scope(.cached)
+    submitSentryFeedback.context(.test) { [unowned self] in
+      self.fakeSentryFeedbackCapture().submit
+    }
+    .scope(.cached)
 
     controlCenter.context(.test) { FakeControlCenter() }.scope(.cached)
 
@@ -128,7 +142,8 @@ extension Container: @retroactive AutoRegistering {
 
     networkPathMonitor.context(.test) { FakeNetworkPathMonitor() }.scope(.cached)
 
-    audioFileProvider.context(.test) { self.fakeAudioFileProvider() }.scope(.cached)
+    audioFileProvider.context(.test) { [unowned self] in self.fakeAudioFileProvider() }
+      .scope(.cached)
 
     audioFileHasher.context(.test) { FakeAudioFileHasher() }.scope(.cached)
 
@@ -136,7 +151,7 @@ extension Container: @retroactive AutoRegistering {
     taskPriority.context(.test) { { _ in nil } }
 
     // Nuke's default memory cache is process-wide and would serve images across tests.
-    imagePipeline.context(.test) {
+    imagePipeline.context(.test) { [unowned self] in
       var configuration = ImagePipeline.Configuration(dataLoader: self.fakeDataLoader())
       configuration.imageCache = ImageCache()
       return ImagePipeline(configuration: configuration)

@@ -293,7 +293,7 @@ class TagsTests {
       observatory.listablePodcastEpisodes(
         filter: Episode.Columns.id == episodeID
       )
-    Task {
+    let task = Task {
       do {
         for try await _ in observation {
           await updateCount.increment()
@@ -302,6 +302,7 @@ class TagsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     try await updateCount.wait(for: 1)
     try await repo.addTag(tag.id, to: episodeID)
