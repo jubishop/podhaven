@@ -634,7 +634,8 @@ def main():
     mode.add_argument("--verify", action="store_true", help="Verify existing clean full evidence without running tests.")
     mode.add_argument("--preflight", action="store_true",
                       help="Check the toolchain and prepare this checkout's Xcode packages without running tests.")
-    parser.add_argument("--revision", help="Require this exact commit for --ensure or --verify.")
+    parser.add_argument("--revision", help="Require this commit, such as a full or abbreviated hash, "
+                                           "for --ensure or --verify.")
     args = parser.parse_args()
     if args.revision and not (args.ensure or args.verify):
         parser.error("--revision requires --ensure or --verify")
@@ -666,8 +667,14 @@ def main():
                                    + ", ".join(report["checkout"]["unchecked_paths"]))
             if report["checkout"]["status"]:
                 raise RuntimeError("Release validation requires a fully clean working tree. Commit your changes first.")
-            if args.revision and report["checkout"]["revision"] != args.revision:
-                raise RuntimeError("Checkout revision changed; restart the release from the intended commit")
+            if args.revision:
+                resolved = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "--end-of-options",
+                                           f"{args.revision}^{{commit}}"],
+                                          cwd=ROOT, env=TEST_ENVIRONMENT, capture_output=True, text=True)
+                if resolved.returncode:
+                    raise RuntimeError(f"--revision {args.revision} does not name a commit in this repository")
+                if resolved.stdout.strip() != report["checkout"]["revision"]:
+                    raise RuntimeError("Checkout revision changed; restart the release from the intended commit")
             evidence = reusable_evidence(report)
             if evidence:
                 print(f"Verified full local test evidence: {evidence}", flush=True)
