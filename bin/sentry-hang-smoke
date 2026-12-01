@@ -20,6 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = "com.artisanalsoftware.PodHaven.hangsmoke"
 RETAINED_RUNS = 3
 RUN_NAME = re.compile(r"[0-9a-f]{32}")
+# The probe's foregroundHangSeconds, in milliseconds.
+FOREGROUND_HANG_MS = 20_000
+LOOP_DETECTED = "Layout feedback loop detected"
+LOOP_FIELDS = ("layoutLoop.role", "layoutLoop.tab", "layoutLoop.stackDepth", "layoutLoop.changes",
+               "layoutLoop.elapsedMs", "layoutLoop.geometries")
 
 
 def prepare(output, *, bundle=BUNDLE, integration="sentry-hang"):
@@ -85,6 +90,31 @@ def source_state():
             "gitCommitHash": command("git", "rev-parse", "--short", "HEAD"),
             "cleanCheckout": not command("git", "status", "--porcelain"),
             "sourceDiffSHA256": digest.hexdigest()}
+
+
+def logged_loops(session, timeout=60):
+    """Poll Sentry Logs for the session's layout-loop detection records."""
+    fields = [argument for field in (*LOOP_FIELDS, "observed_timestamp") for argument in ("--field", field)]
+    deadline = time.monotonic() + timeout
+    while True:
+        rows = json.loads(command("sentry", "explore", "artisanal-software/podhaven", "--dataset", "logs",
+                                  "--query", f'logSessionID:{session} message:"{LOOP_DETECTED}"', *fields,
+                                  "--period", "1h", "--fresh", "--json"))["data"]
+        if rows or time.monotonic() > deadline:
+            return rows
+        time.sleep(5)
+
+
+def verify_loop_delivery(logged, detection, hang):
+    """Check that Sentry Logs received the detection record's fields while the main thread stayed blocked."""
+    assert len(logged) == 1, f"Expected one Sentry log of the layout-loop detection, found {len(logged)}"
+    assert {key: logged[0].get(key) for key in LOOP_FIELDS} == \
+        {key: detection["metadata"][key] for key in LOOP_FIELDS}, "Sentry log lacks the detection's fields"
+    observed = int(logged[0]["observed_timestamp"]) // 1_000_000
+    started, completed = hang[0]["timestamp"], hang[-1]["timestamp"]
+    assert detection["timestamp"] <= started < observed < completed, \
+        "Sentry did not receive the layout-loop log while the main thread stayed blocked"
+    return {"msAfterHangStart": observed - started, "msBeforeHangEnd": completed - observed}
 
 
 def main():
@@ -173,7 +203,8 @@ def main():
         records = [row for row in records if row["sessionID"] == session]
         assert any(run in row["message"] for row in records), "Missing current-session run marker"
         assert any("Tab changed" in row["message"] for row in records), "Missing pre-hang navigation"
-        loops = [row["metadata"] for row in records if row["message"] == "Layout feedback loop detected"]
+        detections = [row for row in records if row["message"] == LOOP_DETECTED]
+        loops = [row["metadata"] for row in detections]
         loop_ends = [row["metadata"] for row in records if row["message"] == "Layout feedback loop ended"]
         assert len(loops) == 1 and loops[0]["layoutLoop.role"] == "root", "Missing NavStack layout-loop record"
         assert len(set(loops[0]["layoutLoop.geometries"].split(" | "))) == 2, "Missing alternating geometries"
@@ -192,7 +223,7 @@ def main():
         detail = [rows for rows in by_id.values() if rows[0]["operationKind"] == "detail.filterRefresh"
                   and [row["operationState"] for row in rows] == ["started", "completed"]]
         assert pending and foreground and detail, "Missing pending/background or completed/foreground timeline"
-        assert float(foreground[0][-1]["elapsedMs"]) >= 4000, "Controlled persistence hang not visible"
+        assert float(foreground[0][-1]["elapsedMs"]) >= FOREGROUND_HANG_MS, "Controlled persistence hang not visible"
         assert float(detail[0][-1]["uptime"]) <= float(foreground[0][0]["uptime"])
         assert all(row["gitCommitHash"] == source["gitCommitHash"] for row in records)
         tags = {tag["key"]: tag["value"] for tag in event["tags"]}
@@ -210,10 +241,15 @@ def main():
         assert logged == ["launched", "activated", "contentAppeared"], "Missing activation milestones in recent log"
         assert float(pending[0][0]["uptime"]) <= float(foreground[0][0]["uptime"])
         assert sum(item["bytes"] for item in result.values()) <= 160 * 1024
+        loop_logs = logged_loops(session)
+        (evidence / "layout-loop-logs.json").write_text(json.dumps(loop_logs, indent=2) + "\n")
+        hang = [row for row in records if row.get("metadata", {}).get("operationID") == foreground[0][0]["operationID"]]
+        delivery = verify_loop_delivery(loop_logs, detections[0], hang)
         result["timeline"] = {"pendingBackgroundWrites": len(pending), "completedForegroundWrites": len(foreground),
                               "completedDetailPhases": len(detail), "sessionMatchesEvent": True,
                               "activationMilestones": len(milestones),
-                              "layoutLoopChanges": int(loop_ends[0]["layoutLoop.changes"])}
+                              "layoutLoopChanges": int(loop_ends[0]["layoutLoop.changes"]),
+                              "layoutLoopSentryLog": delivery}
         assert source_state() == source, "Checkout changed during the probe"
         result.update(run=run, eventID=event_id, **source)
         (evidence / "verification.json").write_text(json.dumps(result, indent=2) + "\n")
