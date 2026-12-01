@@ -47,7 +47,7 @@ actor ObservatoryQueueTests {
 
     let updateCount = Counter()
 
-    Task {
+    let task = Task {
       do {
         for try await queuedEpisodes in observatory.queuedPodcastEpisodes() {
           await updateCount(queuedEpisodes.count)
@@ -56,6 +56,7 @@ actor ObservatoryQueueTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     try await queue.unshift(episode1.id)
     try await updateCount.wait(for: 1)

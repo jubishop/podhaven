@@ -178,7 +178,7 @@ class SmartListRepoTests {
 
     let count = Counter()
     let observation = observatory.smartLists()
-    Task {
+    let task = Task {
       do {
         for try await _ in observation {
           await count.increment()
@@ -187,6 +187,7 @@ class SmartListRepoTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     try await count.wait(for: 1)  // initial empty snapshot
     let list = try await smartListRepo.insert(

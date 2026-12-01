@@ -197,7 +197,7 @@ actor ObservatoryScoringContextInputsTests {
 
     let podcastID = podcast.id
     let cadence = ThreadSafe<FreshnessCadence?>(nil)
-    Task {
+    let task = Task {
       do {
         for try await inputs in scoringContextInputs() {
           cadence(inputs.freshnessCadences[podcastID])
@@ -206,6 +206,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await Wait.until(
       { cadence() == .weekly },
       { "Expected initial inferred .weekly, got \(String(describing: cadence()))" }
@@ -298,7 +299,7 @@ actor ObservatoryScoringContextInputsTests {
     let played = try await upsertEpisode(podcast: podcast, title: "Played")
 
     let emissionCount = Counter()
-    Task {
+    let task = Task {
       do {
         for try await _ in scoringContextInputs() {
           await emissionCount.increment()
@@ -307,6 +308,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await emissionCount.wait(for: 1)
 
     // Each updatePlayback writes currentTime, maxPlaybackTime, lastPlayedDate,
@@ -339,7 +341,7 @@ actor ObservatoryScoringContextInputsTests {
     let played = try await upsertEpisode(podcast: podcast, title: "Played")
 
     let emissionCount = Counter()
-    Task {
+    let task = Task {
       do {
         for try await _ in observatory.embeddingWorkSignal() {
           await emissionCount.increment()
@@ -348,6 +350,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await emissionCount.wait(for: 1)
 
     // The signal tracks only MAX(contentUpdatedAt); playback writes touch
@@ -377,7 +380,7 @@ actor ObservatoryScoringContextInputsTests {
     let podcast = try await insertPodcast()
 
     let emissionCount = Counter()
-    Task {
+    let task = Task {
       do {
         for try await _ in observatory.embeddingWorkSignal() {
           await emissionCount.increment()
@@ -386,6 +389,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     // First emission has no episodes, so latestEpisodeContentUpdate is nil.
     try await emissionCount.wait(for: 1)
 
@@ -459,7 +463,7 @@ actor ObservatoryScoringContextInputsTests {
     try await upsertEmbedding(for: candidate, revision: Self.embeddingRevision + 1)
 
     let embeddingCount = Counter(initialValue: -1)
-    Task {
+    let task = Task {
       do {
         for try await inputs in scoringContextInputs() {
           await embeddingCount(inputs.currentRecipeEmbeddingCount)
@@ -468,6 +472,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await embeddingCount.wait(for: 0)
 
     try await upsertEmbedding(for: candidate)
@@ -482,7 +487,7 @@ actor ObservatoryScoringContextInputsTests {
     try await upsertEmbedding(for: candidate, recipeVersion: EmbeddingService.recipeVersion - 1)
 
     let embeddingCount = Counter(initialValue: -1)
-    Task {
+    let task = Task {
       do {
         for try await inputs in scoringContextInputs() {
           await embeddingCount(inputs.currentRecipeEmbeddingCount)
@@ -491,6 +496,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await embeddingCount.wait(for: 0)
 
     try await upsertEmbedding(for: candidate)
@@ -504,7 +510,7 @@ actor ObservatoryScoringContextInputsTests {
     let episode = try await upsertEpisode(podcast: podcast, title: "Eventually liked")
 
     let signalCount = Counter()
-    Task {
+    let task = Task {
       do {
         for try await inputs in scoringContextInputs() {
           await signalCount(inputs.ratedSignals.count)
@@ -513,6 +519,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await Wait.until(
       { await signalCount.value == 0 },
       { "Expected initial empty emission" }
@@ -532,7 +539,7 @@ actor ObservatoryScoringContextInputsTests {
     let episode = try await upsertEpisode(podcast: podcast, title: "Loved", rating: .loved)
 
     let embeddingCount = Counter()
-    Task {
+    let task = Task {
       do {
         for try await inputs in scoringContextInputs() {
           await embeddingCount(inputs.signalEmbeddings.count)
@@ -541,6 +548,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await Wait.until(
       { await embeddingCount.value == 0 },
       { "Expected initial emission with no embeddings" }
@@ -566,7 +574,7 @@ actor ObservatoryScoringContextInputsTests {
     try await upsertEmbedding(for: rated)
 
     let emissionCount = Counter()
-    Task {
+    let task = Task {
       do {
         for try await _ in scoringContextInputs() {
           await emissionCount.increment()
@@ -575,6 +583,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await emissionCount.wait(for: 1)
 
     let partial = try await upsertEpisode(podcast: podcast, title: "Played")
@@ -595,7 +604,7 @@ actor ObservatoryScoringContextInputsTests {
     let episode = try await upsertEpisode(podcast: podcast, title: "Loved", rating: .loved)
 
     let signalCount = Counter()
-    Task {
+    let task = Task {
       do {
         for try await inputs in scoringContextInputs() {
           await signalCount(inputs.ratedSignals.count)
@@ -604,6 +613,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await Wait.until(
       { await signalCount.value == 1 },
       { "Expected initial emission with one signal" }
@@ -624,7 +634,7 @@ actor ObservatoryScoringContextInputsTests {
     try await upsertEmbedding(for: episode)
 
     let embeddingCount = Counter()
-    Task {
+    let task = Task {
       do {
         for try await inputs in scoringContextInputs() {
           await embeddingCount(inputs.signalEmbeddings.count)
@@ -633,6 +643,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await Wait.until(
       { await embeddingCount.value == 1 },
       { "Expected initial emission with one embedding" }
@@ -675,7 +686,7 @@ actor ObservatoryScoringContextInputsTests {
     let autoEpisodeB1 = try await upsertEpisode(podcast: autoPodcastB, title: "B1")
 
     let emissionCount = Counter()
-    Task {
+    let task = Task {
       do {
         for try await _ in scoringContextInputs() {
           await emissionCount.increment()
@@ -684,6 +695,7 @@ actor ObservatoryScoringContextInputsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await emissionCount.wait(for: 1)
 
     // Episode columns the scoring context's GRDB observation never reads

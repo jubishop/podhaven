@@ -176,7 +176,7 @@ actor PodcastsTests {
     let observedPodcasts = ActorContainer<[Podcast]>()
 
     // Start observing before any podcasts exist
-    Task {
+    let task = Task {
       do {
         for try await podcasts in observatory.podcasts([feedURL1, feedURL2]) {
           await observedPodcasts.set(podcasts)
@@ -185,6 +185,7 @@ actor PodcastsTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     // Step 1: Wait for initial empty observation
     try await observedPodcasts.waitForEqual(to: [])

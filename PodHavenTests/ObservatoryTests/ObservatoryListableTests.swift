@@ -98,7 +98,7 @@ actor ObservatoryListableTests {
 
     let updateCount = Counter()
 
-    Task {
+    let task = Task {
       do {
         let observation: SettledPlaybackObservation<[ListablePodcastEpisode]> =
           observatory.listablePodcastEpisodes(
@@ -111,6 +111,7 @@ actor ObservatoryListableTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     // Wait for initial emission
     try await updateCount.wait(for: 1)
@@ -143,7 +144,7 @@ actor ObservatoryListableTests {
 
     let updateCount = Counter()
 
-    Task {
+    let task = Task {
       do {
         let observation: SettledPlaybackObservation<[ListablePodcastEpisode]> =
           observatory.listablePodcastEpisodes(
@@ -156,6 +157,7 @@ actor ObservatoryListableTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     // Wait for initial emission
     try await updateCount.wait(for: 1)
@@ -226,7 +228,7 @@ actor ObservatoryListableTests {
 
     let updateCount = Counter()
 
-    Task {
+    let task = Task {
       do {
         let observation: AsyncValueObservation<[PodcastWithEpisodeMetadata<ListablePodcast>]> =
           observatory.listablePodcastsWithEpisodeMetadata()
@@ -237,6 +239,7 @@ actor ObservatoryListableTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     // Wait for initial emission
     try await updateCount.wait(for: 1)
@@ -268,7 +271,7 @@ actor ObservatoryListableTests {
 
     let updateCount = Counter()
 
-    Task {
+    let task = Task {
       do {
         let observation: AsyncValueObservation<[PodcastWithEpisodeMetadata<ListablePodcast>]> =
           observatory.listablePodcastsWithEpisodeMetadata()
@@ -279,6 +282,7 @@ actor ObservatoryListableTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     // Wait for initial emission
     try await updateCount.wait(for: 1)

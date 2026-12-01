@@ -49,10 +49,12 @@ actor ObservatoryCandidateEpisodesTests {
     ])
   }
 
-  private func observeCandidateIDs() -> ThreadSafe<Set<Episode.ID>?> {
+  private func observeCandidateIDs() -> (
+    candidateIDs: ThreadSafe<Set<Episode.ID>?>, task: Task<Void, Never>
+  ) {
     let candidateIDs = ThreadSafe<Set<Episode.ID>?>(nil)
     let observation = observatory.embeddedCandidateEpisodes(filter: Episode.candidate)
-    Task {
+    let task = Task {
       do {
         for try await candidates in observation {
           candidateIDs(Set(candidates.map(\.id)))
@@ -61,7 +63,7 @@ actor ObservatoryCandidateEpisodesTests {
         Issue.record(error)
       }
     }
-    return candidateIDs
+    return (candidateIDs, task)
   }
 
   // MARK: - Playback Ticks
@@ -86,7 +88,7 @@ actor ObservatoryCandidateEpisodesTests {
     let fetches = ThreadSafe<Int>(0)
     let emissions = Counter()
     let reader = appDB.reader
-    Task {
+    let task = Task {
       do {
         let observation = reader.observe { db -> [CandidateEpisode] in
           fetches { $0 += 1 }
@@ -103,6 +105,7 @@ actor ObservatoryCandidateEpisodesTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await emissions.wait(for: 1)
 
     for second in stride(from: 3, through: 30, by: 3) {
@@ -137,7 +140,7 @@ actor ObservatoryCandidateEpisodesTests {
 
     let emissions = Counter()
     let observation = observatory.embeddedCandidateEpisodes(filter: Episode.candidate)
-    Task {
+    let task = Task {
       do {
         for try await _ in observation {
           await emissions.increment()
@@ -146,6 +149,7 @@ actor ObservatoryCandidateEpisodesTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
     try await emissions.wait(for: 1)
 
     for second in stride(from: 3, through: 30, by: 3) {
@@ -169,7 +173,8 @@ actor ObservatoryCandidateEpisodesTests {
     let played = try await createPodcastEpisode()
     try await insertEmbedding(for: played.episode.id)
 
-    let candidateIDs = observeCandidateIDs()
+    let (candidateIDs, task) = observeCandidateIDs()
+    defer { task.cancel() }
     try await Wait.until(
       { candidateIDs() == Set([played.episode.id]) },
       { "Expected initial candidate emission, got \(String(describing: candidateIDs()))" }
@@ -201,7 +206,8 @@ actor ObservatoryCandidateEpisodesTests {
     try await insertEmbedding(for: queued.episode.id)
     let both = Set([rated.episode.id, queued.episode.id])
 
-    let candidateIDs = observeCandidateIDs()
+    let (candidateIDs, task) = observeCandidateIDs()
+    defer { task.cancel() }
     try await Wait.until(
       { candidateIDs() == both },
       { "Expected initial candidate emission, got \(String(describing: candidateIDs()))" }
@@ -233,7 +239,8 @@ actor ObservatoryCandidateEpisodesTests {
     try await insertEmbedding(for: embedded.episode.id)
     let unembedded = try await createPodcastEpisode()
 
-    let candidateIDs = observeCandidateIDs()
+    let (candidateIDs, task) = observeCandidateIDs()
+    defer { task.cancel() }
     try await Wait.until(
       { candidateIDs() == Set([embedded.episode.id]) },
       { "Expected initial candidate emission, got \(String(describing: candidateIDs()))" }

@@ -196,7 +196,7 @@ actor PodcastsWithMetadataTests {
     let observedMetadata = ActorContainer<[PodcastWithEpisodeMetadata<Podcast>]>()
 
     // Start observing before any podcasts exist
-    Task {
+    let task = Task {
       do {
         let observation: AsyncValueObservation<[PodcastWithEpisodeMetadata<Podcast>]> =
           observatory.podcastsWithEpisodeMetadata([feedURL1, feedURL2])
@@ -208,6 +208,7 @@ actor PodcastsWithMetadataTests {
         Issue.record(error)
       }
     }
+    defer { task.cancel() }
 
     // Step 1: Wait for initial empty observation
     try await observedMetadata.waitForEqual(to: [])
