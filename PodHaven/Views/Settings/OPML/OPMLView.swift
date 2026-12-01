@@ -1,13 +1,10 @@
 // Copyright Justin Bishop, 2025
 
 import FactoryKit
-import Logging
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct OPMLView: View {
-  nonisolated private static let log = Log.as(LogSubsystem.SettingsView.opml)
-
   @InjectedObservable(\.opmlViewModel) private var viewModel
 
   var body: some View {
@@ -37,23 +34,6 @@ struct OPMLView: View {
         viewModel.opmlFileImporterCompletion(result)
       }
     )
-    .sheet(item: $viewModel.opmlFile) { opmlFile in
-      OPMLImportSheet(viewModel: viewModel, opmlFile: opmlFile)
-    }
-    .onChange(of: viewModel.opmlFile?.id) { oldID, newID in
-      switch (oldID, newID) {
-      case (nil, .some(let id)):
-        Self.log.debug(
-          "OPML import sheet presented (id: \(id), title: \(viewModel.opmlFile?.title ?? "?"))"
-        )
-      case (.some(let id), nil):
-        Self.log.debug("OPML import sheet dismissed (id: \(id))")
-      case (.some(let oldID), .some(let newID)):
-        Self.log.debug("OPML import sheet replaced (oldID: \(oldID), newID: \(newID))")
-      case (nil, nil):
-        break
-      }
-    }
   }
 }
 
