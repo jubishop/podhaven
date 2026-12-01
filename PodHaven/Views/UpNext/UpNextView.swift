@@ -51,6 +51,7 @@ struct UpNextView: View {
             episode: onDeck,
             alwaysShowPodcastImage: userSettings.alwaysShowPodcastImageForOnDeck
           )
+          .dynamicTypeSize(.small ... .xxxLarge)
           .padding()
           .glassEffect(in: RoundedRectangle(cornerRadius: 12))
           .padding(.horizontal)
@@ -62,9 +63,10 @@ struct UpNextView: View {
       .refreshable { viewModel.refreshQueue() }
       .navigationTitle("Up Next")
       .environment(\.editMode, $viewModel.editMode)
-      .animation(.default, value: viewModel.episodeList.allEntries)
+      .motionAnimation(.default, value: viewModel.episodeList.allEntries)
       .toolbar { toolbar }
       .toolbarRole(.editor)
+      .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
     }
     .task(viewModel.execute)
   }
@@ -76,12 +78,11 @@ struct UpNextView: View {
     ToolbarItem(placement: .topBarLeading) {
       HStack(spacing: 4) {
         AppIcon.duration.image
-          .font(.system(size: 12))
         Text(viewModel.totalQueueTime.shortDescription)
-          .font(.caption)
           .foregroundStyle(.secondary)
           .fixedSize()
       }
+      .font(.caption)
     }
     .sharedBackgroundVisibility(.hidden)
 
@@ -135,38 +136,48 @@ struct UpNextView: View {
 #Preview("Up Next") {
   UpNextView(viewModel: UpNextViewModel())
     .preview()
-    .task {
-      do {
-        let repo = Container.shared.repo()
-        let allThumbnails = PreviewBundle.loadAllThumbnails()
+    .task { await seedUpNextPreview() }
+}
 
-        // Create multiple episodes for this podcast - all queued
-        var queueOrder = 0
-        var episodes = IdentifiedArrayOf<UnsavedEpisode>()
-        for j in 0..<24 {
-          let duration = CMTime.seconds(Double.random(in: 1200...3600))
-          let episode = try Create.unsavedEpisode(
-            title: "Episode \(j + 1) - \(String.random())",
-            pubDate: j.daysAgo,
-            duration: duration,
-            image: allThumbnails.randomElement()!.value.url,
-            currentTime: CMTime.seconds(Double.random(in: 0..<duration.seconds)),
-            queueOrder: queueOrder,
-            cachedFilename: j % 3 == 0 ? "cached_\(j).mp3" : nil
-          )
-          episodes.append(episode)
-          queueOrder += 1
-        }
+#Preview("Up Next · largest text") {
+  UpNextView(viewModel: UpNextViewModel())
+    .preview()
+    .task { await seedUpNextPreview() }
+    .dynamicTypeSize(.accessibility5)
+}
 
-        _ = try await repo.insertSeries(
-          UnsavedPodcastSeries(
-            unsavedPodcast: try Create.unsavedPodcast(),
-            unsavedEpisodes: episodes
-          )
-        )
-      } catch {
-        print("Preview error: \(error)")
-      }
+@MainActor
+private func seedUpNextPreview() async {
+  do {
+    let repo = Container.shared.repo()
+    let allThumbnails = PreviewBundle.loadAllThumbnails()
+
+    // Create multiple episodes for this podcast - all queued
+    var queueOrder = 0
+    var episodes = IdentifiedArrayOf<UnsavedEpisode>()
+    for j in 0..<24 {
+      let duration = CMTime.seconds(Double.random(in: 1200...3600))
+      let episode = try Create.unsavedEpisode(
+        title: "Episode \(j + 1) - \(String.random())",
+        pubDate: j.daysAgo,
+        duration: duration,
+        image: allThumbnails.randomElement()!.value.url,
+        currentTime: CMTime.seconds(Double.random(in: 0..<duration.seconds)),
+        queueOrder: queueOrder,
+        cachedFilename: j % 3 == 0 ? "cached_\(j).mp3" : nil
+      )
+      episodes.append(episode)
+      queueOrder += 1
     }
+
+    _ = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(),
+        unsavedEpisodes: episodes
+      )
+    )
+  } catch {
+    print("Preview error: \(error)")
+  }
 }
 #endif

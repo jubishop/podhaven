@@ -24,6 +24,7 @@ struct PodcastDetailView: View {
     contentView
       .toolbar { toolbar }
       .toolbarRole(.editor)
+      .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
       .onAppear {
         Self.log.debug("PodcastDetailView appear")
         viewModel.appear()
@@ -220,7 +221,7 @@ struct PodcastDetailView: View {
       .padding(.horizontal)
     }
     .refreshable(action: viewModel.refreshSeries)
-    .animation(.default, value: viewModel.episodeList.filteredEntries)
+    .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
   }
 
   private var noEpisodesMessage: some View {

@@ -24,7 +24,7 @@ struct EpisodesListView: View {
     // loading/empty/list content beneath it doesn't drop its keyboard focus.
     VStack(spacing: 0) {
       episodesView
-        .animation(.default, value: viewModel.episodeList.filteredEntries)
+        .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
     }
     .safeAreaInset(edge: .top, spacing: 0) {
       VStack(spacing: 8) {
@@ -60,6 +60,7 @@ struct EpisodesListView: View {
       selectableEpisodesToolbarItems(viewModel: viewModel)
     }
     .toolbarRole(.editor)
+    .motionAnimation(.default, value: viewModel.episodeList.isSelecting)
     .task(viewModel.observeSmartList)
     .task(id: viewModel.displayObservationKey, viewModel.startDisplayObservation)
     .onDisappear { viewModel.disappear() }

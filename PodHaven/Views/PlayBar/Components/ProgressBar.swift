@@ -69,7 +69,7 @@ struct ProgressBar: View {
       )
     }
     .frame(height: dragHeight)
-    .animation(.easeInOut(duration: animationDuration), value: isDragging)
+    .motionAnimation(.easeInOut(duration: animationDuration), value: isDragging)
   }
 
   // MARK: - Markers
