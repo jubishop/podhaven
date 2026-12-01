@@ -70,12 +70,6 @@ import UIKit
     let (currentEpisode, nextEpisode) = try await Create.twoPodcastEpisodes()
     try await queue.unshift(nextEpisode.id)
     try await startPlaying(currentEpisode)
-    let avPlayer = avPlayer
-    await episodeAssetLoader.respond(to: nextEpisode.episode.mediaURL) { _ in
-      // AVPlayer keeps its rate without an item, so the next item plays once bound.
-      await avPlayer.waitingToPlay(waitingReason: .noItemToPlay)
-      return (true, CMTime.seconds(30))
-    }
 
     await playManager.finishEpisode()
 

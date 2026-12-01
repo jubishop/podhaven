@@ -261,8 +261,12 @@ import Testing
 
     originalItem.setStatus(.failed)
     let recoveredItem = try await waitForRecoveredItem(replacing: originalItem, status: .playing)
+    // The recovered item plays once bound, before the recovery requests playback.
+    try await Wait.until(
+      { @MainActor in avPlayer.playCallCount == 2 },
+      { @MainActor in "Expected the recovery's play, got \(avPlayer.playCallCount) plays" }
+    )
     #expect(sharedState.onDeck?.id == failed.id)
-    #expect(avPlayer.playCallCount == 2)
     #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
     #expect(alert.config == nil)
 
@@ -487,6 +491,11 @@ import Testing
 
     originalItem.setStatus(.failed)
     _ = try await waitForRecoveredItem(replacing: originalItem, status: .playing)
+    // The recovered item plays once bound, before the recovery requests playback.
+    try await Wait.until(
+      { @MainActor in avPlayer.playCallCount == 2 },
+      { @MainActor in "Expected the recovery's play, got \(avPlayer.playCallCount) plays" }
+    )
     #expect(sharedState.stopAfterCurrentEpisode)
     await playManager.finishEpisode(failed.id)
 
@@ -525,6 +534,7 @@ import Testing
     PlayHelpers.setupCommandHandling()
     try await playManager.play(earlier)
     await playManager.setRate(2)
+    await playManager.pause()
     try await playManager.load(failed)
     let originalItem = try #require(avPlayer.current as? FakeAVPlayerItem)
 
@@ -532,6 +542,7 @@ import Testing
     _ = try await waitForRecoveredItem(replacing: originalItem, status: .paused)
     #expect(sharedState.onDeck?.id == failed.id)
     #expect(avPlayer.defaultRate == 1.25)
+    #expect(sharedState.playRate == 1.25)
     await playManager.play()
     try await PlayHelpers.waitFor(.playing)
     #expect(avPlayer.rate == 1.25)

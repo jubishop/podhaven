@@ -85,8 +85,9 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     didSet {
       Self.log.debug("didSet current to: \(String(describing: current))")
 
+      // AVPlayer keeps its rate without an item, waiting for one to play.
       if current == nil {
-        timeControlStatus = .paused
+        if timeControlStatus != .paused { waitingToPlay(waitingReason: .noItemToPlay) }
       } else if timeControlStatus == .waitingToPlayAtSpecifiedRate {
         timeControlStatus = .playing
         setRate(defaultRate)
@@ -119,12 +120,15 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
       timeControlStatus = queuedStatus
       if queuedStatus == .playing {
         setRate(defaultRate)
+      } else if queuedStatus == .paused {
+        setRate(0.0)
       }
       return
     }
 
     if current == nil {
-      timeControlStatus = .waitingToPlayAtSpecifiedRate
+      setRate(defaultRate)
+      waitingToPlay(waitingReason: .noItemToPlay)
     } else {
       // AVPlayer reports no status change when play() finds it already playing.
       if timeControlStatus != .playing { timeControlStatus = .playing }
@@ -220,6 +224,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
   private(set) var timeControlStatus: AVPlayer.TimeControlStatus = .paused {
     didSet {
       Self.log.debug("didSet timeControlStatus to: \(timeControlStatus)")
+      if timeControlStatus != .waitingToPlayAtSpecifiedRate { reasonForWaitingToPlay = nil }
 
       // Clean up deallocated observations and call active handlers
       statusObservations = statusObservations.compactMap { observationHandler in
@@ -258,6 +263,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     Self.log.debug("finishEpisode: \(current)")
 
     timeControlStatus = .paused
+    setRate(0.0)
 
     nonisolated(unsafe) let notification = Notification(
       name: AVPlayerItem.didPlayToEndTimeNotification,
