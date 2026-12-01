@@ -168,13 +168,25 @@ turn ends, it logs a `Layout feedback loop ended` warning. Both carry these
 - `geometries`: the last few distinct geometries, oldest first, each written as
   `WxH safe(top,leading,bottom,trailing)`.
 
-A loop that never ends leaves only the detection record. The file log's
-background writer saves it while the main thread spins, and the next launch's
-fatal App Hang or MetricKit watchdog event attaches it in `recent-log.ndjson`.
-That tail keeps only the hung session's
+A loop that never ends leaves only the detection record. Release builds send
+both records to Sentry Logs with their `layoutLoop.*` fields as attributes,
+each value capped at 256 characters. Find them in Sentry's Logs explorer by
+message and by the hung process's session, which each log carries as
+`logSessionID`, such as
+`logSessionID:<id> message:"Layout feedback loop detected"`. An App Hang
+event's `log-session-id` tag names that session; a MetricKit watchdog event
+names it in its `launch_timeline` context's `sessionID`, since its own tag is
+the delivering launch's. Sentry Cocoa
+sends its log batch from a background queue at most
+[five seconds](https://github.com/getsentry/sentry-cocoa/blob/5c9d0765385bf762c0f99ab1a502c6ec71c6f1d2/Sources/Swift/Tools/TelemetryProcessor/TelemetryProcessor.swift#L96-L104)
+after the batch's first record, so a hang that lasts longer still delivers the
+record, as the [controlled verification](#controlled-ios-verification) checks.
+
+The file log's background writer also saves the record while the main thread
+spins, and the next launch's fatal App Hang or MetricKit watchdog event
+attaches it in `recent-log.ndjson`. That tail keeps only the hung session's
 [newest records](sentry-termination-diagnostics.md#recent-history-and-attribution),
-so background logging during a long hang can push the record out. As an
-error, its message also goes to Sentry Logs, without the `layoutLoop.*` fields.
+so background logging during a long hang can push the record out of it.
 
 To read the record, compare its geometries:
 
@@ -183,10 +195,12 @@ To read the record, compare its geometries:
 - **Alternating bottom insets** point at the tab bar, the search tab's field,
   or the play bar accessory.
 - **No record**, for a hang inside a navigation transition, means the loop never
-  changed the content's geometry, but only when the hung session's records
-  still reach back past the hang's start, such as to its `Path popped` record.
-  The loop was then content-state churn or inside UIKit or SwiftUI. A tail that
-  starts after the hang began proves nothing.
+  changed the content's geometry, but only when the record would have reached
+  Sentry Logs, from a release build whose hang outlasted the log batch's
+  delay, or when the hung session's tail still reaches back past
+  the hang's start, such as to its `Path popped` record. The loop was then
+  content-state churn or inside UIKit or SwiftUI. A shorter hang without such
+  a tail proves nothing.
 
 ## Controlled iOS verification
 
@@ -205,8 +219,12 @@ pre-hang navigation and detail work, the completed foreground write, and the
 pending background write. It also checks that the event's `process_activation`
 milestones and the recent log's activation markers are present and ordered.
 Before the hang, the probe runs a bounded layout feedback loop around a
-`NavStack` root. The helper checks the loop's detection record, with its two
-alternating geometries, and its end record.
+`NavStack` root, and it starts the hang once the loop ends. The helper checks
+the loop's detection record, with its two alternating geometries, and its end
+record. The probe also sends warnings and errors to Sentry Logs, and its hang
+outlasts the log batch's delay. The helper reads the detection log back from
+Sentry Logs and requires its `layoutLoop.*` fields and a Sentry receipt time,
+`observed_timestamp`, after the hang's start and before its end.
 Evidence stays under ignored `.cache/sentry-hang-smoke/`, one directory per run.
 A new run keeps only the newest run directories, up to `RETAINED_RUNS` in
 `bin/sentry-hang-smoke` (three, counting itself), and removes older ones. It
@@ -227,7 +245,8 @@ unavailable, and the probe fails on the first event (`PodHaven/AppLauncher.swift
 Controlled Simulator readback verified the completed foreground persistence
 operation, preceding detail phase, and background operation still pending in
 the uploaded file. This establishes diagnostic delivery for the controlled
-hang.
+hang. On December 1, 2026, Sentry received the layout-loop detection log 5.4
+seconds into the probe's 20-second hang.
 
 The historical recursive-property-list hang's caller remains unknown. Its
 missing history cannot be restored retroactively. A recurrence should now
