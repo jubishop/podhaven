@@ -38,7 +38,7 @@ import Testing
     // lookup races the deletion and dismisses instead of reverting.
     try await Wait.until(
       { @MainActor in
-        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeWithTags" }
+        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeDetail" }
       },
       { @MainActor in
         """
@@ -89,8 +89,8 @@ import Testing
     )
   }
 
-  @Test("observation restarts after a podcastEpisodeWithTags failure")
-  func observationRestartsAfterPodcastEpisodeWithTagsFailure() async throws {
+  @Test("observation restarts after a podcastEpisodeDetail failure")
+  func observationRestartsAfterPodcastEpisodeDetailFailure() async throws {
     let podcastEpisode = try await Create.podcastEpisode(
       UnsavedPodcastEpisode(
         unsavedPodcast: try Create.unsavedPodcast(title: "Recovery"),
@@ -101,10 +101,10 @@ import Testing
     try await repo.addTag(tag.id, to: podcastEpisode.id)
 
     let dbReader = appDB.unsafeTestDB
-    fakeObservatory.podcastEpisodeWithTagsScript([
+    fakeObservatory.podcastEpisodeDetailScript([
       { _ in
         ValueObservation
-          .tracking { _ -> PodcastEpisodeWithTags? in
+          .tracking { _ -> PodcastEpisodeDetailWithTags? in
             throw TestError.simulatedFailure
           }
           .values(in: dbReader)
@@ -206,7 +206,7 @@ import Testing
 
     try await Wait.until(
       { @MainActor in
-        let observed = try await self.observatory.podcastEpisodeWithTags(podcastEpisode.id).get()
+        let observed = try await self.observatory.podcastEpisodeDetail(podcastEpisode.id).get()
         return observed?.tags.map(\.id) == [tag.id]
       },
       { @MainActor in

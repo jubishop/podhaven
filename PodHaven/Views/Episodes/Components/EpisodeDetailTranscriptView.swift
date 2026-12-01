@@ -396,7 +396,10 @@ struct EpisodeDetailTranscriptView: View {
         else {
           return
         }
-        viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+        let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+        // The transcript arrives through the observation appear starts.
+        viewModel.appear()
+        self.viewModel = viewModel
       } catch {
         Self.log.caughtError("Failed to build transcript preview", error)
       }
