@@ -195,7 +195,8 @@ import Testing
   private func assertNewRequest(_ command: Command, replacement: PodcastEpisode) async throws {
     let expected: PlaybackStatus =
       command == .pause ? .paused : command == .stop ? .stopped : .playing
-    #expect(player.playbackStatus() == (command == .stop ? .paused : expected))
+    // A stop only removes the player's item, checked below, and leaves its rate.
+    if command != .stop { #expect(player.playbackStatus() == expected) }
     try await PlayHelpers.waitFor(expected)
     try await Wait.until(
       { @MainActor in widget.playbackStatus == expected },

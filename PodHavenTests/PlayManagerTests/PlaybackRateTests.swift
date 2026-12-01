@@ -137,6 +137,29 @@ import Testing
     #expect(sharedState.playRate == 1.25)
   }
 
+  @Test("a load during playback keeps playing at the loaded rate")
+  func loadDuringPlaybackPlaysAtLoadedRate() async throws {
+    await playManager.start()
+    let earlier = try await Create.podcastEpisode()
+    let loaded = try await Create.podcastEpisode(
+      UnsavedPodcastEpisode(
+        unsavedPodcast: try Create.unsavedPodcast(defaultPlaybackRate: 1.25),
+        unsavedEpisode: try Create.unsavedEpisode()
+      )
+    )
+    try await playManager.load(earlier)
+    await playManager.play()
+    try await PlayHelpers.waitFor(.playing)
+    await playManager.setRate(2)
+
+    try await playManager.load(loaded)
+
+    try await PlayHelpers.waitForOnDeck(loaded)
+    try await PlayHelpers.waitFor(.playing)
+    #expect(avPlayer.rate == 1.25)
+    #expect(sharedState.playRate == 1.25)
+  }
+
   @Test("a restored episode shows the global default rate before playback")
   func restoredEpisodeShowsGlobalDefaultRate() async throws {
     userSettings.$defaultPlaybackRate.new(1.5)
