@@ -506,7 +506,8 @@ struct PodcastFeedTests {
       from: FeedURL(URL(string: "https://example.com/feed.xml")!)
     )
 
-    let episode = try #require(feed.toUnsavedEpisodes(merging: [storedEpisode]).first)
+    let episode = try #require(feed.toEpisodeMatches(merging: [storedEpisode]).first)
+      .unsavedEpisode
     let expectedDuration =
       if let expectedSeconds { CMTime.seconds(expectedSeconds) } else { storedDuration }
     #expect(episode.duration == expectedDuration)
