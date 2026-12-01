@@ -239,7 +239,7 @@ final class PlayManager {
   private func newPlaybackRequest(_ requestID: UUID) {
     playbackRevision.new(requestID)
     supersedeAutoAdvance(by: requestID)
-    if case .deferred = pendingPlaybackRequest { pendingPlaybackRequest = .none }
+    pendingPlaybackRequest = .none
   }
 
   private func claimLoadTransition(for episodeID: Episode.ID?) -> UUID {
@@ -686,7 +686,6 @@ final class PlayManager {
     cancelWidgetRouteRecovery(reason: "newPlay")
     loadTransition?.playback = .automatic
     guard let episodeID = sharedState.onDeck?.id ?? sharedState.currentEpisodeID else {
-      pendingPlaybackRequest = .none
       Self.log.warning("play: nothing to play")
       return nil
     }
@@ -721,7 +720,6 @@ final class PlayManager {
   private func pausePlayback() async {
     newPlaybackRequest(UUID())
     cancelWidgetRouteRecovery(reason: "userPause")
-    pendingPlaybackRequest = .none
     loadTransition?.playback = .paused
     await podAVPlayer.pause()
   }
@@ -729,7 +727,6 @@ final class PlayManager {
   func stop(requestID: UUID = UUID()) async {
     newPlaybackRequest(requestID)
     cancelWidgetRouteRecovery(reason: "userStop")
-    pendingPlaybackRequest = .none
     let previousLoad = loadTask
     let stopID = claimLoadTransition(for: nil)
     loadTransition?.state = .ownsPlaybackState
