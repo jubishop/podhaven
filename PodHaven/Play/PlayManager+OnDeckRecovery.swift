@@ -63,6 +63,25 @@ extension PlayManager {
     await restoreOnDeckRecoveryPresentation(podcastEpisode)
   }
 
+  func restoreOnDeckRecovery(
+    afterFailedLoad recoveryEpisode: PodcastEpisode,
+    unlessSuperseded isCurrent: () -> Bool
+  ) async {
+    let podcastEpisode: PodcastEpisode
+    do {
+      podcastEpisode = try await latestOnDeckRecoveryEpisode(recoveryEpisode)
+    } catch {
+      Self.log.caughtError(
+        "restoreOnDeckRecovery: failed to read latest episode \(recoveryEpisode.id)",
+        error
+      )
+      podcastEpisode = recoveryEpisode
+    }
+    // A newer load that started during the read owns On Deck and the queue.
+    guard isCurrent() else { return }
+    await restoreOnDeckRecoveryPresentation(podcastEpisode)
+  }
+
   func restoreOnDeckRecoveryPresentation(_ podcastEpisode: PodcastEpisode) async {
     guard onDeckRecoveryEpisodeID == podcastEpisode.id else { return }
     stateManager.setOnDeck(podcastEpisode)
@@ -122,12 +141,14 @@ extension PlayManager {
     }
   }
 
-  // A recovery seek's save can land after the asset load reads the episode, so
-  // the reload resumes from the episode as the saves leave it.
-  func latestOnDeckRecoveryEpisode(_ loaded: PodcastEpisode) async throws -> PodcastEpisode {
-    guard let save = onDeckRecoveryPositionSave else { return loaded }
+  // A recovery seek's save can land after a caller, such as the asset load,
+  // reads the episode, so this returns the episode as the saves leave it.
+  func latestOnDeckRecoveryEpisode(_ podcastEpisode: PodcastEpisode) async throws
+    -> PodcastEpisode
+  {
+    guard let save = onDeckRecoveryPositionSave else { return podcastEpisode }
     await save.value
-    return try await repo.podcastEpisode(loaded.id) ?? loaded
+    return try await repo.podcastEpisode(podcastEpisode.id) ?? podcastEpisode
   }
 
   func clearOnDeckRecoveryIfDeleted(_ episodeIDs: Set<Episode.ID>) {

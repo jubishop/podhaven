@@ -11,6 +11,7 @@ import Testing
 @Suite("of On Deck recovery seeking tests", .container)
 @MainActor struct OnDeckRecoverySeekingTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
+  @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
@@ -125,6 +126,56 @@ import Testing
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
     #expect(avPlayer.seekRequests.last == latestTime)
     try await waitForPosition(latestTime, of: podcastEpisode)
+  }
+
+  enum FailedLoad: CaseIterable {
+    case recoveryReload, selection
+  }
+
+  @Test(
+    "a load that fails after a recovery seek restores On Deck at that seek",
+    arguments: FailedLoad.allCases,
+    [OnDeckRecoveryState.Cause.failedRestore, .mediaServicesReset]
+  )
+  func failedLoadRestoresOnDeckAtRecoverySeek(
+    failedLoad: FailedLoad,
+    cause: OnDeckRecoveryState.Cause
+  ) async throws {
+    let podcastEpisode = try await awaitRecoveryReload(cause)
+    let incoming =
+      switch failedLoad {
+      case .recoveryReload: podcastEpisode
+      case .selection: try await Create.podcastEpisode()
+      }
+    await episodeAssetLoader.respond(
+      to: incoming.episode.mediaURL,
+      error: TestError.assetLoadFailure(incoming)
+    )
+    PlayHelpers.failAudioSessionConfiguration()
+    let load = Task {
+      switch failedLoad {
+      case .recoveryReload:
+        let reload = await playManager.play()
+        await reload?.value
+      case .selection:
+        _ = try await playManager.play(incoming)
+      }
+    }
+    try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
+
+    let seekTime = CMTime.seconds(130)
+    await playManager.seek(to: seekTime)
+    try await waitForPosition(seekTime, of: podcastEpisode)
+
+    try await PlayHelpers.recoverAudioSessionConfiguration()
+    _ = await load.result
+
+    try await PlayHelpers.waitForOnDeck(podcastEpisode)
+    try await PlayHelpers.waitFor(.paused)
+    try await waitForPosition(seekTime, of: podcastEpisode)
+
+    await playManager.seekForward(30)
+    try await waitForPosition(seekTime + .seconds(30), of: podcastEpisode)
   }
 
   // MARK: - Helpers

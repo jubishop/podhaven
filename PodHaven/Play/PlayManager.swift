@@ -215,9 +215,10 @@ final class PlayManager {
       return try await task.value
     } catch {
       // A pause supersedes the request without replacing the load.
-      guard playbackRequestRevision == acceptedRevision || !task.isCancelled else { throw error }
+      let isCurrent = { [self] in playbackRequestRevision == acceptedRevision || !task.isCancelled }
+      guard isCurrent() else { throw error }
       if let recoveryEpisode {
-        await restoreOnDeckRecoveryPresentation(recoveryEpisode)
+        await restoreOnDeckRecovery(afterFailedLoad: recoveryEpisode, unlessSuperseded: isCurrent)
       } else if restoresPersistedEpisode, !task.isCancelled, sharedState.onDeck == nil,
         case .none = onDeckRecoveryState
       {
