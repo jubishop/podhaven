@@ -300,6 +300,32 @@ import Testing
     #expect(try await PlayHelpers.queuedEpisodeIDs == [failed.id])
   }
 
+  @Test(
+    "item failure after a selection stopped in preflight reloads a paused episode paused",
+    arguments: PlayHelpers.PreflightStop.allCases
+  )
+  func itemFailureAfterPreflightStoppedSelection(stop: PlayHelpers.PreflightStop) async throws {
+    Container.shared.fakeContinuousClock().freeze()
+    let (failed, selected) = try await Create.twoPodcastEpisodes()
+    PlayHelpers.setupCommandHandling()
+    try await playManager.play(failed)
+    await playManager.pause()
+    try await PlayHelpers.stoppingInPreflight(stop) {
+      try await playManager.play(selected)
+    }
+    let originalItem = try #require(avPlayer.current as? FakeAVPlayerItem)
+    let playCount = avPlayer.playCallCount
+
+    originalItem.setStatus(.failed)
+    _ = try await waitForRecoveredItem(replacing: originalItem, status: .paused)
+    try await Wait.until(
+      { await playManager.settledOnDeckID == failed.id },
+      { "Expected the recovery to settle" }
+    )
+    #expect(avPlayer.timeControlStatus == .paused)
+    #expect(avPlayer.playCallCount == playCount)
+  }
+
   @Test("item failure after a route-loss pause reloads the episode without resuming playback")
   func itemFailureAfterRouteLossPause() async throws {
     let failed = try await Create.podcastEpisode()
