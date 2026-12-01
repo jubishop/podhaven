@@ -146,6 +146,43 @@ understates the age of a milestone recorded before the device slept, such as
 `launched` after a background launch. Use uptime within the hang's window and
 the timestamps for longer gaps. Available memory reads zero on the Simulator.
 
+## Navigation layout loops
+
+A layout feedback loop re-runs layout without the main run loop turning. Its
+hang stack shows only UIKit and SwiftUI layout, as in the pop-transition hang
+of [#1146](https://github.com/jubishop/podhaven/issues/1146). One sample can't
+show what keeps re-dirtying the layout.
+
+`NavStack` therefore applies `layoutLoopDetection` to its root content and to
+every destination. `LayoutLoopDetector` counts changes to the content's size
+and safe-area insets within one main run-loop turn. When the count reaches
+`changeThreshold`, it logs one `Layout feedback loop detected` error. When the
+turn ends, it logs a `Layout feedback loop ended` warning. Both carry these
+`layoutLoop.*` fields:
+
+- `role`: `root` or `destination`.
+- `tab`: the current tab.
+- `stackDepth`: the stack's depth when the record was written.
+- `changes`: the number of changes so far.
+- `elapsedMs`: the time since the turn's first change.
+- `geometries`: the last few distinct geometries, oldest first, each written as
+  `WxH safe(top,leading,bottom,trailing)`.
+
+A loop that never ends leaves only the detection record. The file log's
+background writer saves it while the main thread spins, and the next launch's
+fatal App Hang or MetricKit watchdog event attaches it in `recent-log.ndjson`.
+As an error, it also goes to Sentry Logs.
+
+To read the record, compare its geometries:
+
+- **Alternating top insets** point at the navigation bar, large title, or
+  search bar.
+- **Alternating bottom insets** point at the tab bar, the search tab's field,
+  or the play bar accessory.
+- **No record**, for a hang inside a navigation transition, means the loop never
+  changed the content's geometry. It was content-state churn or a loop inside
+  UIKit or SwiftUI.
+
 ## Controlled iOS verification
 
 Run `bin/sentry-hang-smoke --device <available-iOS-Simulator-UDID>` with the
@@ -162,6 +199,9 @@ download sizes, valid NDJSON, individual/combined bounds, session/build fields,
 pre-hang navigation and detail work, the completed foreground write, and the
 pending background write. It also checks that the event's `process_activation`
 milestones and the recent log's activation markers are present and ordered.
+Before the hang, the probe runs a bounded layout feedback loop around a
+`NavStack` root. The helper checks the loop's detection record, with its two
+alternating geometries, and its end record.
 Evidence stays under ignored `.cache/sentry-hang-smoke/`, one directory per run.
 A new run keeps only the newest run directories, up to `RETAINED_RUNS` in
 `bin/sentry-hang-smoke` (three, counting itself), and removes older ones. It

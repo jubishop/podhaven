@@ -173,6 +173,11 @@ def main():
         records = [row for row in records if row["sessionID"] == session]
         assert any(run in row["message"] for row in records), "Missing current-session run marker"
         assert any("Tab changed" in row["message"] for row in records), "Missing pre-hang navigation"
+        loops = [row["metadata"] for row in records if row["message"] == "Layout feedback loop detected"]
+        loop_ends = [row["metadata"] for row in records if row["message"] == "Layout feedback loop ended"]
+        assert len(loops) == 1 and loops[0]["layoutLoop.role"] == "root", "Missing NavStack layout-loop record"
+        assert len(set(loops[0]["layoutLoop.geometries"].split(" | "))) == 2, "Missing alternating geometries"
+        assert len(loop_ends) == 1 and int(loop_ends[0]["layoutLoop.changes"]) >= 40, "Missing layout-loop end"
         operations = [row.get("metadata", {}) for row in records if "operationID" in row.get("metadata", {})]
         by_id = {}
         for operation in operations:
@@ -206,7 +211,8 @@ def main():
         assert sum(item["bytes"] for item in result.values()) <= 160 * 1024
         result["timeline"] = {"pendingBackgroundWrites": len(pending), "completedForegroundWrites": len(foreground),
                               "completedDetailPhases": len(detail), "sessionMatchesEvent": True,
-                              "activationMilestones": len(milestones)}
+                              "activationMilestones": len(milestones),
+                              "layoutLoopChanges": int(loop_ends[0]["layoutLoop.changes"])}
         assert source_state() == source, "Checkout changed during the probe"
         result.update(run=run, eventID=event_id, **source)
         (evidence / "verification.json").write_text(json.dumps(result, indent=2) + "\n")
