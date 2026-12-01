@@ -624,8 +624,9 @@ class PodcastDetailViewModel:
     try Task.checkCancellation()
     Self.log.debug("\(state.toString) does not exist in db")
 
+    // `episodeList` sorts off the main actor, so its entries can still be empty here.
     let seriesMissingFromDB = state.savedSeries != nil
-    guard seriesMissingFromDB || episodeList.allEntries.isEmpty else {
+    guard seriesMissingFromDB || state.episodeCount == 0 else {
       Self.log.debug("PodcastDetailViewModel already has entries, no need to fetch again.")
       return
     }
