@@ -78,9 +78,9 @@ protocol Observing: Sendable {
 
   func podcastSeriesDetail(_ podcastID: Podcast.ID)
     -> SettledPlaybackObservation<PodcastSeriesDetail?>
-  func podcastEpisodeWithTags(_ episodeID: Episode.ID)
-    -> SettledPlaybackObservation<PodcastEpisodeWithTags?>
-  func transcript(_ episodeID: Episode.ID) -> AsyncValueObservation<Transcript?>
+  func podcastEpisodeDetail(_ episodeID: Episode.ID)
+    -> SettledPlaybackObservation<PodcastEpisodeDetailWithTags?>
+  func transcript(_ episodeID: Episode.ID) -> AsyncValueObservation<EpisodeTranscript?>
   func transcriptionCheckpoint(_ episodeID: Episode.ID)
     -> AsyncValueObservation<TranscriptionCheckpoint?>
 

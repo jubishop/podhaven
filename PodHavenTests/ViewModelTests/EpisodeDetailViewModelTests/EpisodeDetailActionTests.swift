@@ -62,7 +62,7 @@ import Testing
 
     try await Wait.until(
       { @MainActor in
-        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeWithTags" }
+        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeDetail" }
       },
       { @MainActor in
         """
@@ -164,7 +164,7 @@ import Testing
 
     try await Wait.until(
       { @MainActor in
-        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeWithTags" }
+        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeDetail" }
       },
       { @MainActor in
         """

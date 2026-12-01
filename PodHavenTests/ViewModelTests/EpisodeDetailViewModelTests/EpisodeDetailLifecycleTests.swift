@@ -92,7 +92,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     fakeObservatory.clearAllCalls()
     try await yieldForSpuriousAsyncWork()
 
-    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeWithTags", count: 0)
+    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeDetail", count: 0)
   }
 
   @Test(
@@ -105,7 +105,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     fakeObservatory.clearAllCalls()
     try await yieldForSpuriousAsyncWork()
 
-    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeWithTags", count: 0)
+    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeDetail", count: 0)
   }
 
   @Test("appear starts observation for a saved displayed episode")
@@ -128,7 +128,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     try await Wait.until(
       { @MainActor in
         self.fakeObservatory.allCallsInOrder
-          .filter { $0.methodName == "podcastEpisodeWithTags" }
+          .filter { $0.methodName == "podcastEpisodeDetail" }
           .count == 1
       },
       { @MainActor in
@@ -142,7 +142,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     viewModel.appear()
     try await yieldForSpuriousAsyncWork()
 
-    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeWithTags", count: 1)
+    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeDetail", count: 1)
   }
 
   @Test("playNow after disappear does not restart observation")
@@ -159,7 +159,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
     try await Wait.until(
       { @MainActor in
-        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeWithTags" }
+        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeDetail" }
       },
       { @MainActor in
         """
@@ -176,7 +176,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
     try await yieldForSpuriousAsyncWork()
 
-    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeWithTags", count: 0)
+    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeDetail", count: 0)
   }
 
   @Test("playNow without appear completes the action without starting observation")
@@ -212,7 +212,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
       }
     )
 
-    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeWithTags", count: 0)
+    _ = try fakeObservatory.expectCalls(methodName: "podcastEpisodeDetail", count: 0)
   }
 
   @Test("playNow after disappear loads playback")
@@ -263,7 +263,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
     try await Wait.until(
       { @MainActor in
-        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeWithTags" }
+        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeDetail" }
       },
       { @MainActor in
         """

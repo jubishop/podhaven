@@ -234,6 +234,11 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     podcastEpisodeFetchBarrierRemaining = count
   }
 
+  func podcastEpisodeDetail(_ episodeID: Episode.ID) async throws -> PodcastEpisodeDetail? {
+    recordCall(methodName: "podcastEpisodeDetail", parameters: episodeID)
+    return try await repo.podcastEpisodeDetail(episodeID)
+  }
+
   func podcastEpisodes(_ episodeIDs: [Episode.ID]) async throws -> [PodcastEpisode] {
     recordCall(methodName: "podcastEpisodes", parameters: episodeIDs)
     if let injected = podcastEpisodesFetchError({ error in

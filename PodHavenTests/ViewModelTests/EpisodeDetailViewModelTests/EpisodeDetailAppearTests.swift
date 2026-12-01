@@ -211,7 +211,7 @@ import Testing
     // lookup races the deletion and dismisses instead of reverting.
     try await Wait.until(
       { @MainActor in
-        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeWithTags" }
+        self.fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeDetail" }
       },
       { @MainActor in
         """

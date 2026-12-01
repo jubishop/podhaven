@@ -265,13 +265,12 @@ struct Observatory: Observing {
     )
   }
 
-  func podcastEpisodeWithTags(_ episodeID: Episode.ID)
-    -> SettledPlaybackObservation<PodcastEpisodeWithTags?>
+  func podcastEpisodeDetail(_ episodeID: Episode.ID)
+    -> SettledPlaybackObservation<PodcastEpisodeDetailWithTags?>
   {
     let request =
-      Episode
-      .withID(episodeID)
-      .including(required: Episode.podcast)
+      PodcastEpisodeDetail
+      .request(episodeID)
       .including(all: Episode.tags.order { $0.name.collating(.nocase) })
     return observeSettledPlayback(
       regions: [
@@ -279,23 +278,48 @@ struct Observatory: Observing {
           try request.select(Episode.observedColumns(db)).databaseRegion(db)
         }
       ],
-      fetch: { db in try request.asRequest(of: PodcastEpisodeWithTags.self).fetchOne(db) }
+      fetch: { db in
+        try request.asRequest(of: PodcastEpisodeDetailWithTags.self).fetchOne(db)
+      }
     )
   }
 
-  func transcript(_ episodeID: Episode.ID) -> AsyncValueObservation<Transcript?> {
+  func transcript(_ episodeID: Episode.ID) -> AsyncValueObservation<EpisodeTranscript?> {
     reader.observe { db in
       guard
-        let stored = try String.fetchOne(
+        let row = try Row.fetchOne(
           db,
           Episode
             .withID(episodeID)
-            .select(Episode.Columns.transcript, as: String.self)
-        )
+            .select(Episode.Columns.transcript, Episode.Columns.publisherTranscriptSourceJSON)
+        ),
+        let stored: String = row[Episode.Columns.transcript]
       else {
         return nil
       }
-      return try Transcript(decoding: stored)
+
+      let content: EpisodeTranscript.Content
+      do {
+        content = .decoded(try Transcript(decoding: stored))
+      } catch {
+        Self.log.caughtError("transcript: stored transcript for \(episodeID) won't decode", error)
+        content = .undecodable
+      }
+
+      let publisherSource: PublisherTranscriptReference?
+      do {
+        publisherSource = try PublisherTranscriptReference.decodeReference(
+          from: row[Episode.Columns.publisherTranscriptSourceJSON]
+        )
+      } catch {
+        Self.log.caughtError(
+          "transcript: publisher transcript source for \(episodeID) won't decode",
+          error
+        )
+        publisherSource = nil
+      }
+
+      return EpisodeTranscript(content: content, publisherSource: publisherSource)
     }
   }
 

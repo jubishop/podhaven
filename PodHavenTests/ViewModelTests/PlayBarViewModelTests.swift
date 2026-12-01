@@ -144,6 +144,46 @@ import Testing
     #expect(viewModel.canExpandTranscript)
   }
 
+  @Test("an undecodable on-deck transcript shows none until a valid one replaces it")
+  func undecodableTranscriptShowsNone() async throws {
+    let episode = try await Create.podcastEpisode()
+    let first = Transcript(
+      segments: [TranscriptSegment(start: 0, end: 2, text: "First")],
+      locale: "en-US",
+      createdAt: Date(timeIntervalSince1970: 0)
+    )
+    try await repo.updateTranscript(episode.id, transcript: first.jsonString())
+    let transcribedEpisode = try #require(try await repo.podcastEpisode(episode.id))
+    stateManager.setOnDeck(transcribedEpisode)
+
+    let observationTask = Task {
+      await viewModel.observeTranscript()
+    }
+    defer { observationTask.cancel() }
+    try await Wait.until(
+      { @MainActor in self.viewModel.transcript == first },
+      { @MainActor in "Expected the play bar to load the on-deck transcript" }
+    )
+
+    try await repo.updateTranscript(episode.id, transcript: "not-json")
+    try await Wait.until(
+      { @MainActor in self.viewModel.transcript == nil },
+      { @MainActor in "Expected no transcript for an undecodable one" }
+    )
+    #expect(!viewModel.canExpandTranscript)
+
+    let replacement = Transcript(
+      segments: [TranscriptSegment(start: 0, end: 2, text: "Replacement")],
+      locale: "en-US",
+      createdAt: Date(timeIntervalSince1970: 1)
+    )
+    try await repo.updateTranscript(episode.id, transcript: replacement.jsonString())
+    try await Wait.until(
+      { @MainActor in self.viewModel.transcript == replacement },
+      { @MainActor in "Expected a valid transcript to replace the undecodable one" }
+    )
+  }
+
   @Test("transcription status resumes and pauses retained progress")
   func transcriptionStatusResumesAndPausesRetainedProgress() async throws {
     await TranscriptionHelpers.prepareAvailability()

@@ -197,6 +197,14 @@ struct Repo: Databasing {
     }
   }
 
+  func podcastEpisodeDetail(_ episodeID: Episode.ID) async throws -> PodcastEpisodeDetail? {
+    try await reader.read { db in
+      try PodcastEpisodeDetail.request(episodeID)
+        .asRequest(of: PodcastEpisodeDetail.self)
+        .fetchOne(db)
+    }
+  }
+
   func podcastEpisodes(_ episodeIDs: [Episode.ID]) async throws -> [PodcastEpisode] {
     guard !episodeIDs.isEmpty else { return [] }
     let fetched: [PodcastEpisode] = try await reader.read { db in
