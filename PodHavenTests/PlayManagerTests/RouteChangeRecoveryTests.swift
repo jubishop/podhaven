@@ -101,10 +101,10 @@ import Testing
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
       try await PlayHelpers.waitFor(.waiting)
       try await waitForWidgetStatus(.waiting)
+      try await sleeper.waitForSleepRequests(for: .seconds(1))
 
       avPlayer.pause()
       try await PlayHelpers.waitFor(.paused)
-      try await sleeper.waitForSleepRequests(for: .seconds(1))
       await sleeper.advanceTime(by: .seconds(1))
 
       try await PlayHelpers.waitFor(.playing)
@@ -173,9 +173,9 @@ import Testing
       try await sendRouteChangeAndWaitForConsumption(sink)
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
       try await PlayHelpers.waitFor(.waiting)
+      try await sleeper.waitForSleepRequests(for: .seconds(1))
       avPlayer.pause()
       try await PlayHelpers.waitFor(.paused)
-      try await sleeper.waitForSleepRequests(for: .seconds(1))
 
       await sleeper.advanceTime(by: .milliseconds(500))
       Container.shared.fakeDate()
@@ -483,9 +483,9 @@ import Testing
       if hasRecentRouteChange { try await sendRouteChangeAndWaitForConsumption(sink) }
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
       try await PlayHelpers.waitFor(.waiting)
+      try await sleeper.waitForSleepRequests(for: .seconds(1))
       avPlayer.pause()
       try await PlayHelpers.waitFor(.paused)
-      try await sleeper.waitForSleepRequests(for: .seconds(1))
 
       await sleeper.advanceTime(by: .seconds(1))
       try await PlayHelpers.waitFor(.waiting)
@@ -529,9 +529,9 @@ import Testing
       try await sendRouteChangeAndWaitForConsumption(sink)
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
       try await PlayHelpers.waitFor(.waiting)
+      try await sleeper.waitForSleepRequests(for: .seconds(1))
       avPlayer.pause()
       try await PlayHelpers.waitFor(.paused)
-      try await sleeper.waitForSleepRequests(for: .seconds(1))
 
       await sleeper.advanceTime(by: .seconds(1))
       try await PlayHelpers.waitFor(.playing)
