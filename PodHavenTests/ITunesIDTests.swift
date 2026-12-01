@@ -13,21 +13,21 @@ class ITunesIDTests {
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.observatory) private var observatory
 
-  // MARK: - Repo: podcastSeries(feedURL:, iTunesID:)
+  // MARK: - Repo: podcast(feedURL:, iTunesID:)
 
-  @Test("podcastSeries finds by feedURL when iTunesID is nil")
-  func testPodcastSeriesByFeedURLOnly() async throws {
+  @Test("podcast finds by feedURL when iTunesID is nil")
+  func testPodcastByFeedURLOnly() async throws {
     let feedURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: feedURL, title: "Test Podcast")
     try await repo.insertSeries(UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast))
 
-    let result = try await repo.podcastSeries(feedURL)
+    let result = try await repo.podcast(feedURL)
     #expect(result != nil)
-    #expect(result?.podcast.title == "Test Podcast")
+    #expect(result?.title == "Test Podcast")
   }
 
-  @Test("podcastSeries finds by iTunesID when feedURL doesn't match")
-  func testPodcastSeriesByITunesID() async throws {
+  @Test("podcast finds by iTunesID when feedURL doesn't match")
+  func testPodcastByITunesID() async throws {
     let dbFeedURL = FeedURL(URL(string: "https://example.com/canonical-feed.rss")!)
     let iTunesID = ITunesPodcastID(12345)
     let unsavedPodcast = try Create.unsavedPodcast(
@@ -39,29 +39,29 @@ class ITunesIDTests {
 
     // Search with a different feedURL but matching iTunesID
     let searchFeedURL = FeedURL(URL(string: "https://example.com/itunes-feed.rss")!)
-    let result = try await repo.podcastSeries(searchFeedURL, iTunesID: iTunesID)
+    let result = try await repo.podcast(searchFeedURL, iTunesID: iTunesID)
     #expect(result != nil)
-    #expect(result?.podcast.title == "Podcast With ID")
-    #expect(result?.podcast.feedURL == dbFeedURL)
+    #expect(result?.title == "Podcast With ID")
+    #expect(result?.feedURL == dbFeedURL)
   }
 
-  @Test("podcastSeries returns nil when neither feedURL nor iTunesID match")
-  func testPodcastSeriesNoMatch() async throws {
+  @Test("podcast returns nil when neither feedURL nor iTunesID match")
+  func testPodcastNoMatch() async throws {
     let unsavedPodcast = try Create.unsavedPodcast(
       feedURL: FeedURL(URL(string: "https://example.com/feed.rss")!),
       iTunesID: ITunesPodcastID(111)
     )
     try await repo.insertSeries(UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast))
 
-    let result = try await repo.podcastSeries(
+    let result = try await repo.podcast(
       FeedURL(URL(string: "https://other.com/feed.rss")!),
       iTunesID: ITunesPodcastID(999)
     )
     #expect(result == nil)
   }
 
-  @Test("podcastSeries prefers feedURL match when both could match different podcasts")
-  func testPodcastSeriesFeedURLPreference() async throws {
+  @Test("podcast prefers feedURL match when both could match different podcasts")
+  func testPodcastFeedURLPreference() async throws {
     let feedURL = FeedURL(URL(string: "https://example.com/feed-a.rss")!)
     let podcast1 = try Create.unsavedPodcast(
       feedURL: feedURL,
@@ -80,9 +80,9 @@ class ITunesIDTests {
 
     // Query with feedURL matching Podcast A and iTunesID matching Podcast B
     // Should return Podcast A (feedURL takes priority)
-    let result = try await repo.podcastSeries(feedURL, iTunesID: ITunesPodcastID(999))
+    let result = try await repo.podcast(feedURL, iTunesID: ITunesPodcastID(999))
     #expect(result != nil)
-    #expect(result?.podcast.title == "Podcast A")
+    #expect(result?.title == "Podcast A")
   }
 
   // MARK: - Repo: updateITunesID
@@ -99,8 +99,8 @@ class ITunesIDTests {
     let updated = try await repo.updateITunesID(series.podcast.id, iTunesID: iTunesID)
     #expect(updated)
 
-    let fetched = try await repo.podcastSeries(series.podcast.id)
-    #expect(fetched?.podcast.iTunesID == iTunesID)
+    let fetched = try await repo.podcast(series.podcast.id)
+    #expect(fetched?.iTunesID == iTunesID)
   }
 
   @Test("updateITunesID returns false for non-existent podcast")
@@ -206,8 +206,8 @@ class ITunesIDTests {
     #expect(results[0].podcast.id == series.podcast.id)
     #expect(results[0].podcast.iTunesID == iTunesID)
 
-    let fetched = try await repo.podcastSeries(series.podcast.id)
-    #expect(fetched?.podcast.iTunesID == iTunesID)
+    let fetched = try await repo.podcast(series.podcast.id)
+    #expect(fetched?.iTunesID == iTunesID)
 
     // A later upsert at a divergent feedURL with the same iTunesID reuses the row
     let divergedFeedURL = FeedURL(URL(string: "https://example.com/itunes.rss")!)

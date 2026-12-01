@@ -68,7 +68,7 @@ struct RefreshManagerPublisherTranscriptTests {
 
     try await Container.shared.refreshManager().refreshSeries(podcast: series.podcast)
 
-    let refreshed = try #require(try await repo.podcastSeries(series.id))
+    let refreshed = try #require(try await repo.storedSeries(series.id))
     let importedEpisode = try #require(
       refreshed.episodes.first { $0.guid == GUID("publisher-new") }
     )
@@ -129,7 +129,7 @@ struct RefreshManagerPublisherTranscriptTests {
     }
     try await fetch.started.waitUnlessCancelled()
 
-    let refreshed = try #require(try await repo.podcastSeries(series.id))
+    let refreshed = try #require(try await repo.storedSeries(series.id))
     let newEpisode = try #require(
       refreshed.episodes.first { $0.guid == GUID("publisher-new") }
     )
@@ -231,7 +231,7 @@ struct RefreshManagerPublisherTranscriptTests {
     }
     try await fetch.started.waitUnlessCancelled()
 
-    let committedSeries = try #require(try await repo.podcastSeries(series.id))
+    let committedSeries = try #require(try await repo.storedSeries(series.id))
     let committedEpisode = try #require(
       committedSeries.episodes.first { $0.guid == GUID("publisher-new") }
     )
@@ -329,7 +329,7 @@ struct RefreshManagerPublisherTranscriptTests {
     try await refreshManager.refreshSeries(podcast: series.podcast)
 
     let refreshed = try #require(
-      try await Container.shared.repo().podcastSeries(series.id)
+      try await Container.shared.repo().storedSeries(series.id)
     )
     let episode = try #require(
       refreshed.episodes.first { $0.guid == GUID("publisher-new") }
@@ -369,7 +369,7 @@ struct RefreshManagerPublisherTranscriptTests {
     try await refreshManager.refreshSeries(podcast: series.podcast)
 
     let refreshed = try #require(
-      try await Container.shared.repo().podcastSeries(series.id)
+      try await Container.shared.repo().storedSeries(series.id)
     )
     let episode = try #require(
       refreshed.episodes.first { $0.guid == GUID("publisher-new") }
@@ -443,7 +443,7 @@ struct RefreshManagerPublisherTranscriptTests {
 
     try await refreshManager.refreshSeries(podcast: series.podcast)
 
-    let refreshed = try #require(try await repo.podcastSeries(series.id))
+    let refreshed = try #require(try await repo.storedSeries(series.id))
     let episode = try #require(
       refreshed.episodes.first { $0.guid == GUID("publisher-new") }
     )
@@ -497,7 +497,7 @@ struct RefreshManagerPublisherTranscriptTests {
     try await Container.shared.refreshManager().refreshSeries(podcast: series.podcast)
 
     let refreshed = try #require(
-      try await Container.shared.repo().podcastSeries(series.id)
+      try await Container.shared.repo().storedSeries(series.id)
     )
     let episode = try #require(
       refreshed.episodes.first { $0.guid == GUID("publisher-new") }
@@ -577,7 +577,7 @@ struct RefreshManagerPublisherTranscriptTests {
     }
 
     try await fetch.started.waitUnlessCancelled()
-    let committedSeries = try #require(try await repo.podcastSeries(series.id))
+    let committedSeries = try #require(try await repo.storedSeries(series.id))
     let episode = try #require(
       committedSeries.episodes.first { $0.guid == GUID("publisher-new") }
     )
@@ -683,7 +683,7 @@ struct RefreshManagerPublisherTranscriptTests {
     try await Container.shared.refreshManager().refreshSeries(podcast: series.podcast)
 
     let refreshed = try #require(
-      try await Container.shared.repo().podcastSeries(series.id)
+      try await Container.shared.repo().storedSeries(series.id)
     )
     let storedLegacyEpisode = try #require(
       refreshed.episodes.first { $0.id == legacyEpisode.id }

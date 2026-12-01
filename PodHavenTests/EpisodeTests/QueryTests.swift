@@ -46,6 +46,51 @@ class EpisodeQueryTests {
     #expect(latestEpisode == nil)
   }
 
+  @Test("that unfinishedEpisode prefers the given episode only when it is unfinished there")
+  func unfinishedEpisodePreference() async throws {
+    let tiedDate = 10.minutesAgo
+    let series = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(),
+        unsavedEpisodes: [
+          try Create.unsavedEpisode(pubDate: 100.minutesAgo),
+          try Create.unsavedEpisode(pubDate: tiedDate),
+          try Create.unsavedEpisode(pubDate: tiedDate),
+          try Create.unsavedEpisode(pubDate: 1.minutesAgo, finishDate: Date()),
+        ]
+      )
+    )
+    let otherSeries = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(),
+        unsavedEpisodes: [try Create.unsavedEpisode()]
+      )
+    )
+    let ids = series.episodes.map(\.id)
+
+    func chosen(preferring episodeID: Episode.ID?) async throws -> Episode.ID? {
+      try await repo.unfinishedEpisode(for: series.id, preferring: episodeID)?.id
+    }
+    #expect(try await chosen(preferring: nil) == ids[1])
+    #expect(try await chosen(preferring: ids[0]) == ids[0])
+    #expect(try await chosen(preferring: ids[3]) == ids[1])
+    #expect(try await chosen(preferring: otherSeries.episodes[0].id) == ids[1])
+  }
+
+  @Test("that unfinishedEpisode returns nil when every episode is finished")
+  func unfinishedEpisodeExhausted() async throws {
+    let series = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(),
+        unsavedEpisodes: [try Create.unsavedEpisode(finishDate: Date())]
+      )
+    )
+
+    #expect(
+      try await repo.unfinishedEpisode(for: series.id, preferring: series.episodes[0].id) == nil
+    )
+  }
+
   @Test("podcastEpisodes(_:) returns rows in input order")
   func podcastEpisodesPreservesInputOrder() async throws {
     let series = try await repo.insertSeries(

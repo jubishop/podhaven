@@ -61,7 +61,7 @@ class EpisodeDeletionAndCacheTests {
     let count = try await repo.deletePodcast(podcastIDs)
     #expect(count == 2)
     for podcastID in podcastIDs {
-      #expect(try await repo.podcastSeries(podcastID) == nil)
+      #expect(try await repo.podcast(podcastID) == nil)
     }
 
     for episode in episodes {
@@ -206,7 +206,7 @@ class EpisodeDeletionAndCacheTests {
 
       #expect(try await repo.deletePodcast(series.podcast.id))
 
-      #expect(try await repo.podcastSeries(series.podcast.id) == nil)
+      #expect(try await repo.podcast(series.podcast.id) == nil)
       #expect(fileManager.fileExists(at: failingURL.rawValue))
       #expect(!fileManager.fileExists(at: successfulURL.rawValue))
       let cleanupErrors = sink.captured()
@@ -396,7 +396,7 @@ class EpisodeDeletionAndCacheTests {
       let deletionSucceeded = try await repo.deletePodcast(podcast.id)
       #expect(deletionSucceeded == true)
 
-      let afterDeletion = try await repo.podcastSeries(podcast.id)
+      let afterDeletion = try await repo.storedSeries(podcast.id)
       #expect(afterDeletion == nil)
       let cleanupLogs = sink.captured()
         .filter {
@@ -443,8 +443,8 @@ class EpisodeDeletionAndCacheTests {
     let cachedTitles = Set(cachedEpisodes.map(\.title))
     #expect(cachedTitles == Set(["Cached Episode 1", "Cached Episode 2"]))
 
-    // Verify all returned episodes have cached status
-    #expect(cachedEpisodes.allSatisfy { $0.cacheStatus == .cached })
+    // Verify all returned episodes have cached files
+    #expect(cachedEpisodes.allSatisfy { $0.cachedURL != nil })
   }
 
   @Test("cachedEpisodes includes queued cached episodes")

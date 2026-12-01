@@ -40,7 +40,7 @@ class EpisodeUpsertTests {
       )
     )
 
-    let fetchedPodcastSeries = try await repo.podcastSeries(unsavedPodcast.feedURL)!
+    let fetchedPodcastSeries = try await repo.storedSeries(unsavedPodcast.feedURL)!
     #expect(fetchedPodcastSeries.episodes.count == 2)
   }
 

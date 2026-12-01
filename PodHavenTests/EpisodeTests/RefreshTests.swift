@@ -120,7 +120,7 @@ class EpisodeRefreshTests {
     #expect(automation?.podcast.title == newPodcastTitle)
 
     // Step 4: Confirm user state from step 2 wasn't overwritten by step 3
-    let updatedSeries = try await repo.podcastSeries(originalPodcast.id)!
+    let updatedSeries = try await repo.storedSeries(originalPodcast.id)!
     let updatedExistingEpisode = updatedSeries.episodes.first { $0.title == newEpisodeTitle }!
 
     // Verify we're testing all Podcast RSS columns (test will fail if rssUpdatableColumns changes)
@@ -230,10 +230,10 @@ class EpisodeRefreshTests {
       existingEpisodes: []
     )
 
-    let refreshedB = try await repo.podcastSeries(seriesB.podcast.id)
+    let refreshedB = try await repo.storedSeries(seriesB.podcast.id)
     #expect(refreshedB?.episodes.contains { $0.mediaGUID == duplicate.mediaGUID } == true)
 
-    let refreshedA = try await repo.podcastSeries(seriesA.podcast.id)
+    let refreshedA = try await repo.storedSeries(seriesA.podcast.id)
     #expect(
       refreshedA?.episodes
         .contains {

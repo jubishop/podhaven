@@ -60,9 +60,9 @@ struct ListablePodcast: PodcastListable, FetchableRecord, TableRecord {
 
   func getPodcast() async throws -> Podcast {
     let repo = Container.shared.repo()
-    guard let podcastSeries = try await repo.podcastSeries(id) else {
+    guard let podcast = try await repo.podcast(id) else {
       throw DatabaseError(message: "Podcast not found for ID \(id)")
     }
-    return podcastSeries.podcast
+    return podcast
   }
 }

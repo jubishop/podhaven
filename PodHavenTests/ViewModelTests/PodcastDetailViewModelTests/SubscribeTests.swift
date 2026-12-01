@@ -35,13 +35,13 @@ import Testing
 
     try await Wait.until(
       { @MainActor in
-        guard let savedSeries = try await self.repo.podcastSeries(feedURL) else { return false }
+        guard let savedSeries = try await self.repo.storedSeries(feedURL) else { return false }
         return viewModel.saved
           && savedSeries.podcast.subscribed
           && savedSeries.episodes.count == unsavedSeries.unsavedEpisodes.count
       },
       { @MainActor in
-        let savedSeries = try await self.repo.podcastSeries(feedURL)
+        let savedSeries = try await self.repo.storedSeries(feedURL)
         return """
           Expected subscribe() to persist the unsaved series.
           saved: \(viewModel.saved)
@@ -75,7 +75,7 @@ import Testing
       )
     )
     // Inserted series defaults to unsubscribed; verify before tapping.
-    let preSeries = try #require(try await repo.podcastSeries(savedSeries.id))
+    let preSeries = try #require(try await repo.storedSeries(savedSeries.id))
     #expect(preSeries.podcast.subscribed == false)
 
     let listablePodcast = try await PodcastDetailTestHelpers.fetchListablePodcast(savedSeries.id)
@@ -87,11 +87,11 @@ import Testing
 
     try await Wait.until(
       { @MainActor in
-        let series = try await self.repo.podcastSeries(savedSeries.id)
+        let series = try await self.repo.storedSeries(savedSeries.id)
         return viewModel.saved && series?.podcast.subscribed == true
       },
       { @MainActor in
-        let series = try await self.repo.podcastSeries(savedSeries.id)
+        let series = try await self.repo.storedSeries(savedSeries.id)
         return """
           Expected subscribe() from .initial(listedPodcast) to mark the saved series subscribed.
           viewModel.saved: \(viewModel.saved)
@@ -211,13 +211,13 @@ import Testing
 
     try await Wait.until(
       { @MainActor in
-        let savedSeries = try await self.repo.podcastSeries(feedURL)
+        let savedSeries = try await self.repo.storedSeries(feedURL)
         return savedSeries?.podcast.notifyNewEpisodes == true
           && viewModel.settings?.notifyNewEpisodes == true
           && self.notificationCenter.requestAuthorizationCalls.count == 1
       },
       { @MainActor in
-        let savedSeries = try await self.repo.podcastSeries(feedURL)
+        let savedSeries = try await self.repo.storedSeries(feedURL)
         return """
           Expected notifyNewEpisodes to persist and request authorization.
           repo value: \(String(describing: savedSeries?.podcast.notifyNewEpisodes))

@@ -34,7 +34,7 @@ actor RefreshManagerEmptyGUIDTests {
     await session.respond(to: Self.feedURL.rawValue, data: Self.feed(episodes: 1...3))
     try await refreshManager.refreshSeries(podcast: series.podcast)
 
-    let updatedSeries = try #require(try await repo.podcastSeries(series.podcast.id))
+    let updatedSeries = try #require(try await repo.storedSeries(series.podcast.id))
     #expect(Set(updatedSeries.episodes.map(\.mediaURL)) == Set((1...3).map(Self.mediaURL)))
     let newEpisode = try #require(
       updatedSeries.episodes.first { $0.mediaURL == Self.mediaURL(3) }
@@ -67,7 +67,7 @@ actor RefreshManagerEmptyGUIDTests {
     await session.respond(to: Self.feedURL.rawValue, data: Self.feed(episodes: 1...3))
     try await refreshManager.refreshSeries(podcast: series.podcast)
 
-    let updatedSeries = try #require(try await repo.podcastSeries(series.podcast.id))
+    let updatedSeries = try #require(try await repo.storedSeries(series.podcast.id))
     #expect(
       Set(updatedSeries.episodes.map(\.guid))
         == Set((1...3).map { GUID(Self.mediaURL($0).rawValue.absoluteString) })

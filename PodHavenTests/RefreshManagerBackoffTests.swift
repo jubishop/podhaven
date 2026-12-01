@@ -87,14 +87,14 @@ actor RefreshManagerBackoffTests {
       Set(try await scheduledRefreshRequests(at: start, limit: 2))
         == [SyntheticFeed.url(0), SyntheticFeed.url(3)]
     )
-    #expect(try await repo.podcastSeries(healthyID)?.episodes.count == 2)
+    #expect(try await repo.storedSeries(healthyID)?.episodes.count == 2)
 
     await serve(index: 3, episodes: 3)
     #expect(
       Set(try await scheduledRefreshRequests(at: start + 3600, limit: 2))
         == [SyntheticFeed.url(2), SyntheticFeed.url(3)]
     )
-    #expect(try await repo.podcastSeries(healthyID)?.episodes.count == 3)
+    #expect(try await repo.storedSeries(healthyID)?.episodes.count == 3)
   }
 
   @Test("a user-initiated refresh ignores backoff")
