@@ -51,6 +51,13 @@ import UIKit
     podcastFeedSession as! FakeDataFetchable
   }
 
+  // A foreground loop sleeps for its initial delay, then for its cadence.
+  private static let foregroundLoopSleeps: Set<Duration> = [.seconds(3), .minutes(4)]
+
+  private func armedForegroundLoopSleeps() async throws -> [Duration] {
+    try await fakeSleeper.settledPendingDurations().filter(Self.foregroundLoopSleeps.contains)
+  }
+
   @Test("foreground activation starts a single refresh loop after the initial delay")
   func foregroundActivationStartsRefreshLoop() async throws {
     let fakeApplication = fakeApplication
@@ -119,13 +126,12 @@ import UIKit
     try await requestStarted.waitUnlessCancelled()
     #expect(await session.requests.count == 1)
     releaseResponse.signal()
-    try await fakeSleeper.waitForSleepRequests(count: 1)
+    try await fakeSleeper.waitForSleepRequests(for: .minutes(4))
 
     fakeApplication.applicationState = .background
     refreshScheduler.handleScenePhaseChange(to: .background)
-    await fakeSleeper.advanceTime(by: .minutes(4))
 
-    #expect(await session.requests.count == 1)
+    #expect(try await armedForegroundLoopSleeps().isEmpty)
     #expect(feedRefreshSubmissionCount == initialSubmissionCount + 1)
   }
 
@@ -214,16 +220,13 @@ import UIKit
       }
     )
 
-    await fakeSleeper.advanceTime(by: .minutes(4))
-
-    #expect(await session.requests.count == 1)
+    #expect(try await armedForegroundLoopSleeps().isEmpty)
     #expect(feedRefreshSubmissionCount == initialSubmissionCount + 1)
   }
 
   @Test("background refresh completion while backgrounded does not arm the foreground loop")
   func backgroundRefreshCompletionWhileBackgroundedDoesNotStartForegroundLoop() async throws {
     let fakeBGTaskScheduler = fakeBGTaskScheduler
-    let fakeSleeper = fakeSleeper
     let session = session
     let podcastSeries = try await makeStaleSubscribedSeries()
     let responseData = PreviewBundle.loadAsset(
@@ -247,9 +250,7 @@ import UIKit
       { "Expected one background refresh request, got \(await session.requests.count)" }
     )
 
-    await fakeSleeper.advanceTime(by: .seconds(3))
-
-    #expect(await session.requests.count == 1)
+    #expect(try await armedForegroundLoopSleeps().isEmpty)
     #expect(fakeApplication.activeTaskCount == 0)
   }
 
@@ -279,8 +280,7 @@ import UIKit
 
     fakeApplication.applicationState = .active
     refreshScheduler.handleScenePhaseChange(to: .active)
-    await fakeSleeper.advanceTime(by: .seconds(3))
-    #expect(await session.requests.count == 1)
+    #expect(try await armedForegroundLoopSleeps().isEmpty)
 
     finishSemaphore.signal()
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: responseData)
@@ -289,10 +289,10 @@ import UIKit
       { task.completionResults == [true] },
       { "Expected background refresh to complete successfully, got \(task.completionResults)" }
     )
-    try await fakeSleeper.waitForSleepRequests(count: 1)
+    try await fakeSleeper.waitForSleepRequests(for: .seconds(3))
 
     await fakeSleeper.advanceTime(by: .seconds(3))
-    try await fakeSleeper.waitForSleepRequests(count: 1)
+    try await fakeSleeper.waitForSleepRequests(for: .minutes(4))
   }
 
   @Test("background refresh hands newly queued episodes to the cache session before completing")

@@ -245,12 +245,13 @@ import UIKit
     Container.shared.userSettings().$enableWriteProbe.new(true)
     let calls = ThreadSafe(0)
     let now = ContinuousClock().now
-    Container.shared.continuousClockNow.register {
+    Container.shared.continuousClockNow.context(.test) {
       {
         calls { $0 += 1 }
         return now
       }
     }
+    Container.shared.continuousClockNow.reset(.scope)
     let (database, _) = try probeDatabase()
     #expect(try write(database).isEmpty)
     #expect(calls() == 0)

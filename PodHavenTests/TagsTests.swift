@@ -345,8 +345,28 @@ class TagsTests {
 
   @Test("addTag(toEpisodes:) is a no-op for an empty list")
   func bulkAddTagEmptyList() async throws {
+    let series = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(),
+        unsavedEpisodes: [
+          try Create.unsavedEpisode(guid: "ep-tagged"),
+          try Create.unsavedEpisode(guid: "ep-untagged"),
+        ]
+      )
+    )
+    let tagged = series.episodes[0].id
+    let untagged = series.episodes[1].id
     let tag = try await repo.insertTag(UnsavedTag(name: "Lonely"))
+    try await repo.addTag(tag.id, to: tagged)
+
     try await repo.addTag(tag.id, toEpisodes: [])
+
+    let detail = try #require(try await repo.podcastSeriesDetail(series.id))
+    let tagsByEpisode = Dictionary(
+      uniqueKeysWithValues: detail.episodes.map { ($0.id, $0.tagIDs) }
+    )
+    #expect(tagsByEpisode[tagged] == [tag.id])
+    #expect(tagsByEpisode[untagged] == [])
   }
 
   @Test("removeTag(fromEpisodes:) deletes only the target tag and returns the count removed")
@@ -441,8 +461,35 @@ class TagsTests {
 
   @Test("addTag(toPodcasts:) is a no-op for an empty list")
   func bulkAddTagToPodcastsEmptyList() async throws {
+    let tagged =
+      try await repo.insertSeries(
+        UnsavedPodcastSeries(
+          unsavedPodcast: try Create.unsavedPodcast(
+            feedURL: FeedURL(URL(string: "https://example.com/tagged.rss")!),
+            title: "Tagged"
+          )
+        )
+      )
+      .id
+    let untagged =
+      try await repo.insertSeries(
+        UnsavedPodcastSeries(
+          unsavedPodcast: try Create.unsavedPodcast(
+            feedURL: FeedURL(URL(string: "https://example.com/untagged.rss")!),
+            title: "Untagged"
+          )
+        )
+      )
+      .id
     let tag = try await repo.insertTag(UnsavedTag(name: "Lonely"))
+    try await repo.addTag(tag.id, to: tagged)
+
     try await repo.addTag(tag.id, toPodcasts: [])
+
+    let taggedDetail = try #require(try await repo.podcastSeriesDetail(tagged))
+    let untaggedDetail = try #require(try await repo.podcastSeriesDetail(untagged))
+    #expect(taggedDetail.tags.map(\.id) == [tag.id])
+    #expect(untaggedDetail.tags.isEmpty)
   }
 
   @Test("removeTag(fromPodcasts:) deletes only the target tag and returns the count removed")
