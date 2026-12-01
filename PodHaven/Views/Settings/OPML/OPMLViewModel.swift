@@ -20,6 +20,7 @@ extension Container {
   @ObservationIgnored @DynamicInjected(\.alert) private var alert
   @ObservationIgnored @DynamicInjected(\.navigation) private var navigation
   @ObservationIgnored @DynamicInjected(\.repo) private var repo
+  @ObservationIgnored @DynamicInjected(\.sheet) private var sheet
 
   nonisolated private static let log = Log.as(LogSubsystem.SettingsView.opml)
 
@@ -95,6 +96,9 @@ extension Container {
       rssFeeds.feeds.map { OPMLOutline(status: .waiting, feedURL: $0.feedURL, text: $0.title) }
     )
     self.opmlFile = opmlFile
+    sheet(id: "opml-import-\(opmlFile.id)") {
+      OPMLImportSheet(viewModel: self, opmlFile: opmlFile)
+    }
   }
 
   func importFeeds() async {
@@ -119,6 +123,7 @@ extension Container {
       guard let self else { return }
       await downloadManager.cancelAllDownloads()
       opmlFile = nil
+      sheet.dismiss()
     }
   }
 
