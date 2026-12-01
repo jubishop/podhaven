@@ -38,7 +38,7 @@ import Testing
     let storedID = supersession.missing ? Episode.ID(rawValue: -1) : persisted.id
     storedID.store(to: Container.shared.standardDefaults(), forKey: "currentEpisodeID")
     PlayHelpers.setupCommandHandling()
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let restoring = Task {
       await LogCapture.withSink { sink in
         switch restoration {
@@ -49,7 +49,7 @@ import Testing
         return sink.captured()
       }
     }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     if supersession.stops {
       await playManager.stop()
     } else {
@@ -57,7 +57,7 @@ import Testing
     }
     let newerRevision = playManager.playbackRequestRevision
     let playCount = avPlayer.playCallCount
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     let staleLogs = await restoring.value
 
     #expect(playManager.playbackRequestRevision == newerRevision)
@@ -83,14 +83,14 @@ import Testing
     let (persisted, replacement) = try await Create.twoPodcastEpisodes()
     persisted.id.store(to: Container.shared.standardDefaults(), forKey: "currentEpisodeID")
     PlayHelpers.setupCommandHandling()
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let restoring = Task {
       await LogCapture.withSink { sink in
         await playManager.play(origin: .widget)?.value
         return sink.captured()
       }
     }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     let entered = AsyncSemaphore(value: 0)
     let release = AsyncSemaphore(value: 0)
     await assetLoader.respond(to: replacement.episode.mediaURL) { _ in
@@ -101,7 +101,7 @@ import Testing
     let playing = Task { try await playManager.play(replacement) }
     defer { release.signal() }
     try await entered.waitUnlessCancelled()
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     let staleLogs = await restoring.value
     release.signal()
     _ = try await playing.value
@@ -196,14 +196,14 @@ import Testing
           try Episode.withIDs([interrupted.id]).deleteAll(db)
         }
     }
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let recovering = Task {
       await LogCapture.withSink { sink in
         await playManager.play(origin: .widget)?.value
         return sink.captured()
       }
     }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     if stops {
       await playManager.stop()
     } else {
@@ -211,7 +211,7 @@ import Testing
     }
     let newerRevision = playManager.playbackRequestRevision
     let playCount = avPlayer.playCallCount
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     let staleLogs = await recovering.value
 
     #expect(playManager.playbackRequestRevision == newerRevision)
@@ -226,16 +226,16 @@ import Testing
   func normalMediaServicesRecoveryRetainsOwnership() async throws {
     let episode = try await Create.podcastEpisode()
     try await prepareMediaServicesRecovery(episode)
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let recovering = Task {
       await LogCapture.withSink { sink in
         await playManager.play(origin: .widget)?.value
         return sink.captured()
       }
     }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     let recoveryRevision = playManager.playbackRequestRevision
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     let staleLogs = await recovering.value
 
     #expect(playManager.playbackRequestRevision == recoveryRevision)
@@ -292,16 +292,16 @@ import Testing
     try await PlayHelpers.failingAudioSessionConfiguration {
       try await playManager.play(episode)
     }
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let restoring = Task {
       await LogCapture.withSink { sink in
         await playManager.restorePersistedEpisodeForForeground()
         return sink.captured()
       }
     }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     try await playManager.play(episode, origin: .widget)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     let staleLogs = await restoring.value
 
     #expect(sharedState.onDeck?.id == episode.id)

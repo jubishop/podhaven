@@ -65,7 +65,11 @@ import Testing
     #expect(Container.shared.sharedState().currentEpisodeID == episode.id)
   }
 
-  @Test("leaving Now Playing cancels its pending podcast shortcut", arguments: [false, true])
+  @Test(
+    "leaving Now Playing cancels its pending podcast shortcut",
+    .timeLimit(.minutes(5)),
+    arguments: [false, true]
+  )
   func navigationCancelsShortcut(upNext: Bool) async throws {
     let episode = try await Create.podcastEpisode()
     Container.shared.stateManager().setOnDeck(episode)
@@ -73,9 +77,9 @@ import Testing
     defer { scene.stop() }
     let repo = try #require(Container.shared.repo() as? FakeRepo)
     scene.controller.pushTemplate(CPNowPlayingTemplate.shared, animated: false, completion: nil)
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     scene.coordinator.nowPlayingTemplateAlbumArtistButtonTapped(CPNowPlayingTemplate.shared)
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     if upNext {
       scene.coordinator.nowPlayingTemplateUpNextButtonTapped(CPNowPlayingTemplate.shared)
     } else {
@@ -83,7 +87,7 @@ import Testing
     }
     #expect(repo.cancelledPodcastEpisodeFetchCount() == 1)
     #expect(scene.controller.topTemplate === scene.root)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     scene.controller.pushTemplate(CPNowPlayingTemplate.shared, animated: false, completion: nil)
     scene.coordinator.nowPlayingTemplateAlbumArtistButtonTapped(CPNowPlayingTemplate.shared)
     try await Wait.until(

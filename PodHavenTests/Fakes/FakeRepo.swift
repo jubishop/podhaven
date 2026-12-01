@@ -44,55 +44,28 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   // a library too large to build in a test.
   nonisolated let publisherTranscriptByteCountOverride = ThreadSafe<Int?>(nil)
 
-  // When true, the next `episode(_:Episode.ID)` call parks until
-  // `resumeAllEpisodeFetchSuspensions()` fires; cleared on use. Counts are
-  // nonisolated so tests poll without contending for the actor (same pattern
-  // as FakeSleeper). `completedEpisodeFetchCount` increments only after a
-  // parked call has resumed and unwound, giving tests an event-driven
-  // barrier instead of a timed poll.
-  nonisolated let pendingEpisodeFetchSuspend = ThreadSafe<Bool>(false)
-  nonisolated let suspendedEpisodeFetchCount = ThreadSafe<Int>(0)
+  // `completedEpisodeFetchCount` counts episode fetches that returned, a parked
+  // one only once released.
+  nonisolated let episodeFetchHold = CallHold()
   nonisolated let completedEpisodeFetchCount = ThreadSafe<Int>(0)
-  private var episodeFetchSuspensions: [CheckedContinuation<Void, Never>] = []
-
-  nonisolated let pendingPodcastEpisodeFetchSuspend = ThreadSafe<Bool>(false)
+  nonisolated let podcastEpisodeFetchHold = CallHold()
   nonisolated let cancelledPodcastEpisodeFetchCount = ThreadSafe<Int>(0)
-  private nonisolated let suspendedPodcastEpisodeFetchCount = Broadcast(0)
-  private var podcastEpisodeFetchSuspensions: [CheckedContinuation<Void, Never>] = []
-  private var podcastEpisodeFetchBarrierRemaining = 0
-  private var podcastEpisodeFetchBarrierContinuations: [CheckedContinuation<Void, Never>] = []
-  nonisolated let pendingPodcastEpisodesFetchSuspend = ThreadSafe<Bool>(false)
-  nonisolated let suspendedPodcastEpisodesFetchCount = ThreadSafe<Int>(0)
-  private var podcastEpisodesFetchSuspensions: [CheckedContinuation<Void, Never>] = []
-  nonisolated let pendingDownloadingFalseSuspend = ThreadSafe<Bool>(false)
-  nonisolated let suspendedDownloadingFalseCount = ThreadSafe<Int>(0)
-  private var downloadingFalseSuspensions: [CheckedContinuation<Void, Never>] = []
-  nonisolated let pendingDownloadClaimSuspend = ThreadSafe<Bool>(false)
-  nonisolated let suspendedDownloadClaimCount = ThreadSafe<Int>(0)
-  private var downloadClaimSuspensions: [CheckedContinuation<Void, Never>] = []
-  nonisolated let pendingPublisherReplacementSuspend = ThreadSafe<Bool>(false)
-  nonisolated let suspendedPublisherReplacementCount = ThreadSafe<Int>(0)
-  private var publisherReplacementSuspensions: [CheckedContinuation<Void, Never>] = []
-  nonisolated let pendingPublisherReplacementAfterWriteSuspend = ThreadSafe<Bool>(false)
-  nonisolated let suspendedPublisherReplacementAfterWriteCount = ThreadSafe<Int>(0)
-  private var publisherReplacementAfterWriteSuspensions: [CheckedContinuation<Void, Never>] = []
-  nonisolated let pendingPublisherTranscriptStoreAfterWriteSuspend = ThreadSafe<Bool>(false)
-  nonisolated let suspendedPublisherTranscriptStoreAfterWriteCount = ThreadSafe<Int>(0)
-  private var publisherTranscriptStoreAfterWriteSuspensions: [CheckedContinuation<Void, Never>] = []
-  nonisolated let pendingSeriesFeedUpdateAfterWriteSuspend = ThreadSafe<Bool>(false)
-  nonisolated let suspendedSeriesFeedUpdateAfterWriteCount = ThreadSafe<Int>(0)
-  private var seriesFeedUpdateAfterWriteSuspensions: [CheckedContinuation<Void, Never>] = []
-
-  // Same shape as pendingEpisodeFetchSuspend, but for updateLastUpdates so
-  // tests can park the batched flush inside RefreshManager.performRefresh.
-  nonisolated let pendingUpdateLastUpdatesSuspend = ThreadSafe<Bool>(false)
-  nonisolated let suspendedUpdateLastUpdatesCount = ThreadSafe<Int>(0)
-  private var updateLastUpdatesSuspensions: [CheckedContinuation<Void, Never>] = []
+  nonisolated let podcastEpisodesFetchHold = CallHold()
+  nonisolated let downloadingFalseHold = CallHold()
+  nonisolated let downloadClaimHold = CallHold()
+  nonisolated let publisherReplacementHold = CallHold()
+  nonisolated let publisherReplacementAfterWriteHold = CallHold()
+  nonisolated let publisherTranscriptStoreAfterWriteHold = CallHold()
+  nonisolated let seriesFeedUpdateAfterWriteHold = CallHold()
+  nonisolated let updateLastUpdatesHold = CallHold()
 
   // Park `updateDuration`, `updateCurrentTime`, and `updatePlayback` calls before they write.
   nonisolated let durationUpdateHold = CallHold()
   nonisolated let currentTimeUpdateHold = CallHold()
   nonisolated let playbackUpdateHold = CallHold()
+
+  private var podcastEpisodeFetchBarrierRemaining = 0
+  private var podcastEpisodeFetchBarrierContinuations: [CheckedContinuation<Void, Never>] = []
 
   let repo: Repo
 
@@ -171,13 +144,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
       throw injected
     }
     let result = try await repo.episode(episodeID)
-    if pendingEpisodeFetchSuspend() {
-      pendingEpisodeFetchSuspend(false)
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        episodeFetchSuspensions.append(continuation)
-        suspendedEpisodeFetchCount(episodeFetchSuspensions.count)
-      }
-    }
+    await episodeFetchHold.park()
     completedEpisodeFetchCount { $0 += 1 }
     return result
   }
@@ -195,25 +162,6 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.publisherTranscriptByteCount()
   }
 
-  func resumeAllEpisodeFetchSuspensions() {
-    let toResume = episodeFetchSuspensions
-    episodeFetchSuspensions.removeAll()
-    suspendedEpisodeFetchCount(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForEpisodeFetchSuspended(count: Int) async throws {
-    try await Wait.until(
-      { self.suspendedEpisodeFetchCount() >= count },
-      {
-        """
-        Expected at least \(count) suspended episode fetches, \
-        got \(self.suspendedEpisodeFetchCount())
-        """
-      }
-    )
-  }
-
   nonisolated func waitForEpisodeFetchCompleted(count: Int) async throws {
     try await Wait.until(
       { self.completedEpisodeFetchCount() >= count },
@@ -221,25 +169,6 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
         """
         Expected at least \(count) completed episode fetches, \
         got \(self.completedEpisodeFetchCount())
-        """
-      }
-    )
-  }
-
-  func resumeAllDownloadingFalseSuspensions() {
-    let toResume = downloadingFalseSuspensions
-    downloadingFalseSuspensions.removeAll()
-    suspendedDownloadingFalseCount(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForDownloadingFalseSuspended(count: Int = 1) async throws {
-    try await Wait.until(
-      { self.suspendedDownloadingFalseCount() >= count },
-      {
-        """
-        Expected at least \(count) suspended downloading=false writes, \
-        got \(self.suspendedDownloadingFalseCount())
         """
       }
     )
@@ -276,16 +205,10 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   func podcastEpisode(_ episodeID: Episode.ID) async throws -> PodcastEpisode? {
     recordCall(methodName: "podcastEpisode", parameters: episodeID)
     let result = try await repo.podcastEpisode(episodeID)
-    if pendingPodcastEpisodeFetchSuspend() {
-      pendingPodcastEpisodeFetchSuspend(false)
-      await withTaskCancellationHandler {
-        await withCheckedContinuation { continuation in
-          podcastEpisodeFetchSuspensions.append(continuation)
-          suspendedPodcastEpisodeFetchCount.new(podcastEpisodeFetchSuspensions.count)
-        }
-      } onCancel: {
-        cancelledPodcastEpisodeFetchCount { $0 += 1 }
-      }
+    await withTaskCancellationHandler {
+      await podcastEpisodeFetchHold.park()
+    } onCancel: {
+      cancelledPodcastEpisodeFetchCount { $0 += 1 }
     }
     guard podcastEpisodeFetchBarrierRemaining > 0 else { return result }
 
@@ -300,20 +223,6 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
       }
     }
     return result
-  }
-
-  func resumeAllPodcastEpisodeFetchSuspensions() {
-    let toResume = podcastEpisodeFetchSuspensions
-    podcastEpisodeFetchSuspensions.removeAll()
-    suspendedPodcastEpisodeFetchCount.new(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForPodcastEpisodeFetchSuspended(count: Int = 1) async throws {
-    for await suspended in suspendedPodcastEpisodeFetchCount.stream() where suspended >= count {
-      return
-    }
-    throw CancellationError()
   }
 
   func barrierNextPodcastEpisodeFetches(count: Int) {
@@ -335,33 +244,8 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
       throw injected
     }
     let result = try await repo.podcastEpisodes(episodeIDs)
-    if pendingPodcastEpisodesFetchSuspend() {
-      pendingPodcastEpisodesFetchSuspend(false)
-      await withCheckedContinuation { continuation in
-        podcastEpisodesFetchSuspensions.append(continuation)
-        suspendedPodcastEpisodesFetchCount(podcastEpisodesFetchSuspensions.count)
-      }
-    }
+    await podcastEpisodesFetchHold.park()
     return result
-  }
-
-  func resumeAllPodcastEpisodesFetchSuspensions() {
-    let toResume = podcastEpisodesFetchSuspensions
-    podcastEpisodesFetchSuspensions.removeAll()
-    suspendedPodcastEpisodesFetchCount(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForPodcastEpisodesFetchSuspended(count: Int = 1) async throws {
-    try await Wait.until(
-      { self.suspendedPodcastEpisodesFetchCount() >= count },
-      {
-        """
-        Expected at least \(count) suspended podcast episode fetches, \
-        got \(self.suspendedPodcastEpisodesFetchCount())
-        """
-      }
-    )
   }
 
   func podcastEpisode(
@@ -434,28 +318,8 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
       unsavedEpisodes: unsavedEpisodes,
       existingEpisodes: existingEpisodes
     )
-    if pendingSeriesFeedUpdateAfterWriteSuspend() {
-      pendingSeriesFeedUpdateAfterWriteSuspend(false)
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        seriesFeedUpdateAfterWriteSuspensions.append(continuation)
-        suspendedSeriesFeedUpdateAfterWriteCount(seriesFeedUpdateAfterWriteSuspensions.count)
-      }
-    }
+    await seriesFeedUpdateAfterWriteHold.park()
     return result
-  }
-
-  func resumeAllSeriesFeedUpdateAfterWriteSuspensions() {
-    let toResume = seriesFeedUpdateAfterWriteSuspensions
-    seriesFeedUpdateAfterWriteSuspensions.removeAll()
-    suspendedSeriesFeedUpdateAfterWriteCount(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForSeriesFeedUpdateAfterWriteSuspended() async throws {
-    try await Wait.until(
-      { self.suspendedSeriesFeedUpdateAfterWriteCount() > 0 },
-      { "Expected the series feed update to suspend after writing" }
-    )
   }
 
   // MARK: - Podcast Writers
@@ -553,33 +417,8 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   func claimForDownloadIfUncached(_ episodeID: Episode.ID) async throws -> Bool {
     recordCall(methodName: "claimForDownloadIfUncached", parameters: episodeID)
     let result = try await repo.claimForDownloadIfUncached(episodeID)
-    if pendingDownloadClaimSuspend() {
-      pendingDownloadClaimSuspend(false)
-      await withCheckedContinuation { continuation in
-        downloadClaimSuspensions.append(continuation)
-        suspendedDownloadClaimCount(downloadClaimSuspensions.count)
-      }
-    }
+    await downloadClaimHold.park()
     return result
-  }
-
-  func resumeAllDownloadClaimSuspensions() {
-    let toResume = downloadClaimSuspensions
-    downloadClaimSuspensions.removeAll()
-    suspendedDownloadClaimCount(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForDownloadClaimSuspended(count: Int = 1) async throws {
-    try await Wait.until(
-      { self.suspendedDownloadClaimCount() >= count },
-      {
-        """
-        Expected at least \(count) suspended download claims, \
-        got \(self.suspendedDownloadClaimCount())
-        """
-      }
-    )
   }
 
   @discardableResult
@@ -589,12 +428,8 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
       parameters: (episodeID: episodeID, downloading: downloading)
     )
     let result = try await repo.updateDownloading(episodeID, downloading: downloading)
-    if !downloading, pendingDownloadingFalseSuspend() {
-      pendingDownloadingFalseSuspend(false)
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        downloadingFalseSuspensions.append(continuation)
-        suspendedDownloadingFalseCount(downloadingFalseSuspensions.count)
-      }
+    if !downloading {
+      await downloadingFalseHold.park()
     }
     return result
   }
@@ -635,35 +470,10 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
       transcript: transcript,
       publisherSource: publisherSource
     )
-    if publisherSource != nil {
-      await suspendPublisherTranscriptStoreAfterWriteIfNeeded(stored)
+    if publisherSource != nil, stored {
+      await publisherTranscriptStoreAfterWriteHold.park()
     }
     return stored
-  }
-
-  private func suspendPublisherTranscriptStoreAfterWriteIfNeeded(_ stored: Bool) async {
-    guard stored, pendingPublisherTranscriptStoreAfterWriteSuspend() else { return }
-    pendingPublisherTranscriptStoreAfterWriteSuspend(false)
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      publisherTranscriptStoreAfterWriteSuspensions.append(continuation)
-      suspendedPublisherTranscriptStoreAfterWriteCount(
-        publisherTranscriptStoreAfterWriteSuspensions.count
-      )
-    }
-  }
-
-  func resumeAllPublisherTranscriptStoreAfterWriteSuspensions() {
-    let toResume = publisherTranscriptStoreAfterWriteSuspensions
-    publisherTranscriptStoreAfterWriteSuspensions.removeAll()
-    suspendedPublisherTranscriptStoreAfterWriteCount(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForPublisherTranscriptStoreAfterWriteSuspended() async throws {
-    try await Wait.until(
-      { self.suspendedPublisherTranscriptStoreAfterWriteCount() > 0 },
-      { "Expected publisher transcript storage to suspend after writing" }
-    )
   }
 
   func replacePublisherTranscript(
@@ -674,57 +484,15 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
       methodName: "replacePublisherTranscript",
       parameters: (episodeID: episodeID, transcript: transcript)
     )
-    if pendingPublisherReplacementSuspend() {
-      pendingPublisherReplacementSuspend(false)
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        publisherReplacementSuspensions.append(continuation)
-        suspendedPublisherReplacementCount(publisherReplacementSuspensions.count)
-      }
-    }
+    await publisherReplacementHold.park()
     let result = try await repo.replacePublisherTranscript(
       episodeID,
       with: transcript
     )
-    if case .replaced = result,
-      pendingPublisherReplacementAfterWriteSuspend()
-    {
-      pendingPublisherReplacementAfterWriteSuspend(false)
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        publisherReplacementAfterWriteSuspensions.append(continuation)
-        suspendedPublisherReplacementAfterWriteCount(
-          publisherReplacementAfterWriteSuspensions.count
-        )
-      }
+    if case .replaced = result {
+      await publisherReplacementAfterWriteHold.park()
     }
     return result
-  }
-
-  func resumeAllPublisherReplacementSuspensions() {
-    let toResume = publisherReplacementSuspensions
-    publisherReplacementSuspensions.removeAll()
-    suspendedPublisherReplacementCount(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForPublisherReplacementSuspended() async throws {
-    try await Wait.until(
-      { self.suspendedPublisherReplacementCount() > 0 },
-      { "Expected final publisher replacement storage to suspend" }
-    )
-  }
-
-  func resumeAllPublisherReplacementAfterWriteSuspensions() {
-    let toResume = publisherReplacementAfterWriteSuspensions
-    publisherReplacementAfterWriteSuspensions.removeAll()
-    suspendedPublisherReplacementAfterWriteCount(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForPublisherReplacementAfterWriteSuspended() async throws {
-    try await Wait.until(
-      { self.suspendedPublisherReplacementAfterWriteCount() > 0 },
-      { "Expected final publisher replacement storage to suspend after writing" }
-    )
   }
 
   func storePublisherTranscriptIfReferencesCurrent(
@@ -745,7 +513,9 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
       imported: imported,
       expectedReferences: expectedReferences
     )
-    await suspendPublisherTranscriptStoreAfterWriteIfNeeded(stored)
+    if stored {
+      await publisherTranscriptStoreAfterWriteHold.park()
+    }
     return stored
   }
 
@@ -767,7 +537,9 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
       imported: imported,
       expectedReferences: expectedReferences
     )
-    await suspendPublisherTranscriptStoreAfterWriteIfNeeded(stored)
+    if stored {
+      await publisherTranscriptStoreAfterWriteHold.park()
+    }
     return stored
   }
 
@@ -903,13 +675,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     _ refreshes: [(id: Podcast.ID, lastUpdate: Date, feedValidators: HTTPValidators?)]
   ) async throws {
     recordCall(methodName: "updateLastUpdates", parameters: refreshes)
-    if pendingUpdateLastUpdatesSuspend() {
-      pendingUpdateLastUpdatesSuspend(false)
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        updateLastUpdatesSuspensions.append(continuation)
-        suspendedUpdateLastUpdatesCount(updateLastUpdatesSuspensions.count)
-      }
-    }
+    await updateLastUpdatesHold.park()
     try await repo.updateLastUpdates(refreshes)
   }
 
@@ -918,25 +684,6 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   ) async throws {
     recordCall(methodName: "recordRefreshFailures", parameters: failures)
     try await repo.recordRefreshFailures(failures)
-  }
-
-  func resumeAllUpdateLastUpdatesSuspensions() {
-    let toResume = updateLastUpdatesSuspensions
-    updateLastUpdatesSuspensions.removeAll()
-    suspendedUpdateLastUpdatesCount(0)
-    for continuation in toResume { continuation.resume() }
-  }
-
-  nonisolated func waitForUpdateLastUpdatesSuspended(count: Int) async throws {
-    try await Wait.until(
-      { self.suspendedUpdateLastUpdatesCount() >= count },
-      {
-        """
-        Expected at least \(count) suspended updateLastUpdates, \
-        got \(self.suspendedUpdateLastUpdatesCount())
-        """
-      }
-    )
   }
 
   @discardableResult

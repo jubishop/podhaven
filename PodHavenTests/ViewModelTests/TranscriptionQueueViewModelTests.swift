@@ -239,7 +239,7 @@ import Testing
       firstRemovalRelease.signal()
       newerReorderRelease.signal()
       executeTask.cancel()
-      Task { await fakeRepo.resumeAllPodcastEpisodesFetchSuspensions() }
+      fakeRepo.podcastEpisodesFetchHold.release()
     }
 
     try await Wait.until(
@@ -252,9 +252,9 @@ import Testing
     viewModel.moveToTop(episodes[2].id)
     #expect(viewModel.entries.map(\.id) == [episodes[0].id])
 
-    fakeRepo.pendingPodcastEpisodesFetchSuspend(true)
+    fakeRepo.podcastEpisodesFetchHold.holdNext()
     firstRemovalRelease.signal()
-    try await fakeRepo.waitForPodcastEpisodesFetchSuspended()
+    try await fakeRepo.podcastEpisodesFetchHold.waitForParked()
 
     try await queue.remove(episodes[1].id)
     try await Wait.until(
@@ -266,7 +266,7 @@ import Testing
     try await newerReorderStarted.waitUnlessCancelled()
     #expect(viewModel.entries.isEmpty)
 
-    await fakeRepo.resumeAllPodcastEpisodesFetchSuspensions()
+    fakeRepo.podcastEpisodesFetchHold.release()
     try await Wait.until(
       { @MainActor in viewModel.entries.contains(where: { $0.id == episodes[2].id }) },
       { @MainActor in "Expected the older swipe row to finish reconciling" }
@@ -466,7 +466,7 @@ import Testing
     let executeTask = Task { await viewModel.execute() }
     defer {
       executeTask.cancel()
-      Task { await fakeRepo.resumeAllPodcastEpisodesFetchSuspensions() }
+      fakeRepo.podcastEpisodesFetchHold.release()
     }
 
     try await Wait.until(
@@ -474,20 +474,20 @@ import Testing
       { @MainActor in "Expected initial order, got \(viewModel.entries.map(\.id))" }
     )
 
-    fakeRepo.pendingPodcastEpisodesFetchSuspend(true)
+    fakeRepo.podcastEpisodesFetchHold.holdNext()
     try await transcriptionQueue.remove(episodes[2].id)
-    try await fakeRepo.waitForPodcastEpisodesFetchSuspended()
+    try await fakeRepo.podcastEpisodesFetchHold.waitForParked()
 
     try await transcriptionQueue.remove(episodes[1].id)
     #expect(transcriptionQueue.episodeIDs == [episodes[0].id])
     #expect(viewModel.entries.map(\.id) == episodeIDs)
 
-    fakeRepo.pendingPodcastEpisodesFetchSuspend(true)
-    await fakeRepo.resumeAllPodcastEpisodesFetchSuspensions()
-    try await fakeRepo.waitForPodcastEpisodesFetchSuspended()
+    fakeRepo.podcastEpisodesFetchHold.holdNext()
+    fakeRepo.podcastEpisodesFetchHold.release()
+    try await fakeRepo.podcastEpisodesFetchHold.waitForParked()
 
     #expect(viewModel.entries.map(\.id) == episodeIDs)
-    await fakeRepo.resumeAllPodcastEpisodesFetchSuspensions()
+    fakeRepo.podcastEpisodesFetchHold.release()
 
     try await Wait.until(
       { @MainActor in viewModel.entries.map(\.id) == [episodes[0].id] },
@@ -515,9 +515,8 @@ import Testing
     let viewModel = TranscriptionQueueViewModel()
     let executeTask = Task { await viewModel.execute() }
     defer {
-      fakeRepo.pendingPodcastEpisodesFetchSuspend(false)
       executeTask.cancel()
-      Task { await fakeRepo.resumeAllPodcastEpisodesFetchSuspensions() }
+      fakeRepo.podcastEpisodesFetchHold.release()
     }
 
     try await Wait.until(
@@ -525,7 +524,7 @@ import Testing
       { @MainActor in "Expected initial queue order" }
     )
 
-    fakeRepo.pendingPodcastEpisodesFetchSuspend(true)
+    fakeRepo.podcastEpisodesFetchHold.hold()
     let reorderedEpisodeIDs = [episodes[2].id, episodes[0].id, episodes[1].id]
     #expect(try await transcriptionQueue.reorder(reorderedEpisodeIDs))
 
@@ -534,7 +533,7 @@ import Testing
       { @MainActor in "Order-only queue change started another episode fetch" }
     )
 
-    #expect(fakeRepo.suspendedPodcastEpisodesFetchCount() == 0)
+    #expect(fakeRepo.podcastEpisodesFetchHold.parkedCount == 0)
     #expect(viewModel.entries.map(\.progress) == [0, 0.42, 0.25])
   }
 

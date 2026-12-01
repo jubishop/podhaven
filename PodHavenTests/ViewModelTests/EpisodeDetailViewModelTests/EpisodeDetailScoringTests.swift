@@ -584,12 +584,12 @@ import Testing
     // Arm the suspend hook before opening the view so the bootstrap fetch
     // parks inside `engine.recommendation(for:)` → `repo.episode(_:)`.
     let fakeRepo = repo as! FakeRepo
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
 
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
     viewModel.appear()
 
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
+    try await fakeRepo.episodeFetchHold.waitForParked()
 
     // Saved-side scoring is parked. Delete the podcast — observation flips
     // state to `.unsaved`; `transition(to:)` calls
@@ -620,7 +620,7 @@ import Testing
     // Release the parked saved-side fetch. Without the coordinator's
     // `Task.isCancelled` check and snapshot stale-drop in `runPass`, its
     // tail would overwrite `.similarity` with a stale `.recommendation`.
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
 
     // Deterministic barrier — fires the instant the parked continuation
     // returns; the saved-side tail (score compute + MainActor hop into
