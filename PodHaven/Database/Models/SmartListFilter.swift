@@ -9,7 +9,7 @@ import Logging
 // Condition/TagCondition writes an explicit `kind` discriminator in its Codable
 // so new kinds can't break previously-saved JSON.
 struct SmartListFilter: Codable, Hashable, Sendable {
-  private static let log = Log.as("SmartListFilter")
+  private static let log = Log.as(LogSubsystem.Database.smartListFilter)
 
   var combinator: Combinator
   var conditions: [Condition]

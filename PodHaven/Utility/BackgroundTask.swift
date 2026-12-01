@@ -8,7 +8,7 @@ import UIKit
 @MainActor final class BackgroundTask {
   private static var application: any ApplicationProviding { Container.shared.uiApplication() }
 
-  private static let log = Log.as("BackgroundTask")
+  private static let log = Log.as(LogSubsystem.App.backgroundTask)
 
   let name: String
   var id: UIBackgroundTaskIdentifier = .invalid

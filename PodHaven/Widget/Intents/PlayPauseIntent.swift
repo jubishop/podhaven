@@ -7,7 +7,7 @@ import Logging
 struct PlayPauseIntent: SetValueIntent, AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play or Pause"
   static let description: IntentDescription = "Toggles playback of the current episode."
-  private static let log = Log.as("PlayPauseIntent")
+  private static let log = Log.as(LogSubsystem.Widget.playPauseIntent)
 
   @Parameter(title: "Playing")
   var value: Bool

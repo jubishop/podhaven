@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   @DynamicInjected(\.dateProvider) private var dateProvider
   @DynamicInjected(\.notificationService) private var notificationService
 
-  private static let log = Log.as("AppDelegate")
+  private static let log = Log.as(LogSubsystem.App.appDelegate)
 
   func application(
     _ application: UIApplication,

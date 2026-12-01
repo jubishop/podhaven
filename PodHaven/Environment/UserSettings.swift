@@ -158,7 +158,7 @@ struct UserSettings: Sendable {
     maxTranscriptionQueueLength.clamped(to: Self.transcriptionQueueLengthRange)
   }
 
-  private static let log = Log.as("UserSettings")
+  private static let log = Log.as(LogSubsystem.App.userSettings)
 
   fileprivate init() {
     Self.log.debug("Initializing user settings")

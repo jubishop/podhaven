@@ -23,7 +23,7 @@ final class SiriPlayback {
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
-  private static let log = Log.as("SiriPlayback")
+  private static let log = Log.as(LogSubsystem.Siri.playback)
   private let handoff = PlaybackHandoff<INPlayMediaIntentResponseCode>(failure: .failure)
   private var presentation: (id: UUID, show: () -> Void)?
 

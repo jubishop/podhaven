@@ -188,7 +188,7 @@ final class SilenceAnalysisRun: Sendable {
     var backgroundExpiration = BackgroundExpiration.absent
   }
 
-  private static let log = Log.as("SilenceDiagnostics")
+  private static let log = Log.as(LogSubsystem.Play.silenceDiagnostics)
   private let id: UUID
   let background: Bool
   private let diagnostics: SilenceDiagnostics

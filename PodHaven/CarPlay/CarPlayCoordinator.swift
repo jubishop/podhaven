@@ -85,7 +85,7 @@ final class CarPlayCoordinator: NSObject, CPNowPlayingTemplateObserver,
 
   @DynamicInjected(\.appLauncher) private var appLauncher
   @DynamicInjected(\.carPlayNowPlaying) private var nowPlaying
-  private static let log = Log.as("CarPlayCoordinator")
+  private static let log = Log.as(LogSubsystem.CarPlay.coordinator)
   private var connection: Connection?
 
   fileprivate override init() { super.init() }

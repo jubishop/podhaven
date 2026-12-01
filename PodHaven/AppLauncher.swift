@@ -46,7 +46,7 @@ struct AppLauncher: Sendable {
     Container.shared.userNotificationManager()
   }
 
-  private static let log = Log.as("AppLauncher")
+  private static let log = Log.as(LogSubsystem.App.appLauncher)
   private let prepareForPlaybackOnce = AsyncOnce()
   private let prepareForBackgroundRefreshOnce = AsyncOnce()
   private let prepareForForegroundOnce = AsyncOnce()

@@ -67,15 +67,4 @@ enum Log {
     logger.logLevel = categorizable.level
     return logger
   }
-
-  static func `as`(_ category: String, level: Logger.Level = .debug) -> Logger {
-    var logger = Logger(
-      label: LogKit.buildLabel(
-        subsystem: "PodHaven",
-        category: category
-      )
-    )
-    logger.logLevel = level
-    return logger
-  }
 }

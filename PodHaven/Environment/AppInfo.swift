@@ -103,7 +103,7 @@ enum EnvironmentType: String {
 }
 
 enum AppInfo {
-  private static let log = Log.as("AppInfo")
+  private static let log = Log.as(LogSubsystem.App.appInfo)
   private static var state: AppInfoState { Container.shared.appInfoState() }
 
   // MARK: - System Settings

@@ -320,7 +320,7 @@ struct MetricKitCrashForwardingTests {
     let crash = Self.crash()
     let payload = Payload(crashReports: [crash])
     let (captured, logs) = LogCapture.withSink { sink in
-      (captures([payload]), sink.captured().filter { $0.label == "PodHaven/MetricKit" })
+      (captures([payload]), sink.captured().filter { $0.label == "App/MetricKit" })
     }
 
     #expect(captured.count == 1)
@@ -539,7 +539,7 @@ struct MetricKitCrashForwardingTests {
       }
     )
     let (captured, logs) = LogCapture.withSink { sink in
-      (captures([payload]), sink.captured().filter { $0.label == "PodHaven/MetricKit" })
+      (captures([payload]), sink.captured().filter { $0.label == "App/MetricKit" })
     }
 
     #expect(captured.isEmpty)
@@ -663,7 +663,7 @@ struct MetricKitCrashForwardingTests {
     let (captured, logs) = LogCapture.withSink { sink in
       (
         captures([Payload(crashReports: Array(repeating: crash, count: count))]),
-        sink.captured().filter { $0.label == "PodHaven/MetricKit" }
+        sink.captured().filter { $0.label == "App/MetricKit" }
       )
     }
 

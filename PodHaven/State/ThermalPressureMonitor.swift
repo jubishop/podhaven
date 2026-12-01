@@ -22,7 +22,7 @@ struct ThermalPressureMonitor: Sendable {
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.transcriptionProcessor) private var transcriptionProcessor
 
-  private static let log = Log.as("ThermalPressureMonitor")
+  private static let log = Log.as(LogSubsystem.State.thermalPressureMonitor)
 
   private let startOnce = Once()
 

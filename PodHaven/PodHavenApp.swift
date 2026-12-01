@@ -43,7 +43,7 @@ struct PhoneSceneView: View {
 
   @State private var initialized = false
 
-  nonisolated private static let log = Log.as("Main")
+  nonisolated private static let log = Log.as(LogSubsystem.App.main)
 
   var body: some View {
     Group {

@@ -36,7 +36,7 @@ private struct ProbePayload: MetricKitDiagnosticReporting {
 
 @main
 struct MetricKitProbe: App {
-  nonisolated private static let log = Log.as("ControlledMetricKitProbe")
+  nonisolated private static let log = Log.as(LogSubsystem.App.main)
   private let run = ProcessInfo.processInfo.environment["PODHAVEN_METRICKIT_RUN"] ?? "missing"
   private let phase = ProcessInfo.processInfo.environment["PODHAVEN_METRICKIT_PHASE"] ?? "missing"
 

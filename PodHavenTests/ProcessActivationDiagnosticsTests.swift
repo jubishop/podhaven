@@ -70,7 +70,7 @@ struct ProcessActivationDiagnosticsTests {
     }
 
     let milestoneLogs = captured.filter {
-      $0.label == "PodHaven/ProcessActivationDiagnostics"
+      $0.label == "App/ProcessActivationDiagnostics"
         && $0.message.hasPrefix("Process activation milestone:")
     }
     #expect(
@@ -79,7 +79,7 @@ struct ProcessActivationDiagnosticsTests {
       ]
     )
     let launchLogs = captured.filter {
-      $0.label == "PodHaven/ProcessActivationDiagnostics"
+      $0.label == "App/ProcessActivationDiagnostics"
         && $0.message.hasPrefix("Process launch state:")
     }
     #expect(launchLogs.map(\.message) == ["Process launch state: inactive, prewarmed: true"])
