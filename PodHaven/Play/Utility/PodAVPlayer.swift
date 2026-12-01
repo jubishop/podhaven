@@ -54,6 +54,12 @@ struct PodAVPlayerEvent<Value: Sendable>: Sendable {
   let value: Value
 }
 
+// AVPlayer clears its waiting reason once it stops waiting, so read it with the status.
+struct PodAVPlayerControlStatus: Sendable {
+  let status: PlaybackStatus
+  let waitingReason: AVPlayer.WaitingReason?
+}
+
 enum PodAVPlayerItemStatus: Equatable, Sendable {
   enum Failure: Equatable, Sendable {
     case mediaServicesWereReset
@@ -129,14 +135,15 @@ struct PodAVPlayerPlaybackSnapshot {
 
   let currentTimeStream: AsyncStream<PodAVPlayerEvent<CMTime>>
   let itemStatusStream: AsyncStream<PodAVPlayerEvent<PodAVPlayerItemStatus>>
-  let controlStatusStream: AsyncStream<PodAVPlayerEvent<PlaybackStatus>>
+  let controlStatusStream: AsyncStream<PodAVPlayerEvent<PodAVPlayerControlStatus>>
   let rateStream: AsyncStream<PodAVPlayerEvent<Float>>
   let didPlayToEndStream: AsyncStream<PodAVPlayerEventSource>
 
   let currentTimeContinuation: AsyncStream<PodAVPlayerEvent<CMTime>>.Continuation
   private let itemStatusContinuation:
     AsyncStream<PodAVPlayerEvent<PodAVPlayerItemStatus>>.Continuation
-  private let controlStatusContinuation: AsyncStream<PodAVPlayerEvent<PlaybackStatus>>.Continuation
+  private let controlStatusContinuation:
+    AsyncStream<PodAVPlayerEvent<PodAVPlayerControlStatus>>.Continuation
   private let rateContinuation: AsyncStream<PodAVPlayerEvent<Float>>.Continuation
   private let didPlayToEndContinuation: AsyncStream<PodAVPlayerEventSource>.Continuation
 
@@ -156,7 +163,7 @@ struct PodAVPlayerPlaybackSnapshot {
       of: PodAVPlayerEvent<PodAVPlayerItemStatus>.self
     )
     (controlStatusStream, controlStatusContinuation) = AsyncStream.makeStream(
-      of: PodAVPlayerEvent<PlaybackStatus>.self
+      of: PodAVPlayerEvent<PodAVPlayerControlStatus>.self
     )
     (rateStream, rateContinuation) = AsyncStream.makeStream(
       of: PodAVPlayerEvent<Float>.self
@@ -856,14 +863,17 @@ struct PodAVPlayerPlaybackSnapshot {
     guard let eventSource else { return }
 
     timeControlStatusObserver = avPlayer.observeTimeControlStatus(options: [.initial, .new]) {
-      [weak self, eventSource] status in
+      [weak self, eventSource] status, waitingReason in
       guard let self else { return }
       guard let playbackStatus = PlaybackStatus(status) else {
         Self.log.warning("Ignoring unknown time control status \(status.rawValue)")
         return
       }
       controlStatusContinuation.yield(
-        PodAVPlayerEvent(source: eventSource, value: playbackStatus)
+        PodAVPlayerEvent(
+          source: eventSource,
+          value: PodAVPlayerControlStatus(status: playbackStatus, waitingReason: waitingReason)
+        )
       )
 
       Task { @MainActor [weak self, eventSource] in
@@ -875,7 +885,7 @@ struct PodAVPlayerPlaybackSnapshot {
           playerGeneration=\(eventSource.generation) status=\(playbackStatus) \
           currentTime=\(snapshot.currentTime) itemStatus=\(String(describing: snapshot.itemStatus)) \
           cached=\(snapshot.isFromCache) \
-          waitingReason=\(String(describing: snapshot.waitingReason))
+          waitingReason=\(String(describing: waitingReason?.rawValue))
           """
         )
         if status == .playing {

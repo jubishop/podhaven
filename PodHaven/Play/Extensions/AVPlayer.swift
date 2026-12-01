@@ -30,10 +30,11 @@ extension AVPlayer: AVPlayable {
 
   nonisolated func observeTimeControlStatus(
     options: NSKeyValueObservingOptions,
-    changeHandler: @Sendable @escaping (AVPlayer.TimeControlStatus) -> Void
+    changeHandler:
+      @Sendable @escaping (AVPlayer.TimeControlStatus, AVPlayer.WaitingReason?) -> Void
   ) -> NSKeyValueObservation {
     observe(\.timeControlStatus, options: options) { player, _ in
-      changeHandler(player.timeControlStatus)
+      changeHandler(player.timeControlStatus, player.reasonForWaitingToPlay)
     }
   }
 

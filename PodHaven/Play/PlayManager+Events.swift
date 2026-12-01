@@ -659,7 +659,7 @@ extension PlayManager {
       guard let self else { return }
       for await event in await podAVPlayer.controlStatusStream
       where await isCurrentPlayerEvent(event.source) {
-        let controlStatus = event.value
+        let controlStatus = event.value.status
         Self.log.debug("AVPlayer timeControlStatus changed to: \(controlStatus)")
         switch controlStatus {
         case .paused:

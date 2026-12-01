@@ -36,7 +36,8 @@ import Foundation
   var timeControlStatus: AVPlayer.TimeControlStatus { get }
   func observeTimeControlStatus(
     options: NSKeyValueObservingOptions,
-    changeHandler: @Sendable @escaping (AVPlayer.TimeControlStatus) -> Void
+    changeHandler:
+      @Sendable @escaping (AVPlayer.TimeControlStatus, AVPlayer.WaitingReason?) -> Void
   ) -> NSKeyValueObservation
 
   var reasonForWaitingToPlay: AVPlayer.WaitingReason? { get }

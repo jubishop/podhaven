@@ -35,7 +35,10 @@ import Testing
 
     try await statusHandoff(
       manager: manager,
-      event: PodAVPlayerEvent(source: source, value: .waiting),
+      event: PodAVPlayerEvent(
+        source: source,
+        value: PodAVPlayerControlStatus(status: .waiting, waitingReason: .evaluatingBufferingRate)
+      ),
       command: command,
       replacement: replacement
     )
@@ -51,7 +54,7 @@ import Testing
 
   @PlayActor private func statusHandoff(
     manager: PlayManager,
-    event: PodAVPlayerEvent<PlaybackStatus>,
+    event: PodAVPlayerEvent<PodAVPlayerControlStatus>,
     command: Command,
     replacement: PodcastEpisode
   ) async throws {
