@@ -82,6 +82,22 @@ extension PlayManager {
     endAutoAdvance(autoAdvance.id, reason: .superseded)
   }
 
+  // Filters published IDs by current state; `finishDate` excludes the finished episode.
+  func nextAutoplayRecommendation() async throws -> PodcastEpisode? {
+    guard userSettings.autoPlayTopRecommendationWhenQueueEmpty else { return nil }
+    for episodeID in sharedState.recommendedEpisodePool {
+      guard let podcastEpisode = try await repo.podcastEpisode(episodeID) else {
+        Self.log.warning(
+          "nextAutoplayRecommendation: ranked episode \(episodeID) not found in database, skipping"
+        )
+        continue
+      }
+      guard podcastEpisode.isCandidate else { continue }
+      return podcastEpisode
+    }
+    return nil
+  }
+
   private func endAutoAdvance(_ id: UUID?, reason: AutoAdvanceEnd) {
     guard let autoAdvance, autoAdvance.id == id else { return }
     self.autoAdvance = nil

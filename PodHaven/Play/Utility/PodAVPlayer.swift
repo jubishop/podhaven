@@ -470,9 +470,9 @@ struct PodAVPlayerPlaybackSnapshot {
     playbackRequestID == requestID
   }
 
-  func transferPlaybackRequest(from supersededID: UUID, to requestID: UUID) {
-    guard playbackRequestID == supersededID else { return }
-    playbackRequestID = requestID
+  func transferPlaybackRequest(from supersededIDs: Set<UUID>, to requestID: UUID) {
+    guard let playbackRequestID, supersededIDs.contains(playbackRequestID) else { return }
+    self.playbackRequestID = requestID
   }
 
   func isCurrent(_ source: PodAVPlayerEventSource) -> Bool {
