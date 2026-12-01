@@ -77,7 +77,7 @@ import Testing
     if subscribed {
       try await repo.markSubscribed(podcastEpisode.podcast.id)
     }
-    let podcastSeries = try await repo.podcastSeries(podcastEpisode.podcast.id)!
+    let podcastSeries = try await repo.storedSeries(podcastEpisode.podcast.id)!
 
     let url = try #require(
       URL(string: NotificationService.podcastURL(podcastSeries.podcast.id))

@@ -524,6 +524,40 @@ struct Episode: EpisodeFoundational, Saved, RSSUpdatable, Searchable {
   }
 }
 
+// MARK: - Publisher Transcript References
+
+extension Episode {
+  private static let log = Log.as(LogSubsystem.Database.episode)
+
+  // Reads only the references column, so writers comparing references skip
+  // the transcript and other payload columns. Nil when the episode is gone.
+  static func publisherTranscriptReferences(
+    for episodeID: Episode.ID,
+    in db: Database
+  ) throws -> [PublisherTranscriptReference]? {
+    guard
+      let row =
+        try Episode
+        .withID(episodeID)
+        .select(Columns.publisherTranscriptReferencesJSON)
+        .asRequest(of: Row.self)
+        .fetchOne(db)
+    else { return nil }
+
+    do {
+      return try PublisherTranscriptReference.decodeReferences(
+        from: row[Columns.publisherTranscriptReferencesJSON]
+      )
+    } catch {
+      log.caughtError(
+        "Failed to decode publisher transcript references for episode \(episodeID)",
+        error
+      )
+      return []
+    }
+  }
+}
+
 // MARK: - Chapter Parsing
 
 extension Episode {
@@ -562,9 +596,5 @@ extension DerivableRequest<Episode> {
 
   func unqueued() -> Self {
     filter(Episode.unqueued)
-  }
-
-  func cached() -> Self {
-    filter(Episode.cached)
   }
 }

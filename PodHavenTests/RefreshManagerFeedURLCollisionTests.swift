@@ -57,7 +57,7 @@ actor RefreshManagerFeedURLCollisionTests {
       return sink.captured()
     }
 
-    let refreshed = try #require(try await repo.podcastSeries(moving.id))
+    let refreshed = try #require(try await repo.storedSeries(moving.id))
     #expect(refreshed.podcast.feedURL == moving.feedURL)
     #expect(refreshed.podcast.title == SyntheticFeed.title(0))
     #expect(refreshed.episodes.count == 2)

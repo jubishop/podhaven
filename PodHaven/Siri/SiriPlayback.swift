@@ -80,46 +80,43 @@ final class SiriPlayback {
   ) async {
     do {
       let identity = selection.identity
-      let episode: PodcastEpisode?
+      let episode: PodcastEpisode
       switch identity.kind {
       case .episode:
-        episode = try await repo.podcastEpisode(Episode.ID(identity.id))
-        guard let episode else {
+        guard let found = try await repo.podcastEpisode(Episode.ID(identity.id)) else {
           Self.log.notice("Siri episode not found: media=\(identity.id)")
           return
         }
-        guard episode.feedURL.absoluteString == identity.feed,
-          episode.episode.guid.rawValue == identity.guid,
-          "\(episode.title) — \(episode.podcastTitle)" == selection.title
+        guard found.feedURL.absoluteString == identity.feed,
+          found.episode.guid.rawValue == identity.guid,
+          "\(found.title) — \(found.podcastTitle)" == selection.title
         else {
           Self.log.notice("Siri episode changed since cataloging: media=\(identity.id)")
           return
         }
+        episode = found
       case .podcast:
-        let series = try await repo.podcastSeries(Podcast.ID(identity.id))
-        guard let series else {
+        let podcastID = Podcast.ID(identity.id)
+        guard let podcast = try await repo.podcast(podcastID) else {
           Self.log.notice("Siri podcast not found: media=\(identity.id)")
           return
         }
-        guard series.podcast.feedURL.absoluteString == identity.feed,
-          series.podcast.title == selection.title
+        guard podcast.feedURL.absoluteString == identity.feed,
+          podcast.title == selection.title
         else {
           Self.log.notice("Siri podcast changed since cataloging: media=\(identity.id)")
           return
         }
-        let unfinished = series.episodes.filter { $0.finishDate == nil }
-        let chosen =
-          unfinished.first { $0.id == sharedState.currentEpisodeID }
-          ?? unfinished.sorted {
-            if $0.pubDate != $1.pubDate { return $0.pubDate > $1.pubDate }
-            return $0.id.rawValue < $1.id.rawValue
-          }
-          .first
-        guard let chosen else {
+        guard
+          let chosen = try await repo.unfinishedEpisode(
+            for: podcastID,
+            preferring: sharedState.currentEpisodeID
+          )
+        else {
           handoff.finish(request, .failureNoUnplayedContent)
           return
         }
-        episode = try await repo.podcastEpisode(chosen.id)
+        episode = chosen
       }
       guard handoff.isCurrent(request),
         playManager.playbackRequestRevision == request.revision
@@ -129,10 +126,6 @@ final class SiriPlayback {
       }
       guard Container.shared.siriAuthorized()() else {
         Self.log.notice("Siri authorization revoked before loading: media=\(identity.id)")
-        return
-      }
-      guard let episode else {
-        Self.log.notice("Siri podcast episode not found: media=\(identity.id)")
         return
       }
       guard

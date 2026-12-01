@@ -37,10 +37,11 @@ issue #502, which is now **closed**. The prefetch is no longer on the refresh
 path: `RefreshManager.performRefresh` loads stale podcasts with
 `repo.allPodcasts(...)` (`PodHaven/Feed/RefreshManager.swift`,
 `PodHaven/Database/Repo.swift`), and `Repo.allPodcastSeries` no longer
-exists. The `.including(all: Podcast.episodes)` prefetch remains only in the
-`Repo.podcastSeries` readers, which `RefreshManager.swift` does not call. Commit b0f2cc23 (#510, "Load refresh merge episodes lazily")
-made the change. It was CPU/memory hygiene (OOM-jetsam family, cf. #274) and
-never moved the disk-write diagnostic.
+exists. Commit b0f2cc23 (#510, "Load refresh merge episodes lazily") made the
+change. It was CPU/memory hygiene (OOM-jetsam family, cf. #274) and never
+moved the disk-write diagnostic. #908 later removed the last production users
+of the `.including(all: Podcast.episodes)` prefetch, the `Repo.podcastSeries`
+readers.
 
 ## MetricKit delivery gotcha
 

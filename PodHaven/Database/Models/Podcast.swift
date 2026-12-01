@@ -165,11 +165,8 @@ struct UnsavedPodcast:
   func getOrCreatePodcast() async throws -> Podcast {
     let repo = Container.shared.repo()
 
-    if let existingSeries = try await repo.podcastSeries(
-      feedURL,
-      iTunesID: iTunesID
-    ) {
-      return existingSeries.podcast
+    if let existingPodcast = try await repo.podcast(feedURL, iTunesID: iTunesID) {
+      return existingPodcast
     }
 
     // Podcast doesn't exist by our keys, parse feed to discover resolved URL
@@ -178,14 +175,14 @@ struct UnsavedPodcast:
     // The parsed feed may have a different feedURL (redirect/itunes:new-feed-url).
     // Check if that resolved URL matches an existing podcast.
     if podcastFeed.updatedFeedURL != feedURL {
-      if let existingSeries = try await repo.podcastSeries(
+      if let existingPodcast = try await repo.podcast(
         podcastFeed.updatedFeedURL,
         iTunesID: iTunesID
       ) {
-        if existingSeries.podcast.iTunesID == nil, let iTunesID {
-          try await repo.updateITunesID(existingSeries.podcast.id, iTunesID: iTunesID)
+        if existingPodcast.iTunesID == nil, let iTunesID {
+          try await repo.updateITunesID(existingPodcast.id, iTunesID: iTunesID)
         }
-        return existingSeries.podcast
+        return existingPodcast
       }
     }
 

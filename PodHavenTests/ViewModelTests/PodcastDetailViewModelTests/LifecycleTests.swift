@@ -281,11 +281,11 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
     try await Wait.until(
       { @MainActor in
-        let series = try await self.repo.podcastSeries(savedSeries.id)
+        let series = try await self.repo.storedSeries(savedSeries.id)
         return series?.podcast.subscribed == true
       },
       { @MainActor in
-        let series = try await self.repo.podcastSeries(savedSeries.id)
+        let series = try await self.repo.storedSeries(savedSeries.id)
         return """
           Expected subscribe to finish after disappear.
           repo subscribed: \(series?.podcast.subscribed ?? false)
@@ -570,8 +570,8 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     #expect(requestsAfterReappear == 0)
   }
 
-  @Test("saved refresh does not fetch the full podcast series")
-  func savedRefreshDoesNotFetchFullPodcastSeries() async throws {
+  @Test("saved refresh reads its podcast by ID")
+  func savedRefreshReadsPodcastByID() async throws {
     let data = PreviewBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let feed = try await PodcastFeed.parse(
       data,
@@ -593,7 +593,6 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
       parameters: Podcast.ID.self
     )
     #expect(podcastRead.parameters == savedSeries.id)
-    try fakeRepo.expectNoCall(methodName: "podcastSeries")
   }
 
   @Test("getOrCreatePodcastEpisode after disappear does not start observation")
@@ -851,7 +850,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
     try await Wait.until(
       { @MainActor in
-        let series = try await self.repo.podcastSeries(savedSeries.id)
+        let series = try await self.repo.storedSeries(savedSeries.id)
         return series == nil
       },
       { @MainActor in "Expected off-screen delete to remove the podcast." }
@@ -876,11 +875,11 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
     try await Wait.until(
       { @MainActor in
-        let series = try await self.repo.podcastSeries(savedSeries.id)
+        let series = try await self.repo.storedSeries(savedSeries.id)
         return series?.podcast.notifyNewEpisodes == true
       },
       { @MainActor in
-        let series = try await self.repo.podcastSeries(savedSeries.id)
+        let series = try await self.repo.storedSeries(savedSeries.id)
         return """
           Expected off-screen updateSettings to persist.
           notifyNewEpisodes: \(series?.podcast.notifyNewEpisodes ?? false)

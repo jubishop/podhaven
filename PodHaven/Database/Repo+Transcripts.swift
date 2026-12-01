@@ -106,15 +106,15 @@ extension Repo {
         break
       case .publisherReferences(let expectedReferences):
         guard
-          let episode = try Episode.withID(episodeID).fetchOne(db),
-          episode.publisherTranscriptReferences == expectedReferences
+          try Episode.publisherTranscriptReferences(for: episodeID, in: db)
+            == expectedReferences
         else {
           return false
         }
       case .publisherDemand(let expectedReferences):
         guard
-          let episode = try Episode.withID(episodeID).fetchOne(db),
-          episode.publisherTranscriptReferences == expectedReferences,
+          try Episode.publisherTranscriptReferences(for: episodeID, in: db)
+            == expectedReferences,
           try PublisherTranscriptImportJob
             .filter(PublisherTranscriptImportJob.Columns.episodeId == episodeID)
             .fetchCount(db) > 0
