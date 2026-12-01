@@ -88,7 +88,7 @@ actor ContextualEmbedding {
   private var loadAttempts = 0
   private var requestAttempts = 0
 
-  init(embedding: sending any Embeddable) {
+  fileprivate init(embedding: sending any Embeddable) {
     self.embedding = embedding
     revision = embedding.revision
   }

@@ -456,9 +456,7 @@ import Testing
       assetsAvailable: false,
       vectorFor: scripted.vectorFor
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: embeddable) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(embeddable)
 
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(
@@ -810,9 +808,7 @@ import Testing
   // unsaved scorer reads vectors from the same coordinate system the
   // engine used to build its centroid.
   private func registerContainerEmbedding(_ embeddable: ScriptedEmbeddable) {
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: embeddable) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(embeddable)
   }
 
   private func unsavedSimilarityScores(

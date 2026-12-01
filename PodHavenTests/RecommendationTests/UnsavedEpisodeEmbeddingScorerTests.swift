@@ -251,9 +251,7 @@ import Testing
   }
 
   private func registerContainerEmbedding(_ embeddable: ScriptedEmbeddable) {
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: embeddable) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(embeddable)
   }
 
   private func registerEmbeddable(
@@ -269,9 +267,7 @@ import Testing
         return [1, 0, 0]
       }
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: embeddable) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(embeddable)
   }
 
   private func unsavedPodcastEpisode() throws -> UnsavedPodcastEpisode {

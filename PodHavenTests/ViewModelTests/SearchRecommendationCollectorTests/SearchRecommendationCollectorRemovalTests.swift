@@ -269,9 +269,7 @@ import Testing
     let collector = SearchRecommendationCollector()
     let scripted = H.makeScriptedEmbeddable()
 
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: scripted) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(scripted)
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
 
     let (_, signals) = try await RecommendationHelpers.createPodcastWithEpisodes(

@@ -31,7 +31,7 @@ class EmbeddingProcessorWorkSliceTests {
       podcastTitle: "Bounded Background Slice"
     )
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
@@ -84,15 +84,12 @@ class EmbeddingProcessorWorkSliceTests {
   func slowBackgroundSliceSummaryStaysBelowWarning() async throws {
     let clock = Container.shared.fakeContinuousClock()
     clock.freeze()
-    let slowEmbedding = ContextualEmbedding(
-      embedding: ScriptedEmbeddable { _ in
+    Container.shared.useEmbeddable(
+      ScriptedEmbeddable { _ in
         clock.advance(by: .seconds(25))
         return [1, 0, 0]
       }
     )
-    Container.shared.contextualEmbedding.reset()
-      .register { slowEmbedding }
-      .scope(.cached)
     Container.shared.embeddingWorkDemand.reset()
 
     _ = try await RecommendationHelpers.createPodcastWithEpisodes(
@@ -102,7 +99,7 @@ class EmbeddingProcessorWorkSliceTests {
 
     let captured = try await LogCapture.withSink { sink in
       let fakeBGTaskScheduler = self.fakeBGTaskScheduler
-      let processor = EmbeddingProcessor()
+      let processor = Container.shared.embeddingProcessor()
       processor.register()
       try await Wait.until(
         { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
@@ -143,7 +140,7 @@ class EmbeddingProcessorWorkSliceTests {
     )
     fakeRecommendationRepo.clearAllCalls()
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.handleScenePhaseChange(to: .active)
 
     try await waitForEmbeddings(
@@ -174,7 +171,7 @@ class EmbeddingProcessorWorkSliceTests {
     )
     let episode = try #require(episodes.first)
 
-    let processor = EmbeddingProcessor()
+    let processor = Container.shared.embeddingProcessor()
     processor.register()
     try await Wait.until(
       { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },

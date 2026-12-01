@@ -158,4 +158,13 @@ extension Container: @retroactive AutoRegistering {
     }
     .scope(.cached)
   }
+
+  // Swaps the on-device model for `embeddable`, and the contextual embedding for one built around it.
+  @discardableResult
+  func useEmbeddable(_ embeddable: some Embeddable) -> ContextualEmbedding {
+    nlContextualEmbedding.context(.test) { embeddable }
+    nlContextualEmbedding.reset(.scope)
+    contextualEmbedding.reset(.scope)
+    return contextualEmbedding()
+  }
 }

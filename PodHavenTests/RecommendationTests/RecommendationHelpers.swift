@@ -112,7 +112,8 @@ enum RecommendationHelpers {
     _ episodes: [Episode],
     embeddable: any Embeddable & Sendable = FakeEmbeddable()
   ) async throws {
-    let embedding = ContextualEmbedding(embedding: embeddable)
+    // A container of its own builds this model, so the test container's stays in place.
+    let embedding = Container().useEmbeddable(embeddable)
     await embedding.requestAndLoadAssetsIfNeeded()
     try await EmbeddingService.upsertEpisodeEmbeddings(
       for: episodes,

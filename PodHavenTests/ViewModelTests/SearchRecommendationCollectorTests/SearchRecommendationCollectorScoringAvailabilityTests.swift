@@ -25,9 +25,7 @@ import Testing
     let collector = SearchRecommendationCollector()
     let scripted = H.makeScriptedEmbeddable()
 
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: scripted) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(scripted)
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
 
     engine.start()
@@ -69,9 +67,7 @@ import Testing
 
     // Embedding factory only — no signal episodes / no engine start, so
     // `hasScoringContext` stays false until we prime it midway.
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: scripted) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(scripted)
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
 
     let feedURL = FeedURL(URL(string: "https://example.com/cold-engine.rss")!)
@@ -124,9 +120,7 @@ import Testing
     // Embedding factory only — no signal episodes and no sleeper advance past
     // the cacheRebuild debounce, so the drain blocks on awaitScoringContext
     // with the entry `.pending`: picks stay empty while the banner is loading.
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: scripted) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(scripted)
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
     engine.start()
 
@@ -162,9 +156,7 @@ import Testing
     let collector = SearchRecommendationCollector()
     let scripted = H.makeScriptedEmbeddable()
 
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: scripted) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(scripted)
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
 
     let (_, signals) = try await RecommendationHelpers.createPodcastWithEpisodes(
@@ -226,9 +218,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
 
     // No signal episodes — engine.buildContext returns nil indefinitely.
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: scripted) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(scripted)
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
 
     // Mirror AppLauncher: start the engine before the collector subscribes so
@@ -297,9 +287,7 @@ import Testing
       return [1, 0, 0]
     }
 
-    Container.shared.contextualEmbedding.reset()
-      .register { ContextualEmbedding(embedding: scripted) }
-      .scope(.cached)
+    Container.shared.useEmbeddable(scripted)
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
 
     let (_, signals) = try await RecommendationHelpers.createPodcastWithEpisodes(
