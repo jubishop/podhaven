@@ -353,6 +353,23 @@ thread's own CPU time, which other tests' main-actor work would inflate. Every
 phase must pass with zero skipped tests and validated diagnostics; their logs
 and result bundles are retained in the same evidence directory.
 
+App tests open an in-memory `DatabaseQueue`, but production opens a
+file-backed `DatabasePool`, so after the app tests, the database pool phase
+runs the suites that use the database types directly again on a pool. They
+are the top-level suites in the files that `DATABASE_POOL_SUITES` in
+`bin/test-all` matches: every `*RepoTests.swift`, `TagsTests.swift`,
+`RepoFreshnessCadenceTests.swift`, `QueueTests.swift`, and the files in
+`ObservatoryTests/`. The phase sets `TEST_RUNNER_PODHAVEN_TEST_DATABASE=pool`,
+which `xcodebuild` passes to the test host as `PODHAVEN_TEST_DATABASE`, and
+the test container then opens each test's database with `AppDB.onDisk(at:)`
+under `TestFiles.uniqueURL()`. Set that variable before the
+[suite command](../README.md#run-a-specific-test-suite) to run a focused suite
+on a pool. A run fails before its first phase when a pattern matches no file or
+suite, or when it can't read the name of each top-level `@Suite` in a file.
+Running every test on a pool, only the `Observatory` suites, or none was
+rejected, as were a Swift Testing scope trait, which runs each test once, and
+a database-kind argument on every test (jubishop/podhaven#930).
+
 Each run compiles every project source again, so its logs show warnings in
 files that an earlier build, such as a focused run's, compiled and an
 incremental build would skip (jubishop/podhaven#1007). Before the macro tests,
@@ -433,8 +450,8 @@ running tests and enable PodHaven. If this access is denied, tests can pass
 while Xcode cannot collect coverage files; the diagnostic check rejects that
 run's warnings.
 
-After both phases, `bin/test-all` compares the test host's temporary
-directory, `Data/tmp` in the `com.artisanalsoftware.PodHaven.debug`
+After its `xcodebuild test` phases, `bin/test-all` compares the test host's
+temporary directory, `Data/tmp` in the `com.artisanalsoftware.PodHaven.debug`
 container, with its contents before the run. It fails when tests left a new
 entry there; only the system's `TemporaryItems` and saved-state folders are
 exempt. Tests write files under `TestFiles.uniqueURL()`, which keeps one root
@@ -454,7 +471,7 @@ those that focused runs and Xcode's own test action leave behind.
 Each attempt retains logs, its `.xcresult` bundle, diagnostic reports, and
 `run.json` under `.cache/test-all/`. The report records the revision, local
 changes, toolchain, destination, and outcome. Its `phases` record each phase
-the run reached: tooling, Swift lint, macros, and the three `xcodebuild test`
+the run reached: tooling, Swift lint, macros, and the four `xcodebuild test`
 phases, each with its result validation. For each, it records the 1-, 5-, and
 15-minute load averages and the core count at the phase's start and end, and
 the peak 1-minute load sampled every `LOAD_SAMPLE_SECONDS` while it ran. A

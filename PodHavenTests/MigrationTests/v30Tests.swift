@@ -14,6 +14,10 @@ struct V30MigrationTests {
     return url
   }
 
+  private func jsonObject(at url: URL) throws -> [String: Any] {
+    try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+  }
+
   @Test("migrates now-playing and queue data from legacy snapshot")
   func migratesNowPlayingAndQueue() throws {
     let dir = try makeTempDir()
@@ -53,22 +57,41 @@ struct V30MigrationTests {
     )
 
     // Now-playing file should exist with correct data
-    let npData = try Data(contentsOf: dir.appendingPathComponent("widget-now-playing.json"))
-    let np = try JSONDecoder().decode(NowPlayingSnapshot.self, from: npData)
-    #expect(np.schemaVersion == 1)
-    #expect(np.nowPlaying?.episodeID == 42)
-    #expect(np.nowPlaying?.episodeTitle == "Test Episode")
-    #expect(np.nowPlaying?.artworkBase64 == nil)
+    let np = try jsonObject(at: dir.appendingPathComponent("widget-now-playing.json"))
+    #expect(Set(np.keys) == ["schemaVersion", "nowPlaying", "updatedAt"])
+    #expect(np["schemaVersion"] as? Int == 1)
+    #expect(np["updatedAt"] as? Double == 1_700_000_000)
+    let nowPlaying = try #require(np["nowPlaying"] as? [String: Any])
+    #expect(
+      Set(nowPlaying.keys) == [
+        "episodeID", "episodeTitle", "podcastTitle", "pubDateTimestamp", "durationSeconds",
+      ]
+    )
+    #expect(nowPlaying["episodeID"] as? Int == 42)
+    #expect(nowPlaying["episodeTitle"] as? String == "Test Episode")
+    #expect(nowPlaying["podcastTitle"] as? String == "Test Podcast")
+    #expect(nowPlaying["pubDateTimestamp"] as? Double == 1_700_000_000)
+    #expect(nowPlaying["durationSeconds"] as? Double == 1800)
 
     // Queue file should exist with correct data
-    let qData = try Data(contentsOf: dir.appendingPathComponent("widget-queue.json"))
-    let q = try JSONDecoder().decode(QueueSnapshot.self, from: qData)
-    #expect(q.schemaVersion == 1)
-    #expect(q.queue.count == 1)
-    #expect(q.queue[0].episodeID == 100)
-    #expect(q.queue[0].artworkURL == nil)
-    #expect(q.artwork.isEmpty)
-    #expect(q.queueTotalCount == 5)
+    let q = try jsonObject(at: dir.appendingPathComponent("widget-queue.json"))
+    #expect(
+      Set(q.keys) == ["schemaVersion", "queue", "queueTotalCount", "artwork", "updatedAt"]
+    )
+    #expect(q["schemaVersion"] as? Int == 1)
+    #expect(q["queueTotalCount"] as? Int == 5)
+    #expect(q["updatedAt"] as? Double == 1_700_000_000)
+    #expect((q["artwork"] as? [String: Any])?.isEmpty == true)
+    let queue = try #require(q["queue"] as? [[String: Any]])
+    #expect(queue.count == 1)
+    let item = try #require(queue.first)
+    #expect(
+      Set(item.keys) == ["episodeID", "episodeTitle", "pubDateTimestamp", "durationSeconds"]
+    )
+    #expect(item["episodeID"] as? Int == 100)
+    #expect(item["episodeTitle"] as? String == "Queue Ep 1")
+    #expect(item["pubDateTimestamp"] as? Double == 1_700_000_000)
+    #expect(item["durationSeconds"] as? Double == 3600)
   }
 
   @Test("skips gracefully when no legacy file exists")
@@ -104,10 +127,9 @@ struct V30MigrationTests {
 
     Schema.migrateWidgetSnapshotFiles(in: dir)
 
-    let npData = try Data(contentsOf: dir.appendingPathComponent("widget-now-playing.json"))
-    let np = try JSONDecoder().decode(NowPlayingSnapshot.self, from: npData)
-    #expect(np.nowPlaying == nil)
-    #expect(np.schemaVersion == 1)
+    let np = try jsonObject(at: dir.appendingPathComponent("widget-now-playing.json"))
+    #expect(Set(np.keys) == ["schemaVersion", "updatedAt"])
+    #expect(np["schemaVersion"] as? Int == 1)
 
     // Old file should be deleted
     #expect(

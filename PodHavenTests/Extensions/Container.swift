@@ -38,7 +38,7 @@ extension Container: @retroactive AutoRegistering {
     }
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
 
-    appDB.context(.test) { AppDB.inMemory() }.scope(.cached)
+    appDB.context(.test) { TestDatabase.make() }.scope(.cached)
     repo.context(.test) { FakeRepo(self.makeRepo()) }.scope(.cached)
     recommendationRepo.context(.test) {
       FakeRecommendationRepo(self.makeRecommendationRepo())
