@@ -1,5 +1,6 @@
 """Run bin/simulator-check in a disposable checkout with fake xcodebuild and simctl."""
 
+import contextlib
 import fcntl
 import json
 import os
@@ -9,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 import hang_guard
@@ -419,8 +421,16 @@ class SimulatorCheckTests(unittest.TestCase):
                                    env={**self.env, "TEST_OUTCOME": "hang"}, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True)
         self.addCleanup(hang_guard.stop, process)
+
+        def release():
+            # A command that exits before its driver runs never opens the pipe, so open it to end this test's wait.
+            process.wait()
+            with contextlib.suppress(OSError):
+                os.close(os.open(self.base / "started", os.O_WRONLY | os.O_NONBLOCK))
+
+        threading.Thread(target=release, daemon=True).start()
         with open(self.base / "started") as started:
-            self.assertEqual(started.read(), "started")
+            self.assertEqual(started.read(), "started", "the command exited before its driver ran")
         process.send_signal(signal.SIGTERM)
         stdout, stderr = hang_guard.finish(process)
         self.assertEqual(process.returncode, 128 + signal.SIGTERM, stdout + stderr)
