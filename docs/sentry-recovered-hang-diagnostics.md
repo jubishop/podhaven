@@ -171,7 +171,10 @@ turn ends, it logs a `Layout feedback loop ended` warning. Both carry these
 A loop that never ends leaves only the detection record. The file log's
 background writer saves it while the main thread spins, and the next launch's
 fatal App Hang or MetricKit watchdog event attaches it in `recent-log.ndjson`.
-As an error, it also goes to Sentry Logs.
+That tail keeps only the hung session's
+[newest records](sentry-termination-diagnostics.md#recent-history-and-attribution),
+so background logging during a long hang can push the record out. As an
+error, its message also goes to Sentry Logs, without the `layoutLoop.*` fields.
 
 To read the record, compare its geometries:
 
@@ -180,8 +183,10 @@ To read the record, compare its geometries:
 - **Alternating bottom insets** point at the tab bar, the search tab's field,
   or the play bar accessory.
 - **No record**, for a hang inside a navigation transition, means the loop never
-  changed the content's geometry. It was content-state churn or a loop inside
-  UIKit or SwiftUI.
+  changed the content's geometry, but only when the hung session's records
+  still reach back past the hang's start, such as to its `Path popped` record.
+  The loop was then content-state churn or inside UIKit or SwiftUI. A tail that
+  starts after the hang began proves nothing.
 
 ## Controlled iOS verification
 
