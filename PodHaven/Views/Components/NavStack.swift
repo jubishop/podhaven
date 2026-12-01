@@ -21,10 +21,11 @@ where Manager: Navigation.ManagingPath, Content: View {
   var body: some View {
     NavigationStack(path: $manager.path) {
       content()
-        .navigationDestination(
-          for: Navigation.Destination.self,
-          destination: navigation.navigationDestination
-        )
+        .layoutLoopDetection(role: .root) { manager.path.count }
+        .navigationDestination(for: Navigation.Destination.self) { destination in
+          navigation.navigationDestination(for: destination)
+            .layoutLoopDetection(role: .destination) { manager.path.count }
+        }
     }
   }
 }

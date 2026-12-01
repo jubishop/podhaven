@@ -44,10 +44,68 @@ private struct PhoneScenePhaseReporter: ViewModifier {
   }
 }
 
+// A bounded layout feedback loop: each layout of the container flips the safe area of the
+// stack's navigation controller and dirties the container again, so one layout pass cycles the
+// NavStack root's geometry.
+private final class SafeAreaFlippingController: UIViewController {
+  private let child = UIHostingController(
+    rootView: NavStack(manager: Navigation.PathManager()) { Color.clear }
+  )
+  private var remainingFlips = 0
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    addChild(child)
+    view.addSubview(child.view)
+    child.view.frame = view.bounds
+    child.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    child.didMove(toParent: self)
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    guard remainingFlips > 0 else { return }
+    remainingFlips -= 1
+    let target = Self.navigationController(in: child) ?? child
+    target.additionalSafeAreaInsets.top = target.additionalSafeAreaInsets.top == 0 ? 50 : 0
+    view.setNeedsLayout()
+  }
+
+  private static func navigationController(in controller: UIViewController) -> UIViewController? {
+    if controller is UINavigationController { return controller }
+    for child in controller.children {
+      if let found = navigationController(in: child) { return found }
+    }
+    return nil
+  }
+
+  func flipSafeArea(times: Int) {
+    remainingFlips = times
+    view.setNeedsLayout()
+  }
+}
+
+@MainActor private final class LayoutLoopHolder {
+  var controller: SafeAreaFlippingController?
+}
+
+private struct LayoutLoopStack: UIViewControllerRepresentable {
+  let holder: LayoutLoopHolder
+
+  func makeUIViewController(context: Context) -> SafeAreaFlippingController {
+    let controller = SafeAreaFlippingController()
+    holder.controller = controller
+    return controller
+  }
+
+  func updateUIViewController(_ controller: SafeAreaFlippingController, context: Context) {}
+}
+
 @main
 struct HangProbe: App {
   nonisolated private static let log = Log.as("ControlledHangProbe")
   private let run = ProcessInfo.processInfo.environment["PODHAVEN_HANG_RUN"] ?? UUID().uuidString
+  private let layoutLoop = LayoutLoopHolder()
 
   init() {
     Container.shared.fileManager.register { ProbeFileManager() }
@@ -113,12 +171,14 @@ struct HangProbe: App {
 
   var body: some Scene {
     WindowGroup {
-      Text("Controlled recovered-hang diagnostics")
+      LayoutLoopStack(holder: layoutLoop)
+        .overlay { Text("Controlled recovered-hang diagnostics") }
         .modifier(PhoneScenePhaseReporter())
         .onAppear {
           DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             Container.shared.processActivationDiagnostics().record(.contentAppeared)
             Container.shared.navigation().currentTab = .settings
+            layoutLoop.controller?.flipSafeArea(times: 40)
             Container.shared.podcastDetailPerformanceDiagnostics()
               .measure(.filterRefresh, episodeCount: 12) {}
             DispatchQueue.global()
