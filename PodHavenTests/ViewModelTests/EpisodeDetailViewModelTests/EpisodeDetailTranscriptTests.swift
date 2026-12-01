@@ -14,10 +14,6 @@ import Testing
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.transcriptionQueue) private var transcriptionQueue
 
-  private var fakeObservatory: FakeObservatory {
-    observatory as! FakeObservatory
-  }
-
   private func makeTargetBeyondCapacity() async throws -> PodcastEpisode {
     Container.shared.userSettings().$maxTranscriptionQueueLength.new(10)
     let series = try await repo.insertSeries(
@@ -45,6 +41,15 @@ import Testing
     }
     Container.shared.transcriptionQueue.reset(.scope)
     Container.shared.transcriptionProcessor.reset(.scope)
+  }
+
+  // A saved episode's transcript arrives through the observation appear starts.
+  private func appearAndLoadTranscript(_ viewModel: EpisodeDetailViewModel) async throws {
+    viewModel.appear()
+    try await Wait.until(
+      { @MainActor in viewModel.transcriptDisplay != .loading },
+      { @MainActor in "Expected the transcript observation to load the transcript" }
+    )
   }
 
   private func queuedWorkMode(_ episodeID: Episode.ID) async throws -> String? {
@@ -85,6 +90,8 @@ import Testing
 
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
 
     #expect(viewModel.episode.hasTranscript == true)
     #expect(viewModel.decodedTranscript?.segments.map(\.text) == ["hello", "world"])
@@ -133,6 +140,8 @@ import Testing
 
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
 
     #expect(viewModel.transcriptDisplay == .text(transcript.segments))
   }
@@ -160,6 +169,8 @@ import Testing
 
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
 
     #expect(!viewModel.isTranscriptionAvailable)
     #expect(viewModel.transcriptDisplay == .text(transcript.segments))
@@ -183,6 +194,8 @@ import Testing
 
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
 
     #expect(viewModel.transcriptDisplay == .empty)
     #expect(viewModel.transcriptionStatus == .transcribed)
@@ -196,6 +209,8 @@ import Testing
 
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
 
     #expect(viewModel.transcriptDisplay == .decodeFailed)
     #expect(viewModel.transcriptionStatus.canTranscribe)
@@ -233,6 +248,8 @@ import Testing
     )
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
     #expect(viewModel.canReplacePublisherTranscript)
 
     viewModel.transcribe()
@@ -275,6 +292,8 @@ import Testing
     }
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
     #expect(viewModel.transcriptDisplay == .decodeFailed)
 
     viewModel.transcribe()
@@ -314,6 +333,8 @@ import Testing
     await queue.waitUntilLoaded()
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
 
     #expect(viewModel.transcriptionStatus == .queued(position: 1, total: 1))
     #expect(viewModel.transcriptDisplay == .text(transcript.segments))
@@ -350,6 +371,8 @@ import Testing
 
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
 
     #expect(viewModel.transcriptionStatus == .failed)
     #expect(!viewModel.isTranscriptionAvailable)
@@ -380,6 +403,8 @@ import Testing
     )
     let loaded = try #require(try await repo.podcastEpisode(target.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    try await appearAndLoadTranscript(viewModel)
+    defer { viewModel.disappear() }
     let alert = Container.shared.alert()
 
     viewModel.transcribe()
@@ -582,16 +607,10 @@ import Testing
 
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
-    viewModel.appear()
+    try await appearAndLoadTranscript(viewModel)
     defer { viewModel.disappear() }
 
     #expect(viewModel.decodedTranscript?.segments.map(\.text) == ["original"])
-    try await Wait.until(
-      { @MainActor in
-        fakeObservatory.allCallsInOrder.contains { $0.methodName == "podcastEpisodeWithTags" }
-      },
-      { @MainActor in "Expected episode observation to start" }
-    )
 
     let replacement = Transcript(
       segments: [TranscriptSegment(start: 0, end: 1, text: "replacement")],
@@ -670,19 +689,101 @@ import Testing
         createdAt: Date(timeIntervalSince1970: 0)
       )
       try await repo.updateTranscript(podcastEpisode.id, transcript: transcript.jsonString())
+      try await repo.updateRating(podcastEpisode.id, rating: .liked)
 
       try await Wait.until(
         { @MainActor in
           viewModel.decodedTranscript?.segments.map(\.text) == ["still observed"]
+            && viewModel.episode.rating == .liked
         },
         { @MainActor in
           """
-          Expected episode updates after the checkpoint observation failed, got \
-          \(String(describing: viewModel.decodedTranscript))
+          Expected episode and transcript updates after the checkpoint observation failed, \
+          got \(String(describing: viewModel.decodedTranscript)), \
+          rating \(String(describing: viewModel.episode.rating))
           """
         }
       )
     }
+  }
+
+  @Test("an undecodable stored transcript shows decodeFailed until a valid one replaces it")
+  func undecodableTranscriptRecoversOnValidWrite() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    try await repo.updateTranscript(podcastEpisode.id, transcript: "not-json")
+    let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
+    let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    viewModel.appear()
+    defer { viewModel.disappear() }
+
+    try await Wait.until(
+      { @MainActor in viewModel.transcriptDisplay == .decodeFailed },
+      { @MainActor in "Expected decodeFailed, got \(viewModel.transcriptDisplay)" }
+    )
+
+    let transcript = Transcript(
+      segments: [TranscriptSegment(start: 0, end: 1, text: "readable")],
+      locale: "en-US",
+      createdAt: Date(timeIntervalSince1970: 0)
+    )
+    try await repo.updateTranscript(podcastEpisode.id, transcript: transcript.jsonString())
+
+    try await Wait.until(
+      { @MainActor in viewModel.transcriptDisplay == .text(transcript.segments) },
+      { @MainActor in
+        "Expected the valid transcript to replace it, got \(viewModel.transcriptDisplay)"
+      }
+    )
+    #expect(viewModel.transcriptionStatus == .transcribed)
+  }
+
+  @Test("a rating change refreshes the detail without fetching the transcript")
+  func ratingChangeDoesNotFetchTranscript() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    let transcript = Transcript(
+      segments: [TranscriptSegment(start: 0, end: 1, text: "hello")],
+      locale: "en-US",
+      createdAt: Date(timeIntervalSince1970: 0)
+    )
+    try await repo.updateTranscript(podcastEpisode.id, transcript: transcript.jsonString())
+    let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))
+    let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(loaded))
+    viewModel.appear()
+    defer { viewModel.disappear() }
+
+    try await Wait.until(
+      { @MainActor in viewModel.transcriptDisplay == .text(transcript.segments) },
+      { @MainActor in "Expected the transcript, got \(viewModel.transcriptDisplay)" }
+    )
+    try await repo.updateRating(podcastEpisode.id, rating: .loved)
+    try await Wait.until(
+      { @MainActor in viewModel.episode.rating == .loved },
+      { @MainActor in "Expected the episode observation to be live" }
+    )
+
+    let selects = ThreadSafe<[String]>([])
+    try await appDB.unsafeTestDB.write { db in
+      db.trace { event in
+        guard case .statement(let statement) = event, statement.sql.hasPrefix("SELECT")
+        else { return }
+        selects { $0.append(statement.sql) }
+      }
+    }
+    try await repo.updateRating(podcastEpisode.id, rating: .liked)
+    try await Wait.until(
+      { @MainActor in viewModel.episode.rating == .liked },
+      { @MainActor in "Expected the episode observation to deliver the rating change" }
+    )
+    let selectedColumns = try await appDB.unsafeTestDB.write { db in
+      db.trace(options: [])
+      return try selects().map { try db.makeStatement(sql: $0).columnNames }
+    }
+
+    #expect(selects().contains { $0.contains("\"episode\"") }, "\(selects())")
+    #expect(
+      selectedColumns.allSatisfy { !$0.contains(Episode.Columns.transcript.name) },
+      "\(selects())"
+    )
   }
 
   @Test("detail text defaults to description and switches to transcript")

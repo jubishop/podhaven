@@ -314,7 +314,7 @@ final class CarPlayPodcasts {
       currentObservation = Task { [weak self] in
         guard let self else { return }
         do {
-          for try await episode in observatory.podcastEpisodeWithTags(id) {
+          for try await episode in observatory.podcastEpisodeDetail(id) {
             guard !Task.isCancelled, sharedState.currentEpisodeID == id else { return }
             nowPlaying.isAlbumArtistButtonEnabled = episode != nil
           }

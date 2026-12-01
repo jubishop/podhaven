@@ -218,8 +218,8 @@ class TagsTests {
     #expect(!secondRemove)
   }
 
-  @Test("observatory.podcastEpisodeWithTags() returns tags ordered by case-insensitive name")
-  func observatoryPodcastEpisodeWithTagsReturnsOrderedTags() async throws {
+  @Test("observatory.podcastEpisodeDetail() returns tags ordered by case-insensitive name")
+  func observatoryPodcastEpisodeDetailReturnsOrderedTags() async throws {
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(),
@@ -240,7 +240,7 @@ class TagsTests {
     try await repo.addTag(cherry.id, to: episode.id)
     try await repo.addTag(apple.id, to: episode.id)
 
-    let observed = try #require(try await observatory.podcastEpisodeWithTags(episode.id).get())
+    let observed = try #require(try await observatory.podcastEpisodeDetail(episode.id).get())
     #expect(observed.tags.map(\.name) == ["Apple", "banana", "Cherry"])
   }
 

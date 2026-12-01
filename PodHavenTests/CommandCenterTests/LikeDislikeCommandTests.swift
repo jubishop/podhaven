@@ -29,7 +29,7 @@ import Testing
   }
 
   private func episodeTagIDs(_ episodeID: Episode.ID) async throws -> [PodHaven.Tag.ID] {
-    try await observatory.podcastEpisodeWithTags(episodeID).get()?.tags.map(\.id) ?? []
+    try await observatory.podcastEpisodeDetail(episodeID).get()?.tags.map(\.id) ?? []
   }
 
   @Test("like and dislike commands are enabled with default titles")

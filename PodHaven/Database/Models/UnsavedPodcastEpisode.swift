@@ -51,7 +51,6 @@ struct UnsavedPodcastEpisode:
   var finishDate: Date? { unsavedEpisode.finishDate }
   var rating: EpisodeRating? { unsavedEpisode.rating }
   var hasTranscript: Bool { unsavedEpisode.hasTranscript }
-  var decodedTranscript: Transcript? { unsavedEpisode.decodedTranscript }
 
   // MARK: - Helpers
 
