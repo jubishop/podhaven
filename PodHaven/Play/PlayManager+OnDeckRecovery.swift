@@ -10,13 +10,22 @@ enum OnDeckRecoveryState: Equatable {
   }
 
   case none
-  case awaitingUserAction(Episode.ID, Cause)
+  // A nil rate reloads the episode at its default rate.
+  case awaitingUserAction(Episode.ID, Cause, rate: Float?)
 }
 
 extension PlayManager {
   var onDeckRecoveryEpisodeID: Episode.ID? {
-    guard case .awaitingUserAction(let episodeID, _) = onDeckRecoveryState else { return nil }
+    guard case .awaitingUserAction(let episodeID, _, _) = onDeckRecoveryState else { return nil }
     return episodeID
+  }
+
+  // The rate the recovery reload applies, which On Deck shows until then.
+  func onDeckRecoveryRate(for podcastEpisode: PodcastEpisode) -> Float? {
+    guard case .awaitingUserAction(podcastEpisode.id, _, let rate) = onDeckRecoveryState else {
+      return nil
+    }
+    return rate ?? defaultRate(for: podcastEpisode)
   }
 
   // Until Play reloads a recovery episode, the player has no item, so On Deck
@@ -43,13 +52,17 @@ extension PlayManager {
     return try await repo.podcastEpisode(recoveryEpisodeID)
   }
 
-  func beginMediaServicesRecovery(interruptedEpisodeID: Episode.ID?) {
+  func beginMediaServicesRecovery(interruptedEpisodeID: Episode.ID?, rate: Float?) {
     pendingPlaybackRequest = .none
     NowPlayingInfo.clear()
     onDeckBecameCurrentAt = nil
 
     if let interruptedEpisodeID {
-      onDeckRecoveryState = .awaitingUserAction(interruptedEpisodeID, .mediaServicesReset)
+      onDeckRecoveryState = .awaitingUserAction(
+        interruptedEpisodeID,
+        .mediaServicesReset,
+        rate: rate
+      )
     } else {
       onDeckRecoveryState = .none
       stateManager.clearOnDeck()
@@ -59,7 +72,7 @@ extension PlayManager {
   }
 
   func beginFailedRestoreRecovery(_ podcastEpisode: PodcastEpisode) async {
-    onDeckRecoveryState = .awaitingUserAction(podcastEpisode.id, .failedRestore)
+    onDeckRecoveryState = .awaitingUserAction(podcastEpisode.id, .failedRestore, rate: nil)
     await restoreOnDeckRecoveryPresentation(podcastEpisode)
   }
 
@@ -83,8 +96,9 @@ extension PlayManager {
   }
 
   func restoreOnDeckRecoveryPresentation(_ podcastEpisode: PodcastEpisode) async {
-    guard onDeckRecoveryEpisodeID == podcastEpisode.id else { return }
+    guard let rate = onDeckRecoveryRate(for: podcastEpisode) else { return }
     stateManager.setOnDeck(podcastEpisode)
+    sharedState.setPlayRate(rate)
     fetchImage(for: podcastEpisode)
     onDeckBecameCurrentAt = nil
     setStatus(.paused)
