@@ -39,7 +39,7 @@ import Testing
     coordinator.connect(old)
     old.completions[0](true, nil)
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let codes = ThreadSafe<[Int]>([])
     let completed = AsyncLatch<Void>()
     Container.shared.siriPlayback().handler
@@ -47,13 +47,13 @@ import Testing
         codes { $0.append(response.code.rawValue) }
         completed.open()
       }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     coordinator.disconnect(old)
     let new = FakeCarPlayInterfaceController()
     coordinator.connect(new)
     new.completions[0](true, nil)
     defer { coordinator.disconnect(new) }
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     try await completed.wait()
     #expect(codes() == [INPlayMediaIntentResponseCode.success.rawValue])
     #expect(old.pushed.isEmpty)

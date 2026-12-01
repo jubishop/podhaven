@@ -818,12 +818,12 @@ actor RefreshManagerTests {
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: data)
 
     fakeRepo.clearAllCalls()
-    fakeRepo.pendingUpdateLastUpdatesSuspend(true)
+    fakeRepo.updateLastUpdatesHold.holdNext()
 
     let refresh = Task {
       try await refreshManager.performRefresh(trigger: .user, stalenessThreshold: .minutes(30))
     }
-    try await fakeRepo.waitForUpdateLastUpdatesSuspended(count: 1)
+    try await fakeRepo.updateLastUpdatesHold.waitForParked()
 
     // The first cycle's child task has already returned its (id, now) pending
     // pair and the unstructured flush Task is parked inside FakeRepo. If
@@ -831,7 +831,7 @@ actor RefreshManagerTests {
     // series will re-fetch — the bug this test pins.
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
-    await fakeRepo.resumeAllUpdateLastUpdatesSuspensions()
+    fakeRepo.updateLastUpdatesHold.release()
     try await refresh.value
 
     #expect(await session.requests.count == 1)

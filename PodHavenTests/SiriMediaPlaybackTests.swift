@@ -166,25 +166,28 @@ import UIKit
     #expect(Container.shared.sharedState().currentEpisodeID == episodes[0].id)
   }
 
-  @Test("a newer Siri request supersedes a suspended lookup and completes both callbacks once")
+  @Test(
+    "a newer Siri request supersedes a suspended lookup and completes both callbacks once",
+    .timeLimit(.minutes(5))
+  )
   func overlappingRequests() async throws {
     let episodes = try await seed([
       Create.unsavedEpisode(title: "First"), Create.unsavedEpisode(title: "Second"),
     ])
     await Container.shared.appLauncher().prepareForPlayback()
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let responses = ThreadSafe<[Int]>([])
     Container.shared.siriPlayback().handler
       .handle(intent: SiriTestIntent.named("First")) { response in
         responses { $0.append(response.code.rawValue) }
       }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     #expect(
       try await perform(SiriTestIntent.named("Second"))
         == INPlayMediaIntentResponseCode.success.rawValue
     )
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     #expect(responses() == [INPlayMediaIntentResponseCode.failure.rawValue])
     #expect(Container.shared.sharedState().currentEpisodeID == episodes[1].id)
     #expect(
@@ -238,21 +241,21 @@ import UIKit
     )
   }
 
-  @Test("remote pause cancels a pending Siri lookup")
+  @Test("remote pause cancels a pending Siri lookup", .timeLimit(.minutes(5)))
   func remoteCancellation() async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "Pending")])
     await Container.shared.appLauncher().prepareForPlayback()
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let responses = ThreadSafe<[Int]>([])
     Container.shared.siriPlayback().handler
       .handle(intent: SiriTestIntent.named("Pending")) { response in
         responses { $0.append(response.code.rawValue) }
       }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     await Container.shared.playManager().pause()
     try await Wait.until({ responses().count == 1 }, { "Superseded callback did not finish" })
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     #expect(responses() == [INPlayMediaIntentResponseCode.failure.rawValue])
     #expect(
       await Container.shared.fakeEpisodeAssetLoader()
@@ -260,23 +263,26 @@ import UIKit
     )
   }
 
-  @Test("a stalled lookup times out once and cannot play when its result arrives late")
+  @Test(
+    "a stalled lookup times out once and cannot play when its result arrives late",
+    .timeLimit(.minutes(5))
+  )
   func timeout() async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "Slow")])
     await Container.shared.appLauncher().prepareForPlayback()
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let responses = ThreadSafe<[Int]>([])
     Container.shared.siriPlayback().handler
       .handle(intent: SiriTestIntent.named("Slow")) { response in
         responses { $0.append(response.code.rawValue) }
       }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     let sleeper = Container.shared.sleeper() as! FakeSleeper
     try await sleeper.waitForSleepRequests(for: .seconds(30))
     await sleeper.advanceTime(by: .seconds(30))
     try await Wait.until({ responses().count == 1 }, { "Deadline did not complete the callback" })
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     #expect(responses() == [INPlayMediaIntentResponseCode.failure.rawValue])
     #expect(
       await Container.shared.fakeEpisodeAssetLoader()
@@ -296,20 +302,23 @@ import UIKit
     #expect(!Container.shared.sharedState().playbackStatus.playing)
   }
 
-  @Test("deletion during a suspended lookup invalidates the result before playback")
+  @Test(
+    "deletion during a suspended lookup invalidates the result before playback",
+    .timeLimit(.minutes(5))
+  )
   func staleDeletion() async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "Deleted while resolving")])
     await Container.shared.appLauncher().prepareForPlayback()
     let repo = Container.shared.repo() as! FakeRepo
-    repo.pendingPodcastEpisodeFetchSuspend(true)
+    repo.podcastEpisodeFetchHold.holdNext()
     let responses = ThreadSafe<[Int]>([])
     Container.shared.siriPlayback().handler
       .handle(intent: SiriTestIntent.named("Deleted while resolving")) { response in
         responses { $0.append(response.code.rawValue) }
       }
-    try await repo.waitForPodcastEpisodeFetchSuspended()
+    try await repo.podcastEpisodeFetchHold.awaitParked()
     try await repo.deletePodcast(episodes[0].podcast.id)
-    await repo.resumeAllPodcastEpisodeFetchSuspensions()
+    repo.podcastEpisodeFetchHold.release()
     try await Wait.until({ !responses().isEmpty }, { "Stale lookup did not complete" })
     #expect(responses() == [INPlayMediaIntentResponseCode.failure.rawValue])
     #expect(

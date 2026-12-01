@@ -247,7 +247,7 @@ import Testing
     let episodeID = podcastEpisode.id
     let cancelledTaskID = try await CacheHelpers.downloadToCache(episodeID)
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
 
     let delayedProgress = Task {
       await session.progressDownload(
@@ -256,11 +256,11 @@ import Testing
         totalBytesExpectedToWrite: 100
       )
     }
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
-    defer { Task { await fakeRepo.resumeAllEpisodeFetchSuspensions() } }
+    try await fakeRepo.episodeFetchHold.waitForParked()
+    defer { fakeRepo.episodeFetchHold.release() }
 
     #expect(try await cacheManager.clearCache(for: episodeID) == nil)
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
     await delayedProgress.value
     #expect(sharedState.downloadProgress[episodeID] == 0.9)
 
@@ -279,18 +279,18 @@ import Testing
     let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
     let fakeRepo = try #require(repo as? FakeRepo)
 
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
     let clear = Task {
       try await cacheManager.clearCache(for: podcastEpisode.id)
     }
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
-    defer { Task { await fakeRepo.resumeAllEpisodeFetchSuspensions() } }
+    try await fakeRepo.episodeFetchHold.waitForParked()
+    defer { fakeRepo.episodeFetchHold.release() }
 
     let tempFile = try await CacheHelpers.simulateBackgroundFinish(taskID)
     try await CacheHelpers.waitForFileRemoved(tempFile)
     let cachedURL = try await CacheHelpers.waitForCached(podcastEpisode.id)
 
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
     let disposition = try #require(try await clear.value)
 
     #expect(disposition == .removed(cachedURL))
@@ -369,7 +369,7 @@ import Testing
     let podcastEpisode = try await Create.podcastEpisode()
     let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
 
     let delayedProgress = Task {
       await session.progressDownload(
@@ -378,13 +378,13 @@ import Testing
         totalBytesExpectedToWrite: 100
       )
     }
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
-    defer { Task { await fakeRepo.resumeAllEpisodeFetchSuspensions() } }
+    try await fakeRepo.episodeFetchHold.waitForParked()
+    defer { fakeRepo.episodeFetchHold.release() }
 
     try await CacheHelpers.simulateBackgroundFailure(taskID)
     #expect(sharedState.downloadProgress[podcastEpisode.id] == nil)
 
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
     await delayedProgress.value
 
     #expect(sharedState.downloadProgress[podcastEpisode.id] == nil)
@@ -395,7 +395,7 @@ import Testing
     let podcastEpisode = try await Create.podcastEpisode()
     let firstTaskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
     let fakeRepo = try #require(repo as? FakeRepo)
-    fakeRepo.pendingEpisodeFetchSuspend(true)
+    fakeRepo.episodeFetchHold.holdNext()
 
     let staleProgress = Task {
       await session.progressDownload(
@@ -404,7 +404,7 @@ import Testing
         totalBytesExpectedToWrite: 100
       )
     }
-    try await fakeRepo.waitForEpisodeFetchSuspended(count: 1)
+    try await fakeRepo.episodeFetchHold.waitForParked()
 
     #expect(try await cacheManager.clearCache(for: podcastEpisode.id) == nil)
     let replacementTaskID = try #require(
@@ -418,7 +418,7 @@ import Testing
     )
     try await CacheHelpers.waitForProgress(podcastEpisode.id, progress: 0.1)
 
-    await fakeRepo.resumeAllEpisodeFetchSuspensions()
+    fakeRepo.episodeFetchHold.release()
     await staleProgress.value
 
     #expect(sharedState.downloadProgress[podcastEpisode.id] == 0.1)
