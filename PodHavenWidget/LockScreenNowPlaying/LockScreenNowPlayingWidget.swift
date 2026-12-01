@@ -1,6 +1,5 @@
 // Copyright Justin Bishop, 2026
 
-import FactoryKit
 import Logging
 import SwiftUI
 import WidgetKit
@@ -21,57 +20,37 @@ struct LockScreenNowPlayingProvider: TimelineProvider {
     in context: Context,
     completion: @escaping (Timeline<LockScreenNowPlayingEntry>) -> Void
   ) {
-    do {
-      let acknowledgment = try WidgetInfo.recordExtensionTimelineRequest()
-      Self.log.debug(
-        """
-        getTimeline called (family=\(context.family), \
-        extensionBuild=\(acknowledgment.buildNumber), \
-        timelineRequestAt=\(acknowledgment.timelineRequestAt))
-        """
-      )
-    } catch {
-      Self.log.caughtError("getTimeline: failed to persist extension acknowledgment", error)
-      Self.log.debug("getTimeline called (family=\(context.family))")
-    }
+    recordTimelineRequest(in: context, log: Self.log)
     let entry = makeEntry()
     let timeline = Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(1800)))
     completion(timeline)
   }
 
   private func makeEntry() -> LockScreenNowPlayingEntry {
-    let state = Container.shared.widgetState()
-    state.$playbackStatus.refresh()
-    let playbackStatus = state.playbackStatus
-
-    if playbackStatus.loadingTitle != nil {
+    let source = NowPlayingSource.read()
+    switch source.content {
+    case .loading:
       Self.log.debug("makeEntry: loading")
       return LockScreenNowPlayingEntry(
         date: Date(),
         episodeTitle: "",
         podcastTitle: "",
-        playbackStatus: playbackStatus
+        playbackStatus: source.playbackStatus
+      )
+
+    case .unavailable:
+      Self.log.warning("makeEntry: no now-playing snapshot, returning loading fallback")
+      return .loadingFallback
+
+    case .nowPlaying(let nowPlaying):
+      Self.log.debug("makeEntry: \(nowPlaying.episodeTitle) (\(source.playbackStatus))")
+      return LockScreenNowPlayingEntry(
+        date: Date(),
+        episodeTitle: nowPlaying.episodeTitle,
+        podcastTitle: nowPlaying.podcastTitle,
+        playbackStatus: source.playbackStatus
       )
     }
-
-    guard let snapshot = WidgetSnapshotReader.readNowPlaying() else {
-      Self.log.warning("makeEntry: no snapshot available, returning loading fallback")
-      return .loadingFallback
-    }
-
-    guard let nowPlaying = snapshot.nowPlaying else {
-      Self.log.warning("makeEntry: snapshot has no nowPlaying, returning loading fallback")
-      return .loadingFallback
-    }
-
-    Self.log.debug("makeEntry: \(nowPlaying.episodeTitle) (\(playbackStatus))")
-
-    return LockScreenNowPlayingEntry(
-      date: Date(),
-      episodeTitle: nowPlaying.episodeTitle,
-      podcastTitle: nowPlaying.podcastTitle,
-      playbackStatus: playbackStatus
-    )
   }
 }
 

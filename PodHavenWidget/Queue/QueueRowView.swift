@@ -9,7 +9,7 @@ struct QueueRowView: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Link(destination: item.deepLinkURL) {
+      Link(destination: WidgetDeepLink.queueEpisode(item.id).url) {
         HStack(spacing: 8) {
           SquareImage(
             image: item.artwork,

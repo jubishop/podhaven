@@ -8,11 +8,9 @@ final class IntentHandler: INExtension {
   private static let logging: Void = LoggingSystem.bootstrap(OSLogHandler.init)
 
   private static let journal: SiriResolutionJournal? = {
-    guard let group = Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String,
-      let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
-    else { return nil }
+    guard let url = SiriAppGroupFile.extensionResolutions.url else { return nil }
     return SiriResolutionJournal(
-      url: container.appendingPathComponent("siri-extension-resolutions.json"),
+      url: url,
       sessionID: UUID().uuidString,
       version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         ?? "unknown",
@@ -27,13 +25,8 @@ final class IntentHandler: INExtension {
     _ = Self.logging
     return SiriMediaIntentHandler(
       catalog: {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String,
-          let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: group
-          )
-        else { throw SiriMediaFailure.unavailable }
-        return try await SiriCatalogFile(url: container.appendingPathComponent("siri-media.json"))
-          .read()
+        guard let url = SiriAppGroupFile.catalog.url else { throw SiriMediaFailure.unavailable }
+        return try await SiriCatalogFile(url: url).read()
       },
       authorized: { INPreferences.siriAuthorizationStatus() == .authorized },
       diagnostic: { Self.journal?.record($0) }

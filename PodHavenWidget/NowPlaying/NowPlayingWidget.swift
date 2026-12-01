@@ -1,6 +1,5 @@
 // Copyright Justin Bishop, 2026
 
-import FactoryKit
 import Logging
 import SwiftUI
 import WidgetKit
@@ -18,19 +17,7 @@ struct NowPlayingProvider: TimelineProvider {
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<NowPlayingEntry>) -> Void) {
-    do {
-      let acknowledgment = try WidgetInfo.recordExtensionTimelineRequest()
-      Self.log.debug(
-        """
-        getTimeline called (family=\(context.family), \
-        extensionBuild=\(acknowledgment.buildNumber), \
-        timelineRequestAt=\(acknowledgment.timelineRequestAt))
-        """
-      )
-    } catch {
-      Self.log.caughtError("getTimeline: failed to persist extension acknowledgment", error)
-      Self.log.debug("getTimeline called (family=\(context.family))")
-    }
+    recordTimelineRequest(in: context, log: Self.log)
     let entry = makeEntry()
     var entries = [entry]
 
@@ -61,13 +48,9 @@ struct NowPlayingProvider: TimelineProvider {
   }
 
   private func makeEntry() -> NowPlayingEntry {
-    let state = Container.shared.widgetState()
-    state.$playbackStatus.refresh()
-    state.$skipForwardInterval.refresh()
-    state.$skipBackwardInterval.refresh()
-    let playbackStatus = state.playbackStatus
-
-    if let loadingTitle = playbackStatus.loadingTitle {
+    let source = NowPlayingSource.read()
+    switch source.content {
+    case .loading(let loadingTitle):
       Self.log.debug("makeEntry: loading \(loadingTitle)")
       return NowPlayingEntry(
         date: Date(),
@@ -75,42 +58,36 @@ struct NowPlayingProvider: TimelineProvider {
         podcastTitle: "",
         pubDateFormatted: "",
         durationFormatted: "",
-        playbackStatus: playbackStatus,
+        playbackStatus: source.playbackStatus,
         artwork: nil,
         skipForwardInterval: 0,
         skipBackwardInterval: 0
       )
-    }
 
-    guard let snapshot = WidgetSnapshotReader.readNowPlaying() else {
-      Self.log.warning("makeEntry: no snapshot available, returning loading fallback")
+    case .unavailable:
+      Self.log.warning("makeEntry: no now-playing snapshot, returning loading fallback")
       return .loadingFallback
+
+    case .nowPlaying(let nowPlaying):
+      Self.log.debug(
+        """
+        makeEntry: \(nowPlaying.episodeTitle) \
+        (\(source.playbackStatus)), \
+        artwork=\(nowPlaying.artworkBase64 != nil)
+        """
+      )
+      return NowPlayingEntry(
+        date: Date(),
+        episodeTitle: nowPlaying.episodeTitle,
+        podcastTitle: nowPlaying.podcastTitle,
+        pubDateFormatted: Date(timeIntervalSince1970: nowPlaying.pubDateTimestamp).usShort,
+        durationFormatted: nowPlaying.durationSeconds.playbackTimeFormat,
+        playbackStatus: source.playbackStatus,
+        artwork: WidgetSnapshotReader.decodeArtwork(from: nowPlaying.artworkBase64),
+        skipForwardInterval: source.skipForwardInterval,
+        skipBackwardInterval: source.skipBackwardInterval
+      )
     }
-
-    guard let nowPlaying = snapshot.nowPlaying else {
-      Self.log.warning("makeEntry: snapshot has no nowPlaying, returning loading fallback")
-      return .loadingFallback
-    }
-
-    Self.log.debug(
-      """
-      makeEntry: \(nowPlaying.episodeTitle) \
-      (\(playbackStatus)), \
-      artwork=\(nowPlaying.artworkBase64 != nil)
-      """
-    )
-
-    return NowPlayingEntry(
-      date: Date(),
-      episodeTitle: nowPlaying.episodeTitle,
-      podcastTitle: nowPlaying.podcastTitle,
-      pubDateFormatted: Date(timeIntervalSince1970: nowPlaying.pubDateTimestamp).usShort,
-      durationFormatted: nowPlaying.durationSeconds.playbackTimeFormat,
-      playbackStatus: playbackStatus,
-      artwork: WidgetSnapshotReader.decodeArtwork(from: nowPlaying.artworkBase64),
-      skipForwardInterval: state.skipForwardInterval,
-      skipBackwardInterval: state.skipBackwardInterval
-    )
   }
 }
 
@@ -120,7 +97,7 @@ struct NowPlayingWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: kind, provider: NowPlayingProvider()) { entry in
       NowPlayingWidgetView(entry: entry)
-        .widgetURL(URL(string: "podhaven://widget/now-playing"))
+        .widgetURL(WidgetDeepLink.nowPlaying.url)
         .containerBackground(.fill.tertiary, for: .widget)
     }
     .configurationDisplayName("Now Playing")

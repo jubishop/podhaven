@@ -21,53 +21,48 @@ struct WidgetService {
   // MARK: - URL Analysis
 
   static func isWidgetURL(_ url: URL) -> Bool {
-    url.host == "widget"
+    url.host == WidgetDeepLink.host
   }
 
   // MARK: - URL Handling
 
   func handleIncomingURL(_ url: URL) async {
+    guard let deepLink = WidgetDeepLink(url: url) else {
+      Self.log.warning("Unknown widget deep link path: \(url)")
+      return
+    }
+
     let navigation = await self.navigation
-    let pathComponents = url.pathComponents.filter { $0 != "/" }
+    switch deepLink {
+    case .nowPlaying:
+      Self.log.debug("Widget deep link: now-playing play bar sheet")
+      await navigation.showPlayBarSheet()
 
-    switch pathComponents.first {
-    case "now-playing":
-      let subpath = pathComponents.dropFirst().first
-      if subpath == "episode" {
-        Self.log.debug("Widget deep link: now-playing episode detail")
-        await navigation.showOnDeckEpisodeDetail()
-      } else {
-        Self.log.debug("Widget deep link: now-playing play bar sheet")
-        await navigation.showPlayBarSheet()
-      }
+    case .nowPlayingEpisode:
+      Self.log.debug("Widget deep link: now-playing episode detail")
+      await navigation.showOnDeckEpisodeDetail()
 
-    case "queue":
-      if let idString = pathComponents.dropFirst().first,
-        let episodeIDInt = Int64(idString)
-      {
-        let episodeID = Episode.ID(rawValue: episodeIDInt)
-        Self.log.debug("Widget deep link: queue episode \(episodeID)")
+    case .queue:
+      await navigation.showUpNext()
 
-        do {
-          if let podcastEpisode = try await repo.podcastEpisode(episodeID) {
-            await navigation.showEpisode(podcastEpisode)
-          } else {
-            Self.log.warning("Widget deep link: episode \(episodeID) not found")
-            await navigation.showUpNext()
-          }
-        } catch {
-          Self.log.caughtError(
-            "Widget deep link: failed to fetch episode \(episodeID)",
-            error
-          )
+    case .queueEpisode(let episodeIDInt):
+      let episodeID = Episode.ID(rawValue: episodeIDInt)
+      Self.log.debug("Widget deep link: queue episode \(episodeID)")
+
+      do {
+        if let podcastEpisode = try await repo.podcastEpisode(episodeID) {
+          await navigation.showEpisode(podcastEpisode)
+        } else {
+          Self.log.warning("Widget deep link: episode \(episodeID) not found")
           await navigation.showUpNext()
         }
-      } else {
+      } catch {
+        Self.log.caughtError(
+          "Widget deep link: failed to fetch episode \(episodeID)",
+          error
+        )
         await navigation.showUpNext()
       }
-
-    default:
-      Self.log.warning("Unknown widget deep link path: \(url)")
     }
   }
 }
