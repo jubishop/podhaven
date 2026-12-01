@@ -177,7 +177,8 @@ def main():
         loop_ends = [row["metadata"] for row in records if row["message"] == "Layout feedback loop ended"]
         assert len(loops) == 1 and loops[0]["layoutLoop.role"] == "root", "Missing NavStack layout-loop record"
         assert len(set(loops[0]["layoutLoop.geometries"].split(" | "))) == 2, "Missing alternating geometries"
-        assert len(loop_ends) == 1 and int(loop_ends[0]["layoutLoop.changes"]) >= 40, "Missing layout-loop end"
+        assert len(loop_ends) == 1 and int(loop_ends[0]["layoutLoop.changes"]) > int(loops[0]["layoutLoop.changes"]), \
+            "Missing layout-loop end"
         operations = [row.get("metadata", {}) for row in records if "operationID" in row.get("metadata", {})]
         by_id = {}
         for operation in operations:
