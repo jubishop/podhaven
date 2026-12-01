@@ -883,6 +883,19 @@ class TestAllTests(TestAllFixture):
         self.assertNotEqual(self.run_all("--verify", TEST_SWIFT_VERSION="6.5").returncode, 0)
         self.assertNotEqual(self.run_all("--verify", TEST_XCODE_VERSION="26.5").returncode, 0)
 
+    def test_expected_revision_resolves_before_comparing_with_the_checkout(self):
+        tested = self.git("rev-parse", "HEAD")
+        result = self.run_all("--ensure", "--revision", tested[:8])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.report()["checkout"]["revision"], tested)
+        result = self.run_all("--verify", "--revision", "no-such-revision")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("--revision no-such-revision does not name a commit", result.stderr)
+        self.commit("new revision")
+        result = self.run_all("--verify", "--revision", tested[:8])
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Checkout revision changed", result.stderr)
+
     def test_reuse_finds_an_older_pass_behind_newer_runs_it_cannot_reuse(self):
         cache = self.repo / ".cache/test-all"
         self.assertEqual(self.run_all().returncode, 0)

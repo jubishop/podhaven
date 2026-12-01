@@ -331,9 +331,9 @@ For the final clean revision that requires full validation, run:
 bin/test-all --ensure --revision <sha>
 ```
 
-Replace `<sha>` with the full commit hash being validated. The command requires
-a clean checkout at that revision. It searches the retained reports newest
-first and reuses the first passing one whose revision, checkout contents,
+Replace `<sha>` with the full or abbreviated hash of the commit being
+validated. The command requires a clean checkout at that revision. It searches
+the retained reports newest first and reuses the first passing one whose revision, checkout contents,
 toolchain, macOS version, destination, and evidence artifacts still match, so a
 newer failed, interrupted, or other-checkout run does not hide it. Otherwise,
 it runs the complete suite. A new commit or
