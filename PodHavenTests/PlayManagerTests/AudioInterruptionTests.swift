@@ -314,6 +314,39 @@ import Testing
     #expect(await playManager.settledOnDeckID == onDeckEpisode.id)
   }
 
+  @Test(
+    "overlapping selections stopped in preflight keep only a playing on-deck episode resumable",
+    arguments: PlayHelpers.OnDeckPlayback.allCases,
+    PlayHelpers.PreflightStop.allCases
+  )
+  func overlappingPreflightStoppedSelectionsKeepOnDeckResumable(
+    playback: PlayHelpers.OnDeckPlayback,
+    stop: PlayHelpers.PreflightStop
+  ) async throws {
+    await playManager.start()
+    let (onDeckEpisode, firstEpisode, secondEpisode) = try await Create.threePodcastEpisodes()
+    try await PlayHelpers.overlapSelectionsStoppedInPreflight(
+      onDeck: onDeckEpisode,
+      first: firstEpisode,
+      second: secondEpisode,
+      stop: stop,
+      playback: playback
+    )
+    let playCount = avPlayer.playCallCount
+
+    try await PlayHelpers.beginAudioInterruption()
+    try await PlayHelpers.waitFor(.paused)
+    PlayHelpers.endAudioInterruption(shouldResume: true)
+    switch playback {
+    case .playing:
+      try await PlayHelpers.waitFor(.playing)
+    case .pausedBefore, .pausedBetween:
+      try await PlayHelpers.beginAudioInterruption()
+      #expect(avPlayer.playCallCount == playCount)
+    }
+    #expect(await playManager.settledOnDeckID == onDeckEpisode.id)
+  }
+
   @Test("interruption notifications missing their type or options are ignored")
   func interruptionNotificationsMissingKeysAreIgnored() async throws {
     await playManager.start()
