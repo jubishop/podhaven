@@ -328,11 +328,11 @@ import Testing
 
   @Test(
     "item failure after overlapping selections stopped in preflight recovers the episode as it was",
-    arguments: PlayHelpers.OnDeckPlayback.allCases,
-    PlayHelpers.PreflightStop.allCases
+    arguments: PlayHelpers.overlappingSelections
   )
   func itemFailureAfterOverlappingPreflightStoppedSelections(
     playback: PlayHelpers.OnDeckPlayback,
+    newer: PlayHelpers.Selection,
     stop: PlayHelpers.PreflightStop
   ) async throws {
     Container.shared.fakeContinuousClock().freeze()
@@ -342,6 +342,7 @@ import Testing
       onDeck: failed,
       first: first,
       second: second,
+      newer: newer,
       stop: stop,
       playback: playback
     )
