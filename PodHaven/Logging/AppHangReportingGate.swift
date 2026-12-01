@@ -45,7 +45,7 @@ extension Container {
 struct AppHangReportingGate: Sendable {
   @DynamicInjected(\.appHangTracking) private var tracking
 
-  private static let log = Log.as("AppHangReportingGate")
+  private static let log = Log.as(LogSubsystem.App.appHangReportingGate)
 
   fileprivate init() {}
 

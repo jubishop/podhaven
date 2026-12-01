@@ -1103,6 +1103,7 @@ def print_comparison(left: Report, right: Report, args: argparse.Namespace) -> N
 
 
 def is_launch_entry(entry: Entry) -> bool:
+    """Match a launch in entries from before sessionID existed, by the logger names they used."""
     return (
         (entry.subsystem == "PodHaven" and entry.category == "AppLauncher")
         or (entry.subsystem == "Database" and "creating" in entry.message and "AppDB" in entry.message)

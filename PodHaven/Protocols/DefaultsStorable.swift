@@ -3,7 +3,7 @@
 import Foundation
 import Logging
 
-private let defaultsStorableLog = Log.as("DefaultsStorable")
+private let defaultsStorableLog = Log.as(LogSubsystem.App.defaultsStorable)
 
 protocol DefaultsStorable: Sendable, Equatable {
   func store(to store: any KeyValueStore, forKey key: String)

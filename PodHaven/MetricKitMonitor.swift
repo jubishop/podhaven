@@ -100,7 +100,7 @@ struct MetricKitLogDirective {
 }
 
 final class MetricKitMonitor: NSObject, MXMetricManagerSubscriber, Sendable {
-  private static let log = Log.as("MetricKit")
+  private static let log = Log.as(LogSubsystem.App.metricKit)
 
   // MARK: - MXMetricManagerSubscriber
 

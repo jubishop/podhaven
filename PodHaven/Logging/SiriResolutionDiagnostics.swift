@@ -20,7 +20,7 @@ struct SiriResolutionDiagnostics: Sendable {
   private let journal: SiriResolutionJournal
   private let extensionJournal: SiriResolutionJournal
   private let lastCapture = ThreadSafe<[String: Date]>([:])
-  private static let log = Log.as("SiriResolutionDiagnostics")
+  private static let log = Log.as(LogSubsystem.Siri.resolutionDiagnostics)
 
   fileprivate init() {
     let directory = Container.shared.siriCatalogFile().url.deletingLastPathComponent()

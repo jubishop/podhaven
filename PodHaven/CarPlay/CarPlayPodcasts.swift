@@ -64,7 +64,7 @@ final class CarPlayPodcasts {
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.userSettings) private var userSettings
   @DynamicInjected(\.carPlayNowPlaying) private var nowPlaying
-  private static let log = Log.as("CarPlayPodcasts")
+  private static let log = Log.as(LogSubsystem.CarPlay.podcasts)
   private var catalog = Catalog.loading
   private var root: CarPlayPodcastList?
   private var all: CarPlayPodcastList?

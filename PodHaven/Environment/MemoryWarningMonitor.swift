@@ -11,7 +11,7 @@ extension Container {
 }
 
 @MainActor final class MemoryWarningMonitor {
-  private static let log = Log.as("MemoryWarningMonitor")
+  private static let log = Log.as(LogSubsystem.App.memoryWarningMonitor)
   private var task: Task<Void, Never>?
 
   fileprivate init() {}

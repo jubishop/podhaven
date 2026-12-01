@@ -14,7 +14,7 @@ final class SiriMediaIntentHandler: NSObject, INPlayMediaIntentHandling, Sendabl
   private let playback: Playback?
   private let diagnostic: @Sendable (SiriResolutionOperation.Summary) -> Void
   private let latestHandle = Mutex<UUID?>(nil)
-  private static let log = Log.as("SiriMediaIntentHandler")
+  private static let log = Log.as(LogSubsystem.Siri.mediaIntentHandler)
 
   init(
     catalog: @escaping @Sendable () async throws -> SiriCatalog,
@@ -199,7 +199,7 @@ final class SiriResolutionOperation: Sendable {
   private let started = ProcessInfo.processInfo.systemUptime
   private let phaseStarted = Mutex(ProcessInfo.processInfo.systemUptime)
   private let report: @Sendable (Summary) -> Void
-  private static let log = Log.as("SiriResolution")
+  private static let log = Log.as(LogSubsystem.Siri.resolution)
 
   init(mode: String, intent: INPlayMediaIntent, report: @escaping @Sendable (Summary) -> Void) {
     let selected = intent.mediaItems?.first ?? intent.mediaContainer
@@ -291,7 +291,7 @@ final class SiriResolutionJournal: Sendable {
   private let commit: String
   private let process: String
   private let lock = Mutex(())
-  private static let log = Log.as("SiriResolutionJournal")
+  private static let log = Log.as(LogSubsystem.Siri.resolutionJournal)
 
   init(url: URL, sessionID: String, version: String, build: String, commit: String, process: String)
   {

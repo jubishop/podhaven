@@ -4,10 +4,51 @@ import Foundation
 import Logging
 
 enum LogSubsystem {
+  enum App: String, LogCategorizable {
+    case appDelegate = "AppDelegate"
+    case appHangReportingGate = "AppHangReportingGate"
+    case appInfo = "AppInfo"
+    case appLauncher = "AppLauncher"
+    case assert = "Assert"
+    case backgroundTask = "BackgroundTask"
+    case backgroundTaskScheduler = "BackgroundTaskScheduler"
+    case contentView = "ContentView"
+    case defaultsStorable = "DefaultsStorable"
+    case downloadManager = "DownloadManager"
+    case iTunesEntityResults = "ITunesEntityResults"
+    case iTunesURL = "ITunesURL"
+    case launchTimeline = "LaunchTimeline"
+    case main = "Main"
+    case memoryWarningMonitor = "MemoryWarningMonitor"
+    case metricKit = "MetricKit"
+    case navigation = "Navigation"
+    case processActivationDiagnostics = "ProcessActivationDiagnostics"
+    case sentryEventProcessor = "SentryEventProcessor"
+    case sheet = "Sheet"
+    case userSettings = "UserSettings"
+
+    var level: Logger.Level {
+      switch self {
+      case .assert: return .critical
+      default: return .debug
+      }
+    }
+  }
+
   enum Cache: String, LogCategorizable {
     case backgroundDelegate
     case manager
     case purger
+  }
+
+  enum CarPlay: String, LogCategorizable {
+    case coordinator = "CarPlayCoordinator"
+    case episodes = "CarPlayEpisodes"
+    case listRows = "CarPlayListRows"
+    case podcasts = "CarPlayPodcasts"
+    case selection = "CarPlaySelection"
+    case smartListDetail = "CarPlaySmartListDetail"
+    case upNext = "CarPlayUpNext"
   }
 
   enum Database: String, LogCategorizable {
@@ -20,6 +61,8 @@ enum LogSubsystem {
     case smartListRepo
     case queue
     case schema
+    case smartListFilter = "SmartListFilter"
+    case writeProbe = "WriteProbe"
   }
 
   enum EpisodesView: String, LogCategorizable {
@@ -37,16 +80,20 @@ enum LogSubsystem {
   }
 
   enum Play: String, LogCategorizable {
+    case audioInterruption = "AudioInterruption"
     case audioSession
     case avPlayer
     case commandCenter
     case manager
     case nowPlayingInfo
+    case silenceDiagnostics = "SilenceDiagnostics"
+    case silenceProcessor = "SilenceProcessor"
     case state
   }
 
   enum PlayBar: String, LogCategorizable {
     case main
+    case sheetPreview = "PlayBarSheetPreview"
   }
 
   enum PodcastsView: String, LogCategorizable {
@@ -92,15 +139,28 @@ enum LogSubsystem {
 
   enum NotificationService: String, LogCategorizable {
     case main
+    case userNotificationManager = "UserNotificationManager"
   }
 
   enum ShareService: String, LogCategorizable {
     case main
   }
 
+  enum Siri: String, LogCategorizable {
+    case catalogFile = "SiriCatalogFile"
+    case catalogPublication = "SiriCatalogPublication"
+    case catalogPublisher = "SiriCatalogPublisher"
+    case mediaIntentHandler = "SiriMediaIntentHandler"
+    case playback = "SiriPlayback"
+    case resolution = "SiriResolution"
+    case resolutionDiagnostics = "SiriResolutionDiagnostics"
+    case resolutionJournal = "SiriResolutionJournal"
+  }
+
   enum State: String, LogCategorizable {
     case manager
     case shared
+    case thermalPressureMonitor = "ThermalPressureMonitor"
   }
 
   enum UpNextView: String, LogCategorizable {
@@ -113,6 +173,8 @@ enum LogSubsystem {
     case lockScreenNowPlaying
     case nowPlaying
     case nowPlayingQueue
+    case playEpisodeIntent = "PlayEpisodeIntent"
+    case playPauseIntent = "PlayPauseIntent"
     case queue
     case service
     case snapshotReader

@@ -31,10 +31,10 @@ extension Container {
       }
     }
 
-    private static let log = Log.as("Navigation")
+    private static let log = Log.as(LogSubsystem.App.navigation)
   }
 
-  private static let log = Log.as("Navigation")
+  private static let log = Log.as(LogSubsystem.App.navigation)
 
   fileprivate init() {}
 

@@ -5,7 +5,7 @@ import Logging
 import Tagged
 
 struct ITunesEntityResults: Decodable, Sendable {
-  private static let log = Log.as("ITunesEntityResults")
+  private static let log = Log.as(LogSubsystem.App.iTunesEntityResults)
 
   var podcastsWithMetadata: [PodcastWithEpisodeMetadata<UnsavedPodcast>] {
     results.compactMap { entity in

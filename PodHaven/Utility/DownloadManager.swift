@@ -112,7 +112,7 @@ actor DownloadTask: Identifiable {
 }
 
 actor DownloadManager {
-  private static let log = Log.as("DownloadManager")
+  private static let log = Log.as(LogSubsystem.App.downloadManager)
 
   private var activeDownloads: [URL: DownloadTask] = [:]
   private var pendingDownloads: IdentifiedArray<URL, DownloadTask> = []

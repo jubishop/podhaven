@@ -5,7 +5,7 @@ import Foundation
 import Logging
 
 enum AudioInterruption {
-  private static let log = Log.as("AudioInterruption")
+  private static let log = Log.as(LogSubsystem.Play.audioInterruption)
 
   case began
   case ended(shouldResume: Bool)

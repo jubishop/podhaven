@@ -24,7 +24,7 @@ final class CarPlaySmartListDetail {
 
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
-  private static let log = Log.as("CarPlaySmartListDetail")
+  private static let log = Log.as(LogSubsystem.CarPlay.smartListDetail)
   let list: CarPlayEpisodeList
   private(set) var definition: SmartList
   private var state = State.loading

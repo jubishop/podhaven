@@ -34,6 +34,16 @@ extension Container {
     Factory(self) { UIDevice.current }.scope(.cached)
   }
 
+  // In the Simulator the iOS share sheet can't reach the Mac, so debug exports
+  // write straight to the host Desktop via the path the Simulator injects.
+  var simulatorHostDesktop: Factory<URL?> {
+    Factory(self) {
+      guard let hostHome = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"]
+      else { return nil }
+      return URL(filePath: hostHome).appending(path: "Desktop")
+    }
+  }
+
   var appDistributor: Factory<@concurrent () async throws -> AppDistribution> {
     Factory(self) {
       {
@@ -103,7 +113,7 @@ enum EnvironmentType: String {
 }
 
 enum AppInfo {
-  private static let log = Log.as("AppInfo")
+  private static let log = Log.as(LogSubsystem.App.appInfo)
   private static var state: AppInfoState { Container.shared.appInfoState() }
 
   // MARK: - System Settings

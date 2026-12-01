@@ -37,7 +37,7 @@ struct ProcessActivationDiagnostics: Sendable {
   @DynamicInjected(\.dateProvider) private var dateProvider
   @DynamicInjected(\.sharedState) private var sharedState
 
-  private static let log = Log.as("ProcessActivationDiagnostics")
+  private static let log = Log.as(LogSubsystem.App.processActivationDiagnostics)
 
   private let storage = ThreadSafe(Storage())
 
