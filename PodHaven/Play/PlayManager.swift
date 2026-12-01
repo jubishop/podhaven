@@ -48,6 +48,7 @@ final class PlayManager {
     var id: UUID
     var loadingEpisodeID: Episode.ID?
     var playback = LoadTransitionPlayback.automatic
+    var playbackRequests: (accepted: UUID, superseded: Set<UUID>)?
     var state = LoadTransitionState.preservingPlayback
     var finishedIDs: Set<Episode.ID> = []
     init(id: UUID) { self.id = id }
@@ -179,14 +180,21 @@ final class PlayManager {
       newPlaybackRequest(UUID())
     }
     let acceptedRevision = playbackRequestRevision
+    var supersededRequests: Set<UUID> = []
+    if let supersededRequest { supersededRequests.insert(supersededRequest) }
+    // Superseding an in-flight load's request takes over the requests it would hand back.
+    if let inFlight = loadTransition?.playbackRequests, inFlight.accepted == supersededRequest {
+      supersededRequests.formUnion(inFlight.superseded)
+    }
     cancelWidgetRouteRecovery(reason: "newLoad")
     let restoresPersistedEpisode =
       sharedState.onDeck == nil && sharedState.currentEpisodeID == podcastEpisode.id
     let recoveryEpisode = try await onDeckRecoveryEpisode(whenLoading: podcastEpisode)
     guard playbackRequestRevision == acceptedRevision else { throw CancellationError() }
     let loadID = claimLoadTransition(for: podcastEpisode.id)
+    loadTransition?.playbackRequests = (acceptedRevision, supersededRequests)
 
-    let task = Task<Bool, any Error> { [weak self] in
+    let task = Task<Bool, any Error> { [weak self, supersededRequests] in
       guard let self else { return false }
       do {
         let loaded = try await performLoad(
@@ -197,7 +205,7 @@ final class PlayManager {
         let outcome: LoadTransitionOutcome = loaded ? .succeeded : .didNotLoad
         await finishLoadTransition(loadID, outcome: outcome)
         if !loaded {
-          await deferPlayback(of: podcastEpisode.id, from: supersededRequest, to: acceptedRevision)
+          await deferPlayback(of: podcastEpisode.id, from: supersededRequests, to: acceptedRevision)
         }
         return loaded
       } catch {
@@ -239,6 +247,7 @@ final class PlayManager {
     loadTransition = loadTransition ?? .init(id: loadID)
     loadTransition?.id = loadID
     loadTransition?.loadingEpisodeID = episodeID
+    loadTransition?.playbackRequests = nil
     loadTask?.cancel()
     return loadID
   }
@@ -911,22 +920,6 @@ final class PlayManager {
     // A player that kept its rate starts the replacement while it loads.
     settleAutoAdvancePlayback(sharedState.playbackStatus)
     await play(requestID: requestID)
-  }
-
-  // Filters published IDs by current state; `finishDate` excludes the finished episode.
-  private func nextAutoplayRecommendation() async throws -> PodcastEpisode? {
-    guard userSettings.autoPlayTopRecommendationWhenQueueEmpty else { return nil }
-    for episodeID in sharedState.recommendedEpisodePool {
-      guard let podcastEpisode = try await repo.podcastEpisode(episodeID) else {
-        Self.log.warning(
-          "nextAutoplayRecommendation: ranked episode \(episodeID) not found in database, skipping"
-        )
-        continue
-      }
-      guard podcastEpisode.isCandidate else { continue }
-      return podcastEpisode
-    }
-    return nil
   }
 
   // MARK: - Remote Scrub Suppression

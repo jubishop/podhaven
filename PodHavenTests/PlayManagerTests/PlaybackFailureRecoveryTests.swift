@@ -326,6 +326,38 @@ import Testing
     #expect(avPlayer.playCallCount == playCount)
   }
 
+  @Test(
+    "item failure after overlapping selections stopped in preflight recovers the episode as it was",
+    arguments: PlayHelpers.OnDeckPlayback.allCases,
+    PlayHelpers.PreflightStop.allCases
+  )
+  func itemFailureAfterOverlappingPreflightStoppedSelections(
+    playback: PlayHelpers.OnDeckPlayback,
+    stop: PlayHelpers.PreflightStop
+  ) async throws {
+    Container.shared.fakeContinuousClock().freeze()
+    let (failed, first, second) = try await Create.threePodcastEpisodes()
+    PlayHelpers.setupCommandHandling()
+    try await PlayHelpers.overlapSelectionsStoppedInPreflight(
+      onDeck: failed,
+      first: first,
+      second: second,
+      stop: stop,
+      playback: playback
+    )
+    let originalItem = try #require(avPlayer.current as? FakeAVPlayerItem)
+    let playCount = avPlayer.playCallCount
+
+    originalItem.setStatus(.failed)
+    let status: PlaybackStatus = playback == .playing ? .playing : .paused
+    _ = try await waitForRecoveredItem(replacing: originalItem, status: status)
+    try await Wait.until(
+      { await playManager.settledOnDeckID == failed.id },
+      { "Expected the recovery to settle" }
+    )
+    #expect((avPlayer.playCallCount > playCount) == (playback == .playing))
+  }
+
   @Test("item failure after a route-loss pause reloads the episode without resuming playback")
   func itemFailureAfterRouteLossPause() async throws {
     let failed = try await Create.podcastEpisode()

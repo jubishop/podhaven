@@ -48,17 +48,18 @@ extension PlayManager {
 
   // A load that stops before its audio session is ready leaves its play to the
   // first foreground, and the on-deck episode gets back the play request that the
-  // load's request superseded.
-  func deferPlayback(of episodeID: Episode.ID, from supersededRequest: UUID?, to requestID: UUID)
-    async
-  {
+  // load's request superseded, directly or through in-flight loads it superseded.
+  func deferPlayback(
+    of episodeID: Episode.ID,
+    from supersededRequests: Set<UUID>,
+    to requestID: UUID
+  ) async {
     guard playbackRequestRevision == requestID, sharedState.onDeck?.id != episodeID else { return }
     if case .play(episodeID) = pendingPlaybackRequest {
       Self.log.info("Deferring playback of episode \(episodeID)")
       pendingPlaybackRequest = .deferred(episodeID)
     }
-    guard let supersededRequest else { return }
-    await podAVPlayer.transferPlaybackRequest(from: supersededRequest, to: requestID)
+    await podAVPlayer.transferPlaybackRequest(from: supersededRequests, to: requestID)
   }
 
   private func restorePendingPlaybackRequestIfNeeded(preserving requestID: UUID) async {

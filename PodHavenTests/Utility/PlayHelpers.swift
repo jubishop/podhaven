@@ -240,14 +240,51 @@ enum PlayHelpers {
     case .configurationFailed:
       return try await failingAudioSessionConfiguration(operation)
     case .activationDeferred:
-      audioSession.activationError {
-        $0 = NSError(
-          domain: NSOSStatusErrorDomain,
-          code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue
-        )
-      }
+      deferAudioSessionActivation()
       defer { audioSession.activationError { $0 = nil } }
       return try await operation()
+    }
+  }
+
+  enum OnDeckPlayback: CaseIterable { case playing, pausedBefore, pausedBetween }
+
+  // Plays `onDeck`, then has a selection of `second` that stops in preflight
+  // supersede a selection of `first` during its configuration backoff.
+  static func overlapSelectionsStoppedInPreflight(
+    onDeck: PodcastEpisode,
+    first: PodcastEpisode,
+    second: PodcastEpisode,
+    stop: PreflightStop,
+    playback: OnDeckPlayback
+  ) async throws {
+    try await load(onDeck)
+    try await play()
+    if playback == .pausedBefore { try await pause() }
+    // Cancelling the first selection's load then ends its configuration backoff.
+    sleeper.throwsOnCancellation(true)
+    let secondFailures = stop == .configurationFailed ? audioSessionRetryDelays.count + 1 : 0
+    audioSession.configurationErrors(
+      Array(repeating: TestError.simulatedFailure, count: 1 + secondFailures)
+    )
+    let firstSelection = Task { try await playManager.play(first) }
+    try await sleeper.waitForSleepRequests(for: audioSessionRetryDelays[0])
+    if playback == .pausedBetween { try await pause() }
+    if stop == .activationDeferred { deferAudioSessionActivation() }
+    defer { audioSession.activationError { $0 = nil } }
+
+    let secondSelection = Task { try await playManager.play(second) }
+    #expect(try await firstSelection.valueUnlessCancelled() == .superseded)
+    if stop == .configurationFailed { try await advanceAudioSessionRetryBackoff() }
+    #expect(try await secondSelection.valueUnlessCancelled() == .unavailable)
+    #expect(await playManager.settledOnDeckID == onDeck.id)
+  }
+
+  private static func deferAudioSessionActivation() {
+    audioSession.activationError {
+      $0 = NSError(
+        domain: NSOSStatusErrorDomain,
+        code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue
+      )
     }
   }
 
