@@ -1,5 +1,6 @@
 """Run bin/simulator-check in a disposable checkout with fake xcodebuild and simctl."""
 
+import contextlib
 import fcntl
 import json
 import os
@@ -9,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 import hang_guard
@@ -45,7 +47,8 @@ args = sys.argv[1:]
 base = pathlib.Path(os.environ["SIMULATOR_CHECK_FIXTURE"])
 with (base / "events").open("a") as stream:
     stream.write(json.dumps([name, args, {"SDKROOT": os.environ.get("SDKROOT"),
-                                          "slot": os.environ.get("PODHAVEN_VALIDATION_SLOT")}]) + "\n")
+                                          "slot": os.environ.get("PODHAVEN_VALIDATION_SLOT"),
+                                          "recording": (base / "recording").exists()}]) + "\n")
 registry = base / "devices.json"
 devices = json.loads(registry.read_text())
 outcome = os.environ.get("TEST_OUTCOME", "passed")
@@ -77,6 +80,23 @@ elif name == "xcrun" and args[:2] == ["simctl", "boot"]:
     save()
 elif name == "xcrun" and args[:2] == ["simctl", "bootstatus"]:
     assert device(args[2])["state"] == "Booted"
+elif name == "xcrun" and args[:2] == ["simctl", "spawn"]:
+    assert device(args[2])["state"] == "Booted"
+elif name == "xcrun" and args[:2] == ["simctl", "ui"]:
+    assert device(args[2])["state"] == "Booted"
+elif name == "xcrun" and args[:2] == ["simctl", "io"] and args[3] == "recordVideo":
+    udid = args[2]
+    assert device(udid)["state"] == "Booted"
+    if os.environ.get("TEST_RECORDING") == "fail":
+        sys.exit("Error: no display")
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+    (base / "recording").write_text(udid)
+    print("Recording started", file=sys.stderr, flush=True)
+    signal.sigwait({signal.SIGINT})
+    # The run stops the recording while its Simulator still runs.
+    assert next(entry for entry in json.loads(registry.read_text()) if entry["udid"] == udid)["state"] == "Booted"
+    pathlib.Path(args[-1]).write_bytes(b"video of " + udid.encode())
+    (base / "recording").unlink()
 elif name == "xcrun" and args[:2] == ["simctl", "install"]:
     assert pathlib.Path(args[3]).is_dir(), args[3]
     device(args[2])["apps"].append(pathlib.Path(args[3]).name)
@@ -255,9 +275,11 @@ class SimulatorCheckTests(unittest.TestCase):
             "Simulator check passed: 1 of 1 tests passed.", "Attachments:", *(f"  {shot}" for shot in shots),
             f"Log: {evidence / 'test.log'}", f"Result: {evidence / 'result.json'}"])
         report = json.loads((evidence / "result.json").read_text())
-        self.assertEqual({key: report[key] for key in ("result", "device", "runtime", "revision", "cleanCheckout")},
+        self.assertEqual({key: report[key] for key in ("result", "device", "runtime", "revision", "cleanCheckout",
+                                                       "reduceMotion", "contentSize")},
                          {"result": "passed", "device": "iPhone 18 Pro", "runtime": "27.0",
-                          "revision": self.git("rev-parse", "HEAD"), "cleanCheckout": True})
+                          "revision": self.git("rev-parse", "HEAD"), "cleanCheckout": True, "reduceMotion": False,
+                          "contentSize": None})
         self.assertEqual([attachment["path"] for attachment in report["attachments"]], [str(shot) for shot in shots])
 
     def test_failing_driver_prints_its_failures_and_still_exports_screenshots(self):
@@ -306,11 +328,64 @@ class SimulatorCheckTests(unittest.TestCase):
         udid = next(args[2] for name, args, _ in self.events() if args[:2] == ["simctl", "delete"])
         self.assertIn(f"Created the Simulator {udid}: iPhone 17, iOS 27.0\n", result.stdout)
 
-    def test_rejects_an_unknown_device_type_or_driver_before_creating_a_simulator(self):
+    def test_applies_requested_settings_after_booting_and_before_running_the_driver(self):
+        size = "accessibility-extra-extra-extra-large"
+        result = self.check(self.driver, "--reduce-motion", "--content-size", size)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.steps(), [
+            "simctl list", "simctl list", "simctl create", "build-for-testing", "build", "simctl boot",
+            "simctl bootstatus", "simctl spawn", "simctl spawn", "simctl ui", "simctl install",
+            "test-without-building", "xcresulttool get", "xcresulttool export", "simctl shutdown", "simctl delete"])
+        udid = next(args[2] for name, args, _ in self.events() if args[:2] == ["simctl", "delete"])
+        self.assertEqual([args for name, args, _ in self.events() if args[1] in ("spawn", "ui")], [
+            ["simctl", "spawn", udid, "defaults", "write", "com.apple.Accessibility", key, "-bool", "true"]
+            for key in ("AXSDidResetD22Preferences", "ReduceMotionEnabled")] + [
+            ["simctl", "ui", udid, "content_size", size]])
+        evidence = next((self.repo / ".cache/simulator-check").iterdir())
+        report = json.loads((evidence / "result.json").read_text())
+        self.assertEqual({key: report[key] for key in ("reduceMotion", "contentSize")},
+                         {"reduceMotion": True, "contentSize": size})
+        self.assert_left_nothing_behind()
+
+    def test_records_the_driver_run_and_keeps_the_video_with_its_evidence(self):
+        result = self.check(self.driver, "--record-video")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.steps(), [
+            "simctl list", "simctl list", "simctl create", "build-for-testing", "build", "simctl boot",
+            "simctl bootstatus", "simctl install", "simctl io", "test-without-building", "xcresulttool get",
+            "xcresulttool export", "simctl shutdown", "simctl delete"])
+        self.assertTrue(next(state["recording"] for name, args, state in self.events()
+                             if args[0] == "test-without-building"))
+        evidence = next((self.repo / ".cache/simulator-check").iterdir())
+        video = evidence / "video.mov"
+        udid = next(args[2] for name, args, _ in self.events() if args[:2] == ["simctl", "delete"])
+        self.assertEqual(next(args for name, args, _ in self.events() if args[:2] == ["simctl", "io"]),
+                         ["simctl", "io", udid, "recordVideo", str(video)])
+        self.assertEqual(video.read_bytes(), b"video of " + udid.encode())
+        self.assertFalse((self.base / "recording").exists())
+        self.assertEqual(result.stdout.splitlines()[-7:], [
+            "Simulator check passed: 1 of 1 tests passed.", "Attachments:",
+            f"  {evidence / 'attachments/01-hub.png'}", f"  {evidence / 'attachments/01-hub-2.png'}", f"  {video}",
+            f"Log: {evidence / 'test.log'}", f"Result: {evidence / 'result.json'}"])
+        report = json.loads((evidence / "result.json").read_text())
+        self.assertEqual(report["attachments"][-1], {"path": str(video), "test": None, "failure": False})
+        self.assert_left_nothing_behind()
+
+    def test_recording_that_fails_to_start_stops_the_run_before_the_driver(self):
+        result = self.check(self.driver, "--record-video", TEST_RECORDING="fail")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("simulator-check: The video recording failed: Error: no display", result.stderr)
+        self.assertNotIn("test-without-building", self.steps())
+        self.assert_left_nothing_behind()
+
+    def test_rejects_an_unknown_device_type_content_size_or_driver_before_creating_a_simulator(self):
         result = self.check(self.driver, "--device-type", "iPhone 6s")
         self.assertEqual(result.returncode, 1)
         self.assertIn("iOS 27.0 has no iPhone Simulator named 'iPhone 6s'; choose one of: iPhone 18 Pro, iPhone 17",
                       result.stderr)
+        result = self.check(self.driver, "--content-size", "huge")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("invalid choice: 'huge'", result.stderr)
         self.driver.with_suffix(".txt").write_text("")
         for driver in (self.driver.with_suffix(".txt"), self.base / "missing.swift"):
             with self.subTest(driver=driver.name):
@@ -339,18 +414,29 @@ class SimulatorCheckTests(unittest.TestCase):
         self.assertEqual(self.devices(), [self.mine, kept])
         self.assertEqual(sorted(path.name for path in root.iterdir()), [".sweep.lock", LIVE, f"{LIVE}.lock"])
 
-    def test_interrupted_run_deletes_its_simulator_and_build_output(self):
+    def test_interrupted_run_stops_its_recording_and_deletes_its_simulator_and_build_output(self):
         # The fake test run opens this pipe once it runs, and the open waits for this test to read it.
         os.mkfifo(self.base / "started")
-        process = hang_guard.start(self.command(self.driver), cwd=self.base, env={**self.env, "TEST_OUTCOME": "hang"},
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        process = hang_guard.start(self.command(self.driver, "--record-video"), cwd=self.base,
+                                   env={**self.env, "TEST_OUTCOME": "hang"}, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True)
         self.addCleanup(hang_guard.stop, process)
+
+        def release():
+            # A command that exits before its driver runs never opens the pipe, so open it to end this test's wait.
+            process.wait()
+            with contextlib.suppress(OSError):
+                os.close(os.open(self.base / "started", os.O_WRONLY | os.O_NONBLOCK))
+
+        threading.Thread(target=release, daemon=True).start()
         with open(self.base / "started") as started:
-            self.assertEqual(started.read(), "started")
+            self.assertEqual(started.read(), "started", "the command exited before its driver ran")
         process.send_signal(signal.SIGTERM)
         stdout, stderr = hang_guard.finish(process)
         self.assertEqual(process.returncode, 128 + signal.SIGTERM, stdout + stderr)
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
+        self.assertFalse((self.base / "recording").exists())
+        self.assertTrue((next((self.repo / ".cache/simulator-check").iterdir()) / "video.mov").is_file())
         self.assert_left_nothing_behind()
 
     def test_keeps_only_the_newest_runs_evidence(self):

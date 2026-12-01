@@ -53,6 +53,7 @@ struct CacheManager {
   }
 
   @DynamicInjected(\.cacheManagerSession) private var cacheManagerSession
+  @DynamicInjected(\.dateProvider) private var dateProvider
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
@@ -66,6 +67,8 @@ struct CacheManager {
   }
 
   private static let log = Log.as(LogSubsystem.Cache.manager)
+
+  static let strandedDownloadAge: Duration = .hours(24)
 
   // MARK: - State Management
 
@@ -101,9 +104,44 @@ struct CacheManager {
         startCurrentEpisodeIDObservation()
         startQueueObservation()
         observing.open()
+        removeStrandedDownloads()
         excludeCacheFromBackup()
       }
     }
+  }
+
+  // A finished download waits in its staging directory only until finalization, which a
+  // suspension or exit can cut short.
+  private func removeStrandedDownloads() {
+    let fileURLs: [URL]
+    do {
+      fileURLs = try fileManager.contentsOfDirectory(at: Self.finishedDownloadsDirectory)
+    } catch {
+      guard !ErrorKit.isMissingFile(error) else { return }
+      Self.log.caughtError("removeStrandedDownloads: failed to list staged downloads", error)
+      return
+    }
+
+    let cutoff = dateProvider.now.addingTimeInterval(-Self.strandedDownloadAge.asTimeInterval)
+    var removedCount = 0
+    for fileURL in fileURLs {
+      do {
+        guard try fileManager.addedToDirectoryDate(for: fileURL) < cutoff else { continue }
+        try fileManager.removeItem(at: fileURL)
+      } catch {
+        if !ErrorKit.isMissingFile(error) {
+          Self.log.caughtError(
+            "removeStrandedDownloads: failed to remove \(fileURL.lastPathComponent)",
+            error
+          )
+        }
+        continue
+      }
+      removedCount += 1
+    }
+
+    guard removedCount > 0 else { return }
+    Self.log.info("Removed \(removedCount) stranded downloads")
   }
 
   // Exclude the directory last: its flag marks the pass done, so a pass cut
@@ -625,5 +663,9 @@ struct CacheManager {
 
   static var cacheDirectory: URL {
     AppInfo.applicationSupportDirectory.appendingPathComponent("episodes")
+  }
+
+  static var finishedDownloadsDirectory: URL {
+    Container.shared.fileManager().temporaryDirectory.appendingPathComponent("finished-downloads")
   }
 }

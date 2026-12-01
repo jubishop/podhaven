@@ -4,23 +4,26 @@
 The driver is one Swift file of XCTestCase tests that launch the app with
 XCUIApplication(bundleIdentifier: "com.artisanalsoftware.PodHaven.dev") and attach screenshots with
 XCTAttachment. The command creates a Simulator of its own, builds the app and the driver into build output of
-their own, installs the app, runs the driver, and prints the result and the exported attachments' paths. It then
-deletes the Simulator and the build output, and removes any that an interrupted earlier run left behind. It holds a
-validation slot while it works, and keeps the logs, result bundle, attachments, and result.json of its newest runs
-under .cache/simulator-check."""
+their own, installs the app, runs the driver, and prints the result and the exported attachments' paths. Options turn
+on Reduce Motion and set the text size before the driver launches the app, and record the driver's run on video. It
+then deletes the Simulator and the build output, and removes any that an interrupted earlier run left behind. It holds
+a validation slot while it works, and keeps the logs, result bundle, attachments, video, and result.json of its newest
+runs under .cache/simulator-check."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import fcntl
 import json
 import os
 from pathlib import Path
 import plistlib
 import re
+import select
 import shutil
 import signal
 import subprocess
 import sys
+import time
 import uuid
 
 sys.dont_write_bytecode = True
@@ -35,6 +38,10 @@ RUN_NAME = re.compile(r"[0-9a-f]{32}")
 RETAINED_RUNS = 5
 # An interrupted run exits through its cleanup.
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+CONTENT_SIZES = ("extra-small", "small", "medium", "large", "extra-large", "extra-extra-large",
+                 "extra-extra-extra-large", "accessibility-medium", "accessibility-large", "accessibility-extra-large",
+                 "accessibility-extra-extra-large", "accessibility-extra-extra-extra-large")
+RECORDING_TIMEOUT = 60
 # The export names a file <attachment name>_<index>_<UUID>.<extension>.
 EXPORT_SUFFIX = re.compile(r"_\d+_[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}(?=\.[^.]*$|$)")
 
@@ -215,7 +222,36 @@ def export_attachments(bundle, output):
     return exported
 
 
-def check(driver, packages, runtime, device_type, run, work, evidence):
+@contextmanager
+def recording(udid, video):
+    """Record the Simulator's display into video while the block runs, entering it once the first frame is recorded."""
+    recorder = subprocess.Popen(["xcrun", "simctl", "io", udid, "recordVideo", str(video)], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    messages = b""
+    try:
+        deadline = time.monotonic() + RECORDING_TIMEOUT
+        while b"Recording started" not in messages:
+            if not select.select([recorder.stderr], [], [], max(0, deadline - time.monotonic()))[0]:
+                raise RuntimeError(f"The video recording did not start within {RECORDING_TIMEOUT} seconds.")
+            chunk = os.read(recorder.stderr.fileno(), 4096)
+            if not chunk:
+                raise RuntimeError("The video recording failed: " + messages.decode(errors="replace").strip())
+            messages += chunk
+        yield
+    finally:
+        # SIGINT makes simctl finish the file before it exits.
+        if recorder.poll() is None:
+            recorder.send_signal(signal.SIGINT)
+        try:
+            messages += recorder.communicate(timeout=RECORDING_TIMEOUT)[1]
+        except subprocess.TimeoutExpired:
+            recorder.kill()
+            messages += recorder.communicate()[1]
+    if recorder.returncode or not video.is_file():
+        raise RuntimeError("The video recording failed: " + messages.decode(errors="replace").strip())
+
+
+def check(driver, packages, runtime, device_type, run, work, evidence, options):
     """Return the run's result, deleting its Simulator before returning."""
     udid = None
     try:
@@ -237,19 +273,34 @@ def check(driver, packages, runtime, device_type, run, work, evidence):
                       "-clonedSourcePackagesDirPath", packages, "-skipMacroValidation",
                       "LM_FORCE_LINK_GENERATION=YES"):
             return {"result": "app build failed", "log": str(log), "errors": error_lines(log)}
-        print("Booting the Simulator and installing the app", flush=True)
+        print("Booting the Simulator", flush=True)
         simctl("boot", udid)
         simctl("bootstatus", udid, "-b")
+        if options.reduce_motion:
+            print("Turning on Reduce Motion", flush=True)
+            # A new Simulator's one-time accessibility reset turns Reduce Motion back off unless
+            # AXSDidResetD22Preferences records that reset as done.
+            for key in ("AXSDidResetD22Preferences", "ReduceMotionEnabled"):
+                simctl("spawn", udid, "defaults", "write", "com.apple.Accessibility", key, "-bool", "true")
+        if options.content_size:
+            print(f"Setting the text size to {options.content_size}", flush=True)
+            simctl("ui", udid, "content_size", options.content_size)
+        print("Installing the app", flush=True)
         simctl("install", udid, derived / "Build/Products/Development-iphonesimulator/PodHaven.app")
-        print("Running the driver", flush=True)
         log = evidence / "test.log"
         bundle = evidence / "test.xcresult"
-        # Parallel testing would run the driver on a clone of the Simulator, which lacks the app.
-        xcodebuild(log, "test-without-building", "-project", project, "-scheme", TARGET, "-destination", destination,
-                   "-derivedDataPath", work / "DriverData", "-parallel-testing-enabled", "NO",
-                   "-resultBundlePath", bundle)
+        video = evidence / "video.mov"
+        with recording(udid, video) if options.record_video else nullcontext():
+            print("Running the driver" + (f", recording it into {video}" if options.record_video else ""),
+                  flush=True)
+            # Parallel testing would run the driver on a clone of the Simulator, which lacks the app.
+            xcodebuild(log, "test-without-building", "-project", project, "-scheme", TARGET, "-destination",
+                       destination, "-derivedDataPath", work / "DriverData", "-parallel-testing-enabled", "NO",
+                       "-resultBundlePath", bundle)
+        recorded = [{"path": str(video), "test": None, "failure": False}] if options.record_video else []
         if not bundle.is_dir():
-            return {"result": "driver did not run", "log": str(log), "errors": error_lines(log)}
+            return {"result": "driver did not run", "log": str(log), "errors": error_lines(log),
+                    "attachments": recorded}
         summary = json.loads(subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path",
                                              str(bundle)], check=True, capture_output=True, text=True).stdout)
         passed = summary["result"] == "Passed" and summary["passedTests"] == summary["totalTestCount"] > 0
@@ -257,7 +308,7 @@ def check(driver, packages, runtime, device_type, run, work, evidence):
                 "passed": summary["passedTests"], "tests": summary["totalTestCount"],
                 "failures": [f"{failure['testName']}: {failure['failureText']}"
                              for failure in summary["testFailures"]],
-                "attachments": export_attachments(bundle, evidence / "attachments")}
+                "attachments": export_attachments(bundle, evidence / "attachments") + recorded}
     finally:
         # Let an interrupted run finish its cleanup.
         for signum in SIGNALS:
@@ -292,6 +343,12 @@ def main():
     parser.add_argument("driver", type=Path, help="Swift file of XCUITest tests to run")
     parser.add_argument("--device-type", help="iPhone Simulator type, such as 'iPhone 17'; defaults to the first "
                                               "iPhone the newest iOS runtime lists")
+    parser.add_argument("--reduce-motion", action="store_true", help="turn on Reduce Motion")
+    parser.add_argument("--content-size", choices=CONTENT_SIZES, metavar="CATEGORY",
+                        help="set the text size to a Dynamic Type category, from extra-small through large, the "
+                             "default, to accessibility-extra-extra-extra-large")
+    parser.add_argument("--record-video", action="store_true",
+                        help="record the driver's run into video.mov with the run's other evidence")
     args = parser.parse_args()
     driver = args.driver.resolve()
     if driver.suffix != ".swift" or not driver.is_file():
@@ -307,13 +364,14 @@ def main():
                                    text=True).stdout
         with validation_slot(f"bin/simulator-check {driver.name} in {ROOT}"), registered_run() as (run, work):
             evidence = start_evidence(run)
-            outcome = check(driver, packages, runtime, device_type, run, work, evidence)
+            outcome = check(driver, packages, runtime, device_type, run, work, evidence, args)
     except (LookupError, OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         detail = getattr(error, "stderr", None)
         print(f"simulator-check: {error}" + (f"\n{detail.strip()}" if detail else ""), file=sys.stderr)
         sys.exit(1)
     outcome.update(driver=str(driver), device=device_type["name"], runtime=runtime["version"], appBundleID=BUNDLE,
-                   revision=revision, cleanCheckout=clean)
+                   reduceMotion=args.reduce_motion, contentSize=args.content_size, revision=revision,
+                   cleanCheckout=clean)
     (evidence / "result.json").write_text(json.dumps(outcome, indent=2) + "\n")
     report(outcome, evidence)
     sys.exit(0 if outcome["result"] == "passed" else 1)

@@ -132,11 +132,13 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
     didFinishDownloadingTo location: URL
   ) {
     let ownership = claimDownloadCompletion(for: downloadTask)
-    var safeTempURL = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let stagingDirectory = CacheManager.finishedDownloadsDirectory
+    var safeTempURL = stagingDirectory.appendingPathComponent(UUID().uuidString)
     safeTempURL.appendPathExtension(
       cacheFileExtension(for: downloadTask.originalRequest?.url)
     )
     do {
+      try fileManager.createDirectory(at: stagingDirectory)
       try fileManager.moveItem(at: location, to: safeTempURL)
     } catch {
       Self.log.caughtError(

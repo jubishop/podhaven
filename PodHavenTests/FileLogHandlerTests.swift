@@ -663,6 +663,35 @@ struct FileLogHandlerTests {
     #expect(lines.contains { $0.contains("trigger-truncate") })
   }
 
+  @Test("a starting writer removes its own and legacy truncation leftovers, not another log's")
+  func startingWriterRemovesItsTruncationLeftovers() throws {
+    let directory = TestFiles.uniqueURL()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let fileURL = directory.appendingPathComponent("log.ndjson")
+    let ownLeftover = directory.appendingPathComponent("log.ndjson.truncate-\(UUID().uuidString)")
+    let legacyLeftover = directory.appendingPathComponent("truncate-\(UUID().uuidString)")
+    let otherLogInFlight = directory.appendingPathComponent(
+      "recent-log.ndjson.truncate-\(UUID().uuidString)"
+    )
+    let unrelated = directory.appendingPathComponent("truncate-notes")
+    for url in [ownLeftover, legacyLeftover, otherLogInFlight, unrelated] {
+      try Data("partial".utf8).write(to: url)
+    }
+
+    let handler = makeHandler(
+      fileURL: fileURL,
+      maxFileSizeBytes: 100_000,
+      targetFileSizeBytes: 75_000
+    )
+    log(handler, message: "started", line: 1)
+
+    #expect(!FileManager.default.fileExists(atPath: ownLeftover.path))
+    #expect(!FileManager.default.fileExists(atPath: legacyLeftover.path))
+    #expect(FileManager.default.fileExists(atPath: otherLogInFlight.path))
+    #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    #expect(try decodedEntries(at: fileURL).map(\.message) == ["started"])
+  }
+
   @Test("async writes are timestamped at log-call time, not when the queue drains")
   func asyncWriteTimestampsAtCallTime() throws {
     let fileURL = tempFileURL()
