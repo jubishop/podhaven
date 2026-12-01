@@ -91,11 +91,8 @@ struct PublisherTranscriptImportStore: Sendable {
   ) async throws -> Bool {
     try await writer.write { db in
       guard
-        try Self.references(
-          for: job.episodeId,
-          match: expectedReferences,
-          in: db
-        )
+        try Episode.publisherTranscriptReferences(for: job.episodeId, in: db)
+          == expectedReferences
       else {
         return false
       }
@@ -112,11 +109,8 @@ struct PublisherTranscriptImportStore: Sendable {
   ) async throws -> RetryResult {
     try await writer.write { db in
       guard
-        try Self.references(
-          for: job.episodeId,
-          match: expectedReferences,
-          in: db
-        )
+        try Episode.publisherTranscriptReferences(for: job.episodeId, in: db)
+          == expectedReferences
       else {
         return .superseded
       }
@@ -151,16 +145,5 @@ struct PublisherTranscriptImportStore: Sendable {
         ? .retained(attemptCount: attemptCount)
         : .resolved
     }
-  }
-
-  private static func references(
-    for episodeID: Episode.ID,
-    match expectedReferences: [PublisherTranscriptReference],
-    in db: Database
-  ) throws -> Bool {
-    guard let episode = try Episode.withID(episodeID).fetchOne(db) else {
-      return false
-    }
-    return episode.publisherTranscriptReferences == expectedReferences
   }
 }

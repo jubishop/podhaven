@@ -71,7 +71,7 @@ actor RefreshManagerNewEpisodeAutomationTests {
 
     try await refreshManager.refreshSeries(podcast: series.podcast)
 
-    let refreshed = try #require(try await repo.podcastSeries(series.id))
+    let refreshed = try #require(try await repo.storedSeries(series.id))
     #expect(refreshed.episodes.count == 12)
     let freshEpisode = try #require(refreshed.episodes.first { $0.guid == GUID(fresh.guid) })
     #expect(try await PlayHelpers.queuedEpisodeIDs == [freshEpisode.id] + otherEpisodeIDs)
@@ -156,7 +156,7 @@ actor RefreshManagerNewEpisodeAutomationTests {
   private static func insertedEpisode(in series: PodcastSeries) async throws -> Episode {
     let storedEpisodeIDs = Set(series.episodes.map(\.id))
     let refreshed = try #require(
-      try await Container.shared.repo().podcastSeries(series.podcast.id)
+      try await Container.shared.repo().storedSeries(series.podcast.id)
     )
     let inserted = refreshed.episodes.filter { !storedEpisodeIDs.contains($0.id) }
     #expect(inserted.count == 1)

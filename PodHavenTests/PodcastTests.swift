@@ -28,7 +28,7 @@ class PodcastTests {
     }
     #expect(fetchedPodcast == podcast)
 
-    let urlFilteredPodcastSeries = try await repo.podcastSeries(podcast.feedURL)
+    let urlFilteredPodcastSeries = try await repo.storedSeries(podcast.feedURL)
     #expect(urlFilteredPodcastSeries?.podcast == podcast)
 
     let fetchedAllPodcasts = try await repo.db.read { db in
@@ -244,13 +244,13 @@ class PodcastTests {
     )
     #expect(subscribedCount == 2)
 
-    let fetchedPodcast1 = try await repo.podcastSeries(podcastSeries1.id)!
+    let fetchedPodcast1 = try await repo.storedSeries(podcastSeries1.id)!
     #expect(fetchedPodcast1.podcast.subscribed == true)
     #expect(fetchedPodcast1.podcast.subscriptionDate!.approximatelyEquals(subscriptionTime))
-    let fetchedPodcast2 = try await repo.podcastSeries(podcastSeries2.id)!
+    let fetchedPodcast2 = try await repo.storedSeries(podcastSeries2.id)!
     #expect(fetchedPodcast2.podcast.subscribed == true)
     #expect(fetchedPodcast2.podcast.subscriptionDate!.approximatelyEquals(subscriptionTime))
-    let fetchedPodcast3 = try await repo.podcastSeries(podcastSeries3.id)!
+    let fetchedPodcast3 = try await repo.storedSeries(podcastSeries3.id)!
     #expect(fetchedPodcast3.podcast.subscribed == true)
     #expect(
       fetchedPodcast3.podcast.subscriptionDate!.approximatelyEquals(originalSubscriptionDate)
@@ -274,11 +274,11 @@ class PodcastTests {
 
     try await repo.markUnsubscribed([podcastSeries1.id, podcastSeries2.id, podcastSeries3.id])
 
-    let fetchedPodcast1 = try await repo.podcastSeries(podcastSeries1.id)!
+    let fetchedPodcast1 = try await repo.storedSeries(podcastSeries1.id)!
     #expect(fetchedPodcast1.podcast.subscribed == false)
-    let fetchedPodcast2 = try await repo.podcastSeries(podcastSeries2.id)!
+    let fetchedPodcast2 = try await repo.storedSeries(podcastSeries2.id)!
     #expect(fetchedPodcast2.podcast.subscribed == false)
-    let fetchedPodcast3 = try await repo.podcastSeries(podcastSeries3.id)!
+    let fetchedPodcast3 = try await repo.storedSeries(podcastSeries3.id)!
     #expect(fetchedPodcast3.podcast.subscribed == false)
   }
 
@@ -291,7 +291,7 @@ class PodcastTests {
 
     let didUnsubscribe = try await repo.markUnsubscribed(series.id)
     #expect(didUnsubscribe == true)
-    let fetched = try await repo.podcastSeries(series.id)!
+    let fetched = try await repo.storedSeries(series.id)!
     #expect(fetched.podcast.subscribed == false)
 
     // No row matches a non-existent id, so nothing is updated.
@@ -315,8 +315,8 @@ class PodcastTests {
       (podcastSeries2.podcast.id, time2, nil),
     ])
 
-    let fetched1 = try await repo.podcastSeries(podcastSeries1.podcast.id)!
-    let fetched2 = try await repo.podcastSeries(podcastSeries2.podcast.id)!
+    let fetched1 = try await repo.storedSeries(podcastSeries1.podcast.id)!
+    let fetched2 = try await repo.storedSeries(podcastSeries2.podcast.id)!
     #expect(fetched1.podcast.lastUpdate.approximatelyEquals(time1))
     #expect(fetched2.podcast.lastUpdate.approximatelyEquals(time2))
   }
@@ -341,13 +341,13 @@ class PodcastTests {
     )
     let updated = try await repo.updatePodcastSettings(podcastSeries.id, everythingSet)
     #expect(updated == true)
-    let afterAllSet = try await repo.podcastSeries(podcastSeries.id)!
+    let afterAllSet = try await repo.storedSeries(podcastSeries.id)!
     #expect(afterAllSet.podcast.unsaved.settings == everythingSet)
 
     let everythingCleared = PodcastSettings.defaults
     let updated2 = try await repo.updatePodcastSettings(podcastSeries.id, everythingCleared)
     #expect(updated2 == true)
-    let afterCleared = try await repo.podcastSeries(podcastSeries.id)!
+    let afterCleared = try await repo.storedSeries(podcastSeries.id)!
     #expect(afterCleared.podcast.unsaved.settings == everythingCleared)
 
     let nonExistentID = Podcast.ID(99999)
@@ -395,14 +395,14 @@ class PodcastTests {
       UnsavedPodcastSeries(unsavedPodcast: defaultPodcast)
     )
     #expect(defaultSeries.podcast.freshnessCadence == nil)
-    let fetchedDefault = try await repo.podcastSeries(defaultSeries.id)
+    let fetchedDefault = try await repo.storedSeries(defaultSeries.id)
     #expect(fetchedDefault?.podcast.freshnessCadence == nil)
 
     for cadence in FreshnessCadence.allCases {
       let custom = try Create.unsavedPodcast(freshnessCadence: cadence)
       let series = try await repo.insertSeries(UnsavedPodcastSeries(unsavedPodcast: custom))
       #expect(series.podcast.freshnessCadence == cadence)
-      let fetched = try await repo.podcastSeries(series.id)
+      let fetched = try await repo.storedSeries(series.id)
       #expect(fetched?.podcast.freshnessCadence == cadence)
     }
   }
@@ -420,7 +420,7 @@ class PodcastTests {
       settings.freshnessCadence = cadence
       let updated = try await repo.updatePodcastSettings(podcastSeries.id, settings)
       #expect(updated == true)
-      let fetched = try await repo.podcastSeries(podcastSeries.id)!
+      let fetched = try await repo.storedSeries(podcastSeries.id)!
       #expect(fetched.podcast.freshnessCadence == cadence)
     }
   }
@@ -433,14 +433,14 @@ class PodcastTests {
       UnsavedPodcastSeries(unsavedPodcast: defaultPodcast)
     )
     #expect(defaultSeries.podcast.autoQueueLimit == nil)
-    let fetchedDefault = try await repo.podcastSeries(defaultSeries.id)
+    let fetchedDefault = try await repo.storedSeries(defaultSeries.id)
     #expect(fetchedDefault?.podcast.autoQueueLimit == nil)
 
     for limit in PodcastSettings.autoQueueLimitRange {
       let custom = try Create.unsavedPodcast(autoQueueLimit: limit)
       let series = try await repo.insertSeries(UnsavedPodcastSeries(unsavedPodcast: custom))
       #expect(series.podcast.autoQueueLimit == limit)
-      let fetched = try await repo.podcastSeries(series.id)
+      let fetched = try await repo.storedSeries(series.id)
       #expect(fetched?.podcast.autoQueueLimit == limit)
     }
   }
@@ -464,7 +464,7 @@ class PodcastTests {
     )
     #expect(onTopSeries.podcast.unsaved.queueAllEpisodes == .onTop)
 
-    let fetchedOnTop = try await repo.podcastSeries(onTopSeries.id)
+    let fetchedOnTop = try await repo.storedSeries(onTopSeries.id)
     #expect(fetchedOnTop?.podcast.unsaved.queueAllEpisodes == .onTop)
 
     // Test .onBottom
@@ -474,7 +474,7 @@ class PodcastTests {
     )
     #expect(onBottomSeries.podcast.unsaved.queueAllEpisodes == .onBottom)
 
-    let fetchedOnBottom = try await repo.podcastSeries(onBottomSeries.id)
+    let fetchedOnBottom = try await repo.storedSeries(onBottomSeries.id)
     #expect(fetchedOnBottom?.podcast.unsaved.queueAllEpisodes == .onBottom)
 
     // Test .never
@@ -484,7 +484,7 @@ class PodcastTests {
     )
     #expect(neverSeries.podcast.unsaved.queueAllEpisodes == .never)
 
-    let fetchedNever = try await repo.podcastSeries(neverSeries.id)
+    let fetchedNever = try await repo.storedSeries(neverSeries.id)
     #expect(fetchedNever?.podcast.unsaved.queueAllEpisodes == .never)
   }
 
@@ -496,7 +496,7 @@ class PodcastTests {
     )
 
     // Fetch directly from database using GRDB
-    let fetchedFromDB = try await repo.podcastSeries(podcastSeries.id)
+    let fetchedFromDB = try await repo.storedSeries(podcastSeries.id)
 
     #expect(fetchedFromDB?.podcast.queueAllEpisodes == .onTop)
   }

@@ -610,7 +610,7 @@ import Testing
     )
 
     // Verify it's not subscribed
-    let unsubscribedPodcast = try await repo.podcastSeries(existingSeries.id)!.podcast
+    let unsubscribedPodcast = try await repo.podcast(existingSeries.id)!
     #expect(!unsubscribedPodcast.subscribed)
 
     // Create OPML with the existing podcast
@@ -625,7 +625,7 @@ import Testing
     try await waitForAllComplete()
 
     // Verify the podcast is now marked as subscribed
-    let subscribedPodcast = try await repo.podcastSeries(existingSeries.id)!.podcast
+    let subscribedPodcast = try await repo.podcast(existingSeries.id)!
     #expect(subscribedPodcast.subscribed)
 
     // Verify it's marked as finished in OPML

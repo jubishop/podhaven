@@ -36,14 +36,14 @@ import Testing
 
     try await Wait.until(
       { @MainActor in
-        let reloadedSeries = try await self.repo.podcastSeries(savedSeries.id)
+        let reloadedSeries = try await self.repo.storedSeries(savedSeries.id)
         return viewModel.saved
           && viewModel.podcast.iTunesID == iTunesID
           && viewModel.episodeList.allEntries.count == savedSeries.episodes.count
           && reloadedSeries?.podcast.iTunesID == iTunesID
       },
       { @MainActor in
-        let reloadedSeries = try await self.repo.podcastSeries(savedSeries.id)
+        let reloadedSeries = try await self.repo.storedSeries(savedSeries.id)
         return """
           Expected PodcastDetailViewModel to load the saved series and backfill its iTunes ID.
           saved: \(viewModel.saved)

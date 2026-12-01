@@ -27,14 +27,14 @@ import Testing
 
     #expect(cancelled.title == "Delete Podcast?")
     #expect(cancelled.message == "Are you sure you want to delete \"Kept Podcast\"?")
-    #expect(try await repo.podcastSeries(kept) != nil)
+    #expect(try await repo.podcast(kept) != nil)
 
     viewModel.deletePodcast(try #require(entries.first { $0.id == deleted }).podcast)
     let confirmed = try await answerAlert("Delete")
 
     #expect(confirmed.message == "Are you sure you want to delete \"Deleted Podcast\"?")
     try await waitUntilDeleted([deleted])
-    #expect(try await repo.podcastSeries(kept) != nil)
+    #expect(try await repo.podcast(kept) != nil)
   }
 
   @Test("deleting selected podcasts asks first, keeps them on Cancel, and deletes on Delete")
@@ -60,14 +60,14 @@ import Testing
     #expect(cancelled.title == "Delete Podcasts?")
     #expect(cancelled.message == "Are you sure you want to delete 2 podcasts?")
     for podcastID in [first, second, unselected] {
-      #expect(try await repo.podcastSeries(podcastID) != nil)
+      #expect(try await repo.podcast(podcastID) != nil)
     }
 
     viewModel.deleteSelectedPodcasts()
     try await answerAlert("Delete")
 
     try await waitUntilDeleted([first, second])
-    #expect(try await repo.podcastSeries(unselected) != nil)
+    #expect(try await repo.podcast(unselected) != nil)
   }
 
   @Test("deleting from podcast detail asks first, keeps it on Cancel, and deletes on Delete")
@@ -91,7 +91,7 @@ import Testing
 
     #expect(cancelled.title == "Delete Podcast?")
     #expect(cancelled.message == "Are you sure you want to delete \"Detail Podcast\"?")
-    #expect(try await repo.podcastSeries(series.id) != nil)
+    #expect(try await repo.podcast(series.id) != nil)
 
     viewModel.delete()
     try await answerAlert("Delete")
@@ -111,7 +111,7 @@ import Testing
   private func waitUntilDeleted(_ podcastIDs: [Podcast.ID]) async throws {
     try await Wait.until(
       { @MainActor in
-        for podcastID in podcastIDs where try await self.repo.podcastSeries(podcastID) != nil {
+        for podcastID in podcastIDs where try await self.repo.podcast(podcastID) != nil {
           return false
         }
         return true

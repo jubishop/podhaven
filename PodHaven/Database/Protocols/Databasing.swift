@@ -23,8 +23,7 @@ protocol Databasing: Sendable {
   // MARK: - Series Readers
 
   func podcast(_ podcastID: Podcast.ID) async throws -> Podcast?
-  func podcastSeries(_ podcastID: Podcast.ID) async throws -> PodcastSeries?
-  func podcastSeries(_ feedURL: FeedURL, iTunesID: ITunesPodcastID?) async throws -> PodcastSeries?
+  func podcast(_ feedURL: FeedURL, iTunesID: ITunesPodcastID?) async throws -> Podcast?
 
   // MARK: - Series Detail Readers
 
@@ -52,7 +51,9 @@ protocol Databasing: Sendable {
   func podcastEpisodes(_ episodeIDs: [Episode.ID]) async throws -> [PodcastEpisode]
   func podcastEpisode(_ mediaGUID: MediaGUID, feedURL: FeedURL) async throws -> PodcastEpisode?
   func latestEpisode(for podcastID: Podcast.ID) async throws -> Episode?
-  func cachedEpisodes() async throws -> [Episode]
+  func unfinishedEpisode(for podcastID: Podcast.ID, preferring preferredEpisodeID: Episode.ID?)
+    async throws -> PodcastEpisode?
+  func cachedEpisodes() async throws -> [CachedEpisode]
   func downloadingEpisodeIDs() async throws -> [Episode.ID]
   func queuedEpisodeIDs() async throws -> [Episode.ID]
 
@@ -223,8 +224,8 @@ protocol Databasing: Sendable {
 }
 
 extension Databasing {
-  func podcastSeries(_ feedURL: FeedURL) async throws -> PodcastSeries? {
-    try await podcastSeries(feedURL, iTunesID: nil)
+  func podcast(_ feedURL: FeedURL) async throws -> Podcast? {
+    try await podcast(feedURL, iTunesID: nil)
   }
 
   @discardableResult

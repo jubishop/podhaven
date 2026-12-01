@@ -52,12 +52,12 @@ import Testing
 
     try await Wait.until(
       { @MainActor in
-        guard let series = try await self.repo.podcastSeries(feedURL) else { return false }
+        guard let series = try await self.repo.storedSeries(feedURL) else { return false }
         let rated = series.episodes.first { $0.title == "Episode 2" }
         return series.episodes.count == 3 && rated?.rating == .loved
       },
       { @MainActor in
-        let series = try await self.repo.podcastSeries(feedURL)
+        let series = try await self.repo.storedSeries(feedURL)
         return """
           Expected the whole series persisted with the rating applied.
           repo episode count: \(series?.episodes.count ?? -1)
@@ -90,7 +90,7 @@ import Testing
     let resolved = try await actedOn.getOrCreatePodcastEpisodeSavingSeries()
     #expect(resolved.mediaGUID == actedOn.mediaGUID)
 
-    let series = try #require(try await repo.podcastSeries(feedURL))
+    let series = try #require(try await repo.storedSeries(feedURL))
     #expect(series.episodes.count == feedEpisodes.count)
   }
 
@@ -107,7 +107,7 @@ import Testing
     let resolved = try await actedOn.getOrCreatePodcastEpisodeSavingSeries()
     #expect(resolved.mediaGUID == actedOn.mediaGUID)
 
-    let series = try #require(try await repo.podcastSeries(feedURL))
+    let series = try #require(try await repo.storedSeries(feedURL))
     #expect(series.episodes.count == 1)
   }
 
@@ -139,7 +139,7 @@ import Testing
 
     // The podcast already exists, so the feed is never pulled and no episode is added.
     #expect(await feedSession.requests.contains(feedURL.rawValue) == false)
-    let series = try #require(try await repo.podcastSeries(feedURL))
+    let series = try #require(try await repo.storedSeries(feedURL))
     #expect(series.episodes.count == 2)
   }
 
@@ -168,7 +168,7 @@ import Testing
     #expect(resolved.mediaGUID == actedOn.mediaGUID)
 
     // The whole feed lands plus the acted-on episode that predates the feed window.
-    let series = try #require(try await repo.podcastSeries(feedURL))
+    let series = try #require(try await repo.storedSeries(feedURL))
     #expect(series.episodes.count == feedEpisodes.count + 1)
   }
 
@@ -197,11 +197,12 @@ import Testing
     let target = try #require(viewModel.episodeList.allEntries.first { $0.title == "Episode 2" })
     viewModel.episodeList.isSelected[target.id] = true
 
-    let podcastEpisodes = try await viewModel.resolvedPodcastEpisodes(for: viewModel.selectedEpisodes)
+    let podcastEpisodes =
+      try await viewModel.resolvedPodcastEpisodes(for: viewModel.selectedEpisodes)
       .map(\.podcastEpisode)
     #expect(podcastEpisodes.map(\.title) == ["Episode 2"])
 
-    let series = try #require(try await repo.podcastSeries(feedURL))
+    let series = try #require(try await repo.storedSeries(feedURL))
     #expect(series.episodes.count == 3)
   }
 }

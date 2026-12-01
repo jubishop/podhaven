@@ -82,24 +82,32 @@ struct ShareService {
       """
     )
 
-    if let podcastSeries = try await repo.podcastSeries(feedURL) {
+    if let podcast = try await repo.podcast(feedURL) {
       Self.log.debug(
         """
-        Found existing podcast series
+        Found existing podcast
           FeedURL: \(feedURL)
-          PodcastSeries: \(podcastSeries.toString)
+          Podcast: \(podcast.toString)
         """
       )
 
-      if let guid, let episode = podcastSeries.episodes.first(where: { $0.guid == guid }) {
+      if let guid,
+        let episode =
+          try await repo.episodesMatching(
+            podcastID: podcast.id,
+            guids: [guid],
+            mediaURLs: []
+          )
+          .first
+      {
         Self.log.debug("Found episode with guid: \(guid) - \(episode.toString)")
         await navigation.showEpisode(
-          PodcastEpisode(podcast: podcastSeries.podcast, episode: episode),
+          PodcastEpisode(podcast: podcast, episode: episode),
           startTime: startTime
         )
       } else {
         Self.log.debug("GUID: \(String(describing: guid)) not found, showing podcast")
-        await navigation.showPodcast(podcastSeries.podcast)
+        await navigation.showPodcast(podcast)
       }
       return
     }
