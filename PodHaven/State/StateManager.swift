@@ -15,6 +15,7 @@ extension Container {
 }
 
 struct StateManager: Sendable {
+  @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.sleeper) private var sleeper
@@ -51,7 +52,7 @@ struct StateManager: Sendable {
 
     // Observe for updates (e.g., if episode is marked finished, cached, etc.)
     onDeckObservationTask(
-      Task {
+      longLivedTasks.run {
         var retryDelay: Duration = .seconds(1)
         while !Task.isCancelled {
           do {
@@ -126,7 +127,7 @@ struct StateManager: Sendable {
   // MARK: - Observations
 
   private func startObservingTags() {
-    Task {
+    longLivedTasks.run {
       var retryDelay: Duration = .seconds(1)
       while !Task.isCancelled {
         do {
@@ -146,7 +147,7 @@ struct StateManager: Sendable {
   }
 
   private func startObservingSmartLists() {
-    Task {
+    longLivedTasks.run {
       var retryDelay: Duration = .seconds(1)
       while !Task.isCancelled {
         do {
@@ -166,7 +167,7 @@ struct StateManager: Sendable {
   }
 
   private func startObservingQueuedPodcastEpisodes() {
-    Task {
+    longLivedTasks.run {
       var retryDelay: Duration = .seconds(1)
       while !Task.isCancelled {
         do {

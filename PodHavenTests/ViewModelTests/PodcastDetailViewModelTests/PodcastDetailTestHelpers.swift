@@ -17,10 +17,11 @@ enum PodcastDetailTestHelpers {
   // Drives appear() and waits on the view-facing episode list: every caller
   // seeds at least one episode, and `performAppear` is the only path that
   // hydrates `episodeList`, so a non-empty list is the observable proof the
-  // pass ran.
+  // pass ran. The screen disappears when the test ends.
   @MainActor
   static func appear(_ viewModel: PodcastDetailViewModel) async throws {
     viewModel.appear()
+    TestContainerTrait.atEnd { viewModel.disappear() }
     try await Wait.until(
       { @MainActor in
         !viewModel.episodeList.allEntries.isEmpty

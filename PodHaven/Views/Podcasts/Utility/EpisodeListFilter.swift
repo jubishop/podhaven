@@ -9,6 +9,7 @@ import GRDB
 // descriptions hit), unsaved previews via in-memory searchableString;
 // `allEntries` stays the full podcast, only `filteredEntries` narrows.
 @MainActor final class EpisodeListFilter {
+  @ObservationIgnored @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory
   private static let log = Log.as(LogSubsystem.PodcastsView.detail)
 
@@ -100,7 +101,7 @@ import GRDB
     guard activity == .active else { return }
 
     let filter = Episode.Columns.podcastId == podcastID && Episode.matchesText(allWordsIn: text)
-    observationTask = Task { [weak self] in
+    observationTask = longLivedTasks.run { @MainActor [weak self] in
       guard let self else { return }
       do {
         for try await matchedIDs in observatory.episodeIDs(filter: filter) {

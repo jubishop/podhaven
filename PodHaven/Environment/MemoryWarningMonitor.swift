@@ -23,7 +23,8 @@ extension Container {
     let warnings =
       Container.shared.notifications()(UIApplication.didReceiveMemoryWarningNotification)
     let alert = Container.shared.alert()
-    task = Task(priority: Container.shared.taskPriority()(.utility)) {
+    let longLivedTasks = Container.shared.longLivedTasks()
+    task = longLivedTasks.run(priority: Container.shared.taskPriority()(.utility)) { @MainActor in
       for await _ in warnings {
         guard !Task.isCancelled else { return }
         Self.log.notice("System memory warning received")

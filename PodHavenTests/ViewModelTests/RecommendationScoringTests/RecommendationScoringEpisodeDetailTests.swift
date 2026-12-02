@@ -41,6 +41,7 @@ import Testing
     fakeRepo.armEmbeddingsGate(matching: targetIDs)
 
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
     viewModel.appear()
 
     // The bootstrap scoring pass suspends on the gated embeddings call.
@@ -110,6 +111,7 @@ import Testing
     fakeRepo.armEmbeddingsGate(matching: Set([targetID]))
 
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
     viewModel.appear()
 
     try await RecommendationHelpers.untilAdvancing(
@@ -202,6 +204,7 @@ import Testing
     fakeRepo.embeddingFetchError { $0 = TestError.simulatedFailure }
 
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
     viewModel.appear()
 
     // First appear: the saved-side pass hits the armed error. Wait until the

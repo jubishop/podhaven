@@ -62,6 +62,7 @@ extension Container {
 struct RecommendationEngine: Sendable {
   @DynamicInjected(\.contextualEmbedding) private var contextualEmbedding
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
+  @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.sleeper) private var sleeper
@@ -420,7 +421,7 @@ struct RecommendationEngine: Sendable {
   // changes collapse into a single rebuild. The action re-fetches inputs at
   // fire time so a write between trigger and fire isn't missed.
   private func startObservations() {
-    Task(priority: taskPriority(.utility)) {
+    longLivedTasks.run(priority: taskPriority(.utility)) {
       let embeddingRevision = contextualEmbedding.revision
       var retryDelay: Duration = .seconds(1)
       while !Task.isCancelled {
@@ -443,7 +444,7 @@ struct RecommendationEngine: Sendable {
     // Partial-listen bitmaps and lastPlayedDate are excluded from the GRDB
     // observation's tracked region, so switching episode is how the engine
     // learns about completed listens.
-    Task(priority: taskPriority(.utility)) {
+    longLivedTasks.run(priority: taskPriority(.utility)) {
       let sharedState = Container.shared.sharedState()
       for await _ in sharedState.$currentEpisodeID.stream().dropFirst() {
         guard !Task.isCancelled else { return }
@@ -452,7 +453,7 @@ struct RecommendationEngine: Sendable {
     }
 
     // Mode reshapes the centroids, so we need a full cache rebuild.
-    Task(priority: taskPriority(.utility)) {
+    longLivedTasks.run(priority: taskPriority(.utility)) {
       let userSettings = Container.shared.userSettings()
       for await _ in userSettings.$recommendationDeconeMode.stream().dropFirst() {
         guard !Task.isCancelled else { return }
@@ -464,7 +465,7 @@ struct RecommendationEngine: Sendable {
     // context, so it needs no rebuild — but every scoring surface still has to
     // re-score: bump `scoringRevision` for the per-list scorers and rebuild the
     // Up Next set.
-    Task(priority: taskPriority(.utility)) {
+    longLivedTasks.run(priority: taskPriority(.utility)) {
       let userSettings = Container.shared.userSettings()
       for await _ in userSettings.$podcastAffinityWeight.stream().dropFirst() {
         guard !Task.isCancelled else { return }

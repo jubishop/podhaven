@@ -45,6 +45,8 @@ import Testing
     navigation.currentTab = .podcasts
 
     await widgetService.handleIncomingURL(WidgetDeepLink.nowPlaying.url)
+    // The sheet holds its view model, which holds the container.
+    defer { sheet.dismiss() }
 
     #expect(navigation.currentTab == .upNext)
     #expect(sheet.config != nil)

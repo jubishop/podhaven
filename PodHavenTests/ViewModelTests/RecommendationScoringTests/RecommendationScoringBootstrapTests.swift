@@ -212,6 +212,7 @@ import Testing
     let targetEpisodeID = try #require(candidateEpisodes.first?.id)
     let podcastEpisode = try #require(try await repo.podcastEpisode(targetEpisodeID))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 

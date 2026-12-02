@@ -333,7 +333,9 @@ extension PlayManager {
   // MARK: - Notification Tracking
 
   nonisolated func notificationTracking() {
-    Task { @PlayActor [weak self] in
+    let longLivedTasks = Container.shared.longLivedTasks()
+
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await notification in notifications(AVAudioSession.interruptionNotification) {
         let parsedNotification = AudioInterruption.parse(notification)
@@ -368,21 +370,21 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in notifications(AVAudioSession.mediaServicesWereLostNotification) {
         Self.log.notice("Media services were lost")
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in notifications(AVAudioSession.mediaServicesWereResetNotification) {
         await handleMediaServicesReset()
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await notification in notifications(AVAudioSession.routeChangeNotification) {
         guard
@@ -417,7 +419,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await notification in notifications(AVPlayerItem.failedToPlayToEndTimeNotification) {
         guard
@@ -448,7 +450,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await notification in notifications(AVPlayerItem.timeJumpedNotification)
       where await podAVPlayer.isCurrentItem(notification.object as? AVPlayerItem) {
@@ -457,7 +459,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await notification in notifications(AVPlayerItem.playbackStalledNotification) {
         guard await podAVPlayer.isCurrentItem(notification.object as? AVPlayerItem) else {
@@ -468,7 +470,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await notification in notifications(AVPlayerItem.newErrorLogEntryNotification) {
         guard let item = notification.object as? AVPlayerItem else {
@@ -501,9 +503,11 @@ extension PlayManager {
   // MARK: - Subordinate Async Streams
 
   nonisolated func asyncStreams() {
+    let longLivedTasks = Container.shared.longLivedTasks()
+
     // CommandCenter
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await command in commandCenterStream.stream {
         switch command {
@@ -641,7 +645,7 @@ extension PlayManager {
 
     // PodAVPlayer
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await event in await podAVPlayer.itemStatusStream
       where await isCurrentPlayerEvent(event.source) {
@@ -649,7 +653,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await event in await podAVPlayer.currentTimeStream
       where await isCurrentPlayerEvent(event.source) {
@@ -658,7 +662,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await event in await podAVPlayer.rateStream where await isCurrentPlayerEvent(event.source)
       {
@@ -666,7 +670,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await event in await podAVPlayer.controlStatusStream
       where await isCurrentPlayerEvent(event.source) {
@@ -687,7 +691,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await source in await podAVPlayer.didPlayToEndStream
       where await isCurrentPlayerEvent(source) {
@@ -697,7 +701,7 @@ extension PlayManager {
 
     // UserSettings
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in userSettings.$nextTrackBehavior.stream() {
         Self.log.debug("nextTrackBehavior changed to: \(userSettings.nextTrackBehavior)")
@@ -705,7 +709,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in userSettings.$skipForwardInterval.stream() {
         Self.log.debug("skipForwardInterval changed to: \(userSettings.skipForwardInterval)s")
@@ -713,7 +717,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in userSettings.$skipBackwardInterval.stream() {
         Self.log.debug("skipBackwardInterval changed to: \(userSettings.skipBackwardInterval)s")
@@ -721,7 +725,7 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in userSettings.$commandCenterScrubbingEnabled.stream() {
         Self.log.debug(
@@ -731,21 +735,21 @@ extension PlayManager {
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in userSettings.$alwaysShowPodcastImageForOnDeck.stream() {
         refetchOnDeckImage()
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in userSettings.$commandCenterLikeAction.stream() {
         await CommandCenter.updateFeedbackCommands()
       }
     }
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in userSettings.$commandCenterDislikeAction.stream() {
         await CommandCenter.updateFeedbackCommands()
@@ -754,7 +758,7 @@ extension PlayManager {
 
     // SharedState
 
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in sharedState.$queuedPodcastEpisodes.stream() {
         Self.log.debug("queue changed, count: \(sharedState.queueCount)")
@@ -765,7 +769,7 @@ extension PlayManager {
     // onDeck re-emits whenever the current episode's row changes (rating,
     // saveInCache, tags from any source), keeping the bookmark and like/dislike
     // active states in sync.
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in sharedState.$onDeck.stream() {
         await CommandCenter.updateBookmark()
@@ -775,7 +779,7 @@ extension PlayManager {
 
     // Tag renames/adds/deletes change the "Add Tag" feedback button titles and
     // can orphan a configured tag, so keep the like/dislike titles in sync.
-    Task { @PlayActor [weak self] in
+    longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
       for await _ in sharedState.$tags.stream() {
         await CommandCenter.updateFeedbackCommands()

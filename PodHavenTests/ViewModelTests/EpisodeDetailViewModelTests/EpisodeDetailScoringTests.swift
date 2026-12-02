@@ -35,6 +35,7 @@ import Testing
 
     await FeedHelpers.failFetch(of: podcastEpisode.podcast.feedURL)
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -102,6 +103,7 @@ import Testing
       )
     )
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -136,6 +138,7 @@ import Testing
     try await RecommendationHelpers.embedEpisodes([podcastEpisode.episode])
 
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -175,6 +178,7 @@ import Testing
       )
     )
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(unsavedPodcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -224,6 +228,7 @@ import Testing
       listedEpisode: ListedEpisode(unsavedPodcastEpisode),
       similarityScore: staleSeed
     )
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     // Before appear(), no scoring pass has run: the seed is the only
     // possible source of a displayed score.
@@ -270,6 +275,7 @@ import Testing
       listedEpisode: ListedEpisode(unsavedPodcastEpisode),
       similarityScore: -1
     )
+    TestContainerTrait.atEnd { viewModel.disappear() }
     try #require(viewModel.displayedScore != nil)
 
     viewModel.appear()
@@ -300,6 +306,7 @@ import Testing
       listedEpisode: ListedEpisode(unsavedPodcastEpisode),
       similarityScore: -1
     )
+    TestContainerTrait.atEnd { viewModel.disappear() }
     try #require(viewModel.displayedScore != nil)
 
     viewModel.appear()
@@ -340,6 +347,7 @@ import Testing
       )
     )
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(unsavedPodcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
     try await RecommendationScoringTestHelpers.settleRecommendationEngine()
@@ -398,6 +406,7 @@ import Testing
       )
     )
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(unsavedPodcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
     try await RecommendationScoringTestHelpers.settleRecommendationEngine()
@@ -451,6 +460,7 @@ import Testing
       )
     )
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(ratedUnsaved))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
     try await RecommendationScoringTestHelpers.settleRecommendationEngine()
@@ -477,6 +487,7 @@ import Testing
       )
     )
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(finishedUnsaved))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
     try await RecommendationScoringTestHelpers.settleRecommendationEngine()
@@ -503,6 +514,7 @@ import Testing
     )
     await FeedHelpers.failFetch(of: unsavedPodcastEpisode.unsavedPodcast.feedURL)
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(unsavedPodcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -575,6 +587,7 @@ import Testing
     fakeRecommendationRepo.candidateEpisodesFetchHold.holdNext()
 
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
     viewModel.appear()
 
     try await fakeRecommendationRepo.candidateEpisodesFetchHold.waitForParked()

@@ -10,6 +10,7 @@ import Foundation
 // close → open transition callback.
 @MainActor
 final class ScoringReadinessGate {
+  @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
   @DynamicInjected(\.taskPriority) private var taskPriority
 
@@ -39,7 +40,7 @@ final class ScoringReadinessGate {
     self.onTransitionToReady = onTransitionToReady
     if let watcherTask, !watcherTask.isCancelled { return }
     let engine = recommendationEngine
-    watcherTask = Task(priority: taskPriority(.utility)) { [weak self] in
+    watcherTask = longLivedTasks.run(priority: taskPriority(.utility)) { @MainActor [weak self] in
       // The replayed bootstrap emit seeds `wasOpen` and the initial state
       // without firing the transition callback, so only genuine rebuild
       // emits count as transitions.

@@ -19,6 +19,7 @@ extension Container {
 
 struct EmbeddingProcessor: Sendable {
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
+  @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.sleeper) private var sleeper
@@ -231,7 +232,7 @@ struct EmbeddingProcessor: Sendable {
         return
       }
       guard task == nil else { return }
-      task = Task(priority: taskPriority(.background)) {
+      task = longLivedTasks.run(priority: taskPriority(.background)) {
         var retryDelay: Duration = .seconds(1)
         var hasReceivedEmission = false
         while !Task.isCancelled {

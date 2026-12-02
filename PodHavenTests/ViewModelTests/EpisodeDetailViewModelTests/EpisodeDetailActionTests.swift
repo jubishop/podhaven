@@ -48,6 +48,7 @@ import Testing
       episode: DisplayedEpisode(podcastEpisode),
       startTime: startTime
     )
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -98,6 +99,7 @@ import Testing
       episode: DisplayedEpisode(podcastEpisode),
       startTime: startTime
     )
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     await episodeAssetLoader.respond(
       to: podcastEpisode.episode.mediaURL,
@@ -139,6 +141,7 @@ import Testing
       episode: DisplayedEpisode(sharedEpisode),
       startTime: startTime
     )
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     let sharedRelease = await episodeAssetLoader.waitRespond(
       to: sharedEpisode.episode.mediaURL
@@ -221,6 +224,7 @@ import Testing
 
     let podcastEpisode = try #require(try await repo.podcastEpisode(cachedEpisode.id))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
     viewModel.unsaveEpisodeFromCache()
@@ -271,6 +275,7 @@ import Testing
     )
     await FeedHelpers.failFetch(of: unsavedPodcastEpisode.unsavedPodcast.feedURL)
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(unsavedPodcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
     viewModel.markFinished()

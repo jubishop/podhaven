@@ -5,7 +5,8 @@ import Foundation
 @testable import PodHaven
 
 // Each sleep stays pending until time advances past it. Like `Task.sleep`, a
-// cancelled sleep throws `CancellationError` at once and stops being pending.
+// cancelled sleep throws `CancellationError` at once and stops being pending,
+// as does every sleep once the test's time has ended.
 actor FakeSleeper: Sleepable {
   private struct SleepRequest {
     let id: UUID
@@ -15,6 +16,7 @@ actor FakeSleeper: Sleepable {
   }
 
   private struct State {
+    var ended = false
     var currentTime: Duration = .zero
     var requests: [SleepRequest] = []
     var requestedDurations: [Duration] = []
@@ -47,7 +49,7 @@ actor FakeSleeper: Sleepable {
         (continuation: CheckedContinuation<Void, any Error>) in
         let cancelled = state { state in
           state.requestedDurations.append(duration)
-          guard !Task.isCancelled else { return true }
+          guard !Task.isCancelled, !state.ended else { return true }
           let wakeTime = state.currentTime + duration
           let request = SleepRequest(
             id: id,
@@ -80,6 +82,18 @@ actor FakeSleeper: Sleepable {
     }
     for request in due {
       request.continuation.resume(returning: ())
+    }
+  }
+
+  // Ends the test's time, so no task sleeps past the end of its test.
+  nonisolated func end() {
+    let pending = state { state in
+      state.ended = true
+      defer { state.requests = [] }
+      return state.requests
+    }
+    for request in pending {
+      request.continuation.resume(throwing: CancellationError())
     }
   }
 

@@ -20,6 +20,7 @@ extension Container {
 struct TranscriptionProcessor: Sendable {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
+  @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.notificationObserver) private var notificationObserver
   @DynamicInjected(\.publisherTranscriptImporter) private var publisherTranscriptImporter
   @DynamicInjected(\.repo) private var repo
@@ -469,7 +470,7 @@ struct TranscriptionProcessor: Sendable {
     guard thermalPressure().permitsDiscretionaryWork else { return }
     processingTask { task in
       guard task == nil else { return }
-      task = Task(priority: taskPriority(.background)) {
+      task = longLivedTasks.run(priority: taskPriority(.background)) {
         defer { foregroundTaskFinished() }
         do {
           try await drain(.foreground, runID: UUID().uuidString)
@@ -492,6 +493,7 @@ struct TranscriptionProcessor: Sendable {
 
   private func foregroundTaskFinished() {
     processingTask(nil)
+    guard !Task.isCancelled else { return }
     if case .active = foregroundState(), thermalPressure().permitsDiscretionaryWork {
       start()
     }

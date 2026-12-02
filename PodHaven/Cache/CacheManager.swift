@@ -54,6 +54,7 @@ struct CacheManager {
 
   @DynamicInjected(\.cacheManagerSession) private var cacheManagerSession
   @DynamicInjected(\.dateProvider) private var dateProvider
+  @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
@@ -576,7 +577,7 @@ struct CacheManager {
   private func startCurrentEpisodeIDObservation() {
     Self.log.debug("startCurrentEpisodeIDObservation: starting")
 
-    Task(priority: taskPriority(.utility)) {
+    longLivedTasks.run(priority: taskPriority(.utility)) {
       for await episodeID in sharedState.$currentEpisodeID.stream() {
         guard let episodeID else { continue }
         Self.log.debug("handleCurrentEpisodeIDChange: new episode: \(episodeID)")
@@ -595,7 +596,7 @@ struct CacheManager {
   private func startQueueObservation() {
     Self.log.debug("startQueueObservation: starting")
 
-    Task(priority: taskPriority(.utility)) {
+    longLivedTasks.run(priority: taskPriority(.utility)) {
       for await episodes in sharedState.$queuedPodcastEpisodes.stream() {
         let queuedEpisodeIDs = Set(episodes.map(\.id))
         await handleQueueChange(queuedEpisodeIDs)

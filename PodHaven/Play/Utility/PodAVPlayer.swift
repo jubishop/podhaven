@@ -101,6 +101,7 @@ struct PodAVPlayerPlaybackSnapshot {
   @DynamicInjected(\.cacheFileStore) private var cacheFileStore
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.loadEpisodeAsset) private var loadEpisodeAsset
+  @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.notifications) private var notifications
   @DynamicInjected(\.repo) private var repo
 
@@ -950,7 +951,7 @@ struct PodAVPlayerPlaybackSnapshot {
     guard didPlayToEndTask == nil else { return }
     guard let eventSource else { return }
 
-    didPlayToEndTask = Task { [weak self, eventSource] in
+    didPlayToEndTask = longLivedTasks.run { @MainActor [weak self, eventSource] in
       guard let self else { return }
       for await notification in notifications(AVPlayerItem.didPlayToEndTimeNotification) {
         guard !Task.isCancelled else { return }

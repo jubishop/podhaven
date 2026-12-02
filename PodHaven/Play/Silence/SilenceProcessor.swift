@@ -73,8 +73,9 @@ actor SilenceProcessor {
     let store = self.store
     let state = self.state
     let settings = self.settings
+    let longLivedTasks = Container.shared.longLivedTasks()
     observations = [
-      Task { [weak self] in
+      longLivedTasks.run { [weak self] in
         do {
           try await store.pruneOrphans()
         } catch {
@@ -89,25 +90,25 @@ actor SilenceProcessor {
           Self.log.caughtError("Silence eligibility observation failed", error)
         }
       },
-      Task { [weak self] in
+      longLivedTasks.run { [weak self] in
         for await _ in state.$thermalPressure.stream() {
           guard let self, !Task.isCancelled else { return }
           await self.reconcile()
         }
       },
-      Task { [weak self] in
+      longLivedTasks.run { [weak self] in
         for await _ in settings.$silenceMode.stream() {
           guard let self, !Task.isCancelled else { return }
           await self.reconcile()
         }
       },
-      Task { [weak self] in
+      longLivedTasks.run { [weak self] in
         for await _ in state.$silenceOverride.stream() {
           guard let self, !Task.isCancelled else { return }
           await self.reconcile()
         }
       },
-      Task { [weak self] in
+      longLivedTasks.run { [weak self] in
         for await _ in state.$currentEpisodeID.stream() {
           guard let self, !Task.isCancelled else { return }
           await self.reconcile()

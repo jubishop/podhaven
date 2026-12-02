@@ -34,6 +34,7 @@ import Testing
     let viewModel = EpisodeDetailViewModel(
       episode: DisplayedEpisode(try podcastEpisode.toOriginalUnsavedPodcastEpisode())
     )
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -84,6 +85,7 @@ import Testing
     let listedEpisode = try #require(listableEpisodes.first)
 
     let viewModel = EpisodeDetailViewModel(listedEpisode: ListedEpisode(listedEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     #expect(
       ShareURL.episode(feedURL: viewModel.episode.feedURL, guid: viewModel.episode.mediaGUID.guid)
@@ -133,6 +135,7 @@ import Testing
     _ = try await repo.deletePodcast(podcastEpisode.podcast.id)
 
     let viewModel = EpisodeDetailViewModel(listedEpisode: listed)
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -161,6 +164,7 @@ import Testing
     )
     let listed = ListedEpisode(unsavedPodcastEpisode)
     let viewModel = EpisodeDetailViewModel(listedEpisode: listed)
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
     try await yieldForSpuriousAsyncWork()
@@ -182,6 +186,7 @@ import Testing
       )
     )
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(unsavedPodcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
     try await yieldForSpuriousAsyncWork()
@@ -204,6 +209,7 @@ import Testing
       )
     )
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -284,7 +290,9 @@ import Testing
     )
 
     let aViewModel = EpisodeDetailViewModel(listedEpisode: ListedEpisode(aListable))
+    TestContainerTrait.atEnd { aViewModel.disappear() }
     let bViewModel = EpisodeDetailViewModel(listedEpisode: ListedEpisode(bListable))
+    TestContainerTrait.atEnd { bViewModel.disappear() }
     aViewModel.appear()
     bViewModel.appear()
 
