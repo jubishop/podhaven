@@ -93,9 +93,12 @@ private struct TranscriptPlaybackTestView: View {
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
     format.preferredRange = .standard
+    // On a Mac, drawHierarchy blends materials with the desktop behind the window, which the test
+    // doesn't control, so render the view's own layers instead.
+    view.layoutIfNeeded()
     let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format)
-      .image { _ in
-        view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+      .image { context in
+        view.layer.render(in: context.cgContext)
       }
     let cgImage = try #require(image.cgImage)
     try #require(cgImage.bitsPerPixel == 32)
