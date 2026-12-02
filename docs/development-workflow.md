@@ -317,6 +317,12 @@ window as off screen until it next checks the window, so the helper then posts
 an active-Space change, which makes UIKit check it. A test that builds its own
 window in that scene calls `keepTestSceneOnScreen` first.
 
+On My Mac, `drawHierarchy(in:afterScreenUpdates:)` blends materials with the
+desktop behind the test host's window, so moving that window changes their
+pixels. A test that compares two captures of a view with a material renders
+them with `layer.render(in:)`, which draws the view's own layers
+(jubishop/podhaven#1204).
+
 ### Current-revision Swift validation
 
 Use this full-suite procedure when the [validation policy](#checks-and-project-extensions)
