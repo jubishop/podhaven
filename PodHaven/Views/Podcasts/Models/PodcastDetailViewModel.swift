@@ -120,7 +120,8 @@ class PodcastDetailViewModel:
 
   // MARK: - Filter Text
 
-  @ObservationIgnored lazy var filterDebouncer = StringDebouncer(
+  @ObservationIgnored lazy var filterDebouncer = Debouncer(
+    initialValue: "",
     debounceDuration: .milliseconds(250)
   ) { [weak self] filteredText in
     guard let self else { return }

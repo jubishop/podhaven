@@ -17,7 +17,7 @@ import Testing
   func burstFiresOnceWithLatestValue() async throws {
     let duration = Duration.milliseconds(500)
     let fired = ThreadSafe<[String]>([])
-    let debouncer = StringDebouncer(debounceDuration: duration) { value in
+    let debouncer = Debouncer(initialValue: "", debounceDuration: duration) { value in
       fired { $0.append(value) }
     }
 

@@ -67,10 +67,7 @@ extension Recommending {
     limit: Int? = nil
   ) async throws -> [Episode.ID] {
     try await episodesNeedingEmbeddings(
-      pipelineVersion: EmbeddingPipelineVersion(
-        embeddingRevision: revision,
-        recipeVersion: EmbeddingService.recipeVersion
-      ),
+      pipelineVersion: EmbeddingPipelineVersion(embeddingRevision: revision),
       verifiedBefore: verifiedBefore,
       limit: limit
     )

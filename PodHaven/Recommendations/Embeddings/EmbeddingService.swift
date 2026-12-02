@@ -465,10 +465,7 @@ enum EmbeddingService {
       verificationDate: verificationDate,
       failedEpisodeIDs: failedEpisodeIDs,
       succeededEpisodeIDs: succeededEpisodeIDs,
-      pipelineVersion: EmbeddingPipelineVersion(
-        embeddingRevision: embedding.revision,
-        recipeVersion: recipeVersion
-      )
+      pipelineVersion: EmbeddingPipelineVersion(embeddingRevision: embedding.revision)
     )
     // A fresh task lets cancellation-aware database writers persist the
     // completed portion even if cancellation arrives during the flush.

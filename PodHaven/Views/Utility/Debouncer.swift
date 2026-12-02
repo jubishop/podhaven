@@ -5,7 +5,7 @@ import Foundation
 import SwiftUI
 
 @Observable @MainActor
-class Debouncer<Value: Equatable & Sendable> {
+final class Debouncer<Value: Equatable & Sendable> {
   // MARK: - Dependencies
 
   @ObservationIgnored @DynamicInjected(\.sleeper) private var sleeper
@@ -54,23 +54,5 @@ class Debouncer<Value: Equatable & Sendable> {
     guard debouncedValue != value else { return }
     debouncedValue = value
     await onChange(value)
-  }
-}
-
-// MARK: - StringDebouncer
-
-@Observable @MainActor
-final class StringDebouncer: Debouncer<String> {
-  override init(
-    initialValue: String = "",
-    debounceDuration: Duration = .zero,
-    onChange: @escaping @MainActor (String) async -> Void
-  ) {
-    super
-      .init(
-        initialValue: initialValue,
-        debounceDuration: debounceDuration,
-        onChange: onChange
-      )
   }
 }

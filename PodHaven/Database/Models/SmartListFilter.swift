@@ -8,7 +8,7 @@ import Logging
 // of nested groups, each holding only conditions (no deeper recursion). Each
 // Condition/TagCondition writes an explicit `kind` discriminator in its Codable
 // so new kinds can't break previously-saved JSON.
-struct SmartListFilter: Codable, Hashable, Sendable {
+struct SmartListFilter: Codable, DatabaseValueConvertible, Hashable, Sendable {
   private static let log = Log.as(LogSubsystem.Database.smartListFilter)
 
   var combinator: Combinator
@@ -267,14 +267,12 @@ struct SmartListFilter: Codable, Hashable, Sendable {
     }
     return result
   }
-}
 
-// MARK: - DatabaseValueConvertible
+  // MARK: - DatabaseValueConvertible
 
-// Bridges the filter to the smartList.filter TEXT column as JSON. GRDB's Codable
-// record encoding prefers DatabaseValueConvertible over nested-JSON, so the
-// filter stores and reloads through this single, self-contained path.
-extension SmartListFilter: DatabaseValueConvertible {
+  // Bridges the filter to the smartList.filter TEXT column as JSON. GRDB's Codable
+  // record encoding prefers DatabaseValueConvertible over nested-JSON, so the
+  // filter stores and reloads through this single, self-contained path.
   var databaseValue: DatabaseValue {
     do {
       return String(decoding: try JSONEncoder().encode(self), as: UTF8.self).databaseValue

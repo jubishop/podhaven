@@ -490,6 +490,27 @@ import Testing
     #expect(Set(requests) == [SyntheticFeed.url(0), SyntheticFeed.url(1)], "\(requests)")
   }
 
+  // MARK: - Display mode
+
+  @Test("a display mode change made in one podcast list shows in another")
+  func displayModeChangeShowsInEveryList() {
+    let toggled = PodcastsListViewModel(title: "Toggled")
+    let onScreen = PodcastsListViewModel(title: "OnScreen")
+    #expect(onScreen.displayMode == .grid)
+
+    let notified = ThreadSafe(false)
+    withObservationTracking {
+      _ = onScreen.displayMode
+    } onChange: {
+      notified(true)
+    }
+
+    toggled.toggleDisplayMode()
+
+    #expect(notified())
+    #expect(onScreen.displayMode == .list)
+  }
+
   // MARK: - Helpers
 
   private struct InjectedRepoError: Error, Sendable {}

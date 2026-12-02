@@ -90,7 +90,7 @@ deduplicated by `Broadcast`.
 
 | Key | Owner, readers, and writers | Type / size and cadence | Lifetime and stale/loss behavior | Decision |
 | --- | --- | --- | --- | --- |
-| `PodcastsList-displayMode` | `PodcastsListViewModel`; UI reads and toggle writes | raw-value enum, 6 B; one write per toggle | App-update preference; grid fallback is safe | Keep with `@PersistedBroadcast`; v71 normalizes legacy native strings |
+| `PodcastsList-displayMode` | `UserSettings`; every `PodcastsListViewModel` reads it and its toggle writes | raw-value enum, 6 B; one write per toggle | App-update preference; grid fallback is safe | Keep with `@PersistedBroadcast`; v71 normalizes legacy native strings |
 | `PodcastsList-sortMethod-<title>` | One `PodcastsListViewModel` per fixed or tag-titled list; sort menu writes | raw-value enum, 9–26 B; one write per selection | App-update preference; obsolete renamed-tag keys are harmless and measured domain size is tiny | Keep with `@PersistedBroadcast`; v71 normalizes all legacy native-string values |
 
 The sort-key family can grow by one small key when a tag name changes, and two
