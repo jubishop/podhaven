@@ -561,6 +561,66 @@ struct TranscriptionProcessorTests {
     )
   }
 
+  @Test("thermal recovery while a stopped drain winds down restarts the drain")
+  func thermalRecoveryDuringStopRestartsDrain() async throws {
+    TranscriptionHelpers.stubSpeech(
+      phrases: [FakeSpeechTranscriptionResult(phrase: "hello", startSeconds: 0, endSeconds: 60)]
+    )
+    let analysisStarted = AsyncSemaphore(value: 0)
+    let analysisRelease = AsyncSemaphore(value: 0)
+    let cancellationStarted = AsyncSemaphore(value: 0)
+    let cancellationRelease = AsyncSemaphore(value: 0)
+    let analyzeCount = ThreadSafe(0)
+    Container.shared.speechAnalyzer.register {
+      { _, _ in
+        FakeSpeechAnalyzer(
+          analyzeAudio: { _, endTime in
+            let invocation = analyzeCount {
+              $0 += 1
+              return $0
+            }
+            if invocation == 1 {
+              analysisStarted.signal()
+              try await analysisRelease.waitUnlessCancelled()
+            }
+            return CMTime(seconds: endTime, preferredTimescale: 600)
+          },
+          cancelAudio: {
+            cancellationStarted.signal()
+            await cancellationRelease.wait()
+          }
+        )
+      }
+    }
+
+    let queue = Container.shared.transcriptionQueue()
+    let processor = Container.shared.transcriptionProcessor()
+    let episode = try await CacheHelpers.createCachedEpisode(
+      title: "Thermal restart",
+      cachedFilename: "thermal-restart.mp3",
+      dataSize: 1
+    )
+    try await queue.enqueue(episode.id)
+    processor.handleScenePhaseChange(to: .active)
+    defer {
+      analysisRelease.signal()
+      cancellationRelease.signal()
+      processor.handleScenePhaseChange(to: .background)
+    }
+
+    try await analysisStarted.waitUnlessCancelled()
+    processor.handleThermalPressureChange(to: .critical)
+    try await cancellationStarted.waitUnlessCancelled()
+    processor.handleThermalPressureChange(to: .nominal)
+    cancellationRelease.signal()
+
+    try await Wait.until(
+      { queue.episodeIDs.isEmpty },
+      { "foreground drain did not restart after thermal recovery: \(queue.episodeIDs)" }
+    )
+    #expect(try await Container.shared.repo().episode(episode.id)?.hasTranscript == true)
+  }
+
   @Test("an unsupported locale fails before requesting uncached audio")
   func unsupportedLocaleFailsBeforeRequestingAudio() async throws {
     TranscriptionHelpers.stubSpeech(

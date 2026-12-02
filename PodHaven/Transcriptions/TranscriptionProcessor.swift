@@ -33,7 +33,7 @@ struct TranscriptionProcessor: Sendable {
   private static let backgroundTaskIdentifier = "\(AppInfo.bundleIdentifier).transcription"
 
   private let backgroundTaskScheduler: BackgroundTaskScheduler
-  private let processingTask = ThreadSafe<Task<Void, Never>?>(nil)
+  private let foregroundDrain = ThreadSafe(ForegroundDrain.idle)
 
   private let activeTranscription = ThreadSafe<ActiveTranscription?>(nil)
 
@@ -468,9 +468,9 @@ struct TranscriptionProcessor: Sendable {
 
   private func start() {
     guard thermalPressure().permitsDiscretionaryWork else { return }
-    processingTask { task in
-      guard task == nil else { return }
-      task = longLivedTasks.run(priority: taskPriority(.background)) {
+    foregroundDrain { state in
+      guard case .idle = state else { return }
+      let task = longLivedTasks.run(priority: taskPriority(.background)) {
         defer { foregroundTaskFinished() }
         do {
           try await drain(.foreground, runID: UUID().uuidString)
@@ -480,20 +480,27 @@ struct TranscriptionProcessor: Sendable {
           Self.log.caughtError("Foreground transcription drain failed", error)
         }
       }
+      state = .running(task)
     }
   }
 
   @discardableResult
   private func stop() -> Task<Void, Never>? {
-    processingTask { task -> Task<Void, Never>? in
-      task?.cancel()
-      return task
+    let task = foregroundDrain { state in
+      if let task = state.task { state = .stopping(task) }
+      return state.task
     }
+    task?.cancel()
+    return task
   }
 
   private func foregroundTaskFinished() {
-    processingTask(nil)
-    guard !Task.isCancelled else { return }
+    let stopped = foregroundDrain { state in
+      defer { state = .idle }
+      return state.isStopping
+    }
+    // A drain cancelled without stop(), as when its long-lived tasks are released, stays ended.
+    guard stopped || !Task.isCancelled else { return }
     if case .active = foregroundState(), thermalPressure().permitsDiscretionaryWork {
       start()
     }
