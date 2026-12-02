@@ -23,7 +23,7 @@ import Testing
   private var fakeObservatory: FakeObservatory { observatory as! FakeObservatory }
   private var fakeQueue: FakeQueue { queue as! FakeQueue }
 
-  @Test("a shared start time seeks and plays only on the first appear")
+  @Test("a shared start time seeks and plays only on the first appear", .timeLimit(.minutes(5)))
   func sharedStartTimeSeeksAndPlaysOnlyOnFirstAppear() async throws {
     stateManager.start()
     PlayHelpers.setupCommandHandling()
@@ -52,8 +52,8 @@ import Testing
 
     viewModel.appear()
 
+    try await PlayHelpers.awaitStatus(.playing)
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
-    try await PlayHelpers.waitFor(.playing)
     #expect(avPlayer.seekRequests.filter { $0 == startCMTime }.count == 1)
     try await PlayHelpers.pause()
 

@@ -112,7 +112,7 @@ import Testing
 
       Container.shared.fakeDate().freeze(at: resetAt.addingTimeInterval(2))
       await playManager.play()
-      try await PlayHelpers.waitFor(.playing)
+      try await PlayHelpers.awaitStatus(.playing)
       try await PlayHelpers.waitFor(resumeTime)
       try await PlayHelpers.waitForQueue([queuedEpisode])
       #expect(

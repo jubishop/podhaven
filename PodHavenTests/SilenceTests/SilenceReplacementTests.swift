@@ -137,7 +137,10 @@ import Testing
     #expect(player.defaultRate == 1.5)
   }
 
-  @Test("resuming before the paused switch binds keeps streaming until the next pause")
+  @Test(
+    "resuming before the paused switch binds keeps streaming until the next pause",
+    .timeLimit(.minutes(5))
+  )
   func resumeDuringSwitch() async throws {
     Container.shared.userSettings().$silenceMode.new(.gentle)
     try await LogCapture.withSink { sink in
@@ -158,11 +161,11 @@ import Testing
       } _: {
         "The finished download was not considered for silence shortening"
       }
-      let entered = ThreadSafe(false)
+      let entered = AsyncLatch<Void>()
       let release = AsyncSemaphore(value: 0)
       let loader = Container.shared.fakeEpisodeAssetLoader()
       await loader.respond(to: url) { _ in
-        entered(true)
+        entered.open()
         await release.wait()
         return (true, .seconds(30))
       }
@@ -170,7 +173,7 @@ import Testing
       let seeks = player.seekRequests.count
 
       await manager.pause()
-      try await Wait.until(maxAttempts: 200, { entered() }, { "The paused switch did not start" })
+      try await entered.wait()
       await loader.respond(to: url, data: (true, .seconds(30)))
       await manager.play()
       release.signal()

@@ -266,7 +266,7 @@ import Testing
   // Regression: the list reported loaded as soon as it handed the observed
   // podcasts to its sorting PowerList, before the sorted rows landed, so it
   // flashed "No podcasts match the filters." for a frame.
-  @Test("a podcast list reports loaded only once its sorted podcasts land")
+  @Test("a podcast list reports loaded only once its sorted podcasts land", .timeLimit(.minutes(5)))
   func loadedWaitsForSortedPodcasts() async throws {
     let podcastID =
       try await repo.insertSeries(
@@ -274,24 +274,21 @@ import Testing
       )
       .id
     let viewModel = PodcastsListViewModel(title: "Sorted")
-    let entriesAtLoad = ThreadSafe<[Podcast.ID]?>(nil)
+    let entriesAtLoad = AsyncLatch<[Podcast.ID]>()
     withObservationTracking {
       _ = viewModel.loadingState
     } onChange: {
       // Runs synchronously as loadingState changes, so it sees the rows the
       // view renders with the new state.
-      entriesAtLoad(MainActor.assumeIsolated { viewModel.podcastList.filteredEntryIDs })
+      entriesAtLoad.open(MainActor.assumeIsolated { viewModel.podcastList.filteredEntryIDs })
     }
 
     let execution = Task { await viewModel.execute() }
     defer { execution.cancel() }
 
-    try await Wait.until(
-      { entriesAtLoad() != nil },
-      { @MainActor in "loadingState never changed; got \(viewModel.loadingState)" }
-    )
+    let entries = try await entriesAtLoad.wait()
     #expect(viewModel.loadingState == .loaded)
-    #expect(entriesAtLoad() == [podcastID])
+    #expect(entries == [podcastID])
   }
 
   // MARK: - Subscribing a selection

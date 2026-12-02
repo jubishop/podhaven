@@ -56,7 +56,7 @@ import UIKit
     #expect(application.hasActiveTask(identifier: identifier))
 
     finishLoading.signal()
-    try await PlayHelpers.waitFor(.waiting)
+    try await PlayHelpers.awaitStatus(.waiting)
     #expect(application.hasActiveTask(identifier: identifier))
 
     avPlayer.resumePlayback()
@@ -102,7 +102,7 @@ import UIKit
 
     avPlayer.finishEpisode()
 
-    try await PlayHelpers.waitFor(.stopped)
+    try await PlayHelpers.awaitStatus(.stopped)
     try await waitForEnd(of: try autoAdvanceTask())
   }
 
@@ -290,7 +290,7 @@ import UIKit
       #expect(application.endCallCount(for: identifier) == 1)
 
       finishLoading.signal()
-      try await PlayHelpers.waitFor(.playing)
+      try await PlayHelpers.awaitStatus(.playing)
       try await Wait.until(
         { sink.captured().contains { $0.message == "end: \(Self.taskName) id invalid in end" } },
         { "Expected playback to settle the expired background task" }

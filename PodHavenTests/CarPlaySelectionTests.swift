@@ -284,7 +284,7 @@ import Testing
     coordinator.disconnect(controller)
     #expect(count() == 1)
     gate.signal()
-    try await PlayHelpers.waitFor(.playing)
+    try await PlayHelpers.awaitStatus(.playing)
     #expect(Container.shared.sharedState().currentEpisodeID == episode.id)
     #expect(controller.pushed.isEmpty)
     #expect(controller.alerts.isEmpty)
