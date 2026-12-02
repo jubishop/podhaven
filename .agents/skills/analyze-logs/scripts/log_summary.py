@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -154,12 +153,7 @@ def parse_args() -> argparse.Namespace:
         "path",
         nargs="?",
         default=None,
-        help="Path to log.ndjson or widget-log.ndjson (required unless --list-locations).",
-    )
-    parser.add_argument(
-        "--list-locations",
-        action="store_true",
-        help="Print reference log locations (Simulator, My Mac) and exit.",
+        help="Path to log.ndjson or widget-log.ndjson.",
     )
     parser.add_argument(
         "--compare-other",
@@ -1181,17 +1175,8 @@ def print_sessions(sessions: list[dict[str, Any]]) -> None:
             )
 
 
-def _locate_script() -> Path:
-    return Path(__file__).resolve().parent / "locate_logs.py"
-
-
 def main() -> int:
     args = parse_args()
-
-    if args.list_locations:
-        script = _locate_script()
-        completed = subprocess.run([sys.executable, str(script)], check=False)
-        return completed.returncode
 
     if args.path is None:
         print(

@@ -149,6 +149,14 @@ class TestMatch(CLITestCase):
         self.assertEqual(match_count("bbbb222"), 2)
 
 
+class TestMissingPath(unittest.TestCase):
+    def test_missing_path_points_to_locate_logs(self) -> None:
+        stderr = io.StringIO()
+        with patch.object(sys, "argv", ["log_summary.py"]), contextlib.redirect_stderr(stderr):
+            self.assertEqual(ls.main(), 1)
+        self.assertIn("scripts/locate_logs.py", stderr.getvalue())
+
+
 class TestParseTimeArg(unittest.TestCase):
     def test_iso_with_utc_suffix(self) -> None:
         self.assertEqual(ls.parse_time_arg("2026-06-12T16:26:55Z"), 1781281615000)
