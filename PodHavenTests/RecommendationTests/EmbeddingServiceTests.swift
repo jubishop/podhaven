@@ -667,10 +667,7 @@ class EmbeddingServiceTests {
     }
 
     let pending = try await recommendationRepo.episodesNeedingEmbeddings(
-      pipelineVersion: EmbeddingPipelineVersion(
-        embeddingRevision: embedding.revision,
-        recipeVersion: EmbeddingService.recipeVersion
-      ),
+      pipelineVersion: EmbeddingPipelineVersion(embeddingRevision: embedding.revision),
       verifiedBefore: Date.now.addingTimeInterval(60)
     )
     #expect(!pending.contains(failed.id))

@@ -5,8 +5,6 @@ import SwiftUI
 struct SearchBar: View {
   @FocusState private var isFocused: Bool
 
-  private let fontSize = UIFont.preferredFont(forTextStyle: .body).pointSize
-
   @Binding var text: String
   var prompt: String
   var searchIcon: AppIcon

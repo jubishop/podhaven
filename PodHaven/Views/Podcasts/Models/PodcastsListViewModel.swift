@@ -7,11 +7,6 @@ import IdentifiedCollections
 import Logging
 import SwiftUI
 
-enum PodcastDisplayMode: String, Codable, DefaultsStorable {
-  case grid
-  case list
-}
-
 @Observable @MainActor
 class PodcastsListViewModel:
   ManagingPodcasts,
@@ -21,6 +16,7 @@ class PodcastsListViewModel:
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory
   @ObservationIgnored @DynamicInjected(\.refreshManager) private var refreshManager
   @ObservationIgnored @DynamicInjected(\.queue) private var queue
+  @ObservationIgnored @DynamicInjected(\.userSettings) private var userSettings
 
   private static let log = Log.as(LogSubsystem.PodcastsView.list)
 
@@ -90,11 +86,10 @@ class PodcastsListViewModel:
 
   // MARK: - State Management
 
-  @ObservationIgnored @PersistedBroadcast("PodcastsList-displayMode")
-  var displayMode: PodcastDisplayMode = .grid
+  var displayMode: UserSettings.PodcastDisplayMode { userSettings.podcastDisplayMode }
 
   func toggleDisplayMode() {
-    displayMode = displayMode == .grid ? .list : .grid
+    userSettings.$podcastDisplayMode.new(displayMode == .grid ? .list : .grid)
   }
 
   enum LoadingState: Equatable {

@@ -33,11 +33,7 @@ import Testing
     let relaunchedDelegate = Container.shared.cacheBackgroundDelegate()
 
     let captured = await LogCapture.withSink { sink in
-      await relaunchedDelegate.urlSession(
-        session,
-        task: task,
-        didCompleteWithError: URLError(.cancelled)
-      )
+      await relaunchedDelegate.failDownload(task, in: session, with: URLError(.cancelled)).value
       return sink.captured()
     }
 

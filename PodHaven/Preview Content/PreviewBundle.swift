@@ -9,7 +9,6 @@ enum AssetFolder: String {
   case OPML
   case iTunesResults
   case FeedRSS
-  case SearchResults
 }
 
 enum ImageFolder: String {

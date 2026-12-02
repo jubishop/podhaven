@@ -444,10 +444,7 @@ struct EmbeddingProcessor: Sendable {
   ) async throws -> [Episode.ID] {
     let queryStart = continuousClockNow()
     let ids = try await recommendationRepo.episodesNeedingEmbeddings(
-      pipelineVersion: EmbeddingPipelineVersion(
-        embeddingRevision: contextualEmbedding.revision,
-        recipeVersion: EmbeddingService.recipeVersion
-      ),
+      pipelineVersion: EmbeddingPipelineVersion(embeddingRevision: contextualEmbedding.revision),
       verifiedBefore: verifiedBefore,
       limit: limit
     )

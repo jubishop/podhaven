@@ -5,7 +5,7 @@ import Foundation
 import SwiftUI
 
 @Observable @MainActor
-class Debouncer<Value: Equatable & Sendable> {
+final class Debouncer<Value: Equatable & Sendable> {
   // MARK: - Dependencies
 
   @ObservationIgnored @DynamicInjected(\.sleeper) private var sleeper
@@ -13,7 +13,6 @@ class Debouncer<Value: Equatable & Sendable> {
   // MARK: - Configuration
 
   @ObservationIgnored var debounceDuration: Duration
-  private let initialValue: Value
   private let onChange: @MainActor (Value) async -> Void
 
   // MARK: - State
@@ -35,30 +34,10 @@ class Debouncer<Value: Equatable & Sendable> {
     debounceDuration: Duration = .zero,
     onChange: @escaping @MainActor (Value) async -> Void
   ) {
-    self.initialValue = initialValue
     self.currentValue = initialValue
     self.debouncedValue = initialValue
     self.debounceDuration = debounceDuration
     self.onChange = onChange
-  }
-
-  // MARK: - Public API
-
-  func reset() {
-    currentValue = initialValue
-    debouncedValue = initialValue
-    debounceAction.cancel()
-  }
-
-  // Cancels an in-flight debounce without discarding the current value, so a
-  // pending fire can't land after the owner tears down.
-  func cancelPending() {
-    debounceAction.cancel()
-  }
-
-  // Commits the visible value for readers without firing onChange.
-  func commitValue() {
-    debouncedValue = currentValue
   }
 
   // MARK: - Private Helpers
@@ -75,23 +54,5 @@ class Debouncer<Value: Equatable & Sendable> {
     guard debouncedValue != value else { return }
     debouncedValue = value
     await onChange(value)
-  }
-}
-
-// MARK: - StringDebouncer
-
-@Observable @MainActor
-final class StringDebouncer: Debouncer<String> {
-  override init(
-    initialValue: String = "",
-    debounceDuration: Duration = .zero,
-    onChange: @escaping @MainActor (String) async -> Void
-  ) {
-    super
-      .init(
-        initialValue: initialValue,
-        debounceDuration: debounceDuration,
-        onChange: onChange
-      )
   }
 }

@@ -120,16 +120,10 @@ actor DownloadManager {
   private let byteLimit: Int
   private let maxConcurrentDownloads: Int
 
-  var remainingDownloads: Int { pendingDownloads.count + activeDownloads.count }
-
   init(session: any DataFetchable, byteLimit: Int, maxConcurrentDownloads: Int = 32) {
     self.session = session
     self.byteLimit = byteLimit
     self.maxConcurrentDownloads = maxConcurrentDownloads
-  }
-
-  func hasURL(_ url: URL) -> Bool {
-    activeDownloads[url] != nil || pendingDownloads[id: url] != nil
   }
 
   func addURL(_ url: URL, validators: HTTPValidators? = nil) -> DownloadTask {
@@ -166,16 +160,6 @@ actor DownloadManager {
     return download
   }
 
-  func cancelDownload(url: URL) async {
-    if let activeDownload = activeDownloads.removeValue(forKey: url) {
-      await activeDownload.cancelFromOwner()
-      startNextDownload()
-    }
-    if let pendingDownload = pendingDownloads.remove(id: url) {
-      await pendingDownload.cancelFromOwner()
-    }
-  }
-
   func cancelAllDownloads() async {
     let activeDownloadTasks = Array(activeDownloads.values)
     let pendingDownloadTasks = Array(pendingDownloads)
@@ -193,8 +177,8 @@ actor DownloadManager {
   // MARK: - Fileprivate Helpers
 
   // Called by DownloadTask when the task was cancelled directly (not via
-  // cancelDownload/cancelAllDownloads). Keep manager state in sync and free
-  // the concurrency slot the cancelled task was holding.
+  // cancelAllDownloads). Keep manager state in sync and free the concurrency
+  // slot the cancelled task was holding.
   fileprivate func handleDirectCancel(_ downloadTask: DownloadTask) {
     let url = downloadTask.url
     if activeDownloads[url] === downloadTask {

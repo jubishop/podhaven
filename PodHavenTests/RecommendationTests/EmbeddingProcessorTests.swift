@@ -657,8 +657,7 @@ class EmbeddingProcessorTests {
     )
     let episode = try #require(episodes.first)
     let initialPipelineVersion = EmbeddingPipelineVersion(
-      embeddingRevision: contextualEmbedding.revision,
-      recipeVersion: EmbeddingService.recipeVersion
+      embeddingRevision: contextualEmbedding.revision
     )
     for _ in 1...3 {
       _ = try await recommendationRepo.updateEmbeddingFailureState(

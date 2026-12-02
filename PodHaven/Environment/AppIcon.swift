@@ -775,16 +775,8 @@ import SwiftUI
     AppIconLabelButton(icon: self, textKey: text, action: action)
   }
 
-  func rawLabelButton(action: @MainActor @escaping () -> Void) -> some View {
-    Button(action: action) { rawLabel }
-  }
-
   func imageButton(action: @MainActor @escaping () -> Void) -> some View {
     AppIconImageButton(icon: self, action: action)
-  }
-
-  func rawImageButton(action: @MainActor @escaping () -> Void) -> some View {
-    Button(action: action) { rawImage }
   }
 }
 
