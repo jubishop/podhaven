@@ -785,11 +785,12 @@ struct PodAVPlayerPlaybackSnapshot {
 
   func removeObservers() {
     stopSilenceObservation()
-    removeItemStatusObserver()
+    itemStatusObserver = nil
     removePeriodicTimeObserver()
-    removeTimeControlStatusObserver()
-    removeRateObserver()
-    removeDidPlayToEndObserver()
+    timeControlStatusObserver = nil
+    rateObserver = nil
+    didPlayToEndTask?.cancel()
+    didPlayToEndTask = nil
   }
 
   private func addItemStatusObserver() {
@@ -920,29 +921,11 @@ struct PodAVPlayerPlaybackSnapshot {
     }
   }
 
-  private func removeItemStatusObserver() {
-    if itemStatusObserver != nil {
-      self.itemStatusObserver = nil
-    }
-  }
-
   func removePeriodicTimeObserver() {
     if let (observer, player) = periodicTimeObservation {
       Self.log.debug("removePeriodicTimeObserver: unregistering observer")
       player.removeTimeObserver(observer)
       periodicTimeObservation = nil
-    }
-  }
-
-  private func removeTimeControlStatusObserver() {
-    if timeControlStatusObserver != nil {
-      self.timeControlStatusObserver = nil
-    }
-  }
-
-  private func removeRateObserver() {
-    if rateObserver != nil {
-      self.rateObserver = nil
     }
   }
 
@@ -969,13 +952,6 @@ struct PodAVPlayerPlaybackSnapshot {
         }
         didPlayToEndContinuation.yield(eventSource)
       }
-    }
-  }
-
-  private func removeDidPlayToEndObserver() {
-    if let didPlayToEndTask {
-      didPlayToEndTask.cancel()
-      self.didPlayToEndTask = nil
     }
   }
 }

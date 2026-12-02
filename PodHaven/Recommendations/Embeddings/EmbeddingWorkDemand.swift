@@ -8,8 +8,7 @@ extension Container {
     Factory(self) {
       EmbeddingWorkDemand(
         pipelineVersion: EmbeddingPipelineVersion(
-          embeddingRevision: self.contextualEmbedding().revision,
-          recipeVersion: EmbeddingService.recipeVersion
+          embeddingRevision: self.contextualEmbedding().revision
         ),
         now: self.dateProvider().now,
         store: self.standardDefaults()
@@ -22,6 +21,11 @@ extension Container {
 struct EmbeddingPipelineVersion: Codable, Equatable, Sendable {
   let embeddingRevision: Int
   let recipeVersion: Int
+
+  init(embeddingRevision: Int, recipeVersion: Int = EmbeddingService.recipeVersion) {
+    self.embeddingRevision = embeddingRevision
+    self.recipeVersion = recipeVersion
+  }
 }
 
 struct EmbeddingWorkDemand: Sendable {

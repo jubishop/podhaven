@@ -66,7 +66,7 @@ where Item.ID: Sendable {
     get { filterDebouncer.debounceDuration }
     set { filterDebouncer.debounceDuration = newValue }
   }
-  @ObservationIgnored private lazy var filterDebouncer = StringDebouncer {
+  @ObservationIgnored private lazy var filterDebouncer = Debouncer(initialValue: "") {
     [weak self] filterText in
     guard let self else { return }
     searchTerms =

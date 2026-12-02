@@ -374,10 +374,7 @@ class EmbeddingRepoTests {
     #expect(EmbeddingService.cleanText(pe.episode.title).isEmpty)
     let embedding = Container.shared.useEmbeddable(ScriptedEmbeddable { _ in [1, 0, 0] })
     await embedding.requestAndLoadAssetsIfNeeded()
-    let pipelineVersion = EmbeddingPipelineVersion(
-      embeddingRevision: embedding.revision,
-      recipeVersion: EmbeddingService.recipeVersion
-    )
+    let pipelineVersion = EmbeddingPipelineVersion(embeddingRevision: embedding.revision)
     for _ in 1...3 {
       _ = try await recommendationRepo.updateEmbeddingFailureState(
         failedEpisodeIDs: [pe.episode.id],

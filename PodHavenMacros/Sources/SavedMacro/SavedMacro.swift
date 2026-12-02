@@ -2,23 +2,8 @@
 
 import Tagged
 
-/// A macro that generates the required boilerplate for a Saved model.
-///
-/// Apply this macro to a struct that should conform to the Saved protocol:
-///
-/// ```swift
-/// @Saved<UnsavedYourType>
-/// struct YourType {
-///   // Other properties and methods
-/// }
-/// ```
-///
-/// This will automatically generate:
-/// - typealias ID = Tagged<Self, Int64>
-/// - let id: ID
-/// - let creationDate: Date
-/// - var unsaved: UnsavedType
-/// - init(id:from:) implementation
+// Generates a Saved model's members from its unsaved type, as in
+// `@Saved<UnsavedYourType> struct YourType { ... }`.
 @attached(
   member,
   names: named(ID),
