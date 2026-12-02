@@ -14,17 +14,13 @@ Each line is a standalone JSON object with these fields:
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `level` | number | `0=trace`, `1=debug`, `2=info`, `3=notice`, `4=warning`, `5=error`, `6=critical` |
-| `levelName` | string | Lowercase name of the log level |
+| `level`, `levelName` | number, string | `0=trace`, `1=debug`, `2=info`, `3=notice`, `4=warning`, `5=error`, `6=critical` |
 | `timestamp` | number | Milliseconds since Unix epoch |
-| `subsystem` | string | High-level module label |
-| `category` | string | More specific logger category |
+| `subsystem`, `category` | string | The logger's name |
 | `message` | string | May decode to multiline text, such as a stack trace or state dump |
 | `metadata` | object or null | Optional string key-value pairs |
 | `source` | string | Target that emitted the entry, such as `PodHaven` or `PodHavenWidget` |
-| `file` | string | Source file path reported by the logger |
-| `function` | string | Swift function name |
-| `line` | number | Source line number |
+| `file`, `function`, `line` | string, string, number | The call site |
 | `sessionID` | string | One UUID per process launch |
 | `version`, `buildNumber`, `gitCommitHash` | string | The build that wrote the entry |
 

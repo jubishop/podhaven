@@ -6,21 +6,21 @@ disable-model-invocation: false
 
 # Analyze Logs
 
-Reconstruct what happened from PodHaven's local logs: the NDJSON file logs and the OS unified log. Sentry's structured logs belong to `analyze-sentry-logs`; `analyze-sentry-issue` and `analyze-sentry-feedback` download event and feedback attachments and hand their paths to this skill's scripts.
+Reconstruct what happened from PodHaven's local logs: the NDJSON file logs and the OS unified log. Sentry's structured logs belong to `analyze-sentry-logs`.
 
 ## The user names the source
 
-Never infer or auto-select a log. Ask which run the user reproduced, such as the Simulator, My Mac, a device export, or a Sentry or feedback attachment, and whether they want the file log, the unified log, or both, and get a concrete file path before analyzing a file. `scripts/locate_logs.py` lists the usual locations to help them find it but chooses none. A path an invoking skill passes, such as a downloaded attachment, counts as the user's. Repeat the path and run context back in your first analysis message.
+Never infer or auto-select a log. Ask which run the user reproduced, such as the Simulator, My Mac, a device export, or a Sentry or feedback attachment, and whether they want the file log, the unified log, or both, and get a concrete file path before analyzing a file. `scripts/locate_logs.py` lists the usual locations to help them find it but chooses none. A path an invoking skill passes, such as an attachment `analyze-sentry-issue` or `analyze-sentry-feedback` downloaded, counts as the user's. Repeat the path and run context back in your first analysis message.
 
 ## NDJSON file logs
 
 All Development runs on one destination, from every worktree, append to one rolling `log.ndjson`, so find the user's launch by its time, build, and commit in `--sessions`. On the Simulator, Settings → Debug → Share Logs saves the file to the Mac's `~/Desktop`.
 
-Analyze with `scripts/log_summary.py "$LOG_PATH"`, whose `--help` gives its scope, filter, and display flags and the time formats they accept, rather than reading a multi-megabyte file into context:
+Analyze with `scripts/log_summary.py "$LOG_PATH"`, guided by its `--help`, rather than reading a multi-megabyte file into context:
 
 1. Start with no filters for the overview, then scope a rolling log to one launch with `--session N`.
 2. Prioritize `error` and `critical`, with relevant warnings; `--call-sites` finds storms that never reach warning level.
-3. Build the timeline with `--around`, which takes a Sentry timestamp as is, or `--after`/`--before`; prefer structural filters, such as `--subsystem`, `--category`, `--file`, and `--function`, to `--match`, and use `rg` on the raw file for line-level detail.
+3. Build the timeline with `--around` or `--after`/`--before`; prefer structural filters, such as `--subsystem`, `--category`, `--file`, and `--function`, to `--match`, and use `rg` on the raw file for line-level detail.
 4. Analyze app and widget logs separately, then compare them with `--compare-other`.
 5. Resolve a MetricKit diagnostic's call stack with `scripts/symbolicate_metrickit.py`.
 
