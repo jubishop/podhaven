@@ -165,12 +165,6 @@ class SecondMacTests(TestAllFixture):
         except OSError:
             pass
 
-    def started_tests(self, process):
-        for line in process.stdout:
-            if line.startswith("Running xcodebuild;"):
-                return
-        self.fail("The run never started its My Mac tests:\n" + process.stderr.read())
-
     def queue(self):
         return sorted((self.base / "home/.cache/podhaven/validation-queue").iterdir())
 
@@ -190,7 +184,7 @@ class SecondMacTests(TestAllFixture):
         shutil.copytree(self.repo, other, symlinks=True)
         gate, writer = self.hold("remote-gate")
         remote = self.start_all(other, TEST_REMOTE_HOLD_FIFO=str(gate))
-        self.started_tests(remote)
+        self.wait_for_hold(remote, gate)
         return remote, writer
 
     def finish_second_mac(self, remote, writer):
@@ -258,7 +252,7 @@ class SecondMacTests(TestAllFixture):
         shutil.copytree(self.repo, other, symlinks=True)
         gate, writer = self.hold("remote-gate")
         first = self.start_all(self.repo, TEST_REMOTE_HOLD_FIFO=str(gate))
-        self.started_tests(first)
+        self.wait_for_hold(first, gate)
         second = self.start_all(other)
         output, errors = hang_guard.finish(second)
         self.assertEqual(second.returncode, 0, output + errors)
@@ -280,7 +274,7 @@ class SecondMacTests(TestAllFixture):
                 shutil.rmtree(self.repo / ".cache", ignore_errors=True)
                 gate, writer = self.hold(f"gate-{remote_first}")
                 remote = self.start_all(other, TEST_REMOTE_HOLD_FIFO=str(gate))
-                self.started_tests(remote)
+                self.wait_for_hold(remote, gate)
                 focused = self.hold_focused_run()
                 waiter = self.start_all(self.repo)
                 self.assertRegex(waiter.stderr.readline(),
@@ -582,7 +576,7 @@ class SecondMacTests(TestAllFixture):
     def test_a_run_there_whose_connection_ends_stops_and_frees_the_lane(self):
         gate, _ = self.hold("remote-gate")
         run = self.start_all(self.repo, TEST_REMOTE_HOLD_FIFO=str(gate))
-        self.started_tests(run)
+        self.wait_for_hold(run, gate)
         self.assertFalse(self.lane_free())
         # Only this Mac's side ends, as when its client loses the connection.
         os.kill(run.pid, 9)
@@ -608,7 +602,7 @@ class SecondMacTests(TestAllFixture):
         self.commit("Beat often")
         gate, writer = self.hold("remote-gate")
         run = self.start_all(self.repo, TEST_REMOTE_HOLD_FIFO=str(gate))
-        self.started_tests(run)
+        self.wait_for_hold(run, gate)
         time.sleep(3)
         self.close_hold(writer)
         output, errors = hang_guard.finish(run)

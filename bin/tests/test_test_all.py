@@ -1,6 +1,7 @@
 """Exercise the local test gate with isolated repositories and fake platform tools."""
 
 from datetime import datetime
+import errno
 import hashlib
 import json
 import os
@@ -424,6 +425,23 @@ class TestAllFixture(unittest.TestCase):
     def start_all(self, repo, **env):
         return self.start([sys.executable, "-B", str(repo / "bin/test-all")], **env)
 
+    def wait_for_hold(self, process, gate):
+        """Return once the run's fake xcodebuild reads gate, the FIFO its TEST_HOLD_FIFO names, where it keeps the run's
+        My Mac test lock or second Mac's lane until the FIFO's writer closes; fail with the run's output if it ends first.
+
+        The run prints its xcodebuild line before its fake reaches gate, and a run that ends in between frees what it
+        held. A writer opens a FIFO without waiting only while a reader has it open."""
+        while process.poll() is None:
+            try:
+                os.close(os.open(gate, os.O_WRONLY | os.O_NONBLOCK))
+                return
+            except OSError as error:
+                if error.errno != errno.ENXIO:
+                    raise
+            time.sleep(0.01)
+        output, errors = hang_guard.finish(process)
+        self.fail(f"The run ended with exit status {process.returncode} before it held at {gate}:\n{output}{errors}")
+
     def hold_focused_run(self, **env):
         """Start a focused run that holds a validation slot and the My Mac test lock until its input closes."""
         focused = self.start([sys.executable, "-B", str(ROOT / "bin/with-my-mac-lock"), *FOCUSED], **env)
@@ -549,11 +567,7 @@ class TestAllTests(TestAllFixture):
         watchdog.start()
         self.addCleanup(watchdog.cancel)
         first = start(self.repo, TEST_HOLD_FIFO=str(gate))
-        for line in first.stdout:
-            if line.startswith("Running xcodebuild;"):
-                break
-        else:
-            self.fail("The first run never started its My Mac tests:\n" + first.stderr.read())
+        self.wait_for_hold(first, gate)
         second = start(other)
         waiting = second.stderr.readline()
         self.assertIn("Waiting for the My Mac test lock", waiting)
