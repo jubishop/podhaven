@@ -107,7 +107,12 @@ elif name == 'xcodebuild':
     table = subprocess.check_output(['ps', '-A', '-ww', '-o', 'pid=,command='], text=True).splitlines()
     awake = [line.split(None, 1)[0] for line in table if line.endswith(f'/caffeinate -d -u -w {os.getppid()}')]
     if len(awake) != 1:
-        sys.exit(f'xcodebuild test ran under {len(awake)} display assertions for its run, not 1')
+        table = subprocess.check_output(['ps', '-A', '-ww', '-o', 'pid=,ppid=,stat=,command='], text=True)
+        started = [line for line in table.splitlines() if line.split()[1] == str(os.getppid())]
+        log = base / 'caffeinate.log'
+        sys.exit(f'xcodebuild test ran under {len(awake)} display assertions for its run, not 1\n'
+                 f'Processes bin/test-all {os.getppid()} started:\n' + '\n'.join(started) + '\n'
+                 'Stand-in caffeinate log:\n' + (log.read_text() if log.exists() else '(none)\n'))
     with (base / 'display-assertions').open('a') as stream:
         stream.write(f'{os.getppid()} {awake[0]}\n')
     assert not os.environ.get('SDKROOT'), 'Xcode must choose the SDK for its destination'
@@ -376,7 +381,7 @@ class TestAllFixture(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"#!{sys.executable}\n" + FAKE)
             path.chmod(0o755)
-        fake_caffeinate.install(self.commands)
+        fake_caffeinate.install(self.commands, self.base / "caffeinate.log")
         (self.repo / "bin/tests").mkdir()
         (self.repo / "bin/tests/probe.sh").write_text(
             '#!/bin/bash\nprintf shell > "$TEST_ALL_FIXTURE/shell-ran"\n')

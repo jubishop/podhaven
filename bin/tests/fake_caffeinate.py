@@ -1,28 +1,46 @@
 """Stand in for caffeinate, so tests that take the My Mac test lock never wake or hold the real display.
 
 Like caffeinate -w, the stand-in holds until the process it waits on exits or it is terminated, and it creates
-no assertion. While it holds, the process table shows it with the arguments it was given."""
+no assertion. While it holds, the process table shows it with the arguments it was given. Installed with a log, it
+records there when it starts and why it ends, so a test that finds no stand-in can say what became of it."""
 
 from pathlib import Path
 import subprocess
 import sys
 
 SCRIPT = r'''
-import select, sys
+import os, select, signal, sys, time
 args = sys.argv[1:]
+watched = int(args[args.index('-w') + 1])
+
+
+def record(event):
+    if LOG:
+        with open(LOG, 'a') as stream:
+            stream.write(f'{time.time():.3f} stand-in {os.getpid()} for {watched}: {event}\n')
+
+
+def end(number, frame):
+    record(f'ended by signal {number}')
+    sys.exit(1)
+
+
+record('started')
+for number in (signal.SIGHUP, signal.SIGTERM):
+    signal.signal(number, end)
 queue = select.kqueue()
 try:
-    queue.control([select.kevent(int(args[args.index('-w') + 1]), select.KQ_FILTER_PROC, select.KQ_EV_ADD,
-                                 select.KQ_NOTE_EXIT)], 1)
+    events = queue.control([select.kevent(watched, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 1)
+    record(f'ended after {events}')
 except ProcessLookupError:
-    pass
+    record('ended: no such process')
 '''
 
 
-def install(directory):
-    """Put the stand-in in directory, which a test puts ahead of the service guard on PATH."""
+def install(directory, log=None):
+    """Put the stand-in in directory, which a test puts ahead of the service guard on PATH, logging to log if given."""
     path = Path(directory) / "caffeinate"
-    path.write_text(f"#!{sys.executable}\n{SCRIPT}")
+    path.write_text(f"#!{sys.executable}\nLOG = {str(log) if log else None!r}\n{SCRIPT}")
     path.chmod(0o755)
 
 
