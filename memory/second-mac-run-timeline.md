@@ -9,9 +9,10 @@ type: "reference"
 When a run on the [second Mac](../docs/development-workflow.md#second-mac)
 leaves no evidence, as a tooling test's fake lane whose temporary folder is
 gone, the host's unified log still dates each lane run. Run
-`log show --style compact --start '<date> HH:MM:SS' --end '<date> HH:MM:SS'`
-on the host; it took whole seconds, not milliseconds. On macOS 27, on
-2026-12-01, these lines marked a run:
+`/usr/bin/log show --style compact --start '<date> HH:MM:SS' --end '<date> HH:MM:SS'`
+on the host, by full path, since over SSH its zsh runs its own `log` builtin
+instead. `--start` and `--end` refuse fractions of a second, though the lines
+show milliseconds. On macOS 27, on 2026-12-01, these lines marked a run:
 
 - `kernel` `running binary "zsh"`: each SSH command's session. A run makes
   three, for its probe, its push's `git-receive-pack`, and its `lockf`
