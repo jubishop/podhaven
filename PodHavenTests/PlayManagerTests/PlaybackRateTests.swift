@@ -262,7 +262,10 @@ import Testing
     #expect(sharedState.playRate == 1.5)
   }
 
-  @Test("a failed restore shows its default rate after a replacement load fails")
+  @Test(
+    "a failed restore shows its default rate after a replacement load fails",
+    .timeLimit(.minutes(5))
+  )
   func failedRestoreShowsItsDefaultRateAfterFailedReplacement() async throws {
     userSettings.$defaultPlaybackRate.new(1.5)
     let (restored, replacement) = try await Create.twoPodcastEpisodes(
@@ -292,14 +295,15 @@ import Testing
     await episodeAssetLoader.clearCustomHandler(for: restored.episode)
     await playManager.play()
 
+    try await PlayHelpers.awaitStatus(.playing)
     try await PlayHelpers.waitForOnDeck(restored)
-    try await PlayHelpers.waitFor(.playing)
     #expect(avPlayer.rate == 1.5)
     #expect(sharedState.playRate == 1.5)
   }
 
   @Test(
     "a recovery reload applies the rate picked while it waits",
+    .timeLimit(.minutes(5)),
     arguments: [OnDeckRecoveryState.Cause.failedRestore, .mediaServicesReset]
   )
   func recoveryReloadAppliesRatePickedWhileWaiting(cause: OnDeckRecoveryState.Cause)
@@ -314,8 +318,8 @@ import Testing
     await playManager.setRate(1.75)
     await playManager.play()
 
+    try await PlayHelpers.awaitStatus(.playing)
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
-    try await PlayHelpers.waitFor(.playing)
     #expect(avPlayer.rate == 1.75)
     #expect(sharedState.playRate == 1.75)
   }
