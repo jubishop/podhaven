@@ -25,4 +25,14 @@ struct LongLivedTasksTests {
 
     try await cancelled.wait()
   }
+
+  @Test("a task that finished before the long-lived tasks are released isn't held until then")
+  func finishedTasksAreNotHeld() async {
+    let task = Container.shared.longLivedTasks().run {}
+    await task.value
+
+    Container.shared.longLivedTasks.reset(.scope)
+
+    #expect(!task.isCancelled)
+  }
 }

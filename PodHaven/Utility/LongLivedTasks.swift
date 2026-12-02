@@ -8,29 +8,46 @@ extension Container {
   }
 }
 
-// Owns tasks that run until something cancels them, such as loops over streams that never
-// finish, and cancels those still running when its container releases it. Resolve it where a task
+// Owns tasks that can outlive what starts them, such as loops over streams that never finish, and
+// cancels those still running when its container releases it. Resolve it where a task
 // starts rather than storing it, so the container stays its only owner.
 final class LongLivedTasks: Sendable {
-  private let tasks = ThreadSafe<[Task<Void, Never>]>([])
+  // Each task holds its registration as a task-local value, which the runtime releases once the
+  // task, and any task it starts outside `run`, has finished; the release drops the task's handle.
+  private final class Registration: Sendable {
+    @TaskLocal static var current: Registration?
+
+    weak let owner: LongLivedTasks?
+
+    init(owner: LongLivedTasks) {
+      self.owner = owner
+    }
+
+    deinit {
+      let id = ObjectIdentifier(self)
+      owner?.tasks { $0[id] = nil }
+    }
+  }
+
+  private let tasks = ThreadSafe<[ObjectIdentifier: Task<Void, Never>]>([:])
 
   fileprivate init() {}
 
   deinit {
-    for task in tasks() { task.cancel() }
+    for task in tasks().values { task.cancel() }
   }
 
-  // A caller that keeps the task to replace it later cancels it first, so dropping cancelled
-  // tasks here keeps a replaced task from staying in this list.
   @discardableResult
   func run(
     priority: TaskPriority? = nil,
     operation: @Sendable @escaping @isolated(any) () async -> Void
   ) -> Task<Void, Never> {
-    let task = Task(priority: priority, operation: operation)
-    tasks { tasks in
-      tasks.removeAll { $0.isCancelled }
-      tasks.append(task)
+    let registration = Registration(owner: self)
+    let task = Registration.$current.withValue(registration) {
+      Task(priority: priority, operation: operation)
+    }
+    withExtendedLifetime(registration) {
+      tasks { $0[ObjectIdentifier(registration)] = task }
     }
     return task
   }
