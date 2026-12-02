@@ -67,6 +67,13 @@ struct UserSettings: Sendable {
   }
   @PersistedBroadcast("nextTrackBehavior") var nextTrackBehavior: NextTrackBehavior = .skipInterval
 
+  enum PodcastDisplayMode: String, Codable, DefaultsStorable {
+    case grid
+    case list
+  }
+  @PersistedBroadcast("PodcastsList-displayMode")
+  var podcastDisplayMode: PodcastDisplayMode = .grid
+
   // What the remote Command Center "like" feedback button does to the on-deck
   // episode. `.addTag` carries the tag it assigns; a tag deleted after being
   // chosen is treated as no action until the user picks another.
