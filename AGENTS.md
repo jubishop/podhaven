@@ -84,7 +84,7 @@ take precedence over this block and the foundation pages wherever they differ.
 - Every functional change requires [a regression test that fails before implementation and passes after](docs/foundation/engineering-policy.md#test-driven-development).
 - Always pass `-hideShellScriptEnvironment` to `xcodebuild`; the shared scheme pre-action otherwise prints inherited environment values into raw logs.
 - Use suite/class-level test filters; method filters can look green while running zero tests.
-- Async tests use `Wait.until`, `Wait.forValue`, polling helpers, `AsyncStream` continuations, or `withObservationTracking`; never `Task.sleep` or thread blockers (`DispatchSemaphore`, `RunLoop.run`, `Thread.sleep`, `NSCondition.wait()`). Use `sleeper.sleep` only to advance production sleeps.
+- New test waits await their event, such as `PlayHelpers.awaitStatus`, a `Broadcast` stream, `withObservationTracking`, or an `AsyncLatch` or `CallHold` a fake opens, in a suite with a `.timeLimit`; a `Wait.until` or `Wait.forValue` poll budget can run out on a loaded host. Never `Task.sleep` or thread blockers (`DispatchSemaphore`, `RunLoop.run`, `Thread.sleep`, `NSCondition.wait()`). Use `sleeper.sleep` only to advance production sleeps.
 - Application tests belong in `PodHavenTests`; macro tests belong in `PodHavenMacros/Tests`; repository tooling tests belong in `bin/tests`.
 - Migration tests use raw SQL and `Container.shared.standardDefaults()` only; no model types, `Create`, or drifting constructs.
 - Test observable behavior, not internals. Do not expose `private` methods, add test-only injection/accessors, or keep production API with only test callers. Delete all test-only surfaces.
