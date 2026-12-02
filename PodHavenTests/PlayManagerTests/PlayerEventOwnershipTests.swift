@@ -111,7 +111,7 @@ import Testing
     try await playManager.load(retiredEpisode)
     let retiredObservation = try #require(avPlayer.statusObservations.last)
     try await playManager.load(replacementEpisode)
-    retiredObservation.handler(.playing)
+    retiredObservation.handler(.playing, nil)
 
     let observedStatuses = ThreadSafe<[PlaybackStatus]>([])
     let waitingObserved = AsyncSemaphore(value: 0)

@@ -25,9 +25,9 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     let block: @Sendable (CMTime) -> Void
   }
 
-  struct ObservationHandler<T>: Sendable {
+  struct ObservationHandler<Handler: Sendable>: Sendable {
     weak var observation: NSKeyValueObservation?
-    let handler: @Sendable (T) -> Void
+    let handler: Handler
   }
 
   // MARK: - State Management
@@ -61,8 +61,9 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     boundaryObservers[id] = block
     return id
   }
-  var rateObservations: [ObservationHandler<Float>] = []
-  var statusObservations: [ObservationHandler<AVPlayer.TimeControlStatus>] = []
+  var rateObservations: [ObservationHandler<@Sendable (Float) -> Void>] = []
+  typealias StatusHandler = @Sendable (AVPlayer.TimeControlStatus, AVPlayer.WaitingReason?) -> Void
+  var statusObservations: [ObservationHandler<StatusHandler>] = []
   var timeObservers: [UUID: TimeObserver] = [:]
   var currentTimeValue: CMTime = .zero {
     didSet {
@@ -231,20 +232,20 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
         guard observationHandler.observation != nil else { return nil }
 
         Self.log.debug("Calling active timeControlStatus handler with: \(timeControlStatus)")
-        observationHandler.handler(timeControlStatus)
+        observationHandler.handler(timeControlStatus, reasonForWaitingToPlay)
         return observationHandler
       }
     }
   }
   func observeTimeControlStatus(
     options: NSKeyValueObservingOptions,
-    changeHandler: @escaping @Sendable (AVPlayer.TimeControlStatus) -> Void
+    changeHandler: @escaping StatusHandler
   ) -> NSKeyValueObservation {
     let observation = NSObject().observe(\.description, options: []) { _, _ in }
     statusObservations.append(ObservationHandler(observation: observation, handler: changeHandler))
 
     if options.contains(.initial) {
-      changeHandler(timeControlStatus)
+      changeHandler(timeControlStatus, reasonForWaitingToPlay)
     }
 
     return observation

@@ -62,6 +62,31 @@ import Testing
     }
   }
 
+  @Test(
+    "a pause before the recovery handles buffer evaluation still schedules the retry",
+    arguments: [false, true]
+  )
+  func pauseBeforeWaitingIsHandledRecovers(hasRecentRouteChange: Bool) async throws {
+    try await LogCapture.withSink { sink in
+      try await startWidgetPlayback(cached: true)
+      if hasRecentRouteChange { try await sendRouteChangeAndWaitForConsumption(sink) }
+      // With no suspension between them, both statuses reach the stream before
+      // the recovery handles the first.
+      avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
+      avPlayer.pause()
+      try await PlayHelpers.waitFor(.paused)
+      try await sleeper.waitForSleepRequests(for: .seconds(1))
+      await sleeper.advanceTime(by: .seconds(1))
+
+      try await PlayHelpers.waitFor(.playing)
+      try await waitForWidgetStatus(.playing)
+      #expect(avPlayer.playCallCount == 2)
+      #expect(
+        sink.captured().count { $0.message.contains("event=widgetRouteRecoveryAttempt") } == 1
+      )
+    }
+  }
+
   @Test("progress before the waiting deadline cancels route recovery", arguments: [false, true])
   func progressBeforeWaitingDeadlineCancelsRecovery(hasRecentRouteChange: Bool) async throws {
     try await LogCapture.withSink { sink in
@@ -101,10 +126,10 @@ import Testing
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
       try await PlayHelpers.waitFor(.waiting)
       try await waitForWidgetStatus(.waiting)
-      try await sleeper.waitForSleepRequests(for: .seconds(1))
 
       avPlayer.pause()
       try await PlayHelpers.waitFor(.paused)
+      try await sleeper.waitForSleepRequests(for: .seconds(1))
       await sleeper.advanceTime(by: .seconds(1))
 
       try await PlayHelpers.waitFor(.playing)
@@ -173,9 +198,9 @@ import Testing
       try await sendRouteChangeAndWaitForConsumption(sink)
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
       try await PlayHelpers.waitFor(.waiting)
-      try await sleeper.waitForSleepRequests(for: .seconds(1))
       avPlayer.pause()
       try await PlayHelpers.waitFor(.paused)
+      try await sleeper.waitForSleepRequests(for: .seconds(1))
 
       await sleeper.advanceTime(by: .milliseconds(500))
       Container.shared.fakeDate()
@@ -483,9 +508,9 @@ import Testing
       if hasRecentRouteChange { try await sendRouteChangeAndWaitForConsumption(sink) }
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
       try await PlayHelpers.waitFor(.waiting)
-      try await sleeper.waitForSleepRequests(for: .seconds(1))
       avPlayer.pause()
       try await PlayHelpers.waitFor(.paused)
+      try await sleeper.waitForSleepRequests(for: .seconds(1))
 
       await sleeper.advanceTime(by: .seconds(1))
       try await PlayHelpers.waitFor(.waiting)
@@ -529,9 +554,9 @@ import Testing
       try await sendRouteChangeAndWaitForConsumption(sink)
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
       try await PlayHelpers.waitFor(.waiting)
-      try await sleeper.waitForSleepRequests(for: .seconds(1))
       avPlayer.pause()
       try await PlayHelpers.waitFor(.paused)
+      try await sleeper.waitForSleepRequests(for: .seconds(1))
 
       await sleeper.advanceTime(by: .seconds(1))
       try await PlayHelpers.waitFor(.playing)
