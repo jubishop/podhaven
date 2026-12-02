@@ -761,29 +761,16 @@ import Testing
       { @MainActor in "Expected the episode observation to be live" }
     )
 
-    let selects = ThreadSafe<[String]>([])
-    try await appDB.unsafeTestDB.write { db in
-      db.trace { event in
-        guard case .statement(let statement) = event, statement.sql.hasPrefix("SELECT")
-        else { return }
-        selects { $0.append(statement.sql) }
-      }
-    }
-    try await repo.updateRating(podcastEpisode.id, rating: .liked)
-    try await Wait.until(
-      { @MainActor in viewModel.episode.rating == .liked },
-      { @MainActor in "Expected the episode observation to deliver the rating change" }
-    )
-    let selectedColumns = try await appDB.unsafeTestDB.write { db in
-      db.trace(options: [])
-      return try selects().map { try db.makeStatement(sql: $0).columnNames }
+    let (_, selects) = try await SelectTrace.during {
+      try await repo.updateRating(podcastEpisode.id, rating: .liked)
+      try await Wait.until(
+        { @MainActor in viewModel.episode.rating == .liked },
+        { @MainActor in "Expected the episode observation to deliver the rating change" }
+      )
     }
 
-    #expect(selects().contains { $0.contains("\"episode\"") }, "\(selects())")
-    #expect(
-      selectedColumns.allSatisfy { !$0.contains(Episode.Columns.transcript.name) },
-      "\(selects())"
-    )
+    #expect(selects.readsEpisodes, "\(selects.sql)")
+    #expect(!selects.selectsTranscript, "\(selects.sql)")
   }
 
   @Test("detail text defaults to description and switches to transcript")

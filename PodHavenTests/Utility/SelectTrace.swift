@@ -2,11 +2,14 @@
 
 import FactoryKit
 import GRDB
+import Testing
 
 @testable import PodHaven
 
 // Records the test database's SELECTs while an operation runs, with each
 // statement's result columns, so tests can assert which columns a read fetched.
+// A trace sees only its own connection, so this needs the default queue: a pool
+// serves reads from reader connections it can't see.
 enum SelectTrace {
   struct Selects {
     let sql: [String]
@@ -19,7 +22,10 @@ enum SelectTrace {
   }
 
   static func during<T>(_ body: () async throws -> T) async throws -> (T, Selects) {
-    let database = Container.shared.appDB().unsafeTestDB
+    let database = try #require(
+      Container.shared.appDB().unsafeTestDB as? DatabaseQueue,
+      "SelectTrace needs the default DatabaseQueue; a pool's reader connections go untraced"
+    )
     let sql = ThreadSafe<[String]>([])
     try await database.write { db in
       db.trace { event in

@@ -369,8 +369,12 @@ which `xcodebuild` passes to the test host as `PODHAVEN_TEST_DATABASE`, and
 the test container then opens each test's database with `AppDB.onDisk(at:)`
 under `TestFiles.uniqueURL()`. Set that variable before the
 [suite command](../README.md#run-a-specific-test-suite) to run a focused suite
-on a pool. A run fails before its first phase when a pattern matches no file or
-suite, or when it can't read the name of each top-level `@Suite` in a file.
+on a pool. A test that uses `SelectTrace` fails at once on a pool: a trace
+sees only the connection it is installed on, and a pool serves reads from its
+reader connections, which only a hook in production's pool configuration
+could trace (jubishop/podhaven#1205). A run fails before its first phase when
+a pattern matches no file or suite, or when it can't read the name of each
+top-level `@Suite` in a file.
 Running every test on a pool, only the `Observatory` suites, or none was
 rejected, as were a Swift Testing scope trait, which runs each test once, and
 a database-kind argument on every test (jubishop/podhaven#930).
