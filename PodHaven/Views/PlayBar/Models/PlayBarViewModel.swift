@@ -18,7 +18,6 @@ enum UndoSeekDirection {
   @ObservationIgnored @DynamicInjected(\.alert) private var alert
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory
   @ObservationIgnored @DynamicInjected(\.playManager) private var playManager
-  @ObservationIgnored @DynamicInjected(\.queue) private var queue
   @ObservationIgnored @DynamicInjected(\.repo) private var repo
   @ObservationIgnored @DynamicInjected(\.sharedState) private var sharedState
   @ObservationIgnored @DynamicInjected(\.sleeper) private var sleeper
@@ -44,7 +43,6 @@ enum UndoSeekDirection {
   var isLoading: Bool { withDependencies { sharedState.playbackStatus.loading } }
   var isPlaying: Bool { withDependencies { sharedState.playbackStatus.playing } }
   var isStopped: Bool { withDependencies { sharedState.playbackStatus.stopped } }
-  var isWaiting: Bool { withDependencies { sharedState.playbackStatus.waiting } }
 
   var undoSeekDirection: UndoSeekDirection?
   @ObservationIgnored private var undoCandidate: (episodeID: Episode.ID, time: Double)?

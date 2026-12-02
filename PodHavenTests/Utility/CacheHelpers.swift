@@ -207,6 +207,7 @@ enum CacheHelpers {
 
   // MARK: - Background Download Simulation
 
+  // Returns where the delegate staged the downloaded file.
   @discardableResult
   static func simulateBackgroundFinish(
     _ taskID: URLSessionDownloadTask.ID,
@@ -220,7 +221,7 @@ enum CacheHelpers {
       didFinishDownloadingTo: fileURL
     )
 
-    return fileURL
+    return try #require(fileManager.destination(ofMovedItem: fileURL))
   }
 
   static func simulateBackgroundFailure(

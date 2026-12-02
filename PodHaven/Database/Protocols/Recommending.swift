@@ -10,8 +10,6 @@ protocol Recommending: Sendable {
 
   // MARK: - Recommendation Readers
 
-  func allRatedEpisodes() async throws -> [SignalEpisode]
-  func allUnratedListenedEpisodes() async throws -> [PartialSignal]
   func allCandidateEpisodes() async throws -> [CandidateEpisode]
   func candidateEpisodes(for episodeIDs: [Episode.ID]) async throws -> [CandidateEpisode]
   func allScoringContextInputs(embeddingRevision: Int) async throws -> ScoringContextInputs
@@ -36,7 +34,6 @@ protocol Recommending: Sendable {
 
   // MARK: - Embedding Readers
 
-  func hasEmbeddings() async throws -> Bool
   func embedding(for episodeID: Episode.ID) async throws -> EpisodeEmbedding?
   func embeddings(for episodeIDs: [Episode.ID]) async throws
     -> IdentifiedArray<Episode.ID, EpisodeEmbedding>

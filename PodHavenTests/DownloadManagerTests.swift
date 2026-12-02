@@ -265,18 +265,23 @@ struct DownloadManagerTests {
     #expect(url1Task.id == url1TaskRefetched.id)
   }
 
-  @Test("that hasURL returns accurately")
-  func hasURLReturnsAccurately() async throws {
+  @Test("that re-adding a finished download's URL downloads it again")
+  func reAddingFinishedURLDownloadsAgain() async throws {
     let downloadManager = DownloadManager(session: session, byteLimit: .max)
 
     let url = URL.valid()
-    let asyncSemaphore = await session.waitRespond(to: url)
     let downloadTask = await downloadManager.addURL(url)
-    #expect(await downloadManager.hasURL(url))
-
-    asyncSemaphore.signal()
     _ = try await downloadTask.downloadFinished()
-    #expect(!(await downloadManager.hasURL(url)))
+
+    // The manager lets go of a finished task only once its download unwinds.
+    try await Wait.until(
+      { await downloadManager.addURL(url) !== downloadTask },
+      { "Expected re-adding \(url) to return a new task" }
+    )
+    try await Wait.until(
+      { await session.requests.filter { $0 == url }.count == 2 },
+      { "Expected a second request for \(url), got \(await session.requests)" }
+    )
   }
 
   @Test("that as long as a task exists the Manager won't deallocate")
@@ -472,8 +477,8 @@ struct DownloadManagerTests {
 
   // MARK: - Direct DownloadTask.cancel() Tests
 
-  @Test("that direct DownloadTask.cancel() removes a pending task from manager state")
-  func directCancelOfPendingRemovesFromManager() async throws {
+  @Test("that direct DownloadTask.cancel() of a pending task lets its URL be added afresh")
+  func directCancelOfPendingLetsURLBeAddedAfresh() async throws {
     let downloadManager = DownloadManager(
       session: session,
       byteLimit: .max,
@@ -486,11 +491,8 @@ struct DownloadManagerTests {
 
     let pendingURL = URL.valid()
     let pendingTask = await downloadManager.addURL(pendingURL)
-    #expect(await downloadManager.hasURL(pendingURL))
 
     await pendingTask.cancel()
-
-    #expect(!(await downloadManager.hasURL(pendingURL)))
 
     // Subsequent addURL for the same URL must return a fresh, non-finished task,
     // not the already-cancelled wrapper.
@@ -514,11 +516,8 @@ struct DownloadManagerTests {
 
     let nextURL = URL.valid()
     let nextTask = await downloadManager.addURL(nextURL)
-    #expect(await downloadManager.hasURL(nextURL))
 
     await activeTask.cancel()
-
-    #expect(!(await downloadManager.hasURL(activeURL)))
 
     // Bounded wait so the test fails fast against the unfixed code path
     // where the pending task would otherwise wait on a never-started fetch.
@@ -621,78 +620,6 @@ struct DownloadManagerTests {
     }
   }
 
-  // MARK: - DownloadManager.cancelDownload(url:) Tests
-
-  @Test("that cancelDownload(url:) removes a pending task from manager state")
-  func cancelDownloadOfPendingRemovesFromManager() async throws {
-    let downloadManager = DownloadManager(
-      session: session,
-      byteLimit: .max,
-      maxConcurrentDownloads: 1
-    )
-
-    let blockingURL = URL.valid()
-    _ = await session.waitRespond(to: blockingURL)
-    _ = await downloadManager.addURL(blockingURL)
-
-    let pendingURL = URL.valid()
-    let pendingTask = await downloadManager.addURL(pendingURL)
-    #expect(await downloadManager.hasURL(pendingURL))
-
-    await downloadManager.cancelDownload(url: pendingURL)
-
-    #expect(!(await downloadManager.hasURL(pendingURL)))
-    await #expect(throws: CancellationError.self) {
-      try await pendingTask.downloadFinished()
-    }
-  }
-
-  @Test("that cancelDownload(url:) on an active task frees its concurrency slot")
-  func cancelDownloadOfActiveFreesSlot() async throws {
-    let downloadManager = DownloadManager(
-      session: session,
-      byteLimit: .max,
-      maxConcurrentDownloads: 1
-    )
-
-    let activeURL = URL.valid()
-    _ = await session.waitRespond(to: activeURL)
-    let activeTask = await downloadManager.addURL(activeURL)
-    try await activeTask.downloadBegan()
-
-    let nextURL = URL.valid()
-    let nextTask = await downloadManager.addURL(nextURL)
-
-    await downloadManager.cancelDownload(url: activeURL)
-
-    #expect(!(await downloadManager.hasURL(activeURL)))
-    let nextData = try await nextTask.downloadFinished()
-    #expect(nextData == DownloadData(url: nextURL))
-    await #expect(throws: CancellationError.self) {
-      try await activeTask.downloadFinished()
-    }
-  }
-
-  @Test("that cancelDownload(url:) cancels the underlying URLSession fetch")
-  func cancelDownloadCancelsUnderlyingFetch() async throws {
-    let downloadManager = DownloadManager(session: session, byteLimit: .max)
-
-    let url = URL.valid()
-    _ = await session.waitRespond(to: url)
-    let task = await downloadManager.addURL(url)
-    try await task.downloadBegan()
-
-    await downloadManager.cancelDownload(url: url)
-
-    await #expect(throws: CancellationError.self) {
-      try await task.downloadFinished()
-    }
-    try await Wait.until(
-      { await session.cancelledRequests.contains(url) },
-      { "Expected \(url) in cancelledRequests, got \(await session.cancelledRequests)" }
-    )
-  }
-
   @Test("that cancelAllDownloads() cancels all in-flight URLSession fetches")
   func cancelAllDownloadsCancelsUnderlyingFetches() async throws {
     let downloadManager = DownloadManager(
@@ -752,7 +679,6 @@ struct DownloadManagerTests {
 
     let pendingURL = URL.valid()
     let pendingTask = await downloadManager.addURL(pendingURL)
-    #expect(await downloadManager.hasURL(pendingURL))
     #expect(!(await session.requests.contains(pendingURL)))
 
     let cancellationTask = Task(priority: .background) {
@@ -768,10 +694,6 @@ struct DownloadManagerTests {
     await #expect(throws: CancellationError.self) {
       try await pendingTask.downloadFinished()
     }
-    for activeURL in activeURLs {
-      #expect(!(await downloadManager.hasURL(activeURL)))
-    }
-    #expect(!(await downloadManager.hasURL(pendingURL)))
     #expect(!(await session.requests.contains(pendingURL)))
   }
 

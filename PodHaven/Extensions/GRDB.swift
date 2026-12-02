@@ -4,12 +4,6 @@ import Foundation
 import GRDB
 import IdentifiedCollections
 
-extension DerivableRequest {
-  func shuffled() -> Self {
-    order(sql: "RANDOM()")
-  }
-}
-
 extension TableRecord where Self: Identifiable {
   static func withID(_ id: ID) -> QueryInterfaceRequest<Self>
   where Self.ID: DatabaseValueConvertible {

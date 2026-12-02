@@ -30,7 +30,7 @@ Users have no intelligent help choosing which episode to listen to next from the
 - `VectorStorable` protocol for DRY vector serialization across `EpisodeEmbedding` and `PodcastEmbedding`. Protocol requires `dimension` and asserts `dimension * 4 == vector.count` on read.
 - `VectorMath` uses Accelerate `vDSP` (dot, multiply, add, sumOfSquares, divide) — cheap win since it's called per-candidate in the ranker.
 - `Episode.hasSignal` and `Episode.candidate` SQL expressions defined once on `Episode` and reused across the signal/candidate fetches and `episodesNeedingEmbeddings`. (`Episode.hasSignal` is now `rated || (playbackCoverage IS NOT NULL)` — see "In progress." `episodesNeedingEmbeddings` no longer applies the `hasSignal || candidate` filter and embeds every episode ordered by `pubDate.desc` — see "Embed every episode".)
-- Repo naming follows project conventions: `podcast(_)`, `embedding(for:)`, `embeddings(for:)`, `insertEmbedding`, `allUnratedListenedEpisodes`, `allCandidateEpisodes`. (Originally also `allSignalEpisodes` and `allPodcastTags` — both removed; see "In progress" and the deferred / dropped items list.)
+- Repo naming follows project conventions: `podcast(_)`, `embedding(for:)`, `embeddings(for:)`, `insertEmbedding`, `allCandidateEpisodes`. (Originally also `allSignalEpisodes` and `allPodcastTags` — both removed; see "In progress" and the deferred / dropped items list. `allRatedEpisodes` and `allUnratedListenedEpisodes` were removed too; `allScoringContextInputs` reads both kinds of signal.)
 
 ## Key architectural decisions
 

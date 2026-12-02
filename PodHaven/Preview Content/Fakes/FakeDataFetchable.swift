@@ -25,9 +25,6 @@ actor FakeDataFetchable: DataFetchable {
   let downloadTasks = ThreadSafe<
     IdentifiedArray<URLSessionDownloadTask.ID, FakeURLSessionDownloadTask>
   >(IdentifiedArray(id: \.taskID))
-  private func addDownloadTask(_ downloadTask: FakeURLSessionDownloadTask) {
-    downloadTasks { $0.append(downloadTask) }
-  }
 
   init(
     defaultHandler: @escaping DataHandler = { url in
@@ -185,22 +182,14 @@ actor FakeDataFetchable: DataFetchable {
     // URLSession no longer reports a terminal task as outstanding while the
     // app's asynchronous finalization continues.
     downloadTasks { $0.remove(id: taskID) }
-    await cacheBackgroundDelegate.urlSession(
-      self,
-      downloadTask: task,
-      didFinishDownloadingTo: location
-    )
+    await cacheBackgroundDelegate.finishDownload(task, in: self, at: location)?.value
   }
 
   func failDownload(taskID: URLSessionDownloadTask.ID, error: any Error) async {
     let task = downloadTasks()[id: taskID]!
     await task.assertResumed()
     downloadTasks { $0.remove(id: taskID) }
-    await cacheBackgroundDelegate.urlSession(
-      self,
-      task: task,
-      didCompleteWithError: error
-    )
+    await cacheBackgroundDelegate.failDownload(task, in: self, with: error).value
   }
 
   func progressDownload(

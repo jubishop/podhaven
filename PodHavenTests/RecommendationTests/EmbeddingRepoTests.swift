@@ -530,24 +530,24 @@ class EmbeddingRepoTests {
     #expect(result.contains(pe.episode.id))
   }
 
-  // MARK: - hasEmbeddings Tests
+  // MARK: - hasAnyEmbeddings Tests
 
-  @Test("hasEmbeddings returns false on empty DB")
-  func hasEmbeddingsEmpty() async throws {
-    #expect(try await recommendationRepo.hasEmbeddings() == false)
-  }
-
-  @Test("hasEmbeddings returns false with episodes but no embeddings")
-  func hasEmbeddingsEpisodesOnly() async throws {
+  @Test("hasAnyEmbeddings is false with episodes but no embeddings")
+  func hasAnyEmbeddingsEpisodesOnly() async throws {
     _ = try await createPodcastEpisode()
-    #expect(try await recommendationRepo.hasEmbeddings() == false)
+    let inputs = try await recommendationRepo.allScoringContextInputs(embeddingRevision: 1)
+    #expect(!inputs.hasAnyEmbeddings)
   }
 
-  @Test("hasEmbeddings returns true after upsertEmbeddings")
-  func hasEmbeddingsAfterUpsert() async throws {
+  @Test("hasAnyEmbeddings counts only embeddings of the requested revision")
+  func hasAnyEmbeddingsMatchesRevision() async throws {
     let pe = try await createPodcastEpisode()
-    try await insertEmbedding(for: pe.episode.id)
-    #expect(try await recommendationRepo.hasEmbeddings() == true)
+    try await insertEmbedding(for: pe.episode.id, revision: 1)
+
+    let current = try await recommendationRepo.allScoringContextInputs(embeddingRevision: 1)
+    #expect(current.hasAnyEmbeddings)
+    let other = try await recommendationRepo.allScoringContextInputs(embeddingRevision: 2)
+    #expect(!other.hasAnyEmbeddings)
   }
 
   // MARK: - allCandidateEpisodes Tests

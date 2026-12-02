@@ -15,7 +15,6 @@ struct ShareService {
   @DynamicInjected(\.fileManager) private var fileManager
   @DynamicInjected(\.iTunesService) private var iTunesService
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.refreshManager) private var refreshManager
 
   private var navigation: Navigation { get async { await Container.shared.navigation() } }
 

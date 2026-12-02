@@ -195,16 +195,6 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
 
   // MARK: - Recommendation Readers
 
-  func allRatedEpisodes() async throws -> [SignalEpisode] {
-    recordCall(methodName: "allRatedEpisodes", parameters: ())
-    return try await recommendationRepo.allRatedEpisodes()
-  }
-
-  func allUnratedListenedEpisodes() async throws -> [PartialSignal] {
-    recordCall(methodName: "allUnratedListenedEpisodes", parameters: ())
-    return try await recommendationRepo.allUnratedListenedEpisodes()
-  }
-
   func allCandidateEpisodes() async throws -> [CandidateEpisode] {
     recordCall(methodName: "allCandidateEpisodes", parameters: ())
     return try await recommendationRepo.allCandidateEpisodes()
@@ -337,11 +327,6 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
   }
 
   // MARK: - Embedding Readers
-
-  func hasEmbeddings() async throws -> Bool {
-    recordCall(methodName: "hasEmbeddings", parameters: ())
-    return try await recommendationRepo.hasEmbeddings()
-  }
 
   func embedding(for episodeID: Episode.ID) async throws -> EpisodeEmbedding? {
     recordCall(methodName: "embedding", parameters: episodeID)

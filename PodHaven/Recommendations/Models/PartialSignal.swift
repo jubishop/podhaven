@@ -6,8 +6,8 @@ import GRDB
 import Tagged
 
 // Read-on-rebuild only. `playbackCoverage` and `lastPlayedDate` here must
-// not enter any GRDB observation — go through `allUnratedListenedEpisodes()`
-// or the merged-stream rebuild path, never `_observe`.
+// not enter any GRDB observation — go through the debounced rebuild's
+// `allScoringContextInputs(embeddingRevision:)`, never `_observe`.
 struct PartialSignal:
   Sendable,
   Identifiable,

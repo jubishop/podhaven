@@ -202,13 +202,9 @@ import Testing
       completionCalled(true)
     }
 
-    let finalization = Task {
-      await cacheBackgroundDelegate.urlSession(
-        backgroundSession,
-        downloadTask: task,
-        didFinishDownloadingTo: tempFile
-      )
-    }
+    let finalization = try #require(
+      cacheBackgroundDelegate.finishDownload(task, in: backgroundSession, at: tempFile)
+    )
     try await assetStarted.waitUnlessCancelled()
 
     let application = try #require(uiApplication as? FakeApplication)

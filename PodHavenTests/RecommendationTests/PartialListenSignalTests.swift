@@ -136,7 +136,8 @@ class PartialListenSignalTests {
     let legacyID = try #require(started.first?.id)
     try await repo.updateCurrentTime(legacyID, currentTime: CMTime.seconds(60))
 
-    let partials = try await recommendationRepo.allUnratedListenedEpisodes()
+    let partials = try await recommendationRepo.allScoringContextInputs(embeddingRevision: 1)
+      .partialSignals
     #expect(partials.contains { $0.id == legacyID } == false)
   }
 }

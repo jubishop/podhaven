@@ -2,6 +2,8 @@
 
 import Foundation
 
+@testable import PodHaven
+
 extension Collection {
   func asyncMap<T>(_ transform: (Element) async throws -> T) async rethrows -> [T] {
     var results = [T](capacity: count)
