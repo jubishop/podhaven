@@ -18,6 +18,7 @@ struct CachePurger: Sendable {
   private var cacheFileStore: CacheFileStore { Container.shared.cacheFileStore() }
   private var cacheManager: CacheManager { Container.shared.cacheManager() }
   private var fileManager: any FileManaging { Container.shared.fileManager() }
+  private var longLivedTasks: LongLivedTasks { Container.shared.longLivedTasks() }
   private var repo: any Databasing { Container.shared.repo() }
   private var taskPriority: @Sendable (TaskPriority?) -> TaskPriority? {
     Container.shared.taskPriority()
@@ -67,7 +68,7 @@ struct CachePurger: Sendable {
   func start() {
     startOnce.run {
       let cacheSizeLimits = userSettings.$cacheSizeLimitGB.stream()
-      Task(priority: taskPriority(.background)) {
+      longLivedTasks.run(priority: taskPriority(.background)) {
         for await _ in cacheSizeLimits.dropFirst() {
           await schedulePurge()
         }

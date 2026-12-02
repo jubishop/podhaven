@@ -50,4 +50,37 @@ struct ContainerLifetimeTests {
       }
     )
   }
+
+  @Test("a suite's container trait checks that each test releases its container")
+  func suitesCheckRelease() {
+    let trait: any SuiteTrait = .container
+    #expect(trait is TestContainerTrait)
+  }
+
+  @Test("a finished test cancels the long-lived tasks it started")
+  func cancelsLongLivedTasks() async throws {
+    let started = AsyncLatch<Void>()
+    try await TestContainerTrait()
+      .provideScope(for: try #require(Test.current), testCase: Test.Case.current) {
+        Container.shared.longLivedTasks()
+          .run {
+            started.open()
+            for await _ in Container.shared.sharedState().$onDeck.stream() {}
+          }
+        try await started.wait()
+      }
+  }
+
+  @Test("a test whose container outlives it fails")
+  func failsWhenContainerOutlivesTest() async throws {
+    let retained = ThreadSafe<Container?>(nil)
+    let test = try #require(Test.current)
+    await withKnownIssue {
+      try await TestContainerTrait(releaseAttempts: 1)
+        .provideScope(for: test, testCase: Test.Case.current) {
+          retained(Container.shared)
+        }
+    }
+    retained(nil)
+  }
 }

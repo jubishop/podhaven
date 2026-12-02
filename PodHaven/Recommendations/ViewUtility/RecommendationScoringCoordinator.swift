@@ -31,6 +31,7 @@ import Logging
 // safe in both contexts.
 @MainActor
 final class RecommendationScoringCoordinator<Snapshot: Equatable & Sendable, Score: Sendable> {
+  @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
   @DynamicInjected(\.taskPriority) private var taskPriority
 
@@ -93,7 +94,7 @@ final class RecommendationScoringCoordinator<Snapshot: Equatable & Sendable, Sco
   private func startRevisionTaskIfNeeded() {
     if let revisionTask, !revisionTask.isCancelled { return }
     let scoringRevisions = recommendationEngine.$scoringRevision.stream().dropFirst()
-    revisionTask = Task(priority: taskPriority(.utility)) { [weak self] in
+    revisionTask = longLivedTasks.run(priority: taskPriority(.utility)) { @MainActor [weak self] in
       for await _ in scoringRevisions {
         guard let self, !Task.isCancelled else { return }
         refresh()

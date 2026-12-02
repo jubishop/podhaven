@@ -14,6 +14,7 @@ import Tagged
 // adds a per-query overlay that's discarded when the query changes.
 @Observable @MainActor
 final class SearchRecommendationCollector {
+  @ObservationIgnored @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory
   @ObservationIgnored @DynamicInjected(\.sharedState) private var sharedState
   @ObservationIgnored @DynamicInjected(\.taskPriority) private var taskPriority
@@ -429,7 +430,7 @@ final class SearchRecommendationCollector {
     // The first run's stream replays whatever was scheduled before it existed —
     // applyReconciledRanking schedules, then calls us.
     for feedURL in queued { continuation.yield(feedURL) }
-    drainTask = Task(priority: taskPriority(.utility)) { [weak self] in
+    drainTask = longLivedTasks.run(priority: taskPriority(.utility)) { @MainActor [weak self] in
       guard let self else { return }
       await self.runDrainLoop(stream: stream)
     }

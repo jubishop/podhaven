@@ -23,6 +23,7 @@ import Logging
 //   observation tasks.
 @MainActor final class DetailLifecycle {
   @DynamicInjected(\.alert) private var alert
+  @DynamicInjected(\.longLivedTasks) private var longLivedTasks
 
   private(set) var isOnScreen = false
   private(set) var observationTask: Task<Void, Never>?
@@ -75,7 +76,7 @@ import Logging
       return false
     }
     observationTask?.cancel()
-    observationTask = Task { [weak self] in
+    observationTask = longLivedTasks.run { @MainActor [weak self] in
       guard let self else { return }
       defer {
         if !Task.isCancelled {

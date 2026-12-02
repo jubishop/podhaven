@@ -218,6 +218,8 @@ import Testing
     navigation.currentTab = .settings
 
     navigation.showPlayBarSheet()
+    // The sheet holds its view model, which holds the container.
+    defer { sheet.dismiss() }
 
     #expect(navigation.currentTab == .upNext)
     #expect(sheet.config != nil)
@@ -229,6 +231,8 @@ import Testing
     navigation.currentTab = .podcasts
 
     navigation.presentPlayBarSheet(viewModel: PlayBarViewModel())
+    // The sheet holds its view model, which holds the container.
+    defer { sheet.dismiss() }
 
     #expect(navigation.currentTab == .podcasts)
     #expect(sheet.config != nil)

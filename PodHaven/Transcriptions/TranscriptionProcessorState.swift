@@ -36,3 +36,23 @@ enum ForegroundState: Sendable {
   case active
   case background
 }
+
+// A stopped drain stays `.stopping` until it finishes, so it, rather than a start meanwhile,
+// decides whether to restart.
+enum ForegroundDrain: Sendable {
+  case idle
+  case running(Task<Void, Never>)
+  case stopping(Task<Void, Never>)
+
+  var task: Task<Void, Never>? {
+    switch self {
+    case .idle: nil
+    case .running(let task), .stopping(let task): task
+    }
+  }
+
+  var isStopping: Bool {
+    if case .stopping = self { return true }
+    return false
+  }
+}

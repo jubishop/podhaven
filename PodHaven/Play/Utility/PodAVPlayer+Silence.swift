@@ -29,9 +29,10 @@ extension PodAVPlayer {
     let state = Container.shared.sharedState()
     let settings = Container.shared.userSettings()
     let store = Container.shared.silenceStore()
+    let longLivedTasks = Container.shared.longLivedTasks()
     if let content = silenceState.content {
       silenceState.observations.append(
-        Task { [weak self] in
+        longLivedTasks.run { @MainActor [weak self] in
           do {
             for try await observed in store.observeContent(for: content.filename) {
               guard let self, !Task.isCancelled, self.isCurrent(source) else { return }
@@ -53,7 +54,7 @@ extension PodAVPlayer {
       )
     }
     silenceState.observations.append(
-      Task { [weak self] in
+      longLivedTasks.run { @MainActor [weak self] in
         for await _ in settings.$silenceMode.stream() {
           guard let self, !Task.isCancelled, self.isCurrent(source) else { return }
           await self.updateSilencePlayback()
@@ -61,7 +62,7 @@ extension PodAVPlayer {
       }
     )
     silenceState.observations.append(
-      Task { [weak self] in
+      longLivedTasks.run { @MainActor [weak self] in
         for await _ in state.$silenceOverride.stream() {
           guard let self, !Task.isCancelled, self.isCurrent(source) else { return }
           await self.updateSilencePlayback()
@@ -69,7 +70,7 @@ extension PodAVPlayer {
       }
     )
     silenceState.observations.append(
-      Task { [weak self] in
+      longLivedTasks.run { @MainActor [weak self] in
         for await _ in settings.$quietAudioProtection.stream() {
           guard let self, !Task.isCancelled, self.isCurrent(source) else { return }
           await self.updateSilencePlayback()
@@ -77,7 +78,7 @@ extension PodAVPlayer {
       }
     )
     silenceState.observations.append(
-      Task { [weak self] in
+      longLivedTasks.run { @MainActor [weak self] in
         for await _ in state.$quietAudioProtectionOverride.stream() {
           guard let self, !Task.isCancelled, self.isCurrent(source) else { return }
           await self.updateSilencePlayback()
@@ -85,7 +86,7 @@ extension PodAVPlayer {
       }
     )
     silenceState.observations.append(
-      Task { [weak self] in
+      longLivedTasks.run { @MainActor [weak self] in
         var previousMode: SilenceMode?
         var previousProtection: QuietAudioProtection?
         var previousCache: Episode.CacheStatus?

@@ -312,12 +312,13 @@ import Testing
     // Create an episode with an image URL
     let podcastEpisode = try await Create.podcastEpisode(Create.unsavedEpisode(image: URL.valid()))
 
-    // Set up image loader that never completes
+    // Set up an image loader that stays stuck until the test ends
     let imageLoadingStarted = AsyncSemaphore(value: 0)
-    let neverSignals = AsyncSemaphore(value: 0)
+    let testEnded = AsyncSemaphore(value: 0)
+    defer { testEnded.signal() }
     dataLoader.respond(to: podcastEpisode.image) { _ in
       imageLoadingStarted.signal()
-      await neverSignals.wait()
+      await testEnded.wait()
       return Data()
     }
 

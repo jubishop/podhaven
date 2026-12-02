@@ -17,6 +17,7 @@ class SearchViewModel:
 {
   @ObservationIgnored @DynamicInjected(\.alert) private var alert
   @ObservationIgnored @DynamicInjected(\.iTunesService) private var iTunesService
+  @ObservationIgnored @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory
   @ObservationIgnored @DynamicInjected(\.sheet) private var sheet
 
@@ -544,7 +545,7 @@ class SearchViewModel:
       return
     }
 
-    currentResultsObservationTask = Task { [weak self] in
+    currentResultsObservationTask = longLivedTasks.run { @MainActor [weak self] in
       guard let self else { return }
 
       do {

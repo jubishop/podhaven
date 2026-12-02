@@ -13,7 +13,8 @@ extension Container {
     cacheManagerSession.context(.preview) { PreviewHelpers.dataFetcher }
     podcastFeedSession.context(.preview) { PreviewHelpers.dataFetcher }
 
-    imagePipeline.context(.preview) {
+    // The container stores this registration, so it captures the container unowned.
+    imagePipeline.context(.preview) { [unowned self] in
       ImagePipeline(configuration: ImagePipeline.Configuration(dataLoader: self.fakeDataLoader()))
     }
     .scope(.cached)

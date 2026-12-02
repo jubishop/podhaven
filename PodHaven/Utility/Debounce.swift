@@ -101,7 +101,11 @@ struct Debounce: Sendable {
         }
       }
       if duration > .zero {
-        try? await sleeper.sleep(for: duration)
+        do {
+          try await sleeper.sleep(for: duration)
+        } catch {
+          return
+        }
       }
       let proceeds = self.state { state in
         guard state.generation == generation, !Task.isCancelled,

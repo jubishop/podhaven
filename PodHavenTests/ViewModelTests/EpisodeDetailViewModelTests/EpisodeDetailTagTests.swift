@@ -31,6 +31,7 @@ import Testing
     let tag = try await repo.insertTag(UnsavedTag(name: "Recovered"))
     await FeedHelpers.failFetch(of: podcastEpisode.podcast.feedURL)
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 
@@ -112,6 +113,7 @@ import Testing
     ])
 
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     // First appear subscribes to the scripted (failing) observation.
     // SwiftUI can deliver multiple .onAppear without an intervening
@@ -154,6 +156,7 @@ import Testing
     )
     let tag = try await repo.insertTag(UnsavedTag(name: "Bookmark"))
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+    TestContainerTrait.atEnd { viewModel.disappear() }
 
     viewModel.appear()
 

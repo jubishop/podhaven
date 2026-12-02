@@ -1,0 +1,34 @@
+---
+name: leaked-test-container-diagnosis
+description: How to find what keeps a finished test's container alive when the .container trait reports that it outlived its test
+type: reference
+---
+
+# Finding what holds a leaked test container
+
+The `.container` trait fails a test whose container stays alive after the test
+ends. To find what holds it:
+
+- Pause the test host once the leak is recorded: temporarily sleep a few
+  minutes after the trait's `Issue.record`, run the suite, and read the host's
+  pid from a `PodHaven[<pid>` log line.
+- `heap <pid> -addresses Container` lists each live `Container` (32 bytes).
+  The one that `TaskLocal<Container>.defaultValue` references is the global
+  default.
+- `leaks <pid> --traceTree=<address>` prints what references one. Read only
+  its first few levels: a `Task stack` with a `[capture]` is a task whose
+  task-local binding holds the container, and the levels under it name what
+  the task waits on, such as an `AsyncStream._Storage` or a GRDB
+  `TaskValueObservationScheduler`. Deeper `Swift Metadata` and `Region` roots
+  are noise from the conservative scan.
+- `swift-inspect dump-concurrency` would list suspended tasks directly, but on
+  2026-12-01 the toolchain had no copy, and the `/usr/bin` shim couldn't get
+  the host's task port without root.
+
+The holders found then (jubishop/podhaven#1186) were loops that never end on
+their own, in services and view utilities; finite work stuck on a fake, such as
+a pending `FakeSleeper` sleep or a held `FakeDataFetchable` response; a screen
+the test never made disappear; a presented sheet whose `PlayBarViewModel`
+stores its container; and a registration closure that captured its container
+strongly. Dropping every `AsyncStream.Continuation` doesn't finish the stream,
+so its consumer waits until it is cancelled.

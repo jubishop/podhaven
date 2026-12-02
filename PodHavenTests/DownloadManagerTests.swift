@@ -98,6 +98,9 @@ struct DownloadManagerTests {
     await #expect(throws: CancellationError.self) {
       try await task2.downloadFinished()
     }
+
+    // The blocking download never finishes on its own.
+    await downloadManager.cancelAllDownloads()
   }
 
   @Test("downloadBegan throws CancellationError when the awaiting task is cancelled")
@@ -129,6 +132,9 @@ struct DownloadManagerTests {
     await waiter.value
 
     #expect(caught() is CancellationError)
+
+    // The blocking download never finishes on its own.
+    await downloadManager.cancelAllDownloads()
   }
 
   @Test("that you can cancel a mid-flight download")
@@ -263,6 +269,9 @@ struct DownloadManagerTests {
     let url1Task = await downloadManager.addURL(url1)
     let url1TaskRefetched = await downloadManager.addURL(url1)
     #expect(url1Task.id == url1TaskRefetched.id)
+
+    // The blocking download never finishes on its own.
+    await downloadManager.cancelAllDownloads()
   }
 
   @Test("that re-adding a finished download's URL downloads it again")
@@ -499,6 +508,9 @@ struct DownloadManagerTests {
     let freshTask = await downloadManager.addURL(pendingURL)
     #expect(!(await freshTask.finished))
     #expect(freshTask !== pendingTask)
+
+    // The blocking download never finishes on its own.
+    await downloadManager.cancelAllDownloads()
   }
 
   @Test("that direct DownloadTask.cancel() on an active task frees its concurrency slot")
@@ -710,6 +722,9 @@ struct DownloadManagerTests {
 
     let task2 = await downloadManager.addURL(url)
     #expect(task1 === task2)
+
+    // The blocking download never finishes on its own.
+    await downloadManager.cancelAllDownloads()
   }
 
   enum CancellationPath: CaseIterable {

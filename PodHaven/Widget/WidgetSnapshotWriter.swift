@@ -32,6 +32,7 @@ final class WidgetSnapshotWriter: Sendable {
   private var controlCenter: any ControlReloading { Container.shared.controlCenter() }
   private var fileManager: any FileManaging { Container.shared.fileManager() }
   private var imagePipeline: ImagePipeline { Container.shared.imagePipeline() }
+  private var longLivedTasks: LongLivedTasks { Container.shared.longLivedTasks() }
   private var observatory: any Observing { Container.shared.observatory() }
   private var sharedState: SharedState { Container.shared.sharedState() }
   private var sleeper: any Sleepable { Container.shared.sleeper() }
@@ -66,12 +67,12 @@ final class WidgetSnapshotWriter: Sendable {
       let skipForwardIntervalStream = userSettings.$skipForwardInterval.stream()
       let skipBackwardIntervalStream = userSettings.$skipBackwardInterval.stream()
 
-      let startupTask = Task(priority: taskPriority(.utility)) { [weak self] in
+      let startupTask = longLivedTasks.run(priority: taskPriority(.utility)) { [weak self] in
         guard let self else { return }
         await prepareForStartup()
       }
 
-      Task(priority: taskPriority(.utility)) { [weak self] in
+      longLivedTasks.run(priority: taskPriority(.utility)) { [weak self] in
         await startupTask.value
         guard let self else { return }
 
@@ -88,7 +89,7 @@ final class WidgetSnapshotWriter: Sendable {
         }
       }
 
-      Task(priority: taskPriority(.utility)) { [weak self] in
+      longLivedTasks.run(priority: taskPriority(.utility)) { [weak self] in
         await startupTask.value
         guard let self else { return }
 
@@ -98,7 +99,7 @@ final class WidgetSnapshotWriter: Sendable {
         }
       }
 
-      Task(priority: taskPriority(.utility)) { [weak self] in
+      longLivedTasks.run(priority: taskPriority(.utility)) { [weak self] in
         await startupTask.value
         guard let self else { return }
 
@@ -125,7 +126,7 @@ final class WidgetSnapshotWriter: Sendable {
         }
       }
 
-      Task(priority: taskPriority(.utility)) { [weak self] in
+      longLivedTasks.run(priority: taskPriority(.utility)) { [weak self] in
         await startupTask.value
         guard let self else { return }
 
@@ -144,7 +145,7 @@ final class WidgetSnapshotWriter: Sendable {
         }
       }
 
-      Task(priority: taskPriority(.utility)) { [weak self] in
+      longLivedTasks.run(priority: taskPriority(.utility)) { [weak self] in
         await startupTask.value
         guard let self else { return }
 
@@ -157,7 +158,7 @@ final class WidgetSnapshotWriter: Sendable {
         }
       }
 
-      Task(priority: taskPriority(.utility)) { [weak self] in
+      longLivedTasks.run(priority: taskPriority(.utility)) { [weak self] in
         await startupTask.value
         guard let self else { return }
 
@@ -170,7 +171,7 @@ final class WidgetSnapshotWriter: Sendable {
         }
       }
 
-      Task(priority: taskPriority(.utility)) { [weak self] in
+      longLivedTasks.run(priority: taskPriority(.utility)) { [weak self] in
         await startupTask.value
         guard let self else { return }
 
@@ -466,7 +467,7 @@ final class WidgetSnapshotWriter: Sendable {
   // reloads are free while the app holds an active audio session.
   private func startHeartbeat() {
     stopHeartbeat()
-    let task = Task(priority: taskPriority(.utility)) { [weak self] in
+    let task = longLivedTasks.run(priority: taskPriority(.utility)) { [weak self] in
       while !Task.isCancelled {
         guard let self else { return }
         try? await sleeper.sleep(for: .seconds(240))
