@@ -127,21 +127,37 @@ struct SettingsView: View {
         }
 
         Section("Playback") {
-          SettingsRow(infoText: SilenceSettingsHelp.text) {
+          VStack(alignment: .leading, spacing: 24) {
+            SettingsRow(infoText: SilenceSettingsHelp.text) {
+              Text("Shorten Silence")
+                .fixedSize(horizontal: false, vertical: true)
+              Spacer()
+            }
+
             Picker("Shorten Silence", selection: userSettings.$silenceMode.binding) {
               ForEach(SilenceMode.allCases) { mode in
                 Text(mode.title).tag(mode)
               }
             }
+            .labelsHidden()
           }
-          SettingsRow(infoText: QuietAudioProtectionHelp.text) {
+
+          VStack(alignment: .leading, spacing: 24) {
+            SettingsRow(infoText: QuietAudioProtectionHelp.text) {
+              Text("Quiet Audio Protection")
+                .fixedSize(horizontal: false, vertical: true)
+              Spacer()
+            }
+
             Picker("Quiet Audio Protection", selection: userSettings.$quietAudioProtection.binding)
             {
               ForEach(QuietAudioProtection.allCases) { mode in
                 Text(mode.title).tag(mode)
               }
             }
+            .labelsHidden()
           }
+
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(
               infoText: """
