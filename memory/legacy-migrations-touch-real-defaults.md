@@ -25,5 +25,7 @@ jubishop/podhaven#930.
 
 **How to apply:** Don't report these three migrations' direct
 `UserDefaults.standard` and `FileManager.default` use as a defect, and don't
-add tests that run them against the real stores. A new migration that needs
-defaults or files uses the injected stores, as v32 and later do.
+add tests that run them against the real stores. Migrations after
+`Schema.lastSettingsMigration` (v74) run off the main thread while launch reads
+settings, so a new migration may change only the database, never defaults or
+files.

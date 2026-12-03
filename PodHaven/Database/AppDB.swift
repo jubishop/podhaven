@@ -46,7 +46,7 @@ struct AppDB {
     do {
       let dbQueue = try DatabaseQueue(configuration: makeConfiguration())
       if migrate { try migratedInMemoryTemplate.backup(to: dbQueue) }
-      return AppDB(dbQueue, migrate: false)
+      return AppDB(dbQueue)
     } catch {
       Assert.fatal("Failed to initialize inMemory AppDB queue: \(ErrorKit.message(for: error))")
     }
@@ -80,19 +80,41 @@ struct AppDB {
     }
   }()
 
+  // Returns without waiting for the migrations after `Schema.lastSettingsMigration`, so a large
+  // library's pending migrations never hold the main thread past a launch watchdog. They run on
+  // the writer as a barrier, which holds every read until they finish; writes wait for `migrated`.
   static func launch(path: String, siriCatalogFile: SiriCatalogFile) throws -> AppDB {
     Self.log.debug("creating onDisk AppDB")
-    let now = Container.shared.continuousClockNow()
-    let openedAt = now()
+    let openedAt = Container.shared.continuousClockNow()()
     let dbPool = try DatabasePool(path: path, configuration: makeConfiguration())
-    let appDB = AppDB(dbPool)
-    let openDuration = now() - openedAt
-    // Synchronous writer access must precede the queued launch check, or it waits for it.
-    dbPool.add(
-      transactionObserver: WriteProbe(enabled: Container.shared.userSettings().$enableWriteProbe),
-      extent: .databaseLifetime
-    )
-    appDB.startSiriCatalog(siriCatalogFile, openDuration: openDuration)
+    let migrator = Schema.makeMigrator()
+    let settingsMigrated = try dbPool.read { db in
+      try migrator.appliedIdentifiers(db).contains(Schema.lastSettingsMigration)
+    }
+    if !settingsMigrated {
+      try migrator.migrate(dbPool, upTo: Schema.lastSettingsMigration)
+    }
+    let appDB = AppDB(dbPool, migrating: true)
+    appDB.startSiriCatalog(siriCatalogFile, openedAt: openedAt)
+    let writeProbe = WriteProbe(enabled: Container.shared.userSettings().$enableWriteProbe)
+    let launchTimeline = Container.shared.launchTimeline()
+    migrator
+      .asyncMigrate(dbPool) { result in
+        let db: Database
+        do { db = try result.get() } catch {
+          Assert.fatal("Schema migration failed: \(ErrorKit.message(for: error))")
+        }
+        launchTimeline.record(.databaseMigrated)
+        db.add(transactionObserver: writeProbe, extent: .databaseLifetime)
+        // Queued from inside the barrier, the held jobs run before any write `migrated` releases.
+        appDB.migration { state in
+          if case .running(let held) = state {
+            for job in held { dbPool.asyncWriteWithoutTransaction(job) }
+          }
+          state = .finished
+        }
+        appDB.migrated.open()
+      }
     return appDB
   }
 
@@ -102,7 +124,7 @@ struct AppDB {
     do {
       let dbPool = try DatabasePool(path: url.path, configuration: makeConfiguration())
       try migratedInMemoryTemplate.backup(to: dbPool)
-      return AppDB(dbPool, migrate: false)
+      return AppDB(dbPool)
     } catch {
       Assert.fatal("Failed to initialize onDisk AppDB pool: \(ErrorKit.message(for: error))")
     }
@@ -135,17 +157,25 @@ struct AppDB {
 
   // MARK: - Initialization
 
+  // Writer jobs that must run before every write are held while migrations run.
+  private enum Migration: Sendable {
+    case running(held: [@Sendable (Database) -> Void])
+    case finished
+  }
+
   private let db: any DatabaseWriter
+  private let migration: ThreadSafe<Migration>
+  // The migration barrier holds reads but not writes queued on the writer before it starts.
+  private let migrated = AsyncLatch<Void>()
   // Pulses after a write settles a stored playback position, for observations
   // whose tracked region leaves playback progress out.
   private let settledPlaybackPositions = Broadcast<Void>(())
   private let siriCatalogPublication = ThreadSafe<AsyncLatch<Void>?>(nil)
   private let siriCatalogPublisher = ThreadSafe<SiriCatalogPublisher?>(nil)
-  private init(_ db: some DatabaseWriter, migrate: Bool = true) {
+  private init(_ db: some DatabaseWriter, migrating: Bool = false) {
     self.db = db
-    if migrate {
-      Schema.migrate(db)
-    }
+    migration = ThreadSafe(migrating ? .running(held: []) : .finished)
+    if !migrating { migrated.open() }
   }
 
   var reader: Reader { Reader(self) }
@@ -154,7 +184,7 @@ struct AppDB {
   // The catalog stays unreadable until the launch check, queued on the writer ahead of any
   // library write, keeps it or a publication off the writer replaces it, so a stale snapshot is
   // never readable.
-  func startSiriCatalog(_ file: SiriCatalogFile, openDuration: Duration? = nil) {
+  func startSiriCatalog(_ file: SiriCatalogFile, openedAt: ContinuousClock.Instant? = nil) {
     let published = AsyncLatch<Void>()
     siriCatalogPublication(published)
     do { try file.setAside() } catch {
@@ -166,14 +196,22 @@ struct AppDB {
     let publisher = SiriCatalogPublisher(file: file, reader: db)
     siriCatalogPublisher(publisher)
     let launchTimeline = Container.shared.launchTimeline()
-    db.asyncWriteWithoutTransaction { db in
+    let now = Container.shared.continuousClockNow()
+    let launchCheck: @Sendable (Database) -> Void = { db in
       publisher.observe(db)
       launchTimeline.record(.siriCatalogPublicationStarted)
+      let openDuration: Duration? = if let openedAt { now() - openedAt } else { nil }
       publisher.launch(db, openDuration: openDuration) {
         launchTimeline.record(.siriCatalogPublicationFinished)
         published.open()
       }
     }
+    let held = migration { state -> Bool in
+      guard case .running(let held) = state else { return false }
+      state = .running(held: held + [launchCheck])
+      return true
+    }
+    if !held { db.asyncWriteWithoutTransaction(launchCheck) }
   }
 
   // Waits for the launch check, any publication it needs, and any commit publication, so the
@@ -264,6 +302,7 @@ struct AppDB {
       AppDB.log.log(level: level, "db write requested: \(label)")
 
       do {
+        try await appDB.migrated.wait()
         let result: (value: Value, wait: Duration, transaction: Duration) =
           try await appDB.db.write { db in
             let acquiredAt = now()
@@ -364,6 +403,7 @@ struct AppDB {
   // drifted. The mask keeps SQLite's default optimize behavior while checking
   // every table, even when this connection did not run the read-heavy queries.
   func optimize() async throws {
+    try await migrated.wait()
     try await db.writeWithoutTransaction { db in
       try db.execute(sql: "PRAGMA optimize=\(Self.optimizeMask)")
     }

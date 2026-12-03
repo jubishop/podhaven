@@ -23,9 +23,14 @@ enum Schema {
 
   // MARK: - Migrator
 
+  // The last migration that also rewrites settings or files, which launch reads right after
+  // opening the database, so a library that lacks it migrates through it before launch goes on.
+  static let lastSettingsMigration = "v74"
+
   // Each migration body is a static func on Schema defined in its own file.
   // Registration order here is authoritative; never reorder or edit a shipped
-  // migration, only append the next one.
+  // migration, only append the next one. Migrations after `lastSettingsMigration` run
+  // while launch goes on, so they may change only the database.
   static func makeMigrator() -> DatabaseMigrator {
     var migrator = DatabaseMigrator()
     migrator.registerMigration("v1", migrate: migrateV1)
