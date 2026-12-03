@@ -26,9 +26,9 @@ republishes. See [catalog size](#catalog-size).
 
 Launch database initialization never builds the catalog on the calling thread.
 It moves the previous file aside, then queues the launch check on the database
-writer ahead of any library write. That job registers the commit observer. It
-restores the set-aside file when it is [verifiably current](#launch-freshness).
-Otherwise it hands republication to the
+writer once pending migrations finish, ahead of any library write. That job
+registers the commit observer. It restores the set-aside file when it is
+[verifiably current](#launch-freshness). Otherwise it hands republication to the
 [commit publication](#commit-publication) run, which publishes the committed
 library off the writer, so launch-time writes such as queue and refresh work
 don't wait for it. A relevant write that lands first makes that catalog stale,

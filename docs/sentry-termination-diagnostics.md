@@ -192,7 +192,8 @@ The milestones follow the launch path:
 | `loggingStarted` | After swift-log is bootstrapped, before the first record opens the log files |
 | `logsOpened`, `logsFlushed` | After that first record, then after the explicit pre-Sentry flush |
 | `sentryStarted` | After `SentrySDK.start` returns |
-| `databaseOpened` | After `initializeAppDB` opens and migrates the database |
+| `databaseOpened` | After `initializeAppDB` opens the database, which migrates it through `Schema.lastSettingsMigration` and starts any later pending migrations |
+| `databaseMigrated` | When those later migrations finish on the database writer, before any write they hold runs |
 | `backgroundTasksRegistered` | After every background task is registered |
 | `audioConfigured` | After the synchronous audio session setup, or after scheduling its asynchronous retry when that setup fails |
 | `bootstrapReturned` | At the end of `AppLauncher.bootstrap` |

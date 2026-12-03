@@ -50,6 +50,7 @@ struct LaunchTimeline: Sendable {
     case logsFlushed
     case sentryStarted
     case databaseOpened
+    case databaseMigrated
     case backgroundTasksRegistered
     case audioConfigured
     case bootstrapReturned

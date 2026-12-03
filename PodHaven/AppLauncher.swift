@@ -72,7 +72,7 @@ struct AppLauncher: Sendable {
     Self.log.debug("Registered MetricKit subscriber")
     Container.shared.memoryWarningMonitor().start()
 
-    // Force DB initialization so schema migrations run immediately.
+    // Force DB initialization so schema migrations start immediately.
     Container.shared.initializeAppDB()
     launchTimeline.record(.databaseOpened)
 
