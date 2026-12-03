@@ -12,7 +12,7 @@ import Testing
   private func committedLibrary(in directory: URL) throws -> String {
     let path = directory.appendingPathComponent("db.sqlite").path
     let queue = try DatabaseQueue(path: path)
-    Schema.migrate(queue)
+    try Schema.makeMigrator().migrate(queue)
     try queue.write { db in
       let podcast = try Create.unsavedPodcast(title: "Committed show")
         .insertAndFetch(db, as: Podcast.self)

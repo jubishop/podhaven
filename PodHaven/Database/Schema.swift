@@ -11,16 +11,6 @@ enum Schema {
   static let id = Column("id")
   static let creationDate = Column("creationDate")
 
-  // MARK: - Migration
-
-  static func migrate(_ db: some DatabaseWriter) {
-    do {
-      try makeMigrator().migrate(db)
-    } catch {
-      Assert.fatal("Schema migration failed: \(ErrorKit.message(for: error))")
-    }
-  }
-
   // MARK: - Migrator
 
   // The last migration that also rewrites settings or files, which launch reads right after

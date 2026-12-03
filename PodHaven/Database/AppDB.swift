@@ -57,7 +57,7 @@ struct AppDB {
   private static let migratedInMemoryTemplate: DatabaseQueue = {
     do {
       let template = try DatabaseQueue(configuration: makeConfiguration())
-      Container.$shared.withValue(Container()) { Schema.migrate(template) }
+      try Container.$shared.withValue(Container()) { try Schema.makeMigrator().migrate(template) }
       return template
     } catch {
       Assert.fatal("Failed to initialize inMemory AppDB template: \(ErrorKit.message(for: error))")
