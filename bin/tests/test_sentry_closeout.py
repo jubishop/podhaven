@@ -24,7 +24,8 @@ class SentryCloseoutTests(unittest.TestCase):
         self.calls = self.root / "calls.jsonl"
         self.state = self.root / "state.json"
         self.fake = self.root / "sentry"
-        # Like Sentry, a commit resolution of an already resolved issue changes nothing.
+        # Like Sentry, a commit resolution of an already resolved issue changes nothing, and one
+        # in a commit that a release already contains records that release.
         self.fake.write_text('''#!/usr/bin/env python3
 import json
 import os
@@ -45,6 +46,10 @@ if command == ["issue", "view"]:
         sys.exit("Error: Issue 7001 not found.")
     print(json.dumps({"id": "7001", "status": state["status"], "statusDetails": state["statusDetails"]}))
     sys.exit(0)
+if command == ["api", "organizations/artisanal-software/issues/7001/activities/"] and args[2:] == ["--json"]:
+    activity = state.get("activity", [])
+    print(json.dumps({"status": 200, "statusText": "OK", "body": {"activity": activity}}))
+    sys.exit(0)
 if mode == "ignored-writes":
     sys.exit(0)
 if command == ["issue", "unresolve"]:
@@ -61,7 +66,14 @@ elif command == ["issue", "resolve"] and args[3] == "--in" and args[4].startswit
     if mode in ("rejected-commit", "next-fails"):
         sys.exit("Error: Unable to find the given commit.")
     if state["status"] != "resolved":
-        state = {"status": "resolved", "statusDetails": {"inCommit": {"id": args[4].rsplit("@", 1)[1]}}}
+        commit = args[4].rsplit("@", 1)[1]
+        if mode in ("released-commit", "released-other-commit"):
+            recorded = commit if mode == "released-commit" else "0" * 40
+            activity = [{"type": "set_resolved_in_commit", "data": {"commit": {"id": recorded}}},
+                        {"type": "set_regression", "data": {}}]
+            state = {"status": "resolved", "statusDetails": {"inRelease": "1.0+2"}, "activity": activity}
+        else:
+            state = {"status": "resolved", "statusDetails": {"inCommit": {"id": commit}}}
 else:
     sys.exit(f"Unexpected command: {args}")
 with open(state_path, "w") as stream:
@@ -98,6 +110,18 @@ with open(state_path, "w") as stream:
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([call[1] for call in self.writes()], ["unresolve", "resolve"])
         self.assertEqual(self.final_state()["statusDetails"], {"inCommit": {"id": COMMIT}})
+
+    def test_a_commit_a_release_already_contains_resolves_in_that_release(self):
+        result = self.close("7001", "--commit", COMMIT, mode="released-commit")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), [["issue", "resolve", ISSUE, "--in", f"@commit:jubishop/podhaven@{COMMIT}"]])
+        self.assertEqual(self.final_state()["statusDetails"], {"inRelease": "1.0+2"})
+        self.assertIn(f"resolved in release 1.0+2, the first release that contains commit {COMMIT}", result.stdout)
+
+    def test_a_release_resolution_from_another_commit_fails(self):
+        result = self.close("7001", "--commit", COMMIT, mode="released-other-commit")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("did not record", result.stderr)
 
     def test_a_rejected_commit_falls_back_to_the_next_release(self):
         result = self.close("7001", "--commit", COMMIT, mode="rejected-commit")

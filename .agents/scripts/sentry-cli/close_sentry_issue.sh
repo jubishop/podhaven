@@ -9,8 +9,11 @@
 #   --commit SHA  A merged commit, given as its full SHA, fixes the error:
 #                 resolve the issue in it, so only builds that contain the fix
 #                 regress it. An already resolved issue is reopened first,
-#                 since Sentry ignores the request otherwise. If Sentry rejects
-#                 the commit, the issue is resolved in the next release.
+#                 since Sentry ignores the request otherwise. When a release
+#                 already contains the commit, Sentry records the first such
+#                 release instead, which the issue's newest resolution activity
+#                 must attribute to the commit. If Sentry rejects the commit,
+#                 the issue is resolved in the next release.
 #   --next        The work closes without a fix commit, such as a stale-build
 #                 recurrence: resolve the issue in the next release.
 #   --archive     The error is accepted as expected behavior: archive the issue
@@ -54,7 +57,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,20p' "$0"
+      sed -n '2,23p' "$0"
       exit 0
       ;;
     -*)
@@ -77,7 +80,8 @@ fi
 require_sentry_auth
 ISSUE="${SENTRY_ORG}/${ISSUE_ID}"
 
-# Prints the issue's status and, when Sentry recorded one, its resolving commit.
+# Prints the issue's status, resolving commit, and resolving release, each of
+# the last two "-" when Sentry recorded none.
 read_status() {
   local issue_json
   issue_json="$(sentry_cmd issue view "$ISSUE" --fresh --json --fields id,status,statusDetails)" || {
@@ -89,11 +93,39 @@ import json, sys
 try:
     issue = json.loads(sys.argv[1])
     status = issue["status"]
-    commit = (issue.get("statusDetails") or {}).get("inCommit") or {}
-    print(status, commit.get("id") or "")
+    details = issue.get("statusDetails") or {}
+    commit = (details.get("inCommit") or {}).get("id") or "-"
+    release = details.get("inRelease")
+    print(status, commit, release if isinstance(release, str) and release else "-")
 except (ValueError, KeyError, TypeError, AttributeError):
     sys.exit("Error: Sentry returned unreadable data for the issue.")
 ' "$issue_json"
+}
+
+# Prints the commit that the issue's newest resolution activity resolved it in,
+# or nothing when that activity is no commit resolution.
+last_commit_resolution() {
+  local activity commit
+  activity="$(mktemp)" || return
+  if ! sentry_api_json "organizations/${SENTRY_ORG}/issues/${ISSUE_ID}/activities/" activity "$activity"; then
+    rm -f "$activity"
+    return 1
+  fi
+  commit="$(python3 -c '
+import json, sys
+with open(sys.argv[1]) as stream:
+    rows = json.load(stream)["activity"]
+states = {"set_resolved", "set_resolved_in_release", "set_resolved_in_commit",
+          "set_resolved_by_age", "set_unresolved", "set_regression", "set_ignored"}
+latest = next((row for row in rows if row.get("type") in states), {})
+if latest.get("type") == "set_resolved_in_commit":
+    print(((latest.get("data") or {}).get("commit") or {}).get("id") or "")
+' "$activity")" || {
+    rm -f "$activity"
+    return 1
+  }
+  rm -f "$activity"
+  echo "$commit"
 }
 
 STATE="$(read_status)"
@@ -130,9 +162,17 @@ case "$MODE" in
 esac
 
 STATE="$(read_status)"
-read -r STATUS RECORDED_COMMIT <<<"$STATE"
-if [[ "$STATUS" != "$EXPECTED" || (-n "$EXPECTED_COMMIT" && "$RECORDED_COMMIT" != "$EXPECTED_COMMIT") ]]; then
-  echo "Error: Sentry did not record the closure: issue ${ISSUE_ID} reads status ${STATUS}${RECORDED_COMMIT:+ in commit ${RECORDED_COMMIT}}." >&2
+read -r STATUS RECORDED_COMMIT RECORDED_RELEASE <<<"$STATE"
+RECORDED_COMMIT="${RECORDED_COMMIT#-}"
+RECORDED_RELEASE="${RECORDED_RELEASE#-}"
+RESOLVED_RELEASE=""
+if [[ -n "$EXPECTED_COMMIT" && "$STATUS" == resolved && "$RECORDED_COMMIT" != "$EXPECTED_COMMIT" && -n "$RECORDED_RELEASE" ]]; then
+  if [[ "$(last_commit_resolution)" == "$EXPECTED_COMMIT" ]]; then
+    RESOLVED_RELEASE="$RECORDED_RELEASE"
+  fi
+fi
+if [[ "$STATUS" != "$EXPECTED" || (-n "$EXPECTED_COMMIT" && "$RECORDED_COMMIT" != "$EXPECTED_COMMIT" && -z "$RESOLVED_RELEASE") ]]; then
+  echo "Error: Sentry did not record the closure: issue ${ISSUE_ID} reads status ${STATUS}${RECORDED_COMMIT:+ in commit ${RECORDED_COMMIT}}${RECORDED_RELEASE:+ in release ${RECORDED_RELEASE}}." >&2
   exit 1
 fi
 
@@ -140,6 +180,8 @@ case "$MODE" in
   commit)
     if [[ "$REJECTED" == 1 ]]; then
       echo "Sentry issue ${ISSUE_ID} is resolved in the next release, because Sentry rejected commit ${COMMIT}."
+    elif [[ -n "$RESOLVED_RELEASE" ]]; then
+      echo "Sentry issue ${ISSUE_ID} is resolved in release ${RESOLVED_RELEASE}, the first release that contains commit ${COMMIT}."
     else
       echo "Sentry issue ${ISSUE_ID} is resolved in commit ${COMMIT}."
     fi
