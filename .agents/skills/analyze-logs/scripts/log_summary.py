@@ -8,12 +8,13 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
+PRINTED_ZONES = {" PST": timezone(timedelta(hours=-8)), " PDT": timezone(timedelta(hours=-7))}
 
 LEVEL_NAMES = {
     0: "trace",
@@ -57,7 +58,11 @@ TIME_FORMATS_HELP = (
 
 def parse_time_arg(s: str) -> int:
     """Parse a user-supplied time string into epoch milliseconds."""
-    s = s.removesuffix(" PST").removesuffix(" PDT")
+    zone = PACIFIC
+    for suffix, offset in PRINTED_ZONES.items():
+        if s.endswith(suffix):
+            s, zone = s.removesuffix(suffix), offset
+            break
     for fmt in (
         "%Y-%m-%d %H:%M:%S.%f",
         "%Y-%m-%d %H:%M:%S",
@@ -69,7 +74,7 @@ def parse_time_arg(s: str) -> int:
             dt = datetime.strptime(s, fmt)
             if dt.year == 1900:
                 dt = dt.replace(year=datetime.now().year)
-            dt = dt.replace(tzinfo=PACIFIC)
+            dt = dt.replace(tzinfo=zone)
             return int(dt.timestamp() * 1000)
         except ValueError:
             continue
@@ -83,7 +88,7 @@ def parse_time_arg(s: str) -> int:
         print(f"error: cannot parse time '{s}'", file=sys.stderr)
         sys.exit(1)
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=PACIFIC)
+        dt = dt.replace(tzinfo=zone)
     return int(dt.timestamp() * 1000)
 
 

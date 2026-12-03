@@ -207,6 +207,11 @@ class TestParseTimeArg(unittest.TestCase):
         self.assertEqual(ls.parse_time_arg("2026-06-12 16:26:55.123 PDT"), 1781306815123)
         self.assertEqual(ls.parse_time_arg("2026-12-02 21:41:58 PST"), 1796276518000)
 
+    def test_printed_zone_picks_the_repeated_fall_back_hour(self) -> None:
+        self.assertEqual(ls.parse_time_arg("2026-11-01 01:30:00.000 PDT"), 1793521800000)
+        self.assertEqual(ls.parse_time_arg("2026-11-01 01:30:00.000 PST"), 1793525400000)
+        self.assertEqual(ls.format_timestamp(1793525400000), "2026-11-01 01:30:00.000 PST")
+
     def test_unparseable_time_exits(self) -> None:
         import contextlib
         import io
