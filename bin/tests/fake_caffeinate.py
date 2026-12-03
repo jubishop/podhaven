@@ -1,12 +1,14 @@
 """Stand in for caffeinate, so tests that take the My Mac test lock never wake or hold the real display.
 
 Like caffeinate -w, the stand-in holds until the process it waits on exits or it is terminated, and it creates
-no assertion. While it holds, the process table shows it with the arguments it was given. Installed with a log, it
-records there when it starts and why it ends, so a test that finds no stand-in can say what became of it."""
+no assertion. Like caffeinate, it never execs again once started, so from then until it ends, the process table shows
+it with the arguments it was given. Installed with a log, it records there when it starts and why it ends, so a test
+that finds no stand-in can say what became of it."""
 
+import ctypes
+import os
 from pathlib import Path
 import subprocess
-import sys
 
 SCRIPT = r'''
 import os, select, signal, sys, time
@@ -37,10 +39,23 @@ except ProcessLookupError:
 '''
 
 
+def interpreter():
+    """Return the binary this Python runs as. A framework build's sys.executable is a launcher that execs this binary,
+    and while a process execs, ps can't read its arguments, so for that moment ps would list a stand-in started through
+    it without them."""
+    executable = ctypes.CDLL(None)._NSGetExecutablePath
+    size = ctypes.c_uint32(0)
+    executable(None, ctypes.byref(size))
+    path = ctypes.create_string_buffer(size.value)
+    if executable(path, ctypes.byref(size)) != 0:
+        raise OSError(f"_NSGetExecutablePath needs {size.value} bytes")
+    return os.fsdecode(path.value)
+
+
 def install(directory, log=None):
     """Put the stand-in in directory, which a test puts ahead of the service guard on PATH, logging to log if given."""
     path = Path(directory) / "caffeinate"
-    path.write_text(f"#!{sys.executable}\nLOG = {str(log) if log else None!r}\n{SCRIPT}")
+    path.write_text(f"#!{interpreter()}\nLOG = {str(log) if log else None!r}\n{SCRIPT}")
     path.chmod(0o755)
 
 

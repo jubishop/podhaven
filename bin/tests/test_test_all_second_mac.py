@@ -515,7 +515,9 @@ class SecondMacTests(TestAllFixture):
         result = self.run_all(TEST_REMOTE_HOST_STALL="TestResults")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         (output,) = self.evidence()
-        host = (self.base / "stalled-host").read_text()
+        stalled = self.base / "stalled-host"
+        self.assertTrue(stalled.exists(), result.stdout + result.stderr)
+        host = stalled.read_text()
         samples = [output / f"xcodebuild-host-{host}-{index}.sample.txt" for index in (1, 2)]
         self.assertEqual(sorted(output.glob("*.sample.txt")), samples)
         for path in samples:
