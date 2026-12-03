@@ -8,41 +8,38 @@ struct SettingsRow<Content: View>: View {
   @ViewBuilder let content: () -> Content
 
   @State private var showPopover = false
-  @State private var measuredHeight: CGFloat = 0
+  @State private var rowWidth: CGFloat = 0
 
   var body: some View {
-    GeometryReader { geometry in
-      HStack(alignment: alignment, spacing: 16) {
-        content()
-        AppIcon.aboutInfo
-          .imageButton {
-            showPopover.toggle()
-          }
-          .buttonStyle(.plain)  // Necessary to keep hit target from bleeding out of row
-          .popover(isPresented: $showPopover) {
-            ViewThatFits(in: .vertical) {
-              helpText
-              ScrollView { helpText }
-                .scrollBounceBehavior(.basedOnSize)
-            }
-            .frame(idealWidth: geometry.size.width * 0.75)
-            .multilineTextAlignment(.leading)
-            .padding()
-            .presentationCompactAdaptation(.popover)
-          }
-      }
-      .frame(width: geometry.size.width, alignment: .leading)
-      .background {
-        GeometryReader { heightGeometry in
-          Color.clear
-            .onChange(of: heightGeometry.size.height, initial: true) { _, newHeight in
-              measuredHeight = newHeight
-            }
+    // Read in body so a width change rebuilds the popover content.
+    let popoverWidth = rowWidth * 0.75
+
+    HStack(alignment: alignment, spacing: 16) {
+      content()
+      AppIcon.aboutInfo
+        .imageButton {
+          showPopover.toggle()
         }
-      }
+        .buttonStyle(.plain)  // Necessary to keep hit target from bleeding out of row
+        .popover(isPresented: $showPopover) {
+          ViewThatFits(in: .vertical) {
+            helpText
+            ScrollView { helpText }
+              .scrollBounceBehavior(.basedOnSize)
+          }
+          .frame(idealWidth: popoverWidth)
+          .multilineTextAlignment(.leading)
+          .padding()
+          .presentationCompactAdaptation(.popover)
+        }
     }
-    .frame(height: measuredHeight > 0 ? measuredHeight : nil)
-    .fixedSize(horizontal: false, vertical: measuredHeight == 0)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .fixedSize(horizontal: false, vertical: true)
+    .onGeometryChange(for: CGFloat.self) { geometry in
+      geometry.size.width
+    } action: { width in
+      rowWidth = width
+    }
   }
 
   private var helpText: some View {
@@ -52,13 +49,36 @@ struct SettingsRow<Content: View>: View {
 }
 
 #if DEBUG
-#Preview("Silence help at large text sizes") {
-  VStack {
-    SettingsRow(infoText: SilenceSettingsHelp.text) { Text("Shorten Silence") }
-    SettingsRow(infoText: QuietAudioProtectionHelp.text) { Text("Quiet Audio Protection") }
-    Spacer()
+#Preview("Settings rows at large text sizes") {
+  Form {
+    SettingsRow(infoText: SilenceSettingsHelp.text) {
+      Text("Shorten Silence")
+      Spacer()
+    }
+    SettingsRow(infoText: QuietAudioProtectionHelp.text) {
+      Text("Quiet Audio Protection")
+      Spacer()
+    }
+    SettingsRow(infoText: "The default playback speed for new episodes.") {
+      HStack {
+        Text("Default Playback Rate")
+        Spacer()
+        Text("1.0×")
+          .foregroundStyle(.secondary)
+      }
+    }
+    SettingsRow(infoText: "What the Next Track button does.") {
+      Text("Next Track Behavior")
+      Spacer()
+    }
+    SettingsRow(infoText: "Shows time remaining in episode lists.") {
+      Toggle("Show Time Remaining", isOn: .constant(true))
+    }
+    SettingsRow(infoText: "Lets the lock screen progress bar seek.") {
+      Toggle("Command Center Scrubbing", isOn: .constant(true))
+        .toggleStyle(.stacked)
+    }
   }
-  .padding()
   .frame(width: 320)
   .environment(\.dynamicTypeSize, .accessibility5)
 }

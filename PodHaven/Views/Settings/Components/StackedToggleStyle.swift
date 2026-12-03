@@ -6,7 +6,6 @@ struct StackedToggleStyle: ToggleStyle {
   func makeBody(configuration: Configuration) -> some View {
     VStack(alignment: .leading, spacing: 24) {
       configuration.label
-        .fixedSize(horizontal: false, vertical: true)
 
       Toggle(isOn: configuration.$isOn) {
         configuration.label

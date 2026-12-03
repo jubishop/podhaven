@@ -130,7 +130,6 @@ struct SettingsView: View {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(infoText: SilenceSettingsHelp.text) {
               Text("Shorten Silence")
-                .fixedSize(horizontal: false, vertical: true)
               Spacer()
             }
 
@@ -145,7 +144,6 @@ struct SettingsView: View {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(infoText: QuietAudioProtectionHelp.text) {
               Text("Quiet Audio Protection")
-                .fixedSize(horizontal: false, vertical: true)
               Spacer()
             }
 

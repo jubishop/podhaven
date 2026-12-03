@@ -29,7 +29,6 @@ struct PodcastSettingsView: View {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(infoText: SilenceSettingsHelp.text) {
               Text("Shorten Silence")
-                .fixedSize(horizontal: false, vertical: true)
               Spacer()
             }
 
@@ -54,7 +53,6 @@ struct PodcastSettingsView: View {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(infoText: QuietAudioProtectionHelp.text) {
               Text("Quiet Audio Protection")
-                .fixedSize(horizontal: false, vertical: true)
               Spacer()
             }
 
@@ -611,6 +609,12 @@ private struct AutomationPreviewWrapper: View {
   AutomationPreviewWrapper(subscriptionDate: nil)
     .frame(width: 320)
     .environment(\.dynamicTypeSize, .xxxLarge)
+    .preview()
+}
+
+#Preview("Subscribed Automation - Accessibility Text") {
+  AutomationPreviewWrapper(subscriptionDate: Date())
+    .environment(\.dynamicTypeSize, .accessibility3)
     .preview()
 }
 #endif
