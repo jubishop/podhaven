@@ -43,9 +43,11 @@ struct SearchView: View {
       // destinations (e.g. SearchDiscoveryListView) don't inherit the
       // search field — otherwise editing the query from a pushed view can
       // invalidate the source the discovery list was instantiated with.
+      // Always displayed: an automatic drawer stays collapsed when the tab
+      // reappears, hiding the field until the list is pulled down.
       .searchable(
         text: $viewModel.searchText,
-        placement: .automatic,
+        placement: .navigationBarDrawer(displayMode: .always),
         prompt: Text("Search podcasts")
       )
       .searchPresentationToolbarBehavior(.avoidHidingContent)
