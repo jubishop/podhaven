@@ -8,6 +8,7 @@ import time
 import unittest
 
 import fake_caffeinate
+import hang_guard
 import service_guard
 
 
@@ -27,8 +28,10 @@ class FakeCaffeinateTests(unittest.TestCase):
         self.addCleanup(stand_in.wait)
         self.addCleanup(stand_in.kill)
         started = command(stand_in.pid)
+        deadline = time.monotonic() + hang_guard.HANG_LIMIT
         while not log.exists() or "started" not in log.read_text():
             self.assertIsNone(stand_in.poll(), "The stand-in ended before it started")
+            self.assertLess(time.monotonic(), deadline, "The stand-in never recorded its start")
             time.sleep(0.01)
         self.assertEqual(command(stand_in.pid), started)
         self.assertEqual(fake_caffeinate.holders(os.getpid()), [stand_in.pid])
