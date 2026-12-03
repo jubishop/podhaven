@@ -931,8 +931,8 @@ def call_site_counts(report: Report, args: argparse.Namespace) -> list[tuple[Cal
             dropped[call_site(entry)] += count
 
     return sorted(
-        ((site, count, dropped[site]) for site, count in logged.items()),
-        key=lambda row: row[1] + row[2],
+        ((site, count + dropped[site], dropped[site]) for site, count in logged.items()),
+        key=lambda row: row[1],
         reverse=True,
     )
 
@@ -954,7 +954,7 @@ def print_call_sites(report: Report, args: argparse.Namespace) -> None:
     for (file, line, function), count, dropped in counts[: args.limit]:
         origin = f"{file}:{line}" if file else "<unknown>"
         note = f"  ({dropped} dropped)" if dropped else ""
-        print(f"  {count + dropped:6d}  {origin}  {function}{note}")
+        print(f"  {count:6d}  {origin}  {function}{note}")
 
 
 def compare_counter_maps(left: Counter[str], right: Counter[str], limit: int = 8) -> list[dict[str, Any]]:

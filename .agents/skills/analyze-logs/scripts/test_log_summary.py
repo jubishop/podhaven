@@ -170,7 +170,7 @@ class TestCallSites(CLITestCase):
         )
 
         expected = [
-            {"file": "Feed.swift", "line": 10, "function": "refresh()", "count": 3, "dropped": 40},
+            {"file": "Feed.swift", "line": 10, "function": "refresh()", "count": 43, "dropped": 40},
             {"file": "Play.swift", "line": 20, "function": "play()", "count": 5, "dropped": 0},
         ]
         self.assertEqual(self.call_sites(path), expected)
