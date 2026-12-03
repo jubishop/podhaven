@@ -203,6 +203,10 @@ class TestParseTimeArg(unittest.TestCase):
     def test_legacy_datetime_string_is_pacific(self) -> None:
         self.assertEqual(ls.parse_time_arg("2026-06-12 16:26"), 1781306760000)
 
+    def test_printed_entry_time_parses_back(self) -> None:
+        self.assertEqual(ls.parse_time_arg("2026-06-12 16:26:55.123 PDT"), 1781306815123)
+        self.assertEqual(ls.parse_time_arg("2026-12-02 21:41:58 PST"), 1796276518000)
+
     def test_unparseable_time_exits(self) -> None:
         import contextlib
         import io

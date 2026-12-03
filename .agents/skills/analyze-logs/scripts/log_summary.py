@@ -48,7 +48,8 @@ ADMISSION_DROP_PATTERN = re.compile(
     r"FileLogHandler admission limit — dropped (?P<count>\d+) entries from this log site"
 )
 TIME_FORMATS_HELP = (
-    "Times accept YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS], MM/DD HH:MM in the current year, "
+    "Times accept YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS[.mmm]] with an optional PST or PDT suffix "
+    "as entries print, MM/DD HH:MM in the current year, "
     "ISO-8601 with an optional zone, such as a Sentry timestamp, or epoch milliseconds. "
     "Times without a zone are Pacific."
 )
@@ -56,7 +57,9 @@ TIME_FORMATS_HELP = (
 
 def parse_time_arg(s: str) -> int:
     """Parse a user-supplied time string into epoch milliseconds."""
+    s = s.removesuffix(" PST").removesuffix(" PDT")
     for fmt in (
+        "%Y-%m-%d %H:%M:%S.%f",
         "%Y-%m-%d %H:%M:%S",
         "%Y-%m-%d %H:%M",
         "%Y-%m-%d",
