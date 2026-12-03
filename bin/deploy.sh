@@ -522,7 +522,7 @@ head_commit=$(git -C "$PROJECT_DIR" rev-parse HEAD)
 if [[ -n "$prev_tag" && "$prev_tag_commit" == "$head_commit" ]]; then
   # Latest tag points at HEAD — recover from a prior interrupted deploy.
   remote_exists=false
-  if git -C "$PROJECT_DIR" ls-remote --tags origin "$prev_tag" | grep -q .; then
+  if [[ -n "$(git -C "$PROJECT_DIR" ls-remote --tags origin "$prev_tag")" ]]; then
     remote_exists=true
   fi
 
