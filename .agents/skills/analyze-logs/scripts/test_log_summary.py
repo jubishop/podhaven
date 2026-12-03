@@ -149,6 +149,35 @@ class TestMatch(CLITestCase):
         self.assertEqual(match_count("bbbb222"), 2)
 
 
+class TestCallSites(CLITestCase):
+    def drop_summary(self, timestamp: int, dropped: int) -> dict[str, Any]:
+        message = f"FileLogHandler admission limit — dropped {dropped} entries from this log site"
+        return entry(timestamp, level=2, levelName="info", message=message)
+
+    def call_sites(self, path: Path, *args: str) -> list[dict[str, Any]]:
+        report = json.loads(self.run_cli(path, "--call-sites", "--json", *args))
+        return report["primary"]["selection"]["call_sites"]
+
+    def test_call_sites_count_the_entries_the_file_log_dropped(self) -> None:
+        warning = {"level": 4, "levelName": "warning"}
+        other_site = {"file": "Play.swift", "line": 20, "function": "play()", **warning}
+        path = self.write_log(
+            entry(1_000, **warning),
+            entry(1_100, **warning),
+            *(entry(1_200 + n, **other_site) for n in range(5)),
+            self.drop_summary(3_000, 40),
+            entry(3_000, **warning),
+        )
+
+        expected = [
+            {"file": "Feed.swift", "line": 10, "function": "refresh()", "count": 3, "dropped": 40},
+            {"file": "Play.swift", "line": 20, "function": "play()", "count": 5, "dropped": 0},
+        ]
+        self.assertEqual(self.call_sites(path), expected)
+        self.assertEqual(self.call_sites(path, "--min-level", "warning"), expected)
+        self.assertIn("43  Feed.swift:10  refresh()  (40 dropped)", self.run_cli(path, "--call-sites"))
+
+
 class TestMissingPath(unittest.TestCase):
     def test_missing_path_points_to_locate_logs(self) -> None:
         stderr = io.StringIO()

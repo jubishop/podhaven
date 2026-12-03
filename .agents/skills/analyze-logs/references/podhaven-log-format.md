@@ -27,7 +27,7 @@ Each line is a standalone JSON object with these fields:
 ## Behavior
 
 - When a file exceeds its max size, PodHaven truncates it from the top, keeping complete lines, so the rest is valid NDJSON but older context may be missing. The truncation notice goes only to the unified log. The recent-log files keep their earlier-launch tail through truncation.
-- The file logs rate-limit each call site, its `file` and `line`, after a burst; the unified log gets every entry. An `info` entry, `FileLogHandler admission limit — dropped N entries from this log site`, records each drop, so counts by call site understate a storm by those N.
+- The file logs rate-limit each call site, its `file` and `line`, after a burst; the unified log gets every entry. An `info` entry, `FileLogHandler admission limit — dropped N entries from this log site`, records each drop, which only `--call-sites` counts.
 - The recent-log files cap each entry's size: an oversized entry keeps a prefix of its message, and its metadata becomes `fileLog.originalRecordBytes` and `fileLog.recordLimitBytes`.
 
 ## MetricKit Diagnostic Entries

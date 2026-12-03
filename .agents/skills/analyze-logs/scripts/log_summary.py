@@ -44,6 +44,9 @@ URL_ERROR_CODES: dict[int, tuple[str, str]] = {
     -1017: ("cannotParseResponse", "A task couldn't parse the response."),
 }
 URL_ERROR_PATTERN = re.compile(r"NSURLErrorDomain(?:\s+error)?[^-\d]*(?P<code>-\d+)")
+ADMISSION_DROP_PATTERN = re.compile(
+    r"FileLogHandler admission limit — dropped (?P<count>\d+) entries from this log site"
+)
 TIME_FORMATS_HELP = (
     "Times accept YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS], MM/DD HH:MM in the current year, "
     "ISO-8601 with an optional zone, such as a Sentry timestamp, or epoch milliseconds. "
@@ -265,7 +268,10 @@ def parse_args() -> argparse.Namespace:
         "--call-sites",
         dest="call_sites",
         action="store_true",
-        help="Print a histogram of selected entries grouped by source file:line and function.",
+        help=(
+            "Print a histogram of selected entries grouped by source file:line and function, "
+            "adding the entries the file log's rate limit dropped at each site."
+        ),
     )
     parser.add_argument(
         "--oneline",
@@ -765,7 +771,7 @@ def report_to_dict(report: Report, args: argparse.Namespace) -> dict[str, Any]:
         ],
     }
     if args.call_sites:
-        selection["call_sites"] = serialize_call_sites(report.selection_entries, args.limit)
+        selection["call_sites"] = serialize_call_sites(report, args)
 
     return {
         "file": str(report.path),
@@ -897,31 +903,58 @@ def print_bursts(bursts: list[EntryBurst], limit: int, oneline: bool = False) ->
             )
 
 
-def call_site_histogram(entries: list[Entry]) -> Counter[tuple[str, int, str]]:
-    histogram: Counter[tuple[str, int, str]] = Counter()
-    for entry in entries:
-        histogram[(entry.file, entry.line, entry.function)] += 1
-    return histogram
+CallSite = tuple[str, int, str]
 
 
-def serialize_call_sites(entries: list[Entry], limit: int) -> list[dict[str, Any]]:
-    histogram = call_site_histogram(entries)
+def call_site(entry: Entry) -> CallSite:
+    return (entry.file, entry.line, entry.function)
+
+
+def admission_drop_count(entry: Entry) -> int | None:
+    match = ADMISSION_DROP_PATTERN.fullmatch(entry.message)
+    if match is None:
+        return None
+    return int(match["count"])
+
+
+def call_site_counts(report: Report, args: argparse.Namespace) -> list[tuple[CallSite, int, int]]:
+    logged: dict[CallSite, int] = {}
+    for entry in report.selection_entries:
+        site = call_site(entry)
+        logged[site] = logged.get(site, 0) + (0 if admission_drop_count(entry) is not None else 1)
+
+    # A drop summary logs at info whatever its site's level, so only the level filter skips it.
+    dropped: Counter[CallSite] = Counter()
+    for entry in report.active_entries:
+        count = admission_drop_count(entry)
+        if count is not None and call_site(entry) in logged and entry_matches(entry, args, None):
+            dropped[call_site(entry)] += count
+
+    return sorted(
+        ((site, count, dropped[site]) for site, count in logged.items()),
+        key=lambda row: row[1] + row[2],
+        reverse=True,
+    )
+
+
+def serialize_call_sites(report: Report, args: argparse.Namespace) -> list[dict[str, Any]]:
     return [
-        {"file": file, "line": line, "function": function, "count": count}
-        for (file, line, function), count in histogram.most_common(limit)
+        {"file": file, "line": line, "function": function, "count": count, "dropped": dropped}
+        for (file, line, function), count, dropped in call_site_counts(report, args)[: args.limit]
     ]
 
 
-def print_call_sites(entries: list[Entry], limit: int) -> None:
-    histogram = call_site_histogram(entries)
-    print(f"Call sites: {len(histogram)} distinct (showing up to {limit})")
-    if not histogram:
+def print_call_sites(report: Report, args: argparse.Namespace) -> None:
+    counts = call_site_counts(report, args)
+    print(f"Call sites: {len(counts)} distinct (showing up to {args.limit})")
+    if not counts:
         print("  none")
         return
 
-    for (file, line, function), count in histogram.most_common(limit):
+    for (file, line, function), count, dropped in counts[: args.limit]:
         origin = f"{file}:{line}" if file else "<unknown>"
-        print(f"  {count:6d}  {origin}  {function}")
+        note = f"  ({dropped} dropped)" if dropped else ""
+        print(f"  {count + dropped:6d}  {origin}  {function}{note}")
 
 
 def compare_counter_maps(left: Counter[str], right: Counter[str], limit: int = 8) -> list[dict[str, Any]]:
@@ -1027,7 +1060,7 @@ def print_report(report: Report, args: argparse.Namespace) -> None:
 
     if args.call_sites:
         print()
-        print_call_sites(report.selection_entries, args.limit)
+        print_call_sites(report, args)
 
     should_show_selection = report.scope_applied or report.filters_applied
     if should_show_selection:
