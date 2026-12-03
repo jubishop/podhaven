@@ -26,7 +26,13 @@ struct PodcastSettingsView: View {
 
       Form {
         Section("Playback") {
-          SettingsRow(infoText: SilenceSettingsHelp.text) {
+          VStack(alignment: .leading, spacing: 24) {
+            SettingsRow(infoText: SilenceSettingsHelp.text) {
+              Text("Shorten Silence")
+                .fixedSize(horizontal: false, vertical: true)
+              Spacer()
+            }
+
             Picker(
               "Shorten Silence",
               selection: Binding(
@@ -42,8 +48,16 @@ struct PodcastSettingsView: View {
                 Text(mode.title).tag(Optional(mode))
               }
             }
+            .labelsHidden()
           }
-          SettingsRow(infoText: QuietAudioProtectionHelp.text) {
+
+          VStack(alignment: .leading, spacing: 24) {
+            SettingsRow(infoText: QuietAudioProtectionHelp.text) {
+              Text("Quiet Audio Protection")
+                .fixedSize(horizontal: false, vertical: true)
+              Spacer()
+            }
+
             Picker(
               "Quiet Audio Protection",
               selection: Binding(
@@ -60,7 +74,9 @@ struct PodcastSettingsView: View {
                 Text(mode.title).tag(Optional(mode))
               }
             }
+            .labelsHidden()
           }
+
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(
               infoText: """
