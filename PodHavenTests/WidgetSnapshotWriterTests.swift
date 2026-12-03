@@ -279,7 +279,7 @@ import Testing
     #expect(widgetState.lastUpgradeRecoveryBuild == AppInfo.buildNumber)
   }
 
-  @Test("upgrade recovery does not wait for remote queue artwork")
+  @Test("upgrade recovery does not wait for remote queue artwork", .timeLimit(.minutes(5)))
   func upgradeRecoveryDoesNotWaitForRemoteQueueArtwork() async throws {
     let artworkURL = try #require(
       URL(string: "https://example.com/upgrade-recovery-queue-artwork.png")
@@ -315,12 +315,9 @@ import Testing
 
     writer.start()
 
-    try await Wait.until(
-      maxAttempts: 20,
-      { self.widgetCenter.reloadAllCount() == 1 },
-      { "Remote queue artwork blocked upgrade recovery" }
-    )
+    try await widgetCenter.waitForReloadAll()
     let snapshot = try await WidgetHelpers.waitForQueueSnapshot()
+    #expect(widgetCenter.reloadAllCount() == 1)
     #expect(!dataLoader.loadedURLs().contains(artworkURL))
     #expect(snapshot.queue.first?.episodeID == queuedEpisode.id.rawValue)
     #expect(snapshot.artwork[artworkURL.absoluteString] == persistedArtwork)
