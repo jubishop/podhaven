@@ -97,7 +97,7 @@ The source audit covers the storage actually used by startup and playback:
 
 | Storage | Creation and access | Protection behavior |
 | --- | --- | --- |
-| `AppInfo.documentsDirectory/db.sqlite` | `AppDB._onDisk` opens a GRDB `DatabasePool` during bootstrap, before any scene callback. | Neither AppDB nor its GRDB configuration overrides file protection. Opening and migration are synchronous; an inaccessible database is currently fatal. |
+| `AppInfo.documentsDirectory/db.sqlite` | `AppDB._onDisk` opens a GRDB `DatabasePool` during bootstrap, before any scene callback. | Neither AppDB nor its GRDB configuration overrides file protection. Opening, and migration through `Schema.lastSettingsMigration`, are synchronous; later migrations run on the database writer. An inaccessible database is currently fatal. |
 | `db.sqlite-wal` and `db.sqlite-shm` | SQLite creates and manages the sidecars for the same database. | No app protection override. Verify both sidecars on hardware with the database, including a cold reopen. |
 | `AppInfo.applicationSupportDirectory/episodes` | `CacheManager` creates the directory; `CacheFileStore` moves URLSession downloads into it. Playback reads through the existing cache path. | No protection override or broad directory rewrite. A move can preserve the downloaded file's attributes, so inspect an actual downloaded file on hardware. |
 | Standard defaults | `UserDefaults.standard` stores the current episode ID and user settings. | No keychain or custom protected-file layer is involved. |
