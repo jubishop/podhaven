@@ -586,6 +586,15 @@ class DeployTests(unittest.TestCase):
         self.assertEqual([event[1][2] for event in self.events("release-notes")], ["568"])
         self.assertEqual(self.events("fastlane")[-1][2], "Generated tester notes")
 
+    def test_retry_without_the_upload_receipt_trusts_the_tag_on_origin(self):
+        result = self.run_deploy(FAIL_TESTFLIGHT="distribute")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.state()["remote"])
+        (self.base / "last-upload").unlink()
+        result = self.run_deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sum('-exportArchive' in event[1] for event in self.events('xcodebuild')), 1)
+
     def test_failed_upload_does_not_distribute(self):
         result = self.run_deploy("--notes", "Fixes", FAIL_UPLOAD="1")
         self.assertNotEqual(result.returncode, 0)
