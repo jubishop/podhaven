@@ -13,6 +13,7 @@ final class FakeWidgetCenter: WidgetReloading, Sendable {
 
   private let reloadedKinds = ThreadSafe<[String]>([])
   private let reloadAllCalls = ThreadSafe<[ReloadAllCall]>([])
+  private let reloadedAll = AsyncLatch<Void>()
   private let placedWidgetKindsRequests = ThreadSafe(0)
 
   // Reports every widget kind as placed so reloadWidgets fans out to all
@@ -48,6 +49,7 @@ final class FakeWidgetCenter: WidgetReloading, Sendable {
         )
       )
     }
+    reloadedAll.open()
   }
 
   // MARK: - Test Helpers
@@ -58,6 +60,10 @@ final class FakeWidgetCenter: WidgetReloading, Sendable {
 
   func reloadAllCount() -> Int {
     reloadAllCalls().count
+  }
+
+  func waitForReloadAll() async throws {
+    try await reloadedAll.wait()
   }
 
   func everyReloadAllHadInitialSnapshots() -> Bool {
@@ -71,6 +77,7 @@ final class FakeWidgetCenter: WidgetReloading, Sendable {
   func reset() {
     reloadedKinds { $0.removeAll() }
     reloadAllCalls { $0.removeAll() }
+    reloadedAll.close()
     placedWidgetKindsRequests(0)
   }
 }
