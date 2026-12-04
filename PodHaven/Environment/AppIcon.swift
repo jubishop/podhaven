@@ -131,6 +131,7 @@ import SwiftUI
 
   // UI Controls & Status
   case navigateInto
+  case menuPicker
   case clear
   case clearSearch
   case downloadEpisode
@@ -497,6 +498,8 @@ import SwiftUI
     // UI Controls & Status
     case .navigateInto:
       return Data(text: "Navigate Into", systemImageName: .navigateInto, color: .secondary)
+    case .menuPicker:
+      return Data(text: "Choose", systemImageName: .menuPicker, color: .secondary)
     case .clear:
       return Data(text: "Clear", systemImageName: .clear)
     case .clearSearch:

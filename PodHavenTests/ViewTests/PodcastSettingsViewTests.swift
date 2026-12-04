@@ -75,6 +75,53 @@ import UIKit
     #expect(unsubscribed.controlsEnabled.allSatisfy { $0 })
   }
 
+  @Test("the auto-queue limit slider moves under its label at accessibility text sizes")
+  func autoQueueLimitSliderStacksAtAccessibilitySizes() async throws {
+    let podcast = try await Create.podcast(
+      subscriptionDate: Date(),
+      queueAllEpisodes: .onBottom,
+      autoQueueLimit: PodcastSettings.defaultAutoQueueLimit
+    )
+
+    let beside = try await Self.limitSlider(of: podcast, size: .xxxLarge)
+    let stacked = try await Self.limitSlider(of: podcast, size: .accessibility1)
+
+    #expect(
+      beside.slider.minX > beside.rowWidth / 2,
+      "The limit slider left its label's line below accessibility sizes: \(beside)"
+    )
+    #expect(
+      stacked.slider.minX < stacked.rowWidth / 2,
+      "The limit slider stayed beside its label at an accessibility size: \(stacked)"
+    )
+  }
+
+  private static func limitSlider(
+    of podcast: Podcast,
+    size: DynamicTypeSize
+  ) async throws -> (slider: CGRect, rowWidth: CGFloat) {
+    let displayed = DisplayedPodcast(podcast)
+    let viewModel = PodcastDetailViewModel(podcast: displayed)
+    let host = TestHostingController(
+      rootView: PodcastSettingsView(viewModel: viewModel, settings: displayed.settings)
+        .environment(\.dynamicTypeSize, size)
+    )
+    return try await withHostedTestWindow(host, size: CGSize(width: 390, height: 2400)) { _ in
+      host.view.setNeedsLayout()
+      host.view.layoutIfNeeded()
+      let form = try #require(
+        descendants(of: host.view).compactMap { $0 as? UICollectionView }.first
+      )
+      // The Queue section's only slider sets the limit.
+      let queueRow = try #require(form.cellForItem(at: IndexPath(item: 0, section: 1)))
+      let slider = try #require(
+        descendants(of: queueRow).compactMap { $0 as? UISlider }.first,
+        "No limit slider at \(size)"
+      )
+      return (slider.convert(slider.bounds, to: queueRow), queueRow.bounds.width)
+    }
+  }
+
   private static func hostSettings(
     subscriptionDate: Date?
   ) async throws -> (rows: [Int], controlsEnabled: [Bool]) {

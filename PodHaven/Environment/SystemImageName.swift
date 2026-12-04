@@ -26,6 +26,7 @@ struct SystemImageName:
   static let list = SystemImageName("list.bullet")
   static let moreActions = SystemImageName("ellipsis.circle")
   static let navigateInto = SystemImageName("chevron.right")
+  static let menuPicker = SystemImageName("chevron.up.chevron.down")
   static let podcastsList = SystemImageName("dot.radiowaves.left.and.right")
   static let search = SystemImageName("magnifyingglass")
   static let settings = SystemImageName("gear")
