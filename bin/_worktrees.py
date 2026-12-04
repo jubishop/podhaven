@@ -61,20 +61,39 @@ def layout(root):
             "state": common / "knowledge/xcode", "lock": packages.parent / (packages.name + ".maintenance.lock")}
 
 
+def xcode_project(checkout):
+    """Return the checkout's project as Xcode records it in DerivedData and hashes it into its folder's name, as
+    stringByResolvingSymlinksInPath gives it: with symlinks resolved and without the /private that /var and /tmp link
+    into. That holds for a removed checkout too, so its folder keeps the name Xcode gave it."""
+    path = (checkout / "PodHaven.xcodeproj").resolve()
+    public = Path("/", *path.parts[2:])
+    return public if path.parts[1:2] == ("private",) and public.resolve() == path else path
+
+
 def checkout_cache(paths, checkout):
-    return paths["derived"] / ("PodHaven-" + xcode_hash(checkout / "PodHaven.xcodeproj"))
+    return paths["derived"] / ("PodHaven-" + xcode_hash(xcode_project(checkout)))
 
 
 def derived_data(root):
-    """Return the checkout's own DerivedData folder, which the cache sweep removes once the checkout is gone.
+    """Return the checkout's own DerivedData folder, the one Xcode builds it in, which the cache sweep removes once the
+    checkout is gone. Create it if missing, with the info.plist Xcode writes there naming the checkout's project, so a
+    cleanup that confirms a folder's checkout by that plist can remove it before Xcode builds there, even for a
+    checkout the sweep doesn't know.
 
     A worktree of a bare mirror, such as the second Mac's lane, has no primary checkout to read cache settings from,
     so its builds use Xcode's default location."""
     root = root.resolve()
-    if not primary_checkout(root):
-        return Path.home() / "Library/Developer/Xcode/DerivedData" / ("PodHaven-" + xcode_hash(root / "PodHaven.xcodeproj"))
-    paths = layout(root)
-    return checkout_cache(paths, paths["root"])
+    if primary_checkout(root):
+        folder = checkout_cache(layout(root), root)
+    else:
+        folder = Path.home() / "Library/Developer/Xcode/DerivedData" / ("PodHaven-" + xcode_hash(xcode_project(root)))
+    folder.mkdir(parents=True, exist_ok=True)
+    plist = folder / "info.plist"
+    if not plist.exists():
+        temporary = plist.with_name(plist.name + "." + str(os.getpid()))
+        temporary.write_bytes(plistlib.dumps({"WorkspacePath": str(xcode_project(root))}))
+        temporary.replace(plist)
+    return folder
 
 
 def package_folder(root):

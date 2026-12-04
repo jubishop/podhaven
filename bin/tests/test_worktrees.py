@@ -3,6 +3,7 @@
 import getpass
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from contextlib import contextmanager, redirect_stdout
+from datetime import datetime
 import io
 import json
 import os
@@ -25,6 +26,12 @@ import _worktrees as caches
 
 REVISION = "a" * 40
 PINNED = "b" * 40
+
+
+def recorded(path):
+    """Return a resolved path as Xcode records it and hashes it into its DerivedData folder's name: macOS links /var,
+    where temporary checkouts live, into /private/var, and Xcode leaves the /private out."""
+    return Path(str(path).removeprefix("/private")) if str(path).startswith("/private/var/") else path
 
 
 class CacheTests(unittest.TestCase):
@@ -55,7 +62,7 @@ class CacheTests(unittest.TestCase):
 
     def cache(self, owner=None):
         owner = owner or self.repo / "worktrees/removed"
-        project = owner / "PodHaven.xcodeproj"
+        project = recorded(owner) / "PodHaven.xcodeproj"
         folder = self.derived / ("PodHaven-" + caches.xcode_hash(project))
         folder.mkdir()
         (folder / "info.plist").write_bytes(plistlib.dumps({"WorkspacePath": str(project / "project.xcworkspace")}))
@@ -134,7 +141,7 @@ class CacheTests(unittest.TestCase):
         return self.worktree(self.repo / "worktrees/linked")
 
     def packages(self, checkout):
-        return self.derived / ("PodHaven-" + caches.xcode_hash(checkout / "PodHaven.xcodeproj")) / "SourcePackages"
+        return self.derived / ("PodHaven-" + caches.xcode_hash(recorded(checkout) / "PodHaven.xcodeproj")) / "SourcePackages"
 
     def prepare(self, checkout):
         with redirect_stdout(io.StringIO()) as output:
@@ -322,6 +329,26 @@ class CacheTests(unittest.TestCase):
         self.prepare(linked)
         self.assertFalse(folder.exists() or folder.is_symlink())
 
+    @unittest.skipUnless(sys.platform == "darwin", "Xcode names DerivedData folders on macOS")
+    def test_a_checkout_reached_through_a_symlink_builds_in_the_folder_xcode_names_which_records_its_project(self):
+        linked = self.linked_checkout()
+        # Like a temporary checkout, this fixture lies under /var/folders, which macOS links into /private.
+        self.assertTrue(str(linked).startswith("/private/var/"), linked)
+        alias = self.base / "alias"
+        alias.symlink_to(self.repo, target_is_directory=True)
+        project = recorded(linked) / "PodHaven.xcodeproj"
+        folder = self.derived / ("PodHaven-" + caches.xcode_hash(project))
+        for checkout in (linked, recorded(linked), alias / "worktrees/linked"):
+            with self.subTest(str(checkout)):
+                self.assertEqual(caches.derived_data(checkout), folder)
+                self.assertEqual(plistlib.loads((folder / "info.plist").read_bytes()), {"WorkspacePath": str(project)})
+        self.assertEqual(caches.package_folder(alias / "worktrees/linked"), folder / "SourcePackages")
+        # The tooling leaves Xcode's own info.plist as Xcode wrote it.
+        xcode = plistlib.dumps({"LastAccessedDate": datetime(2026, 12, 3), "WorkspacePath": str(project)})
+        (folder / "info.plist").write_bytes(xcode)
+        caches.derived_data(linked)
+        self.assertEqual((folder / "info.plist").read_bytes(), xcode)
+
     def link_to_the_seed(self, checkout):
         folder = self.packages(checkout)
         folder.parent.mkdir(parents=True)
@@ -376,7 +403,7 @@ class CacheTests(unittest.TestCase):
         with patch.dict(os.environ, {"HOME": str(home)}):
             self.assertEqual(caches.package_folder(lane),
                              home / "Library/Developer/Xcode/DerivedData"
-                             / ("PodHaven-" + caches.xcode_hash(lane / "PodHaven.xcodeproj")) / "SourcePackages")
+                             / ("PodHaven-" + caches.xcode_hash(recorded(lane) / "PodHaven.xcodeproj")) / "SourcePackages")
 
     @unittest.skipUnless(sys.platform == "darwin", "Package clones are macOS-only")
     def test_cleanup_refreshes_a_seed_pinned_other_than_the_default_branch_from_the_primary_packages(self):

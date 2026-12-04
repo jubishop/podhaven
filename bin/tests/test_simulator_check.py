@@ -18,7 +18,7 @@ import service_guard
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "bin"))
-from _worktrees import xcode_hash
+from _worktrees import xcode_hash, xcode_project
 
 STALE = "1" * 32
 LIVE = "2" * 32
@@ -247,7 +247,7 @@ class SimulatorCheckTests(unittest.TestCase):
         events = {args[0]: (args, environment) for name, args, environment in self.events() if name == "xcodebuild"}
         udid = next(args[2] for name, args, _ in self.events() if args[:2] == ["simctl", "delete"])
         packages = (self.home / "Library/Developer/Xcode/DerivedData"
-                    / ("PodHaven-" + xcode_hash(self.repo / "PodHaven.xcodeproj")) / "SourcePackages")
+                    / ("PodHaven-" + xcode_hash(xcode_project(self.repo))) / "SourcePackages")
         app, environment = events["build"]
         self.assertEqual(app[app.index("-project") + 1], str(self.repo / "PodHaven.xcodeproj"))
         self.assertEqual(app[app.index("-configuration") + 1], "Development")

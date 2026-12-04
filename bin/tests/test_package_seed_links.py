@@ -9,7 +9,7 @@ import service_guard
 from test_test_all import ROOT, TestAllFixture
 
 sys.path.insert(0, str(ROOT / "bin"))
-from _worktrees import SHARED_PACKAGES, xcode_hash
+from _worktrees import SHARED_PACKAGES, xcode_hash, xcode_project
 
 TOOLCHAIN = [["xcodebuild", ["-hideShellScriptEnvironment", "-version"]], ["xcrun", ["swift", "--version"]],
              ["sw_vers", ["-productVersion"]]]
@@ -24,8 +24,8 @@ class PackageSeedLinkTests(TestAllFixture):
         self.seed = developer / "SharedSourcePackages/PodHaven"
         (self.seed / "artifacts/sentry").mkdir(parents=True)
         (self.seed / "artifacts/sentry/Sentry.xcframework").write_text("Seed artifact")
-        project = self.repo.resolve() / "PodHaven.xcodeproj"
-        self.packages = developer / "Xcode/DerivedData" / ("PodHaven-" + xcode_hash(project)) / "SourcePackages"
+        self.packages = (developer / "Xcode/DerivedData" / ("PodHaven-" + xcode_hash(xcode_project(self.repo)))
+                         / "SourcePackages")
         self.packages.parent.mkdir(parents=True)
         self.packages.symlink_to(self.seed, target_is_directory=True)
 
