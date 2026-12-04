@@ -123,7 +123,7 @@ import Testing
       )
       viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(savedSeries.podcast))
     case .unsaved:
-      let data = PreviewBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
       await feedSession.respond(to: feedURL.rawValue, data: data)
       viewModel = PodcastDetailViewModel(
         podcast: DisplayedPodcast(try Create.unsavedPodcast(feedURL: feedURL))

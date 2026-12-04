@@ -98,7 +98,7 @@ enum CacheHelpers {
     let description = String(episodeID.rawValue)
     return try await Wait.forValue(
       {
-        await session.downloadTasks().first(where: { $0.taskDescription == description })?.taskID
+        session.downloadTasks().first(where: { $0.taskDescription == description })?.taskID
       }
     )
   }
@@ -108,7 +108,7 @@ enum CacheHelpers {
   static func waitForResumed(_ taskID: URLSessionDownloadTask.ID) async throws {
     try await Wait.until(
       {
-        await session.downloadTasks()[id: taskID]?.isResumed() == true
+        session.downloadTasks()[id: taskID]?.isResumed() == true
       },
       { "Task \(taskID) is not resumed" }
     )
@@ -116,7 +116,7 @@ enum CacheHelpers {
 
   // Awaits the cancellation instead of a poll budget, so callers need a time limit.
   static func awaitCancelled(_ taskID: URLSessionDownloadTask.ID) async throws {
-    let task = try #require(await session.downloadTasks()[id: taskID])
+    let task = try #require(session.downloadTasks()[id: taskID])
     try await task.cancelledLatch.wait()
   }
 

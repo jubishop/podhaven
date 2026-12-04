@@ -86,12 +86,3 @@ struct IconPickerView: View {
     }
   }
 }
-
-#if DEBUG
-#Preview {
-  @Previewable @State var selection: LucideIcon = .tag
-  return NavigationStack {
-    IconPickerView(selection: $selection)
-  }
-}
-#endif

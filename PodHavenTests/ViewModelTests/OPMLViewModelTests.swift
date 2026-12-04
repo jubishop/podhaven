@@ -513,10 +513,10 @@ import Testing
     )
 
     // Setup feed responses with controlled timing
-    let feed1Data = PreviewBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feed1Data = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     let feed1Semaphore = await feedSession.waitRespond(to: feed1URL, data: feed1Data)
 
-    let feed2Data = PreviewBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let feed2Data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let feed2Semaphore = await feedSession.waitRespond(to: feed2URL, data: feed2Data)
 
     // Execute
@@ -751,12 +751,12 @@ import Testing
   }
 
   func setupValidFeedResponse(to feedURL: URL, assetName: String) async {
-    let feedData = PreviewBundle.loadAsset(named: assetName, in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: assetName, in: .FeedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
   }
 
   func setupMalformedFeedResponse(to feedURL: URL) async {
-    let malformedData = PreviewBundle.loadAsset(named: "game_informer_invalid", in: .FeedRSS)
+    let malformedData = TestBundle.loadAsset(named: "game_informer_invalid", in: .FeedRSS)
     await feedSession.respond(to: feedURL, data: malformedData)
   }
 
@@ -910,7 +910,7 @@ import Testing
     assetName: String,
     subscribed: Bool = false
   ) async throws -> PodcastSeries {
-    let feedData = PreviewBundle.loadAsset(named: assetName, in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: assetName, in: .FeedRSS)
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
 
     let series = try await repo.insertSeries(

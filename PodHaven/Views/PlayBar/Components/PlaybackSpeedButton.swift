@@ -51,16 +51,3 @@ struct PlaybackSpeedButton: View {
     Double(rate).formatted(decimalPlaces: 1)
   }
 }
-
-#if DEBUG
-#Preview {
-  @Previewable @State var rate: Float = 1.0
-  @Previewable @State var isShowingPopover = false
-
-  PlaybackSpeedButton(
-    rate: $rate,
-    isShowingPopover: $isShowingPopover,
-    containerWidth: 400
-  )
-}
-#endif

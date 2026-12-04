@@ -77,12 +77,3 @@ struct TagsSettingsView: View {
     .contentShape(Rectangle())
   }
 }
-
-#if DEBUG
-#Preview {
-  NavigationStack {
-    TagsSettingsView()
-  }
-  .preview()
-}
-#endif

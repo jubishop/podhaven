@@ -73,7 +73,7 @@ import Testing
     // Surfaces like Search-discovery / Episode-detail only hold one episode, so
     // persisting the whole series means pulling the feed. Drive the production
     // chokepoint directly with a stubbed multi-episode feed.
-    let data = PreviewBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let parsed = try await PodcastFeed.parse(
       data,
       from: FeedURL(URL(string: "https://example.com/pull-series.rss")!)
@@ -145,7 +145,7 @@ import Testing
 
   @Test("saving an unsaved episode missing from the feed window keeps the series and the lone row")
   func savingUnsavedEpisodeMissingFromFeedPersistsSeriesAndLoneEpisode() async throws {
-    let data = PreviewBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let parsed = try await PodcastFeed.parse(
       data,
       from: FeedURL(URL(string: "https://example.com/predates-window.rss")!)

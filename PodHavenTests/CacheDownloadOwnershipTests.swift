@@ -33,7 +33,7 @@ struct CacheDownloadOwnershipTests {
     #expect(updatedEpisode.downloading)
     #expect(try await cacheManager.downloadToCache(for: podcastEpisode.id) == nil)
 
-    let tasks = await session.downloadTasks()
+    let tasks = session.downloadTasks()
     #expect(tasks[id: replacementTaskID] != nil)
   }
 

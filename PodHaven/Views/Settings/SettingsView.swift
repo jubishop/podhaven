@@ -596,29 +596,3 @@ struct SettingsView: View {
     }
   }
 }
-
-#if DEBUG
-#Preview("Development") {
-  SettingsView()
-    .preview()
-}
-
-#Preview("Distribution unresolved") {
-  SettingsView()
-    .preview()
-    .onAppear { AppInfo.environment = .deployed }
-}
-
-#Preview("TestFlight — Large Text") {
-  SettingsView()
-    .preview()
-    .environment(\.dynamicTypeSize, .accessibility2)
-    .onAppear { AppInfo.environment = .testFlight }
-}
-
-#Preview("App Store") {
-  SettingsView()
-    .preview()
-    .onAppear { AppInfo.environment = .appStore }
-}
-#endif

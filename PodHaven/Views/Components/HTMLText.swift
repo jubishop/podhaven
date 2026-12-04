@@ -20,15 +20,3 @@ struct HTMLText: View {
     }
   }
 }
-
-// MARK: - Previews
-
-#if DEBUG
-#Preview("HTMLText Gallery") {
-  HTMLTextPreviewGallery()
-}
-
-#Preview("Description + Timestamps") {
-  HTMLTextTimestampPreview()
-}
-#endif

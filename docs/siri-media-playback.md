@@ -181,9 +181,9 @@ the Up Next root, with native system visibility and authorization gating.
 
 Automated matching, catalog, delegate, playback, callback, and template tests
 cover the app-owned behavior. The accepted delivery evidence consists of these
-tests, isolated preview builds, and signed artifact checks for extension
-embedding, bundle identities, app groups, and Siri capability. The exact final
-revision must pass `bin/test-all`, including the existing CarPlay suites.
+tests and signed artifact checks for extension embedding, bundle identities,
+app groups, and Siri capability. The exact final revision must pass
+`bin/test-all`, including the existing CarPlay suites.
 
 Real Siri-driven handoff across the extension and app processes is deferred
 and remains unverified. The Simulator media request did not launch the main

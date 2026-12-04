@@ -1,4 +1,3 @@
-#if DEBUG
 // Copyright Justin Bishop, 2025
 
 import AVFoundation
@@ -6,6 +5,8 @@ import FactoryKit
 import Foundation
 import IdentifiedCollections
 import Tagged
+
+@testable import PodHaven
 
 enum Create {
   static func unsavedEpisode(
@@ -219,4 +220,3 @@ enum Create {
     )
   }
 }
-#endif

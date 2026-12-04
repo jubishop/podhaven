@@ -130,12 +130,3 @@ struct ManualFeedEntryView: View {
     .padding()
   }
 }
-
-// MARK: - Previews
-
-#if DEBUG
-#Preview("Manual Feed Entry") {
-  ManualFeedEntryView(viewModel: ManualFeedEntryViewModel())
-    .preview()
-}
-#endif

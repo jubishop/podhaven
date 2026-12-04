@@ -115,21 +115,3 @@ struct NowPlayingQueueWidgetView: View {
     }
   }
 }
-
-#if DEBUG
-#Preview("Now Playing & Up Next", as: .systemLarge) {
-  NowPlayingQueueWidget()
-} timeline: {
-  NowPlayingQueueEntry.preview
-  NowPlayingQueueEntry(
-    date: Date(),
-    episodeTitle: "",
-    playbackStatus: .loading("Understanding Swift Concurrency"),
-    artwork: nil,
-    skipForwardInterval: 30,
-    skipBackwardInterval: 15,
-    queueItems: QueueEntry.preview.items
-  )
-  NowPlayingQueueEntry.empty
-}
-#endif

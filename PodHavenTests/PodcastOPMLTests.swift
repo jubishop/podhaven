@@ -13,7 +13,7 @@ struct PodcastOPMLTests {
 
   @Test("parsing large OPML file")
   func parseLargeOPMLFile() async throws {
-    let data = PreviewBundle.loadAsset(named: "large", in: .OPML)
+    let data = TestBundle.loadAsset(named: "large", in: .OPML)
     let opml = try await PodcastOPML.parse(data)
     #expect(opml.title == "Superphonic Podcast Subscriptions")
     #expect(opml.rssFeeds.feeds.count == 48)
@@ -27,7 +27,7 @@ struct PodcastOPMLTests {
 
   @Test("parsing overcast exported OPML file")
   func parseOvercastExportedOPMLFile() async throws {
-    let data = PreviewBundle.loadAsset(named: "overcast", in: .OPML)
+    let data = TestBundle.loadAsset(named: "overcast", in: .OPML)
     let opml = try await PodcastOPML.parse(data)
     #expect(opml.title == "Overcast Podcast Subscriptions")
     #expect(opml.rssFeeds.feeds.count == 43)
@@ -44,7 +44,7 @@ struct PodcastOPMLTests {
     let url = URL(string: "https://example.com/subscriptions.opml")!
     let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
     try await fakeFileManager.writeData(
-      PreviewBundle.loadAsset(named: "techdirt", in: .OPML),
+      TestBundle.loadAsset(named: "techdirt", in: .OPML),
       to: url
     )
 
@@ -55,7 +55,7 @@ struct PodcastOPMLTests {
 
   @Test("parsing invalid OPML file")
   func parseInvalidOPMLFile() async throws {
-    let data = PreviewBundle.loadAsset(named: "invalid", in: .OPML)
+    let data = TestBundle.loadAsset(named: "invalid", in: .OPML)
     await #expect(throws: (any Error).self) {
       try await PodcastOPML.parse(data)
     }
@@ -174,7 +174,7 @@ struct PodcastOPMLTests {
 
   @Test("parsing empty OPML file")
   func parseEmptyOPMLFile() async throws {
-    let data = PreviewBundle.loadAsset(named: "empty", in: .OPML)
+    let data = TestBundle.loadAsset(named: "empty", in: .OPML)
     let opml = try await PodcastOPML.parse(data)
     #expect(opml.rssFeeds.feeds.isEmpty)
   }

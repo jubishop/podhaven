@@ -212,37 +212,3 @@ final class CarPlayEpisodeList {
     content = nil
   }
 }
-
-#if DEBUG
-private struct CarPlayEpisodePreview: View {
-  let empty: Bool
-  var body: some View {
-    if empty {
-      ContentUnavailableView(
-        "Your queue is empty",
-        systemImage: AppIcon.upNext.systemImageName,
-        description: Text("Add episodes to Up Next in PodHaven.")
-      )
-    } else {
-      List {
-        Section("Current episode") {
-          VStack(alignment: .leading) {
-            Text("An episode in progress")
-            Text("Example podcast · 24m remaining · Current episode · Downloaded").font(.caption)
-            ProgressView(value: 0.4)
-          }
-        }
-        Section("Up Next") {
-          Text("Another episode")
-          Text("Loading episode…")
-        }
-        Section("Recommended") { Text("A recommended episode") }
-        Button("Next page") {}
-        Text("Couldn't play this episode. Try again.")
-      }
-    }
-  }
-}
-#Preview("CarPlay episode content") { CarPlayEpisodePreview(empty: false) }
-#Preview("CarPlay empty queue") { CarPlayEpisodePreview(empty: true) }
-#endif

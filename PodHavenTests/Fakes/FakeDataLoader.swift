@@ -1,10 +1,11 @@
-#if DEBUG
 // Copyright Justin Bishop, 2025
 
 import FactoryKit
 import Foundation
 import Nuke
 import SwiftUI
+
+@testable import PodHaven
 
 extension Container {
   var fakeDataLoader: Factory<FakeDataLoader> {
@@ -171,4 +172,3 @@ struct FakeDataLoader: DataLoading {
       && abs(a1 - a2) <= tolerance
   }
 }
-#endif

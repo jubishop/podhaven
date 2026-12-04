@@ -23,12 +23,3 @@ struct QueueWidgetView: View {
     .dynamicTypeSize(.small ... .xxxLarge)
   }
 }
-
-#if DEBUG
-#Preview("Queue - Large", as: .systemLarge) {
-  QueueWidget()
-} timeline: {
-  QueueEntry.preview
-  QueueEntry.empty
-}
-#endif

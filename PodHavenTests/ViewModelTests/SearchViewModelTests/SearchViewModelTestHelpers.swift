@@ -11,9 +11,9 @@ enum SearchViewModelTestHelpers {
   }
 
   static func configureITunesResponses(emptyForSearchTerm: String? = nil) async {
-    let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
-    let searchResults = PreviewBundle.loadAsset(named: "search_results", in: .iTunesResults)
+    let topFeed = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let topLookup = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let searchResults = TestBundle.loadAsset(named: "search_results", in: .iTunesResults)
     let emptyResults = Data(#"{"resultCount":0,"results":[]}"#.utf8)
 
     await session.setDefaultHandler { url in

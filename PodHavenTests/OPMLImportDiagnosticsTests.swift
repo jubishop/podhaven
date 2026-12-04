@@ -50,7 +50,7 @@ import Testing
     let captured = captureDiagnostics()
     let url = URL(string: "file:///empty.opml")!
     try await fakeFileManager.writeData(
-      PreviewBundle.loadAsset(named: "empty", in: .OPML),
+      TestBundle.loadAsset(named: "empty", in: .OPML),
       to: url
     )
 

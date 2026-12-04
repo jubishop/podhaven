@@ -148,7 +148,7 @@ struct CacheManagerAwaitTests {
 
     let description = String(episodeID.rawValue)
     let replacementTaskID = try await Wait.forValue {
-      await session.downloadTasks()
+      session.downloadTasks()
         .first {
           $0.taskDescription == description && $0.taskID != firstTaskID
         }?

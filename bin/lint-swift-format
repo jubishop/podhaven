@@ -19,29 +19,12 @@ LINT_ROOTS = [
   ROOT / "PodHavenShare",
   ROOT / "PodHavenWidget",
 ]
-PREVIEW_MARK_RE = re.compile(r"^// MARK: - Preview")
 DIAG_RE = re.compile(
     r"^(?P<path>[^:]+):(?P<line>\d+):\d+:\s+(?:warning|error):\s+"
     r"(?:\[(?P<rule>\w+)\]\s*)?(?P<message>.*)$"
 )
 NOTE_RE = re.compile(r"^[^:]+:\d+:\d+:\s+note:\s")
 LEVEL_RE = re.compile(r"(?:^|\s)(?:warning|error):")
-
-
-def is_excluded(path: Path) -> bool:
-  parts = path.parts
-  if "Previews" in parts or "Preview Content" in parts:
-    return True
-  if path.stem.endswith("Preview"):
-    return True
-  return False
-
-
-def preview_start_line(path: Path) -> int | None:
-  for index, line in enumerate(path.read_text().splitlines(), start=1):
-    if PREVIEW_MARK_RE.match(line) or line.startswith("#Preview"):
-      return index
-  return None
 
 
 def swift_format_executable() -> str:
@@ -81,8 +64,6 @@ def production_swift_files() -> list[Path]:
     for path in sorted(root.rglob("*.swift")):
       if ".build" in path.parts:
         continue
-      if is_excluded(path):
-        continue
       files.append(path)
   return files
 
@@ -96,8 +77,6 @@ def main() -> int:
   if not files:
     print("error: no production Swift files found to lint", file=sys.stderr)
     return 1
-
-  preview_starts = {path: preview_start_line(path) for path in files}
 
   swift_format = swift_format_executable()
 
@@ -125,7 +104,6 @@ def main() -> int:
   report: list[str] = []
   other_output: list[str] = []
   seen: set[tuple[str, int, str]] = set()
-  preview_findings = 0
   reporting_notes = False
 
   for line in output.splitlines():
@@ -143,14 +121,7 @@ def main() -> int:
       if not path.is_absolute():
         path = ROOT / path
 
-      line_number = int(match.group("line"))
-      rule = match.group("rule")
-      preview_line = preview_starts.get(path)
-      if rule and preview_line is not None and line_number >= preview_line:
-        preview_findings += 1
-        continue
-
-      key = (str(path), line_number, rule or match.group("message"))
+      key = (str(path), int(match.group("line")), match.group("rule") or match.group("message"))
     elif LEVEL_RE.search(line):
       key = ("", 0, line)
     else:
@@ -173,8 +144,7 @@ def main() -> int:
     )
     return 1
 
-  preview_findings_explain_exit = result.returncode == 1 and preview_findings and not other_output
-  if result.returncode != 0 and not preview_findings_explain_exit:
+  if result.returncode != 0:
     sys.stderr.write(output)
     print(
       f"error: swift-format lint exited with status {result.returncode}"

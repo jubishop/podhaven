@@ -19,7 +19,7 @@ final class ITunesServiceTests {
   @Test("search podcasts returns filtered results")
   func testSearchPodcasts() async throws {
     let term = "technology"
-    let data = PreviewBundle.loadAsset(named: "search_results", in: .iTunesResults)
+    let data = TestBundle.loadAsset(named: "search_results", in: .iTunesResults)
     await session.respond(to: ITunesURL.searchRequest(for: term, limit: 50).url!, data: data)
 
     let results = try await iTunesService.searchedPodcasts(matching: term, limit: 50)
@@ -36,8 +36,8 @@ final class ITunesServiceTests {
 
   @Test("top podcasts uses lookup to produce ordered results")
   func testTopPodcastsLookup() async throws {
-    let feedData = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let lookupData = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let feedData = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let lookupData = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
 
     let feedURL = ITunesURL.topPodcastsRequest(limit: 5).url!
     await session.respond(to: feedURL, data: feedData)
@@ -71,7 +71,7 @@ final class ITunesServiceTests {
   @Test("search trims whitespace before querying")
   func testSearchTrimming() async throws {
     let term = " growth "
-    let data = PreviewBundle.loadAsset(named: "search_results", in: .iTunesResults)
+    let data = TestBundle.loadAsset(named: "search_results", in: .iTunesResults)
     await session.respond(
       to:
         ITunesURL.searchRequest(
@@ -93,7 +93,7 @@ final class ITunesServiceTests {
   @Test("trackCount and releaseDate are properly decoded")
   func testTrackCountAndReleaseDate() async throws {
     let podcastID = ITunesPodcastID(1)
-    let data = PreviewBundle.loadAsset(named: "lenny", in: .iTunesResults)
+    let data = TestBundle.loadAsset(named: "lenny", in: .iTunesResults)
     await session.respond(to: ITunesURL.lookupRequest(podcastIDs: [podcastID]).url!, data: data)
 
     let results = try await iTunesService.lookupPodcasts(podcastIDs: [podcastID])

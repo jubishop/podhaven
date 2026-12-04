@@ -60,8 +60,6 @@ struct AppLauncher: Sendable {
 
   @MainActor func bootstrap(didFinishLaunchingAt: Date) {
     AppInfo.initializeEnvironment()
-    guard AppInfo.environment != .preview else { return }
-
     configureLogging(didFinishLaunchingAt: didFinishLaunchingAt)
     Self.removeRetiredChartDiagnostics()
     guard AppInfo.environment != .testing else { return }
@@ -252,9 +250,6 @@ struct AppLauncher: Sendable {
         widgetLimitBytes=\(WidgetInfo.recentLogMaxFileSizeBytes)
         """
       )
-    case .preview:
-      LoggingSystem.bootstrap(PrintLogHandler.init)
-      Self.log.debug("configureLogging: PrintLog")
     case .simulator, .iPhoneDev, .macDev:
       Self.bootstrapOSLogAndFileLog()
       Self.log.debug("configureLogging: OSLog, FileLog")

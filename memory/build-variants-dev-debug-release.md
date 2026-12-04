@@ -24,11 +24,10 @@ variants never share a database.
 
 ## Runtime environment is a separate axis
 
-`AppInfo.environment` (`EnvironmentType`) is *detected at runtime*, independent of the build config: a `.dev` build is `.simulator` in the Simulator or `.iPhoneDev` / `.macDev` on hardware; Release is `.testFlight` or `.appStore`; tests are `.testing`; previews `.preview`.
+`AppInfo.environment` (`EnvironmentType`) is *detected at runtime*, independent of the build config: a `.dev` build is `.simulator` in the Simulator or `.iPhoneDev` / `.macDev` on hardware; Release is `.testFlight` or `.appStore`; tests are `.testing`.
 
 Environment — not the build config — drives logging (`AppLauncher.configureLogging`):
 - `.testing` → skipped (tests bootstrap their own handlers when needed).
-- `.preview` → `PrintLogHandler`.
 - `.simulator`, `.iPhoneDev`, `.macDev` → `OSLogHandler` + `FileLogHandler` only.
 - Release (`.deployed` / `.testFlight` / `.appStore`) → `OSLogHandler` + `FileLogHandler` + Sentry + crash reporting.
 

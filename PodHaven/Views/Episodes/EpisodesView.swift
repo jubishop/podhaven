@@ -119,10 +119,3 @@ struct EpisodesView: View {
     }
   }
 }
-
-#if DEBUG
-#Preview {
-  EpisodesView()
-    .preview()
-}
-#endif

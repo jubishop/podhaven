@@ -316,7 +316,7 @@ class ITunesIDTests {
 
   @Test("toUnsavedPodcast passes through iTunesID")
   func testPodcastFeedITunesID() async throws {
-    let data = PreviewBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
@@ -327,7 +327,7 @@ class ITunesIDTests {
 
   @Test("toUnsavedPodcast defaults iTunesID to nil")
   func testPodcastFeedNoITunesID() async throws {
-    let data = PreviewBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
@@ -337,7 +337,7 @@ class ITunesIDTests {
 
   @Test("toUnsavedPodcast preserves existing iTunesID when merging")
   func testPodcastFeedMergePreservesITunesID() async throws {
-    let data = PreviewBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
@@ -358,7 +358,7 @@ class ITunesIDTests {
 
   @Test("toUnsavedPodcast explicit iTunesID overrides merged value")
   func testPodcastFeedExplicitITunesIDOverridesMerge() async throws {
-    let data = PreviewBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
@@ -378,7 +378,7 @@ class ITunesIDTests {
 
   @Test("toUnsavedSeries passes iTunesID through to podcast")
   func testPodcastFeedSeriesiTunesID() async throws {
-    let data = PreviewBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 

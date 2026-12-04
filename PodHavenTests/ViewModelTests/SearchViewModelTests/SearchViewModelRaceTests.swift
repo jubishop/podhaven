@@ -20,8 +20,8 @@ import Testing
   // cleared still marked Search as failed.
   @Test("a search that fails after its query was cleared leaves Search alone")
   func staleSearchFailureIsIgnored() async throws {
-    let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let topFeed = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let topLookup = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
     let searchHang = AsyncSemaphore(value: 0)
 
     await session.setDefaultHandler { url in
@@ -77,8 +77,8 @@ import Testing
   // cancel that fetch, whose late failure overwrote the refreshed results.
   @Test("a trending fetch replaced by two quick refreshes can't overwrite the latest results")
   func supersededTrendingFetchCannotOverwriteLatest() async throws {
-    let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let topFeed = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let topLookup = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
     let initialHang = AsyncSemaphore(value: 0)
     let firstRefreshHang = AsyncSemaphore(value: 0)
     let topRequestCount = ThreadSafe(0)
@@ -118,9 +118,10 @@ import Testing
       try await Wait.until(
         {
           topRequestCount() == 2
-            && sink.captured().contains {
-              $0.message.contains("executeTrendingSectionFetch: failed")
-            }
+            && sink.captured()
+              .contains {
+                $0.message.contains("executeTrendingSectionFetch: failed")
+              }
         },
         { "Expected the first refresh to start and the initial fetch to finish cancelled" }
       )

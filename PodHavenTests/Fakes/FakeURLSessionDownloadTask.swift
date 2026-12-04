@@ -1,8 +1,9 @@
-#if DEBUG
 // Copyright Justin Bishop, 2025
 
 import Foundation
 import Tagged
+
+@testable import PodHaven
 
 actor FakeURLSessionDownloadTask: DownloadingTask {
   nonisolated let taskID: URLSessionDownloadTask.ID
@@ -41,4 +42,3 @@ actor FakeURLSessionDownloadTask: DownloadingTask {
     )
   }
 }
-#endif

@@ -18,7 +18,7 @@ import Testing
   func cancelledCallbackAfterMemoryResetLogsAtDebug() async throws {
     let podcastEpisode = try await Create.podcastEpisode()
     let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
-    let downloadTasks = await session.downloadTasks()
+    let downloadTasks = session.downloadTasks()
     let task = try #require(downloadTasks[id: taskID])
 
     try await Container.shared.appDB().unsafeTestDB

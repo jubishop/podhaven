@@ -18,7 +18,7 @@ struct PublisherTranscriptTests {
 
   @Test("real Stuff You Should Know snapshot discovers every transcript reference")
   func realFeedDiscoversTranscriptReferences() async throws {
-    let data = PreviewBundle.loadAsset(named: "stuff_you_should_know", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "stuff_you_should_know", in: .FeedRSS)
     let podcast = try await PodcastRSS.parse(data)
     let episode = try #require(
       podcast.episodes.first { $0.guid == GUID("6bd9546f-c485-4718-a348-b49501390740") }
@@ -125,7 +125,7 @@ struct PublisherTranscriptTests {
 
   @Test("real referenced WebVTT preserves timing and strips voice tags")
   func realWebVTTParsesTimedVisibleText() throws {
-    let data = PreviewBundle.loadAsset(
+    let data = TestBundle.loadAsset(
       named: "stuff_you_should_know_transcript",
       in: .FeedRSS
     )

@@ -90,19 +90,3 @@ struct LockScreenNowPlayingWidgetView: View {
     }
   }
 }
-
-#if DEBUG
-#Preview("Lock Screen - Circular", as: .accessoryCircular) {
-  LockScreenNowPlayingWidget()
-} timeline: {
-  LockScreenNowPlayingEntry.preview
-  LockScreenNowPlayingEntry.empty
-}
-
-#Preview("Lock Screen - Rectangular", as: .accessoryRectangular) {
-  LockScreenNowPlayingWidget()
-} timeline: {
-  LockScreenNowPlayingEntry.preview
-  LockScreenNowPlayingEntry.empty
-}
-#endif

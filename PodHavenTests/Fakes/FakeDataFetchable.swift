@@ -1,10 +1,11 @@
-#if DEBUG
 // Copyright Justin Bishop, 2025
 
-import Foundation
-import Semaphore
 import FactoryKit
+import Foundation
 import IdentifiedCollections
+import Semaphore
+
+@testable import PodHaven
 
 actor FakeDataFetchable: DataFetchable {
   typealias DataHandler = @Sendable (URL) async throws -> (Data, URLResponse)
@@ -208,4 +209,3 @@ actor FakeDataFetchable: DataFetchable {
     )
   }
 }
-#endif

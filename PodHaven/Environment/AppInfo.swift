@@ -89,7 +89,6 @@ enum EnvironmentType: String {
   case appStore
   case iPhoneDev
   case macDev
-  case preview
   case simulator
   case testFlight
   case testing
@@ -100,14 +99,14 @@ enum EnvironmentType: String {
   var isRelease: Bool {
     switch self {
     case .deployed, .appStore, .testFlight: true
-    case .iPhoneDev, .macDev, .preview, .simulator, .testing: false
+    case .iPhoneDev, .macDev, .simulator, .testing: false
     }
   }
 
   var allowsDiagnostics: Bool {
     switch self {
     case .appStore, .deployed: false
-    case .iPhoneDev, .macDev, .preview, .simulator, .testFlight, .testing: true
+    case .iPhoneDev, .macDev, .simulator, .testFlight, .testing: true
     }
   }
 }
@@ -196,11 +195,6 @@ enum AppInfo {
   #endif
 
   fileprivate static func detectEnvironment() -> EnvironmentType {
-    let env = ProcessInfo.processInfo.environment
-    guard env["XCODE_RUNNING_FOR_PREVIEWS"] != "1",
-      env["XCODE_RUNNING_FOR_PLAYGROUNDS"] != "1"
-    else { return .preview }
-
     guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
     else { return .testing }
 

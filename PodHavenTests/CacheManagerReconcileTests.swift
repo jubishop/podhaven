@@ -76,7 +76,7 @@ struct CacheManagerReconcileTests {
 
     async let finalization = CacheHelpers.simulateBackgroundFinish(originalTaskID)
     try await assetStarted.waitUnlessCancelled()
-    #expect(await session.downloadTasks()[id: originalTaskID] == nil)
+    #expect(session.downloadTasks()[id: originalTaskID] == nil)
 
     sharedState.currentEpisodeID = observerBootstrap.id
     relaunchedCacheManager.start()
@@ -87,7 +87,7 @@ struct CacheManagerReconcileTests {
     _ = try await CacheHelpers.waitForDownloadTask(observerBarrier.id)
 
     let finalizingDescription = String(finalizing.id.rawValue)
-    let outstandingTasks = await session.downloadTasks()
+    let outstandingTasks = session.downloadTasks()
     #expect(!outstandingTasks.contains { $0.taskDescription == finalizingDescription })
 
     assetRelease.signal()

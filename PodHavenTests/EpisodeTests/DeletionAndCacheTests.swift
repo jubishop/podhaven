@@ -252,9 +252,9 @@ class EpisodeDeletionAndCacheTests {
     #expect(try await repo.deletePodcast(targetSeries.podcast.id))
 
     let targetCancelled =
-      await session.downloadTasks()[id: targetTaskID]?.isCancelled() == true
+      session.downloadTasks()[id: targetTaskID]?.isCancelled() == true
     let unrelatedCancelled =
-      await session.downloadTasks()[id: unrelatedTaskID]?.isCancelled() == true
+      session.downloadTasks()[id: unrelatedTaskID]?.isCancelled() == true
     #expect(targetCancelled)
     #expect(!unrelatedCancelled)
 
@@ -303,10 +303,10 @@ class EpisodeDeletionAndCacheTests {
 
     let description = String(episode.id.rawValue)
     let task = try #require(
-      await session.downloadTasks().first { $0.taskDescription == description }
+      session.downloadTasks().first { $0.taskDescription == description }
     )
-    let wasCancelled = await task.isCancelled()
-    let wasResumed = await task.isResumed()
+    let wasCancelled = task.isCancelled()
+    let wasResumed = task.isResumed()
     #expect(wasCancelled)
     #expect(!wasResumed)
   }
@@ -343,7 +343,7 @@ class EpisodeDeletionAndCacheTests {
       try await repo.deletePodcast(series.podcast.id)
     }
 
-    #expect(await session.downloadTasks()[id: taskID]?.isCancelled() == false)
+    #expect(session.downloadTasks()[id: taskID]?.isCancelled() == false)
     let data = Data.random()
     try await CacheHelpers.simulateBackgroundFinish(taskID, data: data)
     let cachedURL = try #require(try await waiter.valueUnlessCancelled())

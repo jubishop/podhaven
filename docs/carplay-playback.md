@@ -64,8 +64,6 @@ through the root before opening another list, keeping the stack bounded.
 
 Catalog and episode query failures have native Retry rows. Loading, no saved
 lists, no matching episodes, and temporarily unavailable ranking remain distinct.
-Isolated Smart List content previews cover those states without database or
-network access; they do not reproduce native CarPlay rendering.
 
 ## Podcasts
 
@@ -135,10 +133,9 @@ never replace the root or eject Now Playing. Disconnect removes the observer,
 clears buttons and row handlers, and invalidates connection callbacks.
 
 Tests exercise real application orchestration and native template objects,
-with fakes at system integration boundaries. Isolated SwiftUI content
-previews do not reproduce the native CarPlay renderer. The user accepts
-automated tests, preview builds, and applicable signed Simulator build checks
-for delivery. Native visual, spoken Siri, locked-device, vehicle audio, and
-hardware accessibility/input checks are explicitly unverified unless separately
-performed; they are not merge or issue-closure gates. Automated failures and
-known functional defects still block delivery.
+with fakes at system integration boundaries. The user accepts automated tests
+and applicable signed Simulator build checks for delivery. Native visual,
+spoken Siri, locked-device, vehicle audio, and hardware accessibility/input
+checks are explicitly unverified unless separately performed; they are not
+merge or issue-closure gates. Automated failures and known functional defects
+still block delivery.

@@ -1,0 +1,22 @@
+// Copyright Justin Bishop, 2025
+
+import Foundation
+import UIKit
+
+enum AssetFolder: String {
+  case OPML
+  case iTunesResults
+  case FeedRSS
+}
+
+enum TestBundle {
+  private final class Token {}
+
+  static func loadAsset(named name: String, in folder: AssetFolder) -> Data {
+    let namespacedName = "\(folder.rawValue)/\(name)"
+    guard let dataAsset = NSDataAsset(name: namespacedName, bundle: Bundle(for: Token.self))
+    else { fatalError("Could not load data asset: \(namespacedName) from test bundle") }
+
+    return dataAsset.data
+  }
+}
