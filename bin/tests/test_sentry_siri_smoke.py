@@ -34,8 +34,6 @@ class SiriSmokeTests(unittest.TestCase):
             if args[:4] == ("xcrun", "simctl", "list", "devices"):
                 return json.dumps({"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
                     {"udid": "test-simulator", "state": "Booted"}]}})
-            if args[:3] == ("xcrun", "xcresulttool", "get"):
-                return json.dumps({"errorCount": 0, "analyzerWarningCount": 0, "warningCount": 0})
             if args[:3] == ("xcrun", "simctl", "terminate"):
                 raise subprocess.CalledProcessError(3, args)
             return ""
@@ -43,10 +41,8 @@ class SiriSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(smoke, "ROOT", Path(directory)), \
                 patch.object(smoke, "command", command), \
-                patch.object(smoke, "load"), \
-                patch.object(smoke.probe, "source_state", return_value={"gitCommitHash": "test"}), \
-                patch.object(smoke.probe, "prepare", return_value=Path(directory) / "Probe.xcodeproj"), \
-                patch.object(smoke, "package_folder", return_value=Path(directory) / "SourcePackages"), \
+                patch.object(smoke, "source_state", return_value={"gitCommitHash": "test"}), \
+                patch.object(smoke, "build", return_value=Path(directory) / "Products"), \
                 patch.object(smoke.subprocess, "run", side_effect=run), \
                 patch.object(smoke.time, "monotonic", side_effect=[0, 181]), \
                 patch.dict(smoke.os.environ, {"SENTRY_AUTH_TOKEN": "test-token"}), \

@@ -123,6 +123,15 @@ MACRO_OWN_BUILD = ROOT / "PodHavenMacros/.build/out/Intermediates.noindex/PodHav
 TERMINAL_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
 
 
+def sentry_smokes():
+    """Return the bin/sentry-*-smoke commands. Their probes compile app sources into apps of their own, which no other
+    phase builds, so an app change can break one unseen until its smoke runs."""
+    smokes = sorted((ROOT / "bin").glob("sentry-*-smoke"))
+    if not smokes:
+        raise RuntimeError("No bin/sentry-*-smoke command found; update sentry_smokes in bin/test-all")
+    return smokes
+
+
 def capture(*command):
     return subprocess.check_output(command, cwd=ROOT, env=TEST_ENVIRONMENT,
                                    text=True, stderr=subprocess.STDOUT).strip()
@@ -466,7 +475,7 @@ def reusable_evidence(report):
                 continue
             artifacts = saved.get("artifacts")
             if (not isinstance(artifacts, dict)
-                    or not {"tooling.log", "macros.log",
+                    or not {"tooling.log", "macros.log", *(f"{smoke.name}-build.log" for smoke in sentry_smokes()),
                             *(f"{name}.log" for _, log, validation, *_ in SWIFT_PHASES
                               for name in (log, validation))} <= artifacts.keys()
                     or not all((output / f"{bundle}.xcresult").is_dir() for bundle, *_ in SWIFT_PHASES)
@@ -625,6 +634,9 @@ def run_here(report, output):
             raise RuntimeError(f"No executed macro tests found; see {output / 'macros.log'}")
         if re.search(r"\b[1-9]\d* (?:tests? )?skipped\b", macro_log, re.I):
             raise RuntimeError(f"Macro tests were skipped; see {output / 'macros.log'}")
+    with phase(report, "sentry-probes"):
+        for smoke in sentry_smokes():
+            run([str(smoke), "--build-only"], output, f"{smoke.name}-build")
 
     with my_mac_lock(f"bin/test-all in {ROOT}") as lock:
         earlier_entries = test_host_temporary_entries(test_host_data())

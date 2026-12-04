@@ -358,14 +358,15 @@ running tests and fails when it cannot reuse that evidence. Plain
 development work.
 
 `bin/test-all` runs repository checks, Python skill and helper tests, shell
-tooling tests, Swift formatting checks, macro tests, and the complete
-`PodHaven` test plan on My Mac (Designed for iPhone). Each timing suite, the
-large Siri catalog suite and the large OPML import suite, runs in its own
-required phase after the other app tests, so its budgets exclude contention
-from unrelated tests. The OPML suite's main-thread budget counts the main
-thread's own CPU time, which other tests' main-actor work would inflate. Every
-phase must pass with zero skipped tests and validated diagnostics; their logs
-and result bundles are retained in the same evidence directory.
+tooling tests, Swift formatting checks, macro tests, builds of the Sentry
+smokes' probes, and the complete `PodHaven` test plan on My Mac (Designed for
+iPhone). Each timing suite, the large Siri catalog suite and the large OPML
+import suite, runs in its own required phase after the other app tests, so its
+budgets exclude contention from unrelated tests. The OPML suite's main-thread
+budget counts the main thread's own CPU time, which other tests' main-actor
+work would inflate. Every phase must pass with zero skipped tests and validated
+diagnostics; their logs and result bundles are retained in the same evidence
+directory.
 
 App tests open an in-memory `DatabaseQueue`, but production opens a
 file-backed `DatabasePool`, so after the app tests, the database pool phase
@@ -387,6 +388,29 @@ top-level `@Suite` in a file.
 Running every test on a pool, only the `Observatory` suites, or none was
 rejected, as were a Swift Testing scope trait, which runs each test once, and
 a database-kind argument on every test (jubishop/podhaven#930).
+
+The `bin/integration` probes behind the
+[Sentry smokes](#sentry-triage-commands) compile app sources into apps of
+their own, which no other phase builds, so an app change could break one
+unseen until its smoke next ran, as removing `Schema.migrate(_:)` broke the
+Siri publication probe (jubishop/podhaven#1229). After the macro tests, the
+probe phase runs each `bin/sentry-*-smoke --build-only`. That mode builds the
+probe as a full smoke run does, needing no Simulator, installing and launching
+nothing, and contacting no Sentry service, and fails on a build error, which
+it prints, or on a warning the Swift results gate doesn't approve. Each probe
+builds for any iOS Simulator into one DerivedData folder of its own,
+`SentryProbes/<probe>` inside the checkout's DerivedData rather than the
+checkout, so later builds stay incremental even in the
+[second Mac](#second-mac)'s lane, and the cache sweep removes it with its
+checkout. Their builds use the compilation cache that Xcode's builds of every
+checkout share, whose one size limit then bounds them too. An incremental
+build shows warnings only in what it compiles; the app phases' full builds
+cover the app sources. On this Mac on 2026-12-03, at 1-minute loads of 13–17
+on 18 cores, a checkout's first builds of the four probes took about two
+minutes and left 5.4 GB of DerivedData, 9 GB with a cache in each probe's
+folder, and builds with nothing to compile took 5–8 seconds each. Running the
+probe builds only in the Mac mini's nightly runs (jubishop/home-infra#29), or
+not at all, was rejected.
 
 Each run compiles every project source again, so its logs show warnings in
 files that an earlier build, such as a focused run's, compiled and an
@@ -807,7 +831,10 @@ commands report to the production Sentry project, so the smokes can verify
 delivery end to end. Each probe tags its events `diagnostic-run`.
 `bin/check-sentry-issues` and `bin/snissue` skip issues whose only events carry
 that tag; an issue with any untagged event still gets intake. A new probe that
-starts the Sentry SDK must set the tag, and a tooling test enforces it.
+starts the Sentry SDK must set the tag, and a tooling test enforces it. Each
+probe needs its own `bin/<probe>-smoke`, whose `--build-only` mode
+`bin/test-all` runs, as
+[current-revision validation](#current-revision-swift-validation) describes.
 
 Both skills require the GitHub issue to include a Sentry record and closeout
 instructions. Sentry drops events after its retention period and drops an

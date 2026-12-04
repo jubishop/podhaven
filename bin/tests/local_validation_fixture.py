@@ -5,7 +5,7 @@ import shutil
 import sys
 
 import fake_caffeinate
-from test_test_all import FAKE as PLATFORM_FAKE, GATE, make_container, write_package_pins, write_suite_files
+from test_test_all import FAKE as PLATFORM_FAKE, GATE, SMOKES, make_container, write_package_pins, write_suite_files
 
 FAKE = PLATFORM_FAKE.replace("base / 'events'", "base / 'gate-events'")
 
@@ -19,7 +19,7 @@ def install_gate(repo, commands):
         shutil.copy2(ROOT / "bin" / name, repo / "bin" / name)
     commands.mkdir(exist_ok=True)
     for path in (commands / "xcodebuild", commands / "xcrun", commands / "sw_vers",
-                 repo / "bin/check", repo / "bin/lint-swift-format"):
+                 repo / "bin/check", repo / "bin/lint-swift-format", *(repo / "bin" / smoke for smoke in SMOKES)):
         path.write_text(f"#!{sys.executable}\n" + FAKE)
         path.chmod(0o755)
     fake_caffeinate.install(commands)

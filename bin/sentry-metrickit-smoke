@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Kill a Simulator probe launch, forward a controlled MetricKit crash diagnostic naming it, and verify both in Sentry."""
 
-import argparse
 import json
 import os
 from pathlib import Path
@@ -12,11 +11,13 @@ import subprocess
 import sys
 import time
 
-from _sentry_smoke import api, command, load
-from _worktrees import package_folder
+from _sentry_smoke import api, arguments, build, build_only, command, source_state, start_run
 
 ROOT = Path(__file__).resolve().parents[1]
+INTEGRATION = "sentry-metrickit"
 BUNDLE = "com.artisanalsoftware.PodHaven.metrickitsmoke"
+# A standalone binary with a dSYM, whose functions the synthetic diagnostic's frames name.
+SETTINGS = ("ENABLE_DEBUG_DYLIB=NO", "DEBUG_INFORMATION_FORMAT=dwarf-with-dsym")
 VERSION = "740.0"
 BUILD = "740"
 ATTACHMENT = "metrickit-crash-diagnostic.json"
@@ -48,9 +49,6 @@ LAUNCH_KEYS = {
 # The milestones the probe records before the helper kills its launch phase.
 LAUNCH_MILESTONES = ["loggingStarted", "logsOpened", "sentryStarted"]
 LAUNCH_READY = "controlled launch timeline recorded run="
-
-
-probe = load("hang_probe", ROOT / "bin/sentry-hang-smoke")
 
 
 def in_app_offsets(binary):
@@ -189,9 +187,10 @@ def kill_launch(device, run, evidence):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", required=True, help="Available iOS Simulator UDID, never a physical device")
-    args = parser.parse_args()
+    args = arguments(__doc__)
+    if args.build_only:
+        build_only(INTEGRATION, BUNDLE, *SETTINGS)
+        return
     token = os.environ.get("SENTRY_AUTH_TOKEN") or command("sentry", "auth", "token")
     if not token or any(character.isspace() for character in token):
         raise RuntimeError("Sentry did not return a usable authentication token")
@@ -201,29 +200,10 @@ def main():
     if device is None:
         raise RuntimeError("Only an available iOS Simulator is permitted")
     output = ROOT / ".cache/sentry-metrickit-smoke"
-    run, evidence = probe.start_run(output)
-    source = probe.source_state()
+    run, evidence = start_run(output)
+    source = source_state()
     (evidence / "source.json").write_text(json.dumps(source, indent=2) + "\n")
-    project = probe.prepare(output, bundle=BUNDLE, integration="sentry-metrickit")
-    with (evidence / "build.log").open("w") as log:
-        subprocess.run([
-            "xcodebuild", "build", "-hideShellScriptEnvironment", "-project", str(project),
-            "-scheme", "PodHaven", "-configuration", "Debug", "-destination", "id=" + args.device,
-            "-derivedDataPath", str(output / "DerivedData"), "-skipMacroValidation",
-            "-resultBundlePath", str(evidence / "build.xcresult"),
-            "-clonedSourcePackagesDirPath", str(package_folder(ROOT)),
-            "LM_FORCE_LINK_GENERATION=YES", "CODE_SIGNING_ALLOWED=NO", "ENABLE_DEBUG_DYLIB=NO",
-            "DEBUG_INFORMATION_FORMAT=dwarf-with-dsym", "GIT_COMMIT_HASH=" + source["gitCommitHash"],
-        ], cwd=ROOT, env={key: value for key, value in os.environ.items() if key != "SDKROOT"},
-            stdout=log, stderr=subprocess.STDOUT, check=True)
-    gate = load("swift_results", ROOT / "bin/check-swift-results")
-    build = json.loads(command("xcrun", "xcresulttool", "get", "build-results", "--path", str(evidence / "build.xcresult")))
-    assert build["errorCount"] == 0 and build["analyzerWarningCount"] == 0
-    assert build["warningCount"] == len(build.get("warnings", []))
-    assert all(gate.approved_sentry_warning(warning) for warning in build.get("warnings", []))
-    for line in (evidence / "build.log").read_text().splitlines():
-        assert not gate.BUILD_WARNING.search(line) or gate.approved_sentry_log_warning(line), line
-    products = output / "DerivedData/Build/Products/Debug-iphonesimulator"
+    products = build(INTEGRATION, BUNDLE, evidence, source["gitCommitHash"], *SETTINGS)
     app = products / "PodHaven.app"
     with (app / "Info.plist").open("rb") as handle:
         info = plistlib.load(handle)
@@ -281,7 +261,7 @@ def main():
         ], cwd=ROOT, text=True))
         (evidence / "offline-symbolication.json").write_text(json.dumps(offline, indent=2) + "\n")
         result = verify(event, data, item["size"], sent, offline, uploader_release, run, killed)
-        assert probe.source_state() == source, "Sources changed during the smoke run"
+        assert source_state() == source, "Sources changed during the smoke run"
         result.update(eventID=event_id, run=run, source=source,
                       attachments=sorted((entry["name"], entry["size"]) for entry in attachments))
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n")

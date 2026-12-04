@@ -257,6 +257,12 @@ elif name == 'lsof':
     # A process has files open in the folder lsof lists, or none does.
     if not os.environ.get('TEST_FOLDER_IN_USE'): sys.exit(1)
     print('Xcode 4242 user cwd DIR ' + args[-1])
+elif name.startswith('sentry-') and name.endswith('-smoke'):
+    assert args == ['--build-only'], args
+    if os.environ.get('TEST_FAIL_STAGE') == name:
+        print(f"{os.getcwd()}/bin/integration/probe/Probe.swift:34:14: error: type 'Schema' has no member 'migrate'")
+        sys.exit(1)
+    print('Built the probe')
 elif name == 'check' and '--no-reuse' not in args and (base / 'check-passed').exists():
     print('Reused the application checks that passed earlier; bin/check --full --no-reuse runs them again.')
 elif name in ('check', 'lint-swift-format'):
@@ -296,7 +302,10 @@ BASE_LOAD = [1.5, 1.25, 1.0]
 # bin/test-all and the scripts and modules it uses.
 GATE = ("test-all", "check-swift-results", "_my_mac_lock.py", "_test_lane.py", "_test_lane_host.py",
         "_validation_slot.py", "_worktrees.py", "_knowledge.py")
-PHASES = ["tooling", "swift-lint", "macros", "xcodebuild", "database-pool", "siri-performance", "opml-performance"]
+PHASES = ["tooling", "swift-lint", "macros", "sentry-probes", "xcodebuild", "database-pool", "siri-performance",
+          "opml-performance"]
+# The Sentry smokes, each of which builds its probe in the sentry-probes phase.
+SMOKES = sorted(path.name for path in (ROOT / "bin").glob("sentry-*-smoke"))
 # Test files whose suites the database pool phase runs, as their patterns in bin/test-all match them, with one that
 # none matches. A fixture's commit holds them, so each run's checkout has them.
 SUITE_FILES = {
@@ -376,6 +385,7 @@ class TestAllFixture(unittest.TestCase):
         for path in (self.commands / "xcodebuild", self.commands / "xcrun", self.commands / "sw_vers",
                      self.commands / "sample", self.commands / "lsof",
                      self.repo / "bin/check", self.repo / "bin/lint-swift-format",
+                     *(self.repo / "bin" / smoke for smoke in SMOKES),
                      self.repo / ".agents/skills/example/test_skill.py",
                      self.repo / ".agents/scripts/example/test_helper.py"):
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -882,6 +892,40 @@ class TestAllTests(TestAllFixture):
         self.assertEqual(self.report()["result"], "failed")
         events = [json.loads(line) for line in (self.base / "events").read_text().splitlines()]
         self.assertFalse(any(name == "xcodebuild" and "test" in args for name, args in events))
+
+    def test_every_sentry_probe_builds_in_its_own_phase(self):
+        # Every probe has a smoke, so building each smoke's probe builds them all.
+        self.assertEqual(SMOKES, sorted(f"{probe.name}-smoke" for probe in (ROOT / "bin/integration").iterdir()
+                                        if probe.is_dir()))
+        result = self.run_all()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([[name, args] for name, args in self.events() if name in SMOKES],
+                         [[smoke, ["--build-only"]] for smoke in SMOKES])
+        artifacts = self.report()["artifacts"]
+        for smoke in SMOKES:
+            self.assertIn(f"{smoke}-build.log", artifacts)
+
+    def test_a_probe_that_no_longer_builds_fails_the_run_before_the_swift_tests(self):
+        smoke = "sentry-siri-publication-smoke"
+        result = self.run_all("--ensure", TEST_FAIL_STAGE=smoke)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"{smoke}-build failed with exit code 1", result.stderr)
+        self.assertIn("error: type 'Schema' has no member 'migrate'", result.stderr)
+        report = self.report()
+        self.assertEqual(list(report["phases"]), PHASES[:PHASES.index("sentry-probes") + 1])
+        self.assertEqual(report["phases"]["sentry-probes"]["result"], "failed")
+        self.assertFalse(any(name == "xcodebuild" and "test" in args for name, args in self.events()))
+        self.assertNotEqual(self.run_all("--verify").returncode, 0)
+
+    def test_evidence_without_a_probe_build_log_is_not_reused(self):
+        self.assertEqual(self.run_all().returncode, 0)
+        self.assertEqual(self.run_all("--verify").returncode, 0)
+        output = next((self.repo / ".cache/test-all").glob("*/run.json")).parent
+        (output / f"{SMOKES[0]}-build.log").unlink()
+        report = json.loads((output / "run.json").read_text())
+        del report["artifacts"][f"{SMOKES[0]}-build.log"]
+        (output / "run.json").write_text(json.dumps(report))
+        self.assertNotEqual(self.run_all("--verify").returncode, 0)
 
     def test_macro_package_pins_that_differ_from_the_app_stop_before_tests(self):
         write_package_pins(self.repo, macro_pins=[

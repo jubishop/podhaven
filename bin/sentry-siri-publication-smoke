@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Verify the automatic slow Siri catalog publication log from a real Simulator launch."""
 
-import argparse
 import json
 import os
 from pathlib import Path
@@ -9,19 +8,16 @@ import re
 import subprocess
 import time
 
-from _sentry_smoke import command, load
-from _worktrees import package_folder
+from _sentry_smoke import arguments, build, build_only, command, source_state, start_run
 
 ROOT = Path(__file__).resolve().parents[1]
+INTEGRATION = "sentry-siri-publication"
 BUNDLE = "com.artisanalsoftware.PodHaven.publicationsmoke"
 FIELDS = ["sentry.item_id", "message", "severity", "category", "subsystem", "version", "buildNumber",
           "gitCommitHash", "logSessionID", "sentry.environment", "diagnostic-run"]
 KEYS = ["trigger", "skipped", "checkMs", "publishMs", "fetchMs", "writeMs", "podcasts", "episodes", "omitted",
         "bytes", "maxBytes", "oversized", "openMs", "appState", "suppressed"]
 PRIVATE = ["Private Sentinel", "private-sentinel"]
-
-
-probe = load("hang_probe", ROOT / "bin/sentry-hang-smoke")
 
 
 def fetch_logs(run):
@@ -60,41 +56,23 @@ def verify(logs, source, run):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", required=True, help="Available iOS Simulator UDID, never a physical device")
-    args = parser.parse_args()
+    args = arguments(__doc__)
+    if args.build_only:
+        build_only(INTEGRATION, BUNDLE)
+        return
     devices = json.loads(command("xcrun", "simctl", "list", "devices", "available", "--json"))["devices"]
     device = next((entry for runtime, entries in devices.items() if ".iOS-" in runtime
                    for entry in entries if entry["udid"] == args.device), None)
     if device is None:
         raise RuntimeError("Only an available iOS Simulator is permitted")
     output = ROOT / ".cache/sentry-siri-publication-smoke"
-    run, evidence = probe.start_run(output)
-    source = probe.source_state()
+    run, evidence = start_run(output)
+    source = source_state()
     (evidence / "source.json").write_text(json.dumps(source, indent=2) + "\n")
-    project = probe.prepare(output, bundle=BUNDLE, integration="sentry-siri-publication")
-    with (evidence / "build.log").open("w") as log:
-        subprocess.run([
-            "xcodebuild", "build", "-hideShellScriptEnvironment", "-project", str(project),
-            "-scheme", "PodHaven", "-configuration", "Debug", "-destination", "id=" + args.device,
-            "-derivedDataPath", str(output / "DerivedData"), "-skipMacroValidation",
-            "-resultBundlePath", str(evidence / "build.xcresult"),
-            "-clonedSourcePackagesDirPath", str(package_folder(ROOT)),
-            "LM_FORCE_LINK_GENERATION=YES", "CODE_SIGNING_ALLOWED=NO",
-            "GIT_COMMIT_HASH=" + source["gitCommitHash"],
-        ], cwd=ROOT, env={key: value for key, value in os.environ.items() if key != "SDKROOT"},
-            stdout=log, stderr=subprocess.STDOUT, check=True)
-    gate = load("swift_results", ROOT / "bin/check-swift-results")
-    build = json.loads(command("xcrun", "xcresulttool", "get", "build-results", "--path", str(evidence / "build.xcresult")))
-    assert build["errorCount"] == 0 and build["analyzerWarningCount"] == 0
-    assert build["warningCount"] == len(build.get("warnings", []))
-    assert all(gate.approved_sentry_warning(warning) for warning in build.get("warnings", []))
-    for line in (evidence / "build.log").read_text().splitlines():
-        assert not gate.BUILD_WARNING.search(line) or gate.approved_sentry_log_warning(line), line
+    app = build(INTEGRATION, BUNDLE, evidence, source["gitCommitHash"]) / "PodHaven.app"
     if device["state"] != "Booted":
         command("xcrun", "simctl", "boot", args.device)
     command("xcrun", "simctl", "bootstatus", args.device, "-b")
-    app = output / "DerivedData/Build/Products/Debug-iphonesimulator/PodHaven.app"
     command("xcrun", "simctl", "install", args.device, str(app))
     command("xcrun", "simctl", "launch", "--terminate-running-process", args.device, BUNDLE,
             env=dict(os.environ, SIMCTL_CHILD_PODHAVEN_PUBLICATION_RUN=run))
@@ -112,7 +90,7 @@ def main():
         listing = fetch_logs(run)
         (evidence / "logs.json").write_text(json.dumps(listing, indent=2) + "\n")
         result = verify(listing["data"], source, run)
-        assert probe.source_state() == source, "Sources changed during the smoke run"
+        assert source_state() == source, "Sources changed during the smoke run"
         result.update(run=run, source=source)
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))

@@ -1,0 +1,156 @@
+"""Exercise the helpers the bin/sentry-*-smoke commands share: Sentry API responses, run evidence, and probe builds."""
+
+from contextlib import redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import service_guard
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "bin"))
+import _sentry_smoke
+
+SMOKES = sorted((ROOT / "bin").glob("sentry-*-smoke"))
+# The tests fake subprocess.run, which subprocess.check_output calls.
+RUN = subprocess.run
+ERROR = "/checkout/bin/integration/sentry-siri-publication/PublicationProbe.swift:34:14: error: " \
+        "type 'Schema' has no member 'migrate'"
+
+
+class SentrySmokeTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="podhaven sentry smoke ")
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name)
+        self.root = self.base / "checkout"
+        for name in ("PodHaven.xcodeproj/project.pbxproj",
+                     "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+                     "bin/check-swift-results"):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, self.root / name)
+        self.derived = self.base / "DerivedData/PodHaven-checkout"
+        self.calls = []
+        self.build_log = ["SwiftCompile normal arm64 Compiling Probe.swift"]
+        self.build_status = 0
+
+    def command(self, *args, **kwargs):
+        self.calls.append(args)
+        if args[0] == "plutil":
+            return RUN(args, cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+        if args == ("git", "rev-parse", "--short", "HEAD"):
+            return "abc1234"
+        if args[:4] == ("xcrun", "xcresulttool", "get", "build-results"):
+            return json.dumps({"errorCount": 0, "analyzerWarningCount": 0, "warningCount": 0})
+        raise AssertionError(f"Unexpected command: {args}")
+
+    def run_command(self, args, **kwargs):
+        self.calls.append(tuple(args))
+        if args[0] != "xcodebuild":
+            raise AssertionError(f"Unexpected command: {args}")
+        Path(args[args.index("-resultBundlePath") + 1]).mkdir()
+        kwargs["stdout"].write("\n".join(self.build_log) + "\n")
+        return subprocess.CompletedProcess(args, self.build_status)
+
+    def build_only(self, smoke):
+        module = _sentry_smoke.load(smoke.name.replace("-", "_"), smoke)
+        with patch.object(_sentry_smoke, "ROOT", self.root), \
+                patch.object(_sentry_smoke, "command", self.command), \
+                patch.object(_sentry_smoke, "derived_data", return_value=self.derived), \
+                patch.object(_sentry_smoke, "package_folder", return_value=self.derived / "SourcePackages"), \
+                patch.object(_sentry_smoke.subprocess, "run", self.run_command), \
+                patch("sys.argv", [smoke.name, "--build-only"]), \
+                redirect_stdout(io.StringIO()) as output:
+            module.main()
+        self.output = output.getvalue()
+        return module
+
+    def test_api_unwraps_current_cli_response_and_rejects_failures(self):
+        response = {"status": 200, "statusText": "OK", "body": {"entries": []}}
+        with patch.object(_sentry_smoke, "command", return_value=json.dumps(response)):
+            self.assertEqual(_sentry_smoke.api("test/"), {"entries": []})
+        response = {"status": 403, "statusText": "Forbidden", "body": {"detail": "denied"}}
+        with patch.object(_sentry_smoke, "command", return_value=json.dumps(response)):
+            with self.assertRaises(RuntimeError):
+                _sentry_smoke.api("test/")
+
+    def test_new_runs_prune_older_evidence_and_keep_other_entries(self):
+        output = self.base / ".cache/sentry-hang-smoke"
+        other = ["build", "HangProbe.xcodeproj"]
+        seeded = [f"{index:032x}" for index in range(5)]
+        for index, name in enumerate([*other, *seeded]):
+            (output / name).mkdir(parents=True)
+            os.utime(output / name, ns=((index + 1) * 10**9,) * 2)
+        (output / "notes.txt").write_text("keep")
+        other.append("notes.txt")
+        run, evidence = _sentry_smoke.start_run(output)
+        self.assertEqual(evidence, output / run)
+        self.assertTrue(evidence.is_dir())
+        self.assertEqual({path.name for path in output.iterdir()}, {*other, *seeded[-2:], run})
+        later, _ = _sentry_smoke.start_run(output)
+        self.assertEqual({path.name for path in output.iterdir()}, {*other, seeded[-1], run, later})
+
+    def test_build_only_builds_each_probe_for_any_simulator_and_nothing_else(self):
+        for smoke in SMOKES:
+            with self.subTest(smoke=smoke.name):
+                self.calls.clear()
+                module = self.build_only(smoke)
+                output = self.root / ".cache" / smoke.name
+                builds = [call for call in self.calls if call[0] == "xcodebuild"]
+                self.assertEqual(len(builds), 1)
+                build = builds[0]
+                self.assertEqual(build[build.index("-destination") + 1], "generic/platform=iOS Simulator")
+                self.assertIn("ARCHS=arm64", build)
+                self.assertIn(f"COMPILATION_CACHE_CAS_PATH={self.derived.parent / 'CompilationCache.noindex'}", build)
+                self.assertEqual(Path(build[build.index("-project") + 1]), output / "HangProbe.xcodeproj")
+                self.assertEqual(Path(build[build.index("-derivedDataPath") + 1]),
+                                 self.derived / "SentryProbes" / module.INTEGRATION)
+                self.assertEqual(Path(build[build.index("-resultBundlePath") + 1]), output / "build/build.xcresult")
+                # The MetricKit smoke's probe builds with settings of its own, in both modes.
+                settings = getattr(module, "SETTINGS", ())
+                self.assertIn("GIT_COMMIT_HASH=abc1234", build)
+                self.assertEqual(build[len(build) - len(settings):], settings)
+                project = (output / "HangProbe.xcodeproj/project.pbxproj").read_text()
+                self.assertIn(str(self.root / "bin/integration" / module.INTEGRATION), project)
+                self.assertIn(module.BUNDLE, project)
+                # A checkout has no Generated.xcconfig until Xcode first builds the app's scheme.
+                self.assertNotIn("baseConfigurationReference", project)
+                self.assertEqual({call[0] for call in self.calls}, {"plutil", "git", "xcrun", "xcodebuild"})
+                self.assertEqual((output / "build/build.log").read_text(), self.build_log[0] + "\n")
+                self.assertEqual(self.output,
+                                 f"Built the {module.INTEGRATION} probe; log: {output / 'build/build.log'}\n")
+
+    def test_build_only_runs_never_prune_a_smoke_runs_evidence(self):
+        smoke = ROOT / "bin/sentry-siri-publication-smoke"
+        run, evidence = _sentry_smoke.start_run(self.root / ".cache" / smoke.name)
+        for _ in range(_sentry_smoke.RETAINED_RUNS + 1):
+            self.build_only(smoke)
+        self.assertEqual({path.name for path in evidence.parent.iterdir()}, {run, "build", "HangProbe.xcodeproj"})
+
+    def test_a_probe_that_no_longer_builds_fails_with_its_errors(self):
+        self.build_log = [ERROR, "** BUILD FAILED **", "The following build commands failed:", ERROR]
+        self.build_status = 65
+        smoke = ROOT / "bin/sentry-siri-publication-smoke"
+        with self.assertRaises(RuntimeError) as raised:
+            self.build_only(smoke)
+        log = self.root / ".cache" / smoke.name / "build/build.log"
+        self.assertEqual(str(raised.exception),
+                         f"The sentry-siri-publication probe failed to build; see {log}\n{ERROR}")
+        self.assertFalse(any(call[:2] == ("xcrun", "xcresulttool") for call in self.calls))
+
+    def test_a_build_warning_the_gate_does_not_approve_fails(self):
+        self.build_log = ["/checkout/bin/integration/sentry-hang/HangProbe.swift:3:7: warning: variable 'value' "
+                          "was never mutated"]
+        with self.assertRaisesRegex(AssertionError, "was never mutated"):
+            self.build_only(ROOT / "bin/sentry-hang-smoke")
+
+
+if __name__ == "__main__":
+    unittest.main()

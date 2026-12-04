@@ -227,9 +227,12 @@ Sentry Logs and requires its `layoutLoop.*` fields and a Sentry receipt time,
 `observed_timestamp`, after the hang's start and before its end.
 Evidence stays under ignored `.cache/sentry-hang-smoke/`, one directory per run.
 A new run keeps only the newest run directories, up to `RETAINED_RUNS` in
-`bin/sentry-hang-smoke` (three, counting itself), and removes older ones. It
-leaves the reused `DerivedData` and generated probe project alone. The other
-Sentry smoke helpers share this bound.
+`bin/_sentry_smoke.py` (three, counting itself), and removes older ones. It
+leaves the generated probe project alone, and the `build` directory, where a
+`--build-only` run's log and result bundle replace the previous one's. The
+probe's reused DerivedData lives outside the checkout, as
+[the probe phase](development-workflow.md#current-revision-swift-validation)
+describes. The other Sentry smoke helpers share this bound.
 The probe starts with hang reporting paused and resumes it through the
 [phone-scene gate](carplay-lifecycle.md#sentry-app-hang-reporting), so a passing
 run also covers the phone-foreground path.

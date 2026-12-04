@@ -65,12 +65,23 @@ def checkout_cache(paths, checkout):
     return paths["derived"] / ("PodHaven-" + xcode_hash(checkout / "PodHaven.xcodeproj"))
 
 
+def derived_data(root):
+    """Return the checkout's own DerivedData folder, which the cache sweep removes once the checkout is gone.
+
+    A worktree of a bare mirror, such as the second Mac's lane, has no primary checkout to read cache settings from,
+    so its builds use Xcode's default location."""
+    root = root.resolve()
+    if not primary_checkout(root):
+        return Path.home() / "Library/Developer/Xcode/DerivedData" / ("PodHaven-" + xcode_hash(root / "PodHaven.xcodeproj"))
+    paths = layout(root)
+    return checkout_cache(paths, paths["root"])
+
+
 def package_folder(root):
     """Return the checkout's own SwiftPM folder for an Xcode build to resolve packages in, as
     require_private_packages leaves it."""
     require_private_packages(root)
-    paths = layout(root)
-    return checkout_cache(paths, paths["root"]) / "SourcePackages"
+    return derived_data(root) / "SourcePackages"
 
 
 @contextmanager

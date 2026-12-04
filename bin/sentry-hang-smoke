@@ -1,95 +1,23 @@
 #!/usr/bin/env python3
 """Build an isolated iOS Simulator probe from current app sources and verify Sentry downloads."""
 
-import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
-import plistlib
-import re
-import shutil
 import subprocess
 import time
-import uuid
 
-from _sentry_smoke import api, command, load
-from _worktrees import package_folder
+from _sentry_smoke import api, arguments, build, build_only, command, source_state, start_run
 
 ROOT = Path(__file__).resolve().parents[1]
+INTEGRATION = "sentry-hang"
 BUNDLE = "com.artisanalsoftware.PodHaven.hangsmoke"
-RETAINED_RUNS = 3
-RUN_NAME = re.compile(r"[0-9a-f]{32}")
 # The probe's foregroundHangSeconds, in milliseconds.
 FOREGROUND_HANG_MS = 20_000
 LOOP_DETECTED = "Layout feedback loop detected"
 LOOP_FIELDS = ("layoutLoop.role", "layoutLoop.tab", "layoutLoop.stackDepth", "layoutLoop.changes",
                "layoutLoop.elapsedMs", "layoutLoop.geometries")
-
-
-def prepare(output, *, bundle=BUNDLE, integration="sentry-hang"):
-    project = json.loads(command("plutil", "-convert", "json", "-o", "-",
-                                 str(ROOT / "PodHaven.xcodeproj/project.pbxproj")))
-    objects = project["objects"]
-    root = objects[project["rootObject"]]
-    root["projectDirPath"] = str(ROOT)
-    objects[root["mainGroup"]]["path"] = str(ROOT)
-    objects[root["mainGroup"]]["sourceTree"] = "<absolute>"
-    target_id, target = next((key, value) for key, value in objects.items()
-                            if value.get("isa") == "PBXNativeTarget" and value.get("name") == "PodHaven")
-    root["targets"] = [target_id]
-    target["dependencies"] = []
-    target["buildPhases"] = [key for key in target["buildPhases"]
-                             if objects[key]["isa"] != "PBXCopyFilesBuildPhase"]
-    for value in objects.values():
-        if value.get("isa") == "XCLocalSwiftPackageReference":
-            value["relativePath"] = str(ROOT / value["relativePath"])
-        if value.get("isa") == "PBXFileSystemSynchronizedBuildFileExceptionSet" and value.get("target") == target_id:
-            value["membershipExceptions"].append("PodHavenApp.swift")
-    group = "644000000000000000000001"
-    objects[group] = {"isa": "PBXFileSystemSynchronizedRootGroup", "sourceTree": "<absolute>",
-                      "path": str(ROOT / "bin/integration" / integration)}
-    objects[root["mainGroup"]]["children"].append(group)
-    target["fileSystemSynchronizedGroups"].append(group)
-    for key in objects[target["buildConfigurationList"]]["buildConfigurations"]:
-        settings = objects[key]["buildSettings"]
-        settings["PRODUCT_BUNDLE_IDENTIFIER"] = bundle
-        settings["CODE_SIGN_ENTITLEMENTS"] = ""
-        settings["INFOPLIST_KEY_CFBundleDisplayName"] = "PodHaven Hang Probe"
-    path = output / "HangProbe.xcodeproj"
-    path.mkdir(exist_ok=True)
-    (path / "project.pbxproj").write_bytes(plistlib.dumps(project))
-    resolved = path / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-    resolved.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ROOT / "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved", resolved)
-    return path
-
-
-def start_run(output):
-    output.mkdir(parents=True, exist_ok=True)
-    run = uuid.uuid4().hex
-    evidence = output / run
-    evidence.mkdir()
-    earlier = sorted((path for path in output.iterdir()
-                      if path != evidence and RUN_NAME.fullmatch(path.name)
-                      and not path.is_symlink() and path.is_dir()),
-                     key=lambda path: path.stat().st_mtime_ns, reverse=True)
-    for path in earlier[RETAINED_RUNS - 1:]:
-        shutil.rmtree(path)
-    return run, evidence
-
-
-def source_state():
-    digest = hashlib.sha256(command("git", "diff", "--binary", "HEAD").encode())
-    untracked = subprocess.check_output(
-        ["git", "ls-files", "--others", "--exclude-standard", "-z"], cwd=ROOT).split(b"\0")
-    for name in sorted(filter(None, untracked)):
-        path = ROOT / os.fsdecode(name)
-        digest.update(name + b"\0" + path.read_bytes())
-    return {"revision": command("git", "rev-parse", "HEAD"),
-            "gitCommitHash": command("git", "rev-parse", "--short", "HEAD"),
-            "cleanCheckout": not command("git", "status", "--porcelain"),
-            "sourceDiffSHA256": digest.hexdigest()}
 
 
 def logged_loops(session, timeout=60):
@@ -118,9 +46,10 @@ def verify_loop_delivery(logged, detection, hang):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", required=True, help="Available iOS Simulator UDID, never a physical device")
-    args = parser.parse_args()
+    args = arguments(__doc__)
+    if args.build_only:
+        build_only(INTEGRATION, BUNDLE)
+        return
     token = os.environ.get("SENTRY_AUTH_TOKEN") or command("sentry", "auth", "token")
     if not token or any(character.isspace() for character in token):
         raise RuntimeError("Sentry did not return a usable authentication token")
@@ -133,29 +62,10 @@ def main():
     run, evidence = start_run(output)
     source = source_state()
     (evidence / "source.json").write_text(json.dumps(source, indent=2) + "\n")
-    project = prepare(output)
-    with (evidence / "build.log").open("w") as log:
-        subprocess.run(["xcodebuild", "build", "-hideShellScriptEnvironment", "-project", str(project),
-                            "-scheme", "PodHaven", "-configuration", "Debug", "-destination", "id=" + args.device,
-                            "-derivedDataPath", str(output / "DerivedData"), "-skipMacroValidation",
-                            "-resultBundlePath", str(evidence / "build.xcresult"),
-                            "-clonedSourcePackagesDirPath", str(package_folder(ROOT)),
-                            "LM_FORCE_LINK_GENERATION=YES", "CODE_SIGNING_ALLOWED=NO",
-                            "GIT_COMMIT_HASH=" + source["gitCommitHash"]], cwd=ROOT,
-                           env={key: value for key, value in os.environ.items() if key != "SDKROOT"},
-                           stdout=log, stderr=subprocess.STDOUT, check=True)
-    gate = load("swift_results", ROOT / "bin/check-swift-results")
-    build = json.loads(command("xcrun", "xcresulttool", "get", "build-results", "--path", str(evidence / "build.xcresult")))
-    assert build["errorCount"] == 0 and build["analyzerWarningCount"] == 0
-    assert build["warningCount"] == len(build.get("warnings", []))
-    for warning in build.get("warnings", []):
-        assert gate.approved_sentry_warning(warning), warning
-    for line in (evidence / "build.log").read_text().splitlines():
-        assert not gate.BUILD_WARNING.search(line) or gate.approved_sentry_log_warning(line), line
+    app = build(INTEGRATION, BUNDLE, evidence, source["gitCommitHash"]) / "PodHaven.app"
     if device["state"] != "Booted":
         command("xcrun", "simctl", "boot", args.device)
     command("xcrun", "simctl", "bootstatus", args.device, "-b")
-    app = output / "DerivedData/Build/Products/Debug-iphonesimulator/PodHaven.app"
     command("xcrun", "simctl", "install", args.device, str(app))
     env = dict(os.environ, SIMCTL_CHILD_PODHAVEN_HANG_RUN=run)
     command("xcrun", "simctl", "launch", "--terminate-running-process", args.device, BUNDLE, env=env)

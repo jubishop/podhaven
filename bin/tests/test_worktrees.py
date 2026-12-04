@@ -371,6 +371,12 @@ class CacheTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(mirror), "worktree", "add", "--quiet", "--detach", str(lane)], check=True)
         (lane / "PodHaven.xcodeproj").mkdir()
         caches.require_private_packages(lane)
+        # Its builds, such as the Sentry probes', use Xcode's default DerivedData folder for the lane's fixed path.
+        home = self.base / "remote-home"
+        with patch.dict(os.environ, {"HOME": str(home)}):
+            self.assertEqual(caches.package_folder(lane),
+                             home / "Library/Developer/Xcode/DerivedData"
+                             / ("PodHaven-" + caches.xcode_hash(lane / "PodHaven.xcodeproj")) / "SourcePackages")
 
     @unittest.skipUnless(sys.platform == "darwin", "Package clones are macOS-only")
     def test_cleanup_refreshes_a_seed_pinned_other_than_the_default_branch_from_the_primary_packages(self):
