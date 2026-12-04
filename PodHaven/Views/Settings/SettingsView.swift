@@ -93,9 +93,7 @@ struct SettingsView: View {
                   can be added after the queue drains below the selected limit.
                   """
               ) {
-                HStack {
-                  Text("Max Queue Length")
-                  Spacer()
+                LabeledContent("Max Queue Length") {
                   Text(formattedMaxTranscriptionQueueLength)
                     .foregroundStyle(.secondary)
                 }
@@ -163,9 +161,7 @@ struct SettingsView: View {
                 This rate will be applied when you start playing an episode for the first time.
                 """
             ) {
-              HStack {
-                Text("Default Playback Rate")
-                Spacer()
+              LabeledContent("Default Playback Rate") {
                 Text(formattedPlaybackRate)
                   .foregroundStyle(.secondary)
               }
@@ -281,9 +277,9 @@ struct SettingsView: View {
               "Add Tag" assigns a tag you pick; it appears only once you have tags.
               """
           ) {
-            Text("Like Button")
-            Spacer()
-            CommandCenterLikeMenu()
+            LabeledContent("Like Button") {
+              CommandCenterLikeMenu()
+            }
           }
 
           SettingsRow(
@@ -293,9 +289,9 @@ struct SettingsView: View {
               "Add Tag" assigns a tag you pick; it appears only once you have tags.
               """
           ) {
-            Text("Dislike Button")
-            Spacer()
-            CommandCenterDislikeMenu()
+            LabeledContent("Dislike Button") {
+              CommandCenterDislikeMenu()
+            }
           }
         }
 
@@ -381,9 +377,7 @@ struct SettingsView: View {
                 The similarity term always takes the remaining weight.
                 """
             ) {
-              HStack {
-                Text("Podcast Affinity")
-                Spacer()
+              LabeledContent("Podcast Affinity") {
                 Text(formattedPodcastAffinityWeight)
                   .foregroundStyle(.secondary)
               }
@@ -470,9 +464,7 @@ struct SettingsView: View {
                 if necessary to stay within the limit.
                 """
             ) {
-              HStack {
-                Text("Max Queue Length")
-                Spacer()
+              LabeledContent("Max Queue Length") {
                 Text(formattedMaxQueueLength)
                   .foregroundStyle(.secondary)
               }
@@ -498,9 +490,7 @@ struct SettingsView: View {
                 least \(RecommendationEngine.minimumDataThreshold) episodes.
                 """
             ) {
-              HStack {
-                Text("Recommended Episodes")
-                Spacer()
+              LabeledContent("Recommended Episodes") {
                 Text(formattedMaxRecommendedEpisodes)
                   .foregroundStyle(.secondary)
               }
@@ -545,9 +535,7 @@ struct SettingsView: View {
                 Episodes marked as Saved will never be deleted.
                 """
             ) {
-              HStack {
-                Text("Cache Size Limit")
-                Spacer()
+              LabeledContent("Cache Size Limit") {
                 Text(formattedCacheSize)
                   .foregroundStyle(.secondary)
               }

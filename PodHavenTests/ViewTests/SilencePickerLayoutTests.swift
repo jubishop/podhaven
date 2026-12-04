@@ -10,16 +10,22 @@ import UIKit
 @Suite("of silence picker layout tests", .container)
 @MainActor struct SilencePickerLayoutTests {
   private struct PickerLayout: CustomStringConvertible {
-    let valueOrigin: CGPoint
+    let value: CGRect
     let rowHeight: CGFloat
 
-    var description: String { "value at \(valueOrigin) in a \(rowHeight)-point row" }
+    var description: String { "value at \(value) in a \(rowHeight)-point row" }
 
     func matches(_ other: PickerLayout) -> Bool {
-      abs(valueOrigin.x - other.valueOrigin.x) <= 1
-        && abs(valueOrigin.y - other.valueOrigin.y) <= 1
+      abs(value.minX - other.value.minX) <= 1
+        && abs(value.minY - other.value.minY) <= 1
         && abs(rowHeight - other.rowHeight) <= 1
     }
+  }
+
+  // Podcast Settings opens with its Playback section's silence rows.
+  private enum PodcastRow: Int {
+    case shortenSilence
+    case quietAudioProtection
   }
 
   @Test("settings silence pickers keep their layout whatever option is selected")
@@ -45,27 +51,15 @@ import UIKit
 
   @Test("podcast silence pickers keep their layout whatever option is selected")
   func podcastSilencePickersKeepTheirLayout() async throws {
-    let userSettings = Container.shared.userSettings()
-
     var silenceLayouts: [PickerLayout] = []
     for mode in [nil] + SilenceMode.allCases {
       let podcast = try await Create.podcast(silenceMode: mode)
-      silenceLayouts.append(
-        try await Self.pickerLayout(
-          of: podcast,
-          showing: mode?.title ?? "Use Global (\(userSettings.silenceMode.title))"
-        )
-      )
+      silenceLayouts.append(try await Self.pickerLayout(of: podcast, row: .shortenSilence))
     }
     var quietLayouts: [PickerLayout] = []
     for protection in [nil] + QuietAudioProtection.allCases {
       let podcast = try await Create.podcast(quietAudioProtection: protection)
-      quietLayouts.append(
-        try await Self.pickerLayout(
-          of: podcast,
-          showing: protection?.title ?? "Use Global (\(userSettings.quietAudioProtection.title))"
-        )
-      )
+      quietLayouts.append(try await Self.pickerLayout(of: podcast, row: .quietAudioProtection))
     }
 
     Self.expectSameLayout(silenceLayouts, "Shorten Silence")
@@ -85,15 +79,29 @@ import UIKit
         "The settings row showing \(title) kept its height when narrowed: \(narrow)"
       )
     }
-    for title in [
-      "Use Global (\(userSettings.silenceMode.title))",
-      "Use Global (\(userSettings.quietAudioProtection.title))",
-    ] {
-      let wide = try await Self.pickerLayout(of: podcast, showing: title)
-      let narrow = try await Self.pickerLayout(of: podcast, showing: title, width: 200)
+    for row in [PodcastRow.shortenSilence, .quietAudioProtection] {
+      let wide = try await Self.pickerLayout(of: podcast, row: row)
+      let narrow = try await Self.pickerLayout(of: podcast, row: row, width: 200)
       #expect(
         narrow.rowHeight > wide.rowHeight,
-        "The podcast row showing \(title) kept its height when narrowed: \(narrow)"
+        "The podcast \(row) row kept its height when narrowed: \(narrow)"
+      )
+    }
+  }
+
+  @Test("podcast silence picker values wrap rather than truncate in a narrow row")
+  func podcastSilencePickerValuesWrapInANarrowRow() async throws {
+    let userSettings = Container.shared.userSettings()
+    userSettings.$silenceMode.new(.aggressive)
+    userSettings.$quietAudioProtection.new(.medium)
+    let podcast = try await Create.podcast()
+
+    for row in [PodcastRow.shortenSilence, .quietAudioProtection] {
+      let wide = try await Self.pickerLayout(of: podcast, row: row)
+      let narrow = try await Self.pickerLayout(of: podcast, row: row, width: 200)
+      #expect(
+        narrow.value.height > wide.value.height,
+        "The podcast \(row) value kept its \(wide.value.height)-point height when narrowed"
       )
     }
   }
@@ -111,16 +119,32 @@ import UIKit
 
   private static func pickerLayout(
     of podcast: Podcast,
-    showing title: String,
+    row: PodcastRow,
     width: CGFloat = 390
   ) async throws -> PickerLayout {
     let displayed = DisplayedPodcast(podcast)
     let viewModel = PodcastDetailViewModel(podcast: displayed)
-    return try await pickerLayout(
-      of: PodcastSettingsView(viewModel: viewModel, settings: displayed.settings),
-      showing: title,
-      width: width
+    let host = TestHostingController(
+      rootView: PodcastSettingsView(viewModel: viewModel, settings: displayed.settings)
     )
+    return try await withHostedTestWindow(host, size: CGSize(width: width, height: 2400)) { _ in
+      host.view.setNeedsLayout()
+      host.view.layoutIfNeeded()
+      let form = try #require(
+        descendants(of: host.view).compactMap { $0 as? UICollectionView }.first
+      )
+      let cell = try #require(form.cellForItem(at: IndexPath(item: row.rawValue, section: 0)))
+      // The picker sits under the label and its help button.
+      let value = try #require(
+        descendants(of: cell).compactMap { $0 as? UIButton }
+          .max { $0.convert($0.bounds, to: cell).minY < $1.convert($1.bounds, to: cell).minY },
+        "No picker in the podcast \(row) row"
+      )
+      return PickerLayout(
+        value: value.convert(value.bounds, to: cell),
+        rowHeight: cell.bounds.height
+      )
+    }
   }
 
   private static func pickerLayout(
@@ -143,10 +167,7 @@ import UIKit
         sequence(first: value as UIView, next: \.superview)
           .first { $0 is UICollectionViewCell }
       )
-      return PickerLayout(
-        valueOrigin: value.convert(value.bounds, to: row).origin,
-        rowHeight: row.bounds.height
-      )
+      return PickerLayout(value: value.convert(value.bounds, to: row), rowHeight: row.bounds.height)
     }
   }
 

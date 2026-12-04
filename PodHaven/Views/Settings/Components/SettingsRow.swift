@@ -7,6 +7,8 @@ struct SettingsRow<Content: View>: View {
   var alignment: VerticalAlignment = .top
   @ViewBuilder let content: () -> Content
 
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
   @State private var showPopover = false
   @State private var rowWidth: CGFloat = 0
 
@@ -14,8 +16,11 @@ struct SettingsRow<Content: View>: View {
     // Read in body so a width change rebuilds the popover content.
     let popoverWidth = rowWidth * 0.75
 
-    HStack(alignment: alignment, spacing: 16) {
+    // Rows stacked at accessibility sizes keep the help button beside the label.
+    HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : alignment, spacing: 16) {
       content()
+        .toggleStyle(.stackedAtAccessibilitySizes)
+        .labeledContentStyle(.stackedAtAccessibilitySizes)
       AppIcon.aboutInfo
         .imageButton {
           showPopover.toggle()
@@ -60,11 +65,18 @@ struct SettingsRow<Content: View>: View {
       Spacer()
     }
     SettingsRow(infoText: "The default playback speed for new episodes.") {
-      HStack {
-        Text("Default Playback Rate")
-        Spacer()
+      LabeledContent("Default Playback Rate") {
         Text("1.0×")
           .foregroundStyle(.secondary)
+      }
+    }
+    SettingsRow(infoText: "What the Like button does.") {
+      LabeledContent("Like Button") {
+        Menu {
+          Button("Love") {}
+        } label: {
+          AppIcon.loveEpisode.label("Love")
+        }
       }
     }
     SettingsRow(infoText: "What the Next Track button does.") {

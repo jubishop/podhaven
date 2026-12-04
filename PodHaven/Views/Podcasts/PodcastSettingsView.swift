@@ -32,22 +32,25 @@ struct PodcastSettingsView: View {
               Spacer()
             }
 
-            Picker(
-              "Shorten Silence",
-              selection: Binding(
-                get: { temp.silenceMode },
-                set: {
-                  temp.silenceMode = $0
-                  viewModel.updateSettings(temp)
+            Menu {
+              Picker(
+                "Shorten Silence",
+                selection: Binding(
+                  get: { temp.silenceMode },
+                  set: {
+                    temp.silenceMode = $0
+                    viewModel.updateSettings(temp)
+                  }
+                )
+              ) {
+                Text(globalSilenceModeTitle).tag(SilenceMode?.none)
+                ForEach(SilenceMode.allCases) { mode in
+                  Text(mode.title).tag(Optional(mode))
                 }
-              )
-            ) {
-              Text("Use Global (\(userSettings.silenceMode.title))").tag(SilenceMode?.none)
-              ForEach(SilenceMode.allCases) { mode in
-                Text(mode.title).tag(Optional(mode))
               }
+            } label: {
+              MenuPickerLabel(title: temp.silenceMode?.title ?? globalSilenceModeTitle)
             }
-            .labelsHidden()
           }
 
           VStack(alignment: .leading, spacing: 24) {
@@ -56,23 +59,27 @@ struct PodcastSettingsView: View {
               Spacer()
             }
 
-            Picker(
-              "Quiet Audio Protection",
-              selection: Binding(
-                get: { temp.quietAudioProtection },
-                set: {
-                  temp.quietAudioProtection = $0
-                  viewModel.updateSettings(temp)
+            Menu {
+              Picker(
+                "Quiet Audio Protection",
+                selection: Binding(
+                  get: { temp.quietAudioProtection },
+                  set: {
+                    temp.quietAudioProtection = $0
+                    viewModel.updateSettings(temp)
+                  }
+                )
+              ) {
+                Text(globalQuietAudioProtectionTitle).tag(QuietAudioProtection?.none)
+                ForEach(QuietAudioProtection.allCases) { mode in
+                  Text(mode.title).tag(Optional(mode))
                 }
-              )
-            ) {
-              Text("Use Global (\(userSettings.quietAudioProtection.title))")
-                .tag(QuietAudioProtection?.none)
-              ForEach(QuietAudioProtection.allCases) { mode in
-                Text(mode.title).tag(Optional(mode))
               }
+            } label: {
+              MenuPickerLabel(
+                title: temp.quietAudioProtection?.title ?? globalQuietAudioProtectionTitle
+              )
             }
-            .labelsHidden()
           }
 
           VStack(alignment: .leading, spacing: 24) {
@@ -83,16 +90,15 @@ struct PodcastSettingsView: View {
                 instead of the global default.
                 """
             ) {
-              HStack {
+              LabeledContent {
+                Text(formattedPlaybackRate)
+                  .foregroundStyle(.secondary)
+              } label: {
                 if temp.defaultPlaybackRate != nil {
                   Text("Playback Rate")
                 } else {
                   Text("Playback Rate (Unset)")
                 }
-
-                Spacer()
-                Text(formattedPlaybackRate)
-                  .foregroundStyle(.secondary)
               }
             }
 
@@ -158,9 +164,7 @@ struct PodcastSettingsView: View {
               }
 
               if let limit = temp.autoQueueLimit {
-                HStack {
-                  Text(limit == 1 ? "Keep latest episode" : "Keep latest \(limit) episodes")
-                  Spacer()
+                LabeledContent {
                   Slider(
                     value: autoQueueLimitValue,
                     in: autoQueueLimitBounds,
@@ -172,7 +176,10 @@ struct PodcastSettingsView: View {
                     }
                   )
                   .frame(maxWidth: 160)
+                } label: {
+                  Text(limit == 1 ? "Keep latest episode" : "Keep latest \(limit) episodes")
                 }
+                .labeledContentStyle(.stackedAtAccessibilitySizes)
               }
             }
           }
@@ -248,9 +255,7 @@ struct PodcastSettingsView: View {
                 """,
               alignment: .center
             ) {
-              HStack {
-                Text("Freshness")
-                Spacer()
+              LabeledContent("Freshness") {
                 Picker("Freshness", selection: $temp.freshnessCadence) {
                   Text("Auto").tag(FreshnessCadence?.none)
                   ForEach(FreshnessCadence.allCases, id: \.self) { cadence in
@@ -323,6 +328,14 @@ struct PodcastSettingsView: View {
     }
   }
 
+  private var globalSilenceModeTitle: String {
+    "Use Global (\(userSettings.silenceMode.title))"
+  }
+
+  private var globalQuietAudioProtectionTitle: String {
+    "Use Global (\(userSettings.quietAudioProtection.title))"
+  }
+
   private var formattedPlaybackRate: String {
     let rate = temp.defaultPlaybackRate ?? userSettings.defaultPlaybackRate
     return "\(rate.formatted(decimalPlaces: 1))×"
@@ -348,6 +361,17 @@ struct PodcastSettingsView: View {
   private var autoQueueLimitBounds: ClosedRange<Double> {
     let range = PodcastSettings.autoQueueLimitRange
     return Double(range.lowerBound)...Double(range.upperBound)
+  }
+}
+
+// Matches a menu Picker's value, but wraps rather than truncating.
+private struct MenuPickerLabel: View {
+  let title: String
+
+  var body: some View {
+    Text("\(title) \(Text(AppIcon.menuPicker.rawImage).font(.footnote.weight(.semibold)))")
+      .multilineTextAlignment(.leading)
+      .foregroundStyle(Color.secondary)
   }
 }
 
