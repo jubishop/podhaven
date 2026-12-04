@@ -31,7 +31,7 @@ private final class ProbeDelegate: NSObject, UIApplicationDelegate {
         try FileManager.default.removeItem(atPath: path + suffix)
       }
       let queue = try DatabaseQueue(path: path)
-      Schema.migrate(queue)
+      try Schema.makeMigrator().migrate(queue)
       try queue.write { db in
         let podcast =
           try Create.unsavedPodcast(
