@@ -292,14 +292,23 @@ inside the test's dependency context and await UIKit appearance and teardown.
 Keep views installed and preserve their rendered assertions.
 
 My Mac renders text at the default size whatever Dynamic Type size a view or
-its host sets, so tests there can't check large-text layout; previews at the
-largest allowed size check it. On 2026-11-27, body text kept its default
-height at `.accessibility5` set through the `dynamicTypeSize` modifier or
-environment value, or through a `preferredContentSizeCategory` trait override
-on the hosting controller, window, or scene, and measured the same through
-`sizeThatFits` outside a window at `.large` and `.accessibility5`.
-`UIFont.preferredFont(forTextStyle:compatibleWith:)` returned the default
-point size for the largest category (jubishop/podhaven#1123).
+its host sets, though views still read the size set. On 2026-11-27, body text
+kept its default height at `.accessibility5` set through the `dynamicTypeSize`
+modifier or environment value, or through a `preferredContentSizeCategory`
+trait override on the hosting controller, window, or scene, and measured the
+same through `sizeThatFits` outside a window at `.large` and
+`.accessibility5`. `UIFont.preferredFont(forTextStyle:compatibleWith:)`
+returned the default point size for the largest category
+(jubishop/podhaven#1123). So on My Mac:
+
+- Hosted tests can't check layout that depends on rendered text size, such as
+  wrapping or truncation, at large sizes. A narrower row can stand in, as
+  `SettingsRowLayoutTests` and `SilencePickerLayoutTests` do, and
+  `bin/simulator-check` with `--content-size` checks real sizes; see
+  [Simulator check settings](#simulator-check-settings).
+- Hosted tests can check layout that branches on the environment's
+  `dynamicTypeSize`, such as on `isAccessibilitySize`, by setting the size and
+  measuring fixed-size views, as `SettingsRowLayoutTests` does.
 
 On My Mac, hiding the test host, such as with Hide Others from another app,
 minimizing its window, or switching to a Space without its window moves its
