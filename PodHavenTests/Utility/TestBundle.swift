@@ -3,6 +3,8 @@
 import Foundation
 import UIKit
 
+@testable import PodHaven
+
 enum AssetFolder: String {
   case OPML
   case iTunesResults
@@ -15,7 +17,7 @@ enum TestBundle {
   static func loadAsset(named name: String, in folder: AssetFolder) -> Data {
     let namespacedName = "\(folder.rawValue)/\(name)"
     guard let dataAsset = NSDataAsset(name: namespacedName, bundle: Bundle(for: Token.self))
-    else { fatalError("Could not load data asset: \(namespacedName) from test bundle") }
+    else { Assert.fatal("Could not load data asset: \(namespacedName) from test bundle") }
 
     return dataAsset.data
   }
