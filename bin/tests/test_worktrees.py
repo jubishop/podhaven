@@ -28,10 +28,14 @@ REVISION = "a" * 40
 PINNED = "b" * 40
 
 
+# A temporary directory lies under /var/folders, or under /tmp where TMPDIR is unset, as in the second Mac's lane.
+LINKED_INTO_PRIVATE = ("/private/var/", "/private/tmp/")
+
+
 def recorded(path):
-    """Return a resolved path as Xcode records it and hashes it into its DerivedData folder's name: macOS links /var,
-    where temporary checkouts live, into /private/var, and Xcode leaves the /private out."""
-    return Path(str(path).removeprefix("/private")) if str(path).startswith("/private/var/") else path
+    """Return a resolved path as Xcode records it and hashes it into its DerivedData folder's name: macOS links /var
+    and /tmp, where temporary checkouts live, into /private, and Xcode leaves the /private out."""
+    return Path(str(path).removeprefix("/private")) if str(path).startswith(LINKED_INTO_PRIVATE) else path
 
 
 class CacheTests(unittest.TestCase):
@@ -332,8 +336,8 @@ class CacheTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "Xcode names DerivedData folders on macOS")
     def test_a_checkout_reached_through_a_symlink_builds_in_the_folder_xcode_names_which_records_its_project(self):
         linked = self.linked_checkout()
-        # Like a temporary checkout, this fixture lies under /var/folders, which macOS links into /private.
-        self.assertTrue(str(linked).startswith("/private/var/"), linked)
+        # Like a temporary checkout, this fixture lies in a temporary directory, which macOS links into /private.
+        self.assertTrue(str(linked).startswith(LINKED_INTO_PRIVATE), linked)
         alias = self.base / "alias"
         alias.symlink_to(self.repo, target_is_directory=True)
         project = recorded(linked) / "PodHaven.xcodeproj"
