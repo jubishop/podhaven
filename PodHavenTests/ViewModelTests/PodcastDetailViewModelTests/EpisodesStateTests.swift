@@ -36,7 +36,7 @@ import Testing
     try await finishFirstLoad(viewModel)
     #expect(viewModel.episodesState == .failed(ErrorKit.message(for: URLError(.timedOut))))
 
-    await feedSession.respond(to: feedURL, data: PreviewFeed.rss(for: feedURL, episodeCount: 2))
+    await feedSession.respond(to: feedURL, data: SyntheticFeed.rss(index: 0, episodes: 2))
     await viewModel.refreshSeries()
 
     try await Wait.until(
@@ -80,12 +80,12 @@ import Testing
   func emptyFeedEndsEmpty() async throws {
     let viewModel = try unsavedViewModel()
     let feedURL = viewModel.podcast.feedURL.rawValue
-    await feedSession.respond(to: feedURL, data: PreviewFeed.rss(for: feedURL, episodeCount: 0))
+    await feedSession.respond(to: feedURL, data: SyntheticFeed.rss(index: 0, episodes: 0))
 
     try await finishFirstLoad(viewModel)
 
     #expect(viewModel.episodesState == .empty)
-    #expect(viewModel.podcast.title == "Preview Podcast")
+    #expect(viewModel.podcast.title == SyntheticFeed.title(0))
   }
 
   @Test("a first load of a saved podcast with no episodes ends in the empty state")
@@ -105,7 +105,7 @@ import Testing
   func noEpisodesHaveNoMostRecentEpisodeDate() async throws {
     let viewModel = try unsavedViewModel()
     let feedURL = viewModel.podcast.feedURL.rawValue
-    await feedSession.respond(to: feedURL, data: PreviewFeed.rss(for: feedURL, episodeCount: 0))
+    await feedSession.respond(to: feedURL, data: SyntheticFeed.rss(index: 0, episodes: 0))
     #expect(viewModel.episodesState == .loading)
     #expect(viewModel.mostRecentEpisodeDate == nil)
 

@@ -125,12 +125,3 @@ struct EpisodeSwipeSettingsView: View {
     }
   }
 }
-
-#if DEBUG
-#Preview {
-  NavigationStack {
-    EpisodeSwipeSettingsView()
-  }
-  .preview()
-}
-#endif

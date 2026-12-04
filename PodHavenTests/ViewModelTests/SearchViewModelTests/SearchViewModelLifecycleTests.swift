@@ -17,9 +17,9 @@ import Testing
 
   @Test("returning to Search keeps an in-flight typed search alive")
   func returningMidSearchKeepsInFlightSearchAlive() async throws {
-    let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
-    let searchResults = PreviewBundle.loadAsset(named: "search_results", in: .iTunesResults)
+    let topFeed = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let topLookup = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let searchResults = TestBundle.loadAsset(named: "search_results", in: .iTunesResults)
     let searchHang = AsyncSemaphore(value: 0)
 
     await session.setDefaultHandler { url in
@@ -75,8 +75,8 @@ import Testing
 
   @Test("returning to Search keeps an in-flight trending load alive")
   func returningMidTrendingKeepsInFlightLoadAlive() async throws {
-    let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let topFeed = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let topLookup = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
     let topHang = AsyncSemaphore(value: 0)
 
     await session.setDefaultHandler { url in
@@ -143,8 +143,8 @@ import Testing
 
   @Test("returning to Search retries a trending section that failed its first load")
   func returningAfterTrendingErrorRetriesLoad() async throws {
-    let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let topFeed = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let topLookup = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
     // First top request fails (e.g. launched offline); every later one succeeds.
     let firstLoadShouldFail = ThreadSafe<Bool>(true)
 
@@ -198,9 +198,9 @@ import Testing
 
   @Test("returning to Search retries a typed search that failed its first load")
   func returningAfterSearchErrorRetriesLoad() async throws {
-    let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
-    let searchResults = PreviewBundle.loadAsset(named: "search_results", in: .iTunesResults)
+    let topFeed = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let topLookup = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let searchResults = TestBundle.loadAsset(named: "search_results", in: .iTunesResults)
     let firstSearchShouldFail = ThreadSafe<Bool>(true)
 
     await session.setDefaultHandler { url in
@@ -258,9 +258,9 @@ import Testing
 
   @Test("returning to Search does not retry an errored search after editing the query")
   func returningAfterSearchErrorWithEditedQueryDoesNotRetryStaleSearch() async throws {
-    let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
-    let searchResults = PreviewBundle.loadAsset(named: "search_results", in: .iTunesResults)
+    let topFeed = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let topLookup = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let searchResults = TestBundle.loadAsset(named: "search_results", in: .iTunesResults)
 
     await session.setDefaultHandler { url in
       if url.path.contains("/rss/toppodcasts") {

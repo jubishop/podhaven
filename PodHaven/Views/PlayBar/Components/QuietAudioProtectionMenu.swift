@@ -31,13 +31,3 @@ struct QuietAudioProtectionMenu: View {
     }
   }
 }
-
-#if DEBUG
-#Preview("Quiet audio protection selections") {
-  VStack {
-    ForEach(QuietAudioProtection.allCases) { mode in
-      QuietAudioProtectionMenu(mode: mode) { _ in }
-    }
-  }
-}
-#endif

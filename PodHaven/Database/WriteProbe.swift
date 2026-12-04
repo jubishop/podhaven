@@ -6,7 +6,7 @@ import GRDB
 import Logging
 
 // Observes the real database only in eligible environments with the live
-// enableWriteProbe setting on. Test and preview databases are not registered.
+// enableWriteProbe setting on. Test databases are not registered.
 final class WriteProbe: TransactionObserver, Sendable {
   private static let log = Log.as(LogSubsystem.Database.writeProbe)
   private static let backtraceInterval: Duration = .seconds(2)

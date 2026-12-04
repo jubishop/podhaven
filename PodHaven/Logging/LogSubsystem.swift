@@ -91,7 +91,6 @@ enum LogSubsystem {
 
   enum PlayBar: String, LogCategorizable {
     case main
-    case sheetPreview = "PlayBarSheetPreview"
   }
 
   enum PodcastsView: String, LogCategorizable {

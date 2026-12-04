@@ -201,9 +201,9 @@ import Testing
     )
     await failOtherTrendingFeeds()
 
-    let topFeed = PreviewBundle.loadAsset(named: "top_feed", in: .iTunesResults)
-    let topLookup = PreviewBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
-    let searchResults = PreviewBundle.loadAsset(named: "search_results", in: .iTunesResults)
+    let topFeed = TestBundle.loadAsset(named: "top_feed", in: .iTunesResults)
+    let topLookup = TestBundle.loadAsset(named: "top_lookup", in: .iTunesResults)
+    let searchResults = TestBundle.loadAsset(named: "search_results", in: .iTunesResults)
     await session.setDefaultHandler { url in
       if url.path.contains("/rss/toppodcasts") { return (topFeed, URL.response(url)) }
       if url.path.contains("/lookup") { return (topLookup, URL.response(url)) }

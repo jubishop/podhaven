@@ -93,12 +93,3 @@ struct FeedbackFormView: View {
     }
   }
 }
-
-#if DEBUG
-#Preview {
-  NavigationStack {
-    FeedbackFormView()
-  }
-  .preview()
-}
-#endif

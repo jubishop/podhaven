@@ -187,7 +187,7 @@ import Testing
 
     let podcastEpisode = try await Create.podcastEpisode()
     let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
-    let downloadTasks = await session.downloadTasks()
+    let downloadTasks = session.downloadTasks()
     let task = try #require(downloadTasks[id: taskID])
     let tempFile = TestFiles.uniqueURL()
     try await fileManager.writeData(Data.random(), to: tempFile)
@@ -648,15 +648,15 @@ import Testing
     try await Wait.until(
       {
         let tasks = await self.session.downloadTasks()
-        let originalCancelled = await tasks[id: originalTaskID]?.isCancelled() == true
-        let replacementCancelled = await tasks[id: replacementTaskID]?.isCancelled() == true
+        let originalCancelled = tasks[id: originalTaskID]?.isCancelled() == true
+        let replacementCancelled = tasks[id: replacementTaskID]?.isCancelled() == true
         return originalCancelled || replacementCancelled
       },
       { "clearCache never cancelled an overlapping task" }
     )
-    let overlappingTasks = await session.downloadTasks()
-    let originalCancelled = await overlappingTasks[id: originalTaskID]?.isCancelled() == true
-    let replacementCancelled = await overlappingTasks[id: replacementTaskID]?.isCancelled() == true
+    let overlappingTasks = session.downloadTasks()
+    let originalCancelled = overlappingTasks[id: originalTaskID]?.isCancelled() == true
+    let replacementCancelled = overlappingTasks[id: replacementTaskID]?.isCancelled() == true
 
     try await CacheHelpers.simulateBackgroundFailure(replacementTaskID)
     _ = try await clear.valueUnlessCancelled()

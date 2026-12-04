@@ -64,7 +64,7 @@ import UIKit
     let fakeSleeper = fakeSleeper
     let session = session
     let podcastSeries = try await makeStaleSubscribedSeries()
-    let responseData = PreviewBundle.loadAsset(
+    let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
       in: .FeedRSS
     )
@@ -108,7 +108,7 @@ import UIKit
     let fakeSleeper = fakeSleeper
     let session = session
     let podcastSeries = try await makeStaleSubscribedSeries()
-    let responseData = PreviewBundle.loadAsset(
+    let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
       in: .FeedRSS
     )
@@ -142,7 +142,7 @@ import UIKit
     let refreshScheduler = refreshScheduler
     let session = session
     let podcastSeries = try await makeStaleSubscribedSeries()
-    let responseData = PreviewBundle.loadAsset(
+    let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
       in: .FeedRSS
     )
@@ -189,7 +189,7 @@ import UIKit
     let fakeSleeper = fakeSleeper
     let session = session
     let podcastSeries = try await makeStaleSubscribedSeries()
-    let responseData = PreviewBundle.loadAsset(
+    let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
       in: .FeedRSS
     )
@@ -229,7 +229,7 @@ import UIKit
     let fakeBGTaskScheduler = fakeBGTaskScheduler
     let session = session
     let podcastSeries = try await makeStaleSubscribedSeries()
-    let responseData = PreviewBundle.loadAsset(
+    let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
       in: .FeedRSS
     )
@@ -262,7 +262,7 @@ import UIKit
     let fakeSleeper = fakeSleeper
     let session = session
     let podcastSeries = try await makeStaleSubscribedSeries()
-    let responseData = PreviewBundle.loadAsset(
+    let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
       in: .FeedRSS
     )
@@ -312,7 +312,7 @@ import UIKit
     refreshScheduler.register()
 
     let identifier = try #require(fakeBGTaskScheduler.submissions.first?.identifier)
-    let cacheDownloadTasks = await cacheSession.downloadTasks
+    let cacheDownloadTasks = cacheSession.downloadTasks
     let downloadDescriptionsAtCompletion = ThreadSafe<Set<String>>([])
     let task = try #require(
       fakeBGTaskScheduler.launchTask(withIdentifier: identifier) {
@@ -331,13 +331,13 @@ import UIKit
     #expect(queuedEpisodeIDs.count == 1)
     for episodeID in queuedEpisodeIDs {
       #expect(downloadDescriptionsAtCompletion().contains(String(episodeID.rawValue)))
-      let downloadTasks = await cacheSession.downloadTasks()
+      let downloadTasks = cacheSession.downloadTasks()
         .filter {
           $0.taskDescription == String(episodeID.rawValue)
         }
       #expect(downloadTasks.count == 1)
       for downloadTask in downloadTasks {
-        #expect(await downloadTask.isResumed())
+        #expect(downloadTask.isResumed())
       }
     }
   }
@@ -355,7 +355,7 @@ import UIKit
     let session = session
     fakeNetworkPathMonitor.withholdInitialPath()
     let podcastSeries = try await makeStaleSubscribedSeries()
-    let responseData = PreviewBundle.loadAsset(
+    let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
       in: .FeedRSS
     )
@@ -476,7 +476,7 @@ import UIKit
   }
 
   private func makeStaleSubscribedSeries(
-    feedData: Data = PreviewBundle.loadAsset(named: "hardfork_short", in: .FeedRSS),
+    feedData: Data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS),
     feedURL: URL = URL(string: "https://example.com/feed.rss")!,
     lastUpdate: Date = 5.hoursAgo
   ) async throws -> PodcastSeries {

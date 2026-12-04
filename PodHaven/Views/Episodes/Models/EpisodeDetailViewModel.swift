@@ -948,13 +948,4 @@ enum EpisodeDetailTextTab: Hashable, Sendable {
     if let saved = state.savedDetail { return saved }
     return PodcastEpisodeDetail(try await getOrCreatePodcastEpisode())
   }
-
-  // MARK: - Preview Helpers
-
-  #if DEBUG
-  // Preview-only seed; production goes through startRecommendationObservation.
-  func previewSeedDisplayedScore(_ value: EpisodeDetailDisplayedScore?) {
-    score = value
-  }
-  #endif
 }

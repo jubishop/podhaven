@@ -30,7 +30,7 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: PreviewBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     )
 
     _ = try await repo.deletePodcast(savedSeries.id)

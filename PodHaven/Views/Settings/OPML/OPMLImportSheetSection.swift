@@ -68,35 +68,3 @@ struct OPMLImportSheetSection: View {
     }
   }
 }
-
-#if DEBUG
-#Preview {
-  List {
-    // Should display nothing...
-    OPMLImportSheetSection(outlines: [])
-    OPMLImportSheetSection(
-      outlines: [OPMLOutline(status: .failed, text: "Failed")]
-    )
-    OPMLImportSheetSection(
-      outlines: [OPMLOutline(status: .finished, text: "Finished")]
-    )
-    OPMLImportSheetSection(
-      outlines: [OPMLOutline(status: .downloading, text: "Downloading")]
-    )
-    OPMLImportSheetSection(
-      outlines: [OPMLOutline(status: .waiting, text: "Waiting")]
-    )
-  }
-  .preview()
-}
-
-#Preview("More outlines than visible rows") {
-  List {
-    OPMLImportSheetSection(
-      outlines: (0..<OPMLImportSheetSection.maxVisibleRows + 25)
-        .map { OPMLOutline(status: .waiting, text: "Podcast \($0)") }
-    )
-  }
-  .preview()
-}
-#endif

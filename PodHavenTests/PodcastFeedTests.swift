@@ -17,7 +17,7 @@ struct PodcastFeedTests {
 
   @Test("parsing the Pod Save America feed")
   func parsePodSaveAmericaFeed() async throws {
-    let data = PreviewBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
@@ -30,7 +30,7 @@ struct PodcastFeedTests {
 
   @Test("parsing the Marketplace feed with an invalid MediaURL")
   func parseMarketplaceFeedWithInvalidMediaURL() async throws {
-    let data = PreviewBundle.loadAsset(named: "marketplace", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "marketplace", in: .FeedRSS)
     let feed = try await PodcastFeed.parse(data, from: FeedURL(URL.valid()))
     let unsavedPodcast = try feed.toUnsavedPodcast()
     let unsavedEpisodes = feed.toUnsavedEpisodes()
@@ -45,7 +45,7 @@ struct PodcastFeedTests {
 
   @Test("parsing the Land of the Giants")
   func parseLandOfTheGiantsFeed() async throws {
-    let data = PreviewBundle.loadAsset(named: "land_of_the_giants", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "land_of_the_giants", in: .FeedRSS)
     let fakeURL = FeedURL(URL.valid())
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
@@ -59,7 +59,7 @@ struct PodcastFeedTests {
 
   @Test("parsing the invalid Game Informer feed")
   func parseInvalidGameInformerFeed() async throws {
-    let data = PreviewBundle.loadAsset(named: "game_informer_invalid", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "game_informer_invalid", in: .FeedRSS)
     let fakeURL = FeedURL(URL.valid())
     await #expect(throws: (any Error).self) {
       try await PodcastFeed.parse(data, from: fakeURL)
@@ -69,7 +69,7 @@ struct PodcastFeedTests {
   // This is invalid behavior by a feed but sadly dumb dumbs still do it.
   @Test("parsing the seattle official feed with duplicate guids")
   func parseSeattleOfficialFeedWithDuplicateGuids() async throws {
-    let data = PreviewBundle.loadAsset(named: "seattle_official", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "seattle_official", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let episodes = feed.toUnsavedEpisodes()
@@ -81,7 +81,7 @@ struct PodcastFeedTests {
 
   @Test("parsing the morningbrew feed with duplicate mediaURLs")
   func parseMorningBrewFeedWithDuplicateMediaURLs() async throws {
-    let data = PreviewBundle.loadAsset(named: "morningbrew", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "morningbrew", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
@@ -107,7 +107,7 @@ struct PodcastFeedTests {
 
   @Test("parsing the seattlenow feed with a <p> tagged description")
   func parseSeattleNowFeedWithPTagInDescription() async throws {
-    let data = PreviewBundle.loadAsset(named: "seattlenow", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "seattlenow", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
@@ -119,7 +119,7 @@ struct PodcastFeedTests {
 
   @Test("parsing the makingsense feed with items missing media urls")
   func parseMakingSenseFeedWithMissingMediaUrls() async throws {
-    let data = PreviewBundle.loadAsset(named: "makingsense", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "makingsense", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let episodes = feed.toUnsavedEpisodes()
@@ -515,7 +515,7 @@ struct PodcastFeedTests {
 
   @Test("parsing the considerthis feed with items missing guids")
   func parseConsiderThisFeedWithMissingGuids() async throws {
-    let data = PreviewBundle.loadAsset(named: "considerthis", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "considerthis", in: .FeedRSS)
     let feed = try await PodcastFeed.parse(data, from: FeedURL(URL.valid()))
     let episodes = feed.toUnsavedEpisodes()
 
@@ -661,7 +661,7 @@ struct PodcastFeedTests {
 
   @Test("parsing the jon_stewart feed with content:encoded priority")
   func parseJonStewartFeedWithContentEncodedPriority() async throws {
-    let data = PreviewBundle.loadAsset(named: "jon_stewart", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "jon_stewart", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://feeds.megaphone.fm/BVLLC2163264914")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
@@ -681,7 +681,7 @@ struct PodcastFeedTests {
 
   @Test("toUnsavedPodcast leaves freshnessCadence nil for first-time subscriptions")
   func freshnessCadenceNilOnNewSubscription() async throws {
-    let data = PreviewBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
@@ -694,7 +694,7 @@ struct PodcastFeedTests {
 
   @Test("toUnsavedPodcast preserves automatic transcription and cadence when merging")
   func preservesCadenceWhenMerging() async throws {
-    let data = PreviewBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
@@ -731,7 +731,7 @@ struct PodcastFeedTests {
 
   @Test("parsing and inserting the twentyminutevc feed via repo")
   func parseTwentyMinuteVCFeedAndInsert() async throws {
-    let data = PreviewBundle.loadAsset(named: "twentyminutevc", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "twentyminutevc", in: .FeedRSS)
     let fakeURL = FeedURL(URL(string: "https://thetwentyminutevc.libsyn.com/rss")!)
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()

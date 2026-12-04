@@ -126,11 +126,8 @@ simultaneous readiness, paused and playing episodes, duplicate connections,
 disconnect before completion, reuse of the same controller, release of the
 controller, and failure/retry cleanup.
 
-The Xcode previews show shared titles, icons, placeholder copy, and retry
-content with no database or network dependencies. They are content fixtures:
-CarPlay owns native template rendering and cannot embed that renderer in a
-SwiftUI preview. The user accepts automated behavioral tests, isolated preview builds, and
-applicable signed Simulator/configuration checks for implementation delivery.
+The user accepts automated behavioral tests and applicable signed
+Simulator/configuration checks for implementation delivery.
 Native template layout, visual interaction, locked access, vehicle audio,
 spoken Siri, and hardware accessibility/input remain unverified unless
 separately checked. These optional checks do not block merge or issue closure;

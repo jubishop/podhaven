@@ -9,7 +9,7 @@ import Foundation
 // inserts exactly one episode newer than every stored one.
 enum NewEpisodeFeed {
   static var data: Data {
-    PreviewBundle.loadAsset(named: "hardfork_short_updated", in: .FeedRSS)
+    TestBundle.loadAsset(named: "hardfork_short_updated", in: .FeedRSS)
   }
 
   static func insertSeries(

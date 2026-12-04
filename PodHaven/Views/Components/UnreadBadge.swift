@@ -18,15 +18,3 @@ struct UnreadBadge: View {
     }
   }
 }
-
-#if DEBUG
-#Preview {
-  HStack(spacing: 16) {
-    UnreadBadge(count: 1)
-    UnreadBadge(count: 12)
-    UnreadBadge(count: 137)
-    UnreadBadge(count: 0)
-  }
-  .padding()
-}
-#endif

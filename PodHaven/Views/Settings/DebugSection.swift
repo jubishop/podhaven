@@ -216,9 +216,3 @@ private struct DatabaseExportItem: Transferable {
     }
   }
 }
-
-#if DEBUG
-#Preview {
-  DebugSection().preview()
-}
-#endif

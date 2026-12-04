@@ -35,13 +35,3 @@ struct SilenceModeMenu: View {
     }
   }
 }
-
-#if DEBUG
-#Preview("Silence selections") {
-  VStack {
-    ForEach(SilenceMode.allCases) { mode in
-      SilenceModeMenu(mode: mode) { _ in }
-    }
-  }
-}
-#endif

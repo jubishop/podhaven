@@ -70,10 +70,6 @@ struct AppDB {
 
   fileprivate static let _onDisk = {
     do {
-      Assert.precondition(
-        AppInfo.environment != .preview,
-        "Creating onDisk AppDB in preview is not supported"
-      )
       return try launch(path: sqlitePath, siriCatalogFile: Container.shared.siriCatalogFile())
     } catch {
       Assert.fatal("Failed to initialize onDisk AppDB pool: \(ErrorKit.message(for: error))")

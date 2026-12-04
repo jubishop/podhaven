@@ -20,7 +20,7 @@ import service_guard
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = {
     "PodHaven/App.swift": "struct App {}\n",
-    "PodHaven/Views/Card.swift": "struct Card {}\n\n// MARK: - Preview\n\n#Preview {}\n",
+    "PodHaven/Views/Card.swift": "struct Card {}\n",
     "PodHavenIntents/Intent.swift": "struct Intent {}\n",
     "PodHavenMacros/Sources/Macro.swift": "struct Macro {}\n",
     "PodHavenShare/Share.swift": "struct Share {}\n",
@@ -43,8 +43,7 @@ if status < 0:
     os.kill(os.getpid(), -status)
 sys.exit(status)
 """
-PREVIEW_RULE = "{root}/PodHaven/Views/Card.swift:5:1: error: [NeverForceUnwrap] do not force unwrap 'x'\n"
-PREVIEW_NOTE = "{root}/PodHaven/Views/Card.swift:1:1: note: ambiguous overload 'g(b:)' is here\n"
+RULE = "{root}/PodHaven/Views/Card.swift:5:1: error: [NeverForceUnwrap] do not force unwrap 'x'\n"
 
 
 class LintSwiftFormatTests(unittest.TestCase):
@@ -105,28 +104,20 @@ class LintSwiftFormatTests(unittest.TestCase):
         warning = "PodHavenWidget/Widget.swift:1:1: warning: unexpected condition"
         self.assertFails(self.lint(f"{{root}}/{warning}\n"), warning)
 
-    def test_rule_findings_fail_only_outside_preview_regions(self):
-        result = self.lint(PREVIEW_RULE, status=1)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("lint passed", result.stdout)
-        finding = "PodHavenShare/Share.swift:1:1: error: [Indentation] unindent by 2 spaces"
-        self.assertFails(self.lint(PREVIEW_RULE + f"{{root}}/{finding}\n", status=1), finding, "1 issue(s)")
+    def test_rule_findings_fail(self):
+        self.assertFails(self.lint(RULE, status=1), "do not force unwrap", "1 issue(s)")
 
-    def test_other_output_fails_a_nonzero_exit_despite_preview_findings(self):
-        self.assertFails(self.lint(PREVIEW_RULE + "Stack dump:\n", status=1), "Stack dump:", "exited with status 1")
+    def test_other_output_fails_a_nonzero_exit(self):
+        self.assertFails(self.lint("Stack dump:\n", status=1), "Stack dump:", "exited with status 1")
 
-    def test_signal_fails_despite_preview_findings(self):
-        self.assertFails(self.lint(PREVIEW_RULE, status=-signal.SIGKILL), "do not force unwrap", "exited with status -9")
+    def test_signal_fails(self):
+        self.assertFails(self.lint(status=-signal.SIGKILL), "exited with status -9")
 
     def test_notes_follow_their_findings(self):
-        result = self.lint(PREVIEW_RULE + PREVIEW_NOTE, status=1)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("lint passed", result.stdout)
         finding = "PodHavenShare/Share.swift:1:1: error: [FullyIndirectEnum] declare enum 'E' itself as indirect"
         note = "PodHavenShare/Share.swift:2:3: note: remove 'indirect' here"
-        result = self.lint(PREVIEW_RULE + PREVIEW_NOTE + f"{{root}}/{finding}\n{{root}}/{note}\n", status=1)
+        result = self.lint(f"{{root}}/{finding}\n{{root}}/{note}\n", status=1)
         self.assertFails(result, f"{finding}\n{self.repo}/{note}\n", "1 issue(s)")
-        self.assertNotIn("ambiguous overload", result.stderr)
 
 
 if __name__ == "__main__":

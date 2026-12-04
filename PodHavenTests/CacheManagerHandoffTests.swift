@@ -27,7 +27,7 @@ import Testing
     let tasks = await downloadTasks(for: podcastEpisode.id)
     #expect(tasks.count == 1)
     for downloadTask in tasks {
-      #expect(await downloadTask.isResumed())
+      #expect(downloadTask.isResumed())
     }
   }
 
@@ -46,6 +46,6 @@ import Testing
   }
 
   private func downloadTasks(for episodeID: Episode.ID) async -> [FakeURLSessionDownloadTask] {
-    await session.downloadTasks().filter { $0.taskDescription == String(episodeID.rawValue) }
+    session.downloadTasks().filter { $0.taskDescription == String(episodeID.rawValue) }
   }
 }

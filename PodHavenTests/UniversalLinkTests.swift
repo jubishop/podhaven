@@ -21,7 +21,7 @@ import Testing
   )
   func existingEpisode(host: String, path: String) async throws {
     let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
-    let feedData = PreviewBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
     try await repo.insertSeries(podcastFeed.toUnsavedSeries())
     var components = URLComponents(string: "https://\(host)\(path)")!
@@ -51,7 +51,7 @@ import Testing
   func newPodcast(host: String) async throws {
     Container.shared.fakeDate().freeze()
     let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
-    let feedData = PreviewBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     let session = podcastFeedSession as! FakeDataFetchable
     await session.respond(to: feedURL, data: feedData)
     var components = URLComponents(string: "https://\(host)/podhaven/open/podcast")!

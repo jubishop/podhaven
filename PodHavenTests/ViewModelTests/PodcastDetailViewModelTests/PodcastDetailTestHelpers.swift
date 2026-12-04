@@ -39,7 +39,7 @@ enum PodcastDetailTestHelpers {
   static func insertSeriesFromFeed(assetName: String, feedURL: FeedURL) async throws
     -> PodcastSeries
   {
-    let data = PreviewBundle.loadAsset(named: assetName, in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: assetName, in: .FeedRSS)
     await feedSession.respond(to: feedURL.rawValue, data: data)
     let podcastFeed = try await PodcastFeed.parse(data, from: feedURL)
     return try await repo.insertSeries(podcastFeed.toUnsavedSeries())

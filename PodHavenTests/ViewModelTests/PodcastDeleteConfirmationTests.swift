@@ -81,7 +81,7 @@ import Testing
     // An on-screen delete re-parses the feed; a failed parse would raise a second alert.
     await feedSession.respond(
       to: series.podcast.feedURL.rawValue,
-      data: PreviewBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     )
     let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(series.podcast))
     try await PodcastDetailTestHelpers.appear(viewModel)

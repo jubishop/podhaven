@@ -641,7 +641,7 @@ struct TranscriptionProcessorTests {
       { queue.failed.contains(podcastEpisode.id) },
       { "unsupported transcription did not fail: \(queue.episodeIDs)" }
     )
-    #expect(await session.downloadTasks().isEmpty)
+    #expect(session.downloadTasks().isEmpty)
   }
 
   @Test("a stranded downloading flag restarts the download before transcribing")

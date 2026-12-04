@@ -34,16 +34,25 @@ private final class ProbeDelegate: NSObject, UIApplicationDelegate {
       try Schema.makeMigrator().migrate(queue)
       try queue.write { db in
         let podcast =
-          try Create.unsavedPodcast(
+          try UnsavedPodcast(
             feedURL: FeedURL(feed),
-            title: "Private Sentinel Title"
+            title: "Private Sentinel Title",
+            image: feed.appending(path: "image.png"),
+            description: "Private Sentinel Description",
+            link: nil
           )
           .insertAndFetch(db, as: Podcast.self)
         _ =
-          try Create.unsavedEpisode(
+          try UnsavedEpisode(
             podcastId: podcast.id,
             guid: GUID("private-sentinel-guid"),
-            title: "Private Sentinel Episode"
+            mediaURL: MediaURL(feed.appending(path: "episode.mp3")),
+            title: "Private Sentinel Episode",
+            pubDate: nil,
+            duration: nil,
+            description: nil,
+            link: nil,
+            image: nil
           )
           .insertAndFetch(db, as: Episode.self)
       }

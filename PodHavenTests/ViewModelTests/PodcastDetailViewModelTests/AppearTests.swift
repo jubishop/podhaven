@@ -149,7 +149,7 @@ import Testing
   @Test("performAppear parses the feed when no saved series exists")
   func performAppearParsesFeedWhenUnsaved() async throws {
     let feedURL = FeedURL(URL(string: "https://feeds.simplecast.com/l2i9YnTd")!)
-    let data = PreviewBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     await feedSession.respond(to: feedURL.rawValue, data: data)
     let viewModel = PodcastDetailViewModel(
       podcast: DisplayedPodcast(

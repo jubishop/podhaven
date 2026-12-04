@@ -89,28 +89,3 @@ struct SearchDiscoveryListView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
-
-// MARK: - Preview
-
-#if DEBUG
-#Preview("No picks left · largest text") {
-  NoPicksLeftPreview()
-    .preview()
-    .dynamicTypeSize(.accessibility5)
-}
-
-// Builds the collector in `body`, after `.preview()` registers the preview
-// network session.
-private struct NoPicksLeftPreview: View {
-  var body: some View {
-    NavigationStack {
-      SearchDiscoveryListView(
-        viewModel: SearchDiscoveryListViewModel(
-          collector: SearchRecommendationCollector(),
-          source: .search(query: "swift")
-        )
-      )
-    }
-  }
-}
-#endif

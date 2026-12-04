@@ -39,15 +39,3 @@ struct SearchBar: View {
     }
   }
 }
-
-#if DEBUG
-#Preview {
-  @Previewable @State var text: String = ""
-  @Previewable @State var demo: String = ""
-
-  VStack(spacing: 24) {
-    SearchBar(text: $text, prompt: "Search", searchIcon: AppIcon.search)
-    TextField("Random focus field", text: $demo)
-  }
-}
-#endif
