@@ -22,6 +22,12 @@ LABEL = "com.jubi.podhaven.worktree-cleanup"
 RESOLVED = "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 RENAME_SWAP = 0x2
 SHARED_PACKAGES = "Xcode packages are shared with other checkouts; run bin/prep-worktree."
+# Each xcodebuild run from an .xctestrun file without -derivedDataPath writes its logs, coverage, and test timings to a
+# new DerivedData folder, named for no checkout and without the info.plist Xcode writes for a project. No later run
+# reads it, so cleanup removes one that holds only those once nothing has written to it for this long.
+TEST_RUN_ENTRIES = {"Logs", "Build", "TestResults"}
+TEST_RUN_BUILD_ENTRIES = {"ProfileData"}
+TEST_RUN_IDLE_SECONDS = 24 * 60 * 60
 
 
 def xcode_hash(path):
@@ -154,6 +160,24 @@ def cache_owner(folder, named):
     return project.parent.resolve()
 
 
+def finished_test_run(folder):
+    """Return whether folder is one an xcodebuild run from an .xctestrun file left, whose run has ended."""
+    if folder.is_symlink() or not folder.is_dir() or (folder / "info.plist").exists():
+        return False
+    build = folder / "Build"
+    try:
+        if not set(os.listdir(folder)) <= TEST_RUN_ENTRIES or (
+                build.exists() and (build.is_symlink() or not set(os.listdir(build)) <= TEST_RUN_BUILD_ENTRIES)):
+            return False
+        written = folder.lstat().st_mtime
+        for directory, directories, files in os.walk(folder, followlinks=False):
+            for name in directories + files:
+                written = max(written, (Path(directory) / name).lstat().st_mtime)
+    except OSError:
+        return False
+    return time.time() - written > TEST_RUN_IDLE_SECONDS
+
+
 def allocated_bytes(folder):
     total = 0
     for directory, _, files in os.walk(folder, followlinks=False):
@@ -179,9 +203,12 @@ def sweep(root, apply=False):
         named = {checkout_cache(paths, Path(checkout)).name: Path(checkout) for checkout in known}
         for folder in sorted(paths["derived"].glob("PodHaven-*")):
             owner = cache_owner(folder, named)
-            if owner is None or str(owner) in live or owner.exists():
+            if owner is None:
+                if not finished_test_run(folder):
+                    continue
+            elif str(owner) in live or owner.exists():
                 continue
-            if str(owner) not in known and not owner.is_relative_to(paths["primary"] / "worktrees"):
+            elif str(owner) not in known and not owner.is_relative_to(paths["primary"] / "worktrees"):
                 report["deferred"].append({"path": str(folder), "reason": "Ownership by this clone is unverified"})
                 continue
             report["candidates"].append(str(folder))
@@ -191,7 +218,12 @@ def sweep(root, apply=False):
                 if not apply:
                     continue
                 # Repeat ownership and activity checks immediately before mutation.
-                if owner.exists() or str(owner) in registered_worktrees(root) or cache_owner(folder, named) != owner:
+                if owner is None:
+                    changed = not finished_test_run(folder)
+                else:
+                    changed = (owner.exists() or str(owner) in registered_worktrees(root)
+                               or cache_owner(folder, named) != owner)
+                if changed:
                     raise ValueError("Checkout or cache ownership changed during inspection")
                 if build_activity() or path_in_use(folder):
                     raise ValueError("Build or cache activity started; automatic cleanup will retry")

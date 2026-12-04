@@ -180,16 +180,19 @@ signature, which Apple's shell keeps and each new interpreter changes. The
 installer refuses to write the agent until
 `uv python install --default` has created that interpreter.
 
-Cleanup only removes a DerivedData folder when its plist and path hash identify
+Cleanup removes a DerivedData folder when its plist and path hash identify
 an absent checkout owned by this clone, or, before Xcode has written that plist,
 when its name is the path hash of a recorded checkout that is gone. Its private
 packages go with it. The tooling names a checkout's folder as Xcode does, from
 the project's path with symlinks resolved and without the `/private` that `/var`
 and `/tmp` link into, and the Sentry smokes and `bin/simulator-check` write Xcode's plist
 when they create it, so a cleanup that removes a temporary checkout along with
-each folder whose plist names it removes their builds too. Registered worktrees,
-existing checkout directories, unrelated caches, the seed, and QMD model weights
-are preserved.
+each folder whose plist names it removes their builds too. Cleanup also removes
+the folder that each `xcodebuild` run from an `.xctestrun` file without
+`-derivedDataPath` leaves, named for no checkout and without that plist, once the
+folder holds only the run's logs, coverage, and test timings and nothing has
+written to it for a day. Registered worktrees, existing checkout directories,
+unrelated caches, the seed, and QMD model weights are preserved.
 Preparation and cleanup share a filesystem lock. Build-process and open-file
 checks also guard deletion; Xcode does not take our lock. Ambiguous activity
 causes deferral and a later automatic retry.
