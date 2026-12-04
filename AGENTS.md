@@ -42,7 +42,7 @@ take precedence over this block and the foundation pages wherever they differ.
 - No commits or pushes unless explicitly asked; preserve user edits and never reset/revert unknown changes.
 - Build/test must end with zero compiler, linker, or framework runtime warnings, including deprecation, unused-result, and Sendable diagnostics. The only approved exceptions are the deprecation warnings for Sentry's `beforeSendWithHint` setter in `PodHaven/AppLauncher.swift`, until the SDK offers a replacement, and for `SentrySDK.pauseAppHangTracking()` and `resumeAppHangTracking()` in `PodHaven/Logging/AppHangReportingGate.swift`, until Sentry v10 removes legacy App Hang tracking; see [recovered-hang diagnostics](docs/sentry-recovered-hang-diagnostics.md). Intentional application warning/error logs from error-path tests are allowed; keep diagnostic reporting and App Intents extraction enabled.
 - Never install or run an Xcode-direct/debug build on @jubishop's physical iPhone. See the [device restriction](memory/device-debug-builds-break-background-scheduling.md) for context.
-- Format every Swift file you touch with `swift-format format --in-place --configuration .swift-format <files>` and check with `bin/lint-swift-format`. The Lint Swift build phase fails before `SwiftCompile`, so a lint-only failure says nothing about whether the code compiles; rebuild after fixing it.
+- Format every Swift file you touch with `xcrun swift-format format --in-place --configuration .swift-format <files>` and check with `bin/lint-swift-format`. The Lint Swift build phase fails before `SwiftCompile`, so a lint-only failure says nothing about whether the code compiles; rebuild after fixing it.
 
 ## Compatibility
 - Use modern APIs and avoid unnecessary compatibility layers. Change deployment targets or dependency versions when the requested work requires it, or when an upgrade is explicitly requested.
@@ -50,7 +50,7 @@ take precedence over this block and the foundation pages wherever they differ.
 
 ## UI Structure
 - SwiftUI views stay declarative; forward actions to view models or shared protocols; no business logic in views.
-- Labels/images use `AppIcon`, e.g. `AppIcon.play`, not `Image(systemName: "play.fill")`.
+- Labels/images use `AppIcon`, e.g. `AppIcon.playNow`, not `Image(systemName: "play.fill")`.
 
 ## Accessibility
 - PodHaven does not support VoiceOver. Add no accessibility labels, values, traits, hints, custom actions or content, focus handling, element grouping or hiding, or VoiceOver tests.
