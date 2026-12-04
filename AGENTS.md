@@ -92,10 +92,6 @@ take precedence over this block and the foundation pages wherever they differ.
 - To assert on swift-log output, use `LogCapture.withSink` (per-test isolation via `@TaskLocal`).
 - Put files that tests write under `TestFiles.uniqueURL()`, not `URL.temporaryDirectory`, and add no per-test cleanup for them; the test process removes that root when it exits.
 
-## Previews
-- Every graphical change requires adequate Xcode `#Preview` coverage. Add or update preview blocks so the changed UI and its relevant states can be inspected without running the app, and verify that the previews build.
-- Previews use stubbed dependencies and an isolated in-memory database when needed. Never access the network or persistent app databases.
-
 ## Database
 - Prefer pure GRDB APIs (associations, aggregates, column expressions, `joining()`, `having()`, `filter()`, etc.) over raw SQL strings.
 
