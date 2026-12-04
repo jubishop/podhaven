@@ -1,10 +1,11 @@
 """bin/test-all's remote lane: run the suite on the second Mac that the Git config value podhaven.testHost names.
 
 The value is an SSH destination, set outside the repository, which is public. bin/test-all probes the host, pushes
-the exact commit to the host's mirror, and runs _test_lane_host.py there under the host's scheduled-jobs lock, which
-lockf takes without waiting, so a held lock means a busy lane. The run's output streams back as it happens, and its
-evidence comes back as a tar archive once it ends. While the run lasts, a heartbeat on the SSH session's input tells
-the host the connection is alive."""
+the exact commit to the host's mirror, and runs _test_lane_host.py there under the host's lane lock helper, which
+takes PodHaven's lane, and the host's scheduled-jobs lock shared with Screenr's lane, without waiting, so another
+PodHaven run or a host job makes a busy lane. The run's output streams back as it happens, and its evidence comes back
+as a tar archive once it ends. While the run lasts, a heartbeat on the SSH session's input tells the host the
+connection is alive."""
 
 import contextlib
 import json
@@ -26,7 +27,8 @@ SSH_OPTIONS = ("-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "Se
 PROBE_TIMEOUT_SECONDS = 120
 PUSH_TIMEOUT_SECONDS = 900
 HEARTBEAT_SECONDS = 15
-# lockf's exit status when the lock is held.
+# PodHaven's lane in the host's lane lock helper, and the helper's exit status while the lane is busy.
+SLOT = "podhaven"
 BUSY = 75
 UNREACHABLE = 255
 EVIDENCE_LINE = re.compile(r"^Test evidence: (.+)$")
@@ -80,6 +82,8 @@ class SecondMac:
                     + (", and FileVault is on, so it may still be locked" if facts.get("filevault") else ""))
         if facts.get("desktop"):
             return f"its desktop session refused a command: {last_line(facts['desktop'])}"
+        if not facts.get("lane_lock"):
+            return "it lacks home-infra's lane lock helper, which home-infra's bin/deploy-mac-mini installs"
         for key, name in (("xcode", "Xcode"), ("swift", "Swift"), ("macos", "macOS")):
             if facts.get(key) != report[key]:
                 return f"its {name} is {facts.get(key)!r}, not this Mac's {report[key]!r}"
@@ -107,10 +111,9 @@ class SecondMac:
 
         Call started once the run there holds the lane. Return None for a held lane, else the SSH session's exit status
         and the folder the host's run named for its evidence, whose files are now in output."""
-        lock = '"$HOME"/' + shlex.quote(host_side.LOCK)
+        helper = '"$HOME"/' + shlex.quote(host_side.LANE_LOCK)
         holder = f"PodHaven bin/test-all from {socket.gethostname()} for {revision[:12]}"
-        command = (f"lockf -s -k -t 0 {lock} {self.host_command('run', revision, base, holder)}; lane=$?; "
-                   f"if [ $lane -eq {BUSY} ]; then printf 'busy: %s\\n' \"$(cat {lock})\" >&2; fi; exit $lane")
+        command = f"/usr/bin/python3 {helper} {SLOT} {shlex.quote(holder)} {self.host_command('run', revision, base)}"
         process = subprocess.Popen(self.ssh(command), cwd=self.root, env=self.environment, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         ended = threading.Event()

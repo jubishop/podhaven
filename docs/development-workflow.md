@@ -749,15 +749,19 @@ run no tests.
   under `nice`, where signing works. The mirror keeps the newest
   `MIRROR_REFS` commits pushed to it, and the lane keeps only its latest
   run's files, so the host's disk use stays bounded.
-- **Locks:** the lane holds the host's scheduled-jobs lock through
-  `lockf -t 0`, so a held lock is a busy lane, and the host's own jobs, such
-  as its Xcode updates and nightly test runs, can't start under a run. The
-  host runs one test lane at a time, PodHaven's or Screenr's: on 2026-11-24 a
-  PodHaven run beside a Screenr check didn't show a second lane safe, as
-  home-infra's page records, and jubishop/home-infra#220 measures again. A run
-  there holds no validation slot or My Mac test lock on this Mac. The host's
-  `bin/test-all` takes that Mac's own, so the stall watches, the test
-  host's temporary-directory check, and every other check run there as here.
+- **Locks:** the run there goes through home-infra's lane lock helper on the
+  host, which holds PodHaven's lane exclusively and the host's scheduled-jobs
+  lock shared, both without waiting. So the host runs one PodHaven run at a
+  time, beside at most one Screenr check in Screenr's own lane, as home-infra's
+  page allows since its measurement of 2026-12-03, and the host's own jobs,
+  such as its Xcode updates and nightly test runs, which take that lock
+  exclusively, can't start under a run. The lane is busy, and the run names
+  the holder, while another PodHaven run holds it, a host job holds the lock,
+  or a job waiting for the lock holds its gate, which keeps new runs from
+  starting until the job has it. A run there holds no validation slot or My
+  Mac test lock on this Mac. The host's `bin/test-all` takes that Mac's own,
+  so the stall watches, the test host's temporary-directory check, and every
+  other check run there as here.
 - **Evidence:** the run's output streams back as it runs, with the host's
   evidence paths shown as this checkout's, and its logs, result bundles, and
   samples come back into this checkout's `.cache/test-all`. The `run.json`
@@ -768,7 +772,8 @@ run no tests.
   for a run here. `--ensure` and `--verify` then reuse it like evidence from
   this Mac.
 - **Falling back:** when the host is unreachable, has no one logged in at its
-  desktop, refuses commands in its desktop session, runs another Xcode, Swift,
+  desktop, refuses commands in its desktop session, lacks the lane lock helper,
+  which home-infra's `bin/deploy-mac-mini` installs, runs another Xcode, Swift,
   or macOS than this Mac, or can't take the commit, the run stays here and
   says why. It also comes back here when the connection fails during the run,
   or the run ends without a report. A run there that failed only to sign,
@@ -778,7 +783,7 @@ run no tests.
 - **Long runs:** SSH keepalives end the client when the host stops answering,
   and the run writes a heartbeat to the session every `HEARTBEAT_SECONDS`.
   When the session's input ends or the heartbeat stops for
-  `HEARTBEAT_TIMEOUT_SECONDS`, the host stops its run, and `lockf` then
+  `HEARTBEAT_TIMEOUT_SECONDS`, the host stops its run, and the helper then
   releases the lane, so a dropped connection never holds it.
 
 ## Sentry triage commands

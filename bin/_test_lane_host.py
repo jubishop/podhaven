@@ -3,16 +3,16 @@
 It runs under the host's Python 3.9, so it uses nothing newer.
 
 probe prints, as one JSON line, who holds the host's desktop, whether FileVault is on, whether the desktop session
-takes commands, and the host's Xcode, Swift, and macOS versions, so bin/test-all can refuse the host. It also creates
-the mirror that bin/test-all pushes the commit to.
+takes commands, whether the host has its lane lock helper, and the host's Xcode, Swift, and macOS versions, so
+bin/test-all can refuse the host. It also creates the mirror that bin/test-all pushes the commit to.
 
-run REVISION BASE HOLDER runs once lockf holds the host's scheduled-jobs lock. It records HOLDER in the lock file,
+run REVISION BASE runs once the lane lock helper holds PodHaven's lane, having recorded the run as its holder. It
 checks out REVISION in the lane's checkout with only that commit's files, points the lane's origin/HEAD at BASE, the
 primary Mac's origin/HEAD, or at nothing when BASE is empty, so bin/check's whitespace check starts where it would
 there, and runs that checkout's bin/test-all in the desktop session under nice. It prefixes each line of the run's
 output with 1 or 2 for the stream it came from and writes it to stderr, then writes the run's evidence folder to stdout
 as a tar archive. bin/test-all writes a line to stdin every few seconds; when stdin ends or goes quiet for
-HEARTBEAT_TIMEOUT_SECONDS, the connection is gone, so it stops the run, and lockf then releases the lock."""
+HEARTBEAT_TIMEOUT_SECONDS, the connection is gone, so it stops the run, and the helper then releases the lane."""
 
 import json
 import os
@@ -24,11 +24,11 @@ import sys
 import tarfile
 import threading
 import time
-from datetime import datetime
 from pathlib import Path
 
-# Relative to the host's home folder. home-infra's jobs on the host take the same lock.
-LOCK = "Library/Application Support/home-infra/mac-mini/scheduled-jobs.lock"
+# Relative to the host's home folder. home-infra installs the helper, which holds PodHaven's lane, and the host's
+# scheduled-jobs lock shared with Screenr's lane, while a command runs; the host's own jobs take that lock exclusively.
+LANE_LOCK = "Library/Application Support/home-infra/mac-mini/mac_mini_lane_lock.py"
 SIGNING_REQUEST = "Library/Application Support/home-infra/mac-mini/signing-renewal-requested"
 LANES = "Library/Caches/podhaven/test-lanes"
 MIRROR = LANES + "/mirror.git"
@@ -42,7 +42,8 @@ EVIDENCE_LINE = re.compile(rb"^Test evidence: (.+)$")
 HOMEBREW = ("/opt/homebrew/bin", "/usr/local/bin")
 # Its owner is the user at the desktop.
 CONSOLE = "/dev/console"
-# Exit statuses besides bin/test-all's 0 and 1; lockf adds 75 for a held lock, and ssh 255 for a failed connection.
+# Exit statuses besides bin/test-all's 0 and 1; the lane lock helper adds 75 for a busy lane, and ssh 255 for a
+# failed connection.
 LANE_FAILED = 3
 STOPPED = 4
 WRITE = threading.Lock()
@@ -89,12 +90,11 @@ def output_of(command):
 def probe():
     user = pwd.getpwuid(os.getuid())
     home = Path.home()
-    (home / LOCK).parent.mkdir(parents=True, exist_ok=True)
     if not (home / MIRROR / "HEAD").exists():
         (home / MIRROR).mkdir(parents=True, exist_ok=True)
         git("init", "--quiet", "--bare", str(home / MIRROR))
     console = pwd.getpwuid(os.stat(CONSOLE).st_uid).pw_name
-    report = {"user": user.pw_name, "console": console}
+    report = {"user": user.pw_name, "console": console, "lane_lock": (home / LANE_LOCK).is_file()}
     if console != user.pw_name:
         report["filevault"] = output_of(["fdesetup", "isactive"])[0] == 0
     else:
@@ -164,10 +164,8 @@ def stop(process):
             pass
 
 
-def run(revision, base, holder):
+def run(revision, base):
     user = pwd.getpwuid(os.getuid())
-    started = datetime.now().astimezone()
-    (Path.home() / LOCK).write_text(f"{holder}, pid {os.getpid()}, since {started:%Y-%m-%d %H:%M %Z}\n")
     try:
         lane = prepare(revision, base)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:

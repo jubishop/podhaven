@@ -21,8 +21,11 @@ import service_guard
 from test_test_all import PHASES, XCODEBUILD_TESTS, TestAllFixture, make_container
 from test_validation_slot import BIN, driver
 
+# How a lane attempt's command starts: the host's lane lock helper, whose path the probe's code also names.
+ATTEMPT = '/usr/bin/python3 "$HOME"/'
 SSH = r'''
 import json, os, pathlib, subprocess, sys, threading
+ATTEMPT = __ATTEMPT__
 base = pathlib.Path(os.environ['TEST_ALL_FIXTURE'])
 args = sys.argv[1:]
 with (base / 'events').open('a') as stream:
@@ -39,12 +42,12 @@ env.update({'TEST_' + key[len('TEST_REMOTE_'):]: value for key, value in os.envi
             if key.startswith('TEST_REMOTE_')})
 env.update(HOME=str(base / 'remote-home'), PATH=str(base / 'remote-commands') + os.pathsep + os.environ['PATH'])
 # A connection that fails once the run there starts: the client exits, and the session's streams close with it.
-lost = os.environ.get('TEST_SSH_CONNECTION_LOST') and command.startswith('lockf ')
+lost = os.environ.get('TEST_SSH_CONNECTION_LOST') and command.startswith(ATTEMPT)
 streams = subprocess.PIPE if lost else None
 session = subprocess.Popen(['/bin/zsh', '-c', command], cwd=env['HOME'], env=env, stdin=subprocess.PIPE,
                            stdout=streams, stderr=streams, start_new_session=True)
 # A dropped connection that never closed: the session's input stays open and hears nothing more.
-dropped = os.environ.get('TEST_SSH_SILENT_DROP') and command.startswith('lockf ')
+dropped = os.environ.get('TEST_SSH_SILENT_DROP') and command.startswith(ATTEMPT)
 
 
 def forward():
@@ -92,6 +95,35 @@ assert sys.argv[1:] == ['isactive'], sys.argv
 sys.exit(0 if os.environ.get('TEST_FILEVAULT') else 1)
 '''
 HOST = "mini"
+# The host's lane lock helper, which home-infra installs there: the lane's slot exclusively, then the host's
+# scheduled-jobs lock shared, each without waiting, or exit 75 naming the holder; then the command, with its status.
+LANE_LOCK = r'''
+import datetime, fcntl, os, pathlib, subprocess, sys
+folder = pathlib.Path.home() / 'Library/Application Support/home-infra/mac-mini'
+(folder / 'lanes').mkdir(parents=True, exist_ok=True)
+slot, holder, command = sys.argv[1], sys.argv[2], sys.argv[3:]
+
+
+def text(handle):
+    handle.seek(0)
+    return '; '.join(line.strip() for line in handle.read().splitlines() if line.strip())
+
+
+own = (folder / 'lanes' / (slot + '.lock')).open('a+')
+jobs = (folder / 'scheduled-jobs.lock').open('a+')
+for handle, operation, other in ((own, fcntl.LOCK_EX, 'another ' + slot + ' run'), (jobs, fcntl.LOCK_SH, 'another job')):
+    try:
+        fcntl.flock(handle, operation | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print('busy: ' + (text(handle) or other), file=sys.stderr, flush=True)
+        sys.exit(75)
+own.seek(0)
+own.truncate()
+own.write(f'{holder}, pid {os.getpid()}, since {datetime.datetime.now().astimezone():%Y-%m-%d %H:%M %Z}\n')
+own.flush()
+status = subprocess.call(command)
+sys.exit(128 - status if status < 0 else status)
+'''
 # Runs a command with SIGINT's default action, which Python answers by raising KeyboardInterrupt.
 ANSWER_SIGINT = r'''
 import os, signal, sys
@@ -118,11 +150,15 @@ class SecondMacTests(TestAllFixture):
         commands.mkdir()
         for path, script in ((self.commands / "ssh", SSH), (commands / "sudo", SUDO),
                              (commands / "launchctl", LAUNCHCTL), (commands / "fdesetup", FDESETUP)):
-            path.write_text(f"#!{sys.executable}\n" + script)
+            path.write_text(f"#!{sys.executable}\n" + script.replace("__ATTEMPT__", repr(ATTEMPT)))
             path.chmod(0o755)
         lanes = self.remote_home / "Library/Caches/podhaven/test-lanes"
         self.lane, self.mirror = lanes / "lane-1", lanes / "mirror.git"
         self.lock = self.remote_home / "Library/Application Support/home-infra/mac-mini/scheduled-jobs.lock"
+        self.lane_lock = self.lock.with_name("mac_mini_lane_lock.py")
+        self.slot = self.lock.with_name("lanes") / "podhaven.lock"
+        self.lane_lock.parent.mkdir(parents=True)
+        self.lane_lock.write_text(LANE_LOCK)
         self.git("config", "podhaven.testHost", HOST)
         # The test's own folder, which the test user owns, stands in for the console the user is logged in at.
         self.set_constants("_test_lane_host.py", CONSOLE=repr(str(self.base)))
@@ -131,11 +167,11 @@ class SecondMacTests(TestAllFixture):
         self.addCleanup(self.wait_for_free_lane)
 
     def wait_for_free_lane(self, seconds=hang_guard.HANG_LIMIT):
-        if self.lock.exists():
-            subprocess.run(["lockf", "-k", "-t", str(seconds), str(self.lock), "true"], check=True)
+        if self.slot.exists():
+            subprocess.run(["lockf", "-k", "-t", str(seconds), str(self.slot), "true"], check=True)
 
     def lane_free(self):
-        return subprocess.run(["lockf", "-s", "-k", "-t", "0", str(self.lock), "true"]).returncode == 0
+        return subprocess.run(["lockf", "-s", "-k", "-t", "0", str(self.slot), "true"]).returncode == 0
 
     def owners(self):
         """Return the checkout that ran each xcodebuild test, in order."""
@@ -143,7 +179,7 @@ class SecondMacTests(TestAllFixture):
                 for name, args in self.events() if name == "xcodebuild" and "test" in args]
 
     def lane_attempts(self):
-        return [args for name, args in self.events() if name == "ssh" and args[-1].startswith("lockf ")]
+        return [args for name, args in self.events() if name == "ssh" and args[-1].startswith(ATTEMPT)]
 
     def evidence(self):
         return sorted((path.resolve() for path in (self.repo / ".cache/test-all").iterdir() if path.is_dir()),
@@ -231,7 +267,7 @@ class SecondMacTests(TestAllFixture):
                         result.stdout)
         self.assertIn(f"Running on the second Mac, {os.uname().nodename}: {self.lane}/bin/test-all at "
                       f"{self.git('rev-parse', 'HEAD')}\n", result.stderr)
-        self.assertRegex(self.lock.read_text(),
+        self.assertRegex(self.slot.read_text(),
                          rf"^PodHaven bin/test-all from .+ for {self.git('rev-parse', 'HEAD')[:12]}, pid \d+, since ")
         report = self.report()
         self.assertEqual(report["result"], "passed")
@@ -263,6 +299,35 @@ class SecondMacTests(TestAllFixture):
         self.assertEqual(first.returncode, 0, output + errors)
         self.assertEqual(self.owners(), [self.lane.resolve()] + [other.resolve()] * XCODEBUILD_TESTS
                          + [self.lane.resolve()] * (XCODEBUILD_TESTS - 1))
+
+    def test_screenrs_lane_shares_the_second_mac_and_a_host_job_keeps_it_busy(self):
+        # Screenr's lane holds the host's scheduled-jobs lock shared, beside this one; the host's own jobs hold it
+        # exclusively.
+        self.lock.write_text("Screenr bin/check-ios from mac for ba9876543210, pid 2, since 2026-12-04 10:05 PST\n")
+        screenr = self.start([sys.executable, "-c", "import fcntl, sys\n"
+                              "with open(sys.argv[1]) as lock:\n"
+                              "    fcntl.flock(lock, fcntl.LOCK_SH)\n"
+                              "    print('held', flush=True)\n"
+                              "    sys.stdin.readline()\n", str(self.lock)])
+        self.assertEqual(screenr.stdout.readline(), "held\n")
+        result = self.run_all()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Running on this Mac", result.stdout)
+        self.assertIn("remote", self.report())
+        self.release(screenr)
+
+        shutil.rmtree(self.repo / ".cache")
+        nightly = "nightly test runs, pid 88035, since 2026-12-04 04:00 PST"
+        self.lock.write_text(nightly + "\n")
+        job = self.start(["lockf", "-k", str(self.lock), sys.executable, "-c",
+                          "import sys; print('held', flush=True); sys.stdin.readline()"])
+        self.assertEqual(job.stdout.readline(), "held\n")
+        result = self.run_all()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.startswith(f"Running on this Mac: the second Mac's lane is held by {nightly}, "
+                                                 "and this Mac's is free\n"), result.stdout)
+        self.assertNotIn("remote", self.report())
+        self.release(job)
 
     def test_a_run_waiting_for_both_lanes_takes_whichever_frees_first(self):
         self.set_constants(REMOTE_POLL_SECONDS=0.2)
@@ -363,8 +428,8 @@ class SecondMacTests(TestAllFixture):
         self.assertRegex(waiter.stderr.readline(), rf"^  validation slot 1: pid {first.pid} since .+: first\n$")
         self.assertEqual(waiter.stderr.readline(), "  My Mac test lock: free\n")
         self.assertEqual(waiter.stderr.readline(), "Queued behind 1 earlier waiting run\n")
-        nightly = "the host's nightly tests, pid 1, since 2026-11-27 03:00 PST"
-        self.lock.write_text(nightly + "\n")
+        nightly = "PodHaven bin/test-all from another Mac for 0123456789ab, pid 1, since 2026-11-27 03:00 PST"
+        self.slot.write_text(nightly + "\n")
         self.assertEqual(waiter.stderr.readline(), f"The second Mac's lane is now held by {nightly}\n")
         self.release(first)
         self.assertEqual(second.stdout.readline(), "held second\n")
@@ -422,6 +487,16 @@ class SecondMacTests(TestAllFixture):
                     f"Running on this Mac: the second Mac, {HOST}, can't run it: {reason}\n"), result.stdout)
                 self.assertEqual(set(self.owners()), {self.repo.resolve()})
                 self.assertEqual(self.lane_attempts(), [])
+
+    def test_a_host_without_the_lane_lock_helper_leaves_the_run_on_this_mac(self):
+        self.lane_lock.unlink()
+        result = self.run_all()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.startswith(
+            f"Running on this Mac: the second Mac, {HOST}, can't run it: it lacks home-infra's lane lock helper, which "
+            "home-infra's bin/deploy-mac-mini installs\n"), result.stdout)
+        self.assertEqual(set(self.owners()), {self.repo.resolve()})
+        self.assertEqual(self.lane_attempts(), [])
 
     def test_a_host_without_a_desktop_login_leaves_the_run_on_this_mac(self):
         # The root folder, which root owns, stands in for a console no one is logged in at.
