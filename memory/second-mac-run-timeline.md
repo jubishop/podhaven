@@ -17,7 +17,7 @@ show milliseconds. On macOS 27, on 2026-12-01, these lines marked a run:
 - `kernel` `running binary "zsh"`: each SSH command's session. A run makes
   three, for its probe, its push's `git-receive-pack`, and its lane attempt,
   with `sh` and `bash` from the push's `GIT_SSH_COMMAND` before the second.
-  The attempt ran `_test_lane_host.py` under `lockf` then; since 2026-12-04
+  The attempt ran `_test_lane_host.py` under `lockf` then; since 2026-12-03
   it runs it under home-infra's lane lock helper, another `/usr/bin/python3`.
 - `Membership API: translate identifier`, logged as `python3` or `git`: each
   start of Apple's `/usr/bin/git` or `/usr/bin/python3`. A client's start made
