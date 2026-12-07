@@ -2,6 +2,7 @@
 
 Code outside this checkout may import Knowledge to run the search engine on a root of its own."""
 
+import codecs
 import fcntl
 import fnmatch
 import hashlib
@@ -24,6 +25,11 @@ EVENTS = ("post-checkout", "post-commit", "post-merge", "post-rewrite", "pre-pus
 REQUIRED_TOOLS = "docs/foundation/knowledge-search.md#required-tools"
 DIRENV_MISSING = "direnv is required for this checkout's .envrc but not installed. Restore it; see " + REQUIRED_TOOLS
 SHELLCHECK_MISSING = "ShellCheck is required by bin/check but not installed. Restore it; see " + REQUIRED_TOOLS
+# Metal fails where macOS denies GPU access, as in agy's terminal sandbox. QMD_FORCE_CPU alone still starts the Metal
+# backend, node-llama-cpp's only prebuilt for Apple silicon; GGML_METAL_DEVICES=0 leaves it no device, so llama.cpp
+# runs on the CPU.
+METAL_ERROR = re.compile(r"\bggml_(?:backend_)?metal\w*: error\b")
+CPU_ONLY = {"QMD_FORCE_CPU": "1", "GGML_METAL_DEVICES": "0"}
 
 
 def stamp():
@@ -43,6 +49,19 @@ def git(*args, root=ROOT, optional=False):
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or "Git command failed")
     return result.stdout.strip()
+
+
+def run_logged(command, **options):
+    """Run a command, copying its output and errors to stdout as they arrive; return its exit code and output."""
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    output = []
+    with process.stdout:
+        for chunk in iter(lambda: process.stdout.read1(65536), b""):
+            output.append(decoder.decode(chunk))
+            sys.stdout.write(output[-1])
+            sys.stdout.flush()
+    return process.wait(), "".join(output)
 
 
 def read_json(path, default=None):
@@ -488,7 +507,10 @@ class Knowledge:
                 # Cleanup drops vectors of replaced or removed pages, which update and embed keep.
                 for command in ("update", "embed", "cleanup"):
                     with self.command_environment() as env:
-                        subprocess.run([tool, command], cwd=self.root, env=env, check=True)
+                        if command == "embed":
+                            self.embed(tool, env)
+                        else:
+                            subprocess.run([tool, command], cwd=self.root, env=env, check=True)
             after, _ = snapshot(self.config(), version)
             changed_during_run = before != after
             result.update(status="success", exit_code=0,
@@ -500,6 +522,16 @@ class Knowledge:
         atomic_json(self.cache / "state.json", result)
         print(result["message"], flush=True)
         return result["exit_code"], changed_during_run
+
+    def embed(self, tool, env):
+        """Run qmd embed, retrying once on the CPU when Metal fails, unless the caller chose either CPU variable."""
+        code, output = run_logged([tool, "embed"], cwd=self.root, env=env)
+        if code and METAL_ERROR.search(output) and not CPU_ONLY.keys() & env.keys():
+            print(stamp() + " qmd embed failed on Metal; retrying on the CPU with " +
+                  " ".join(name + "=" + value for name, value in CPU_ONLY.items()), flush=True)
+            code, _ = run_logged([tool, "embed"], cwd=self.root, env=dict(env, **CPU_ONLY))
+        if code:
+            raise subprocess.CalledProcessError(code, [tool, "embed"])
 
     def worker(self, fd):
         with os.fdopen(fd, "a") as running:
