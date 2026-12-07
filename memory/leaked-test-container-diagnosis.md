@@ -32,3 +32,10 @@ the test never made disappear; a presented sheet whose `PlayBarViewModel`
 stores its container; and a registration closure that captured its container
 strongly. Dropping every `AsyncStream.Continuation` doesn't finish the stream,
 so its consumer waits until it is cancelled.
+
+jubishop/podhaven#1243 found another: a test helper standing in for SwiftUI's
+`.task` cancelled its unstructured task one hop after calling `disappear()`,
+so a value arriving in between restarted work that nothing cancelled again.
+To reproduce such a race in a diagnostic experiment, write from a task off
+the main actor, then block the main actor with `usleep` before the teardown,
+which queues the value ahead of the cancellation.
