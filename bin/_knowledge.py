@@ -27,14 +27,22 @@ DIRENV_MISSING = "direnv is required for this checkout's .envrc but not installe
 SHELLCHECK_MISSING = "ShellCheck is required by bin/check but not installed. Restore it; see " + REQUIRED_TOOLS
 # Metal fails where macOS denies GPU access, as in agy's terminal sandbox. QMD_FORCE_CPU alone still starts the Metal
 # backend, node-llama-cpp's only prebuilt for Apple silicon; GGML_METAL_DEVICES=0 leaves it no device, so llama.cpp
-# runs on the CPU.
-METAL_ERROR = re.compile(r"\bggml_(?:backend_)?metal\w*: error\b")
+# runs on the CPU. The backend starts each line it logs with "[node-llama-cpp] ", at times after a progress line QMD
+# left unfinished, such as "Expanding query...", and colors it when FORCE_COLOR asks. A lookup's QMD also echoes its
+# query and expansions on stderr, on lines it starts with tree characters, so a Metal error quoted there isn't one.
+METAL_ERROR = re.compile(r"^(?![├└]─).*?\[node-llama-cpp\] ggml_(?:backend_)?metal\w*: error\b", re.M)
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 CPU_ONLY = {"QMD_FORCE_CPU": "1", "GGML_METAL_DEVICES": "0"}
 CPU_SETTINGS = " ".join(name + "=" + value for name, value in CPU_ONLY.items())
 
 
 def stamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def metal_failed(output):
+    """Return whether QMD's output holds a Metal error its backend logged, colored or not."""
+    return METAL_ERROR.search(ANSI_ESCAPE.sub("", output)) is not None
 
 
 def git_environment():
@@ -533,7 +541,7 @@ class Knowledge:
     def embed(self, tool, env):
         """Run qmd embed, retrying once on the CPU when Metal fails, unless the caller chose either CPU variable."""
         code, output = run_logged([tool, "embed"], cwd=self.root, env=env)
-        if code and METAL_ERROR.search(output) and not CPU_ONLY.keys() & env.keys():
+        if code and metal_failed(output) and not CPU_ONLY.keys() & env.keys():
             print(stamp() + " qmd embed failed on Metal; retrying on the CPU with " + CPU_SETTINGS, flush=True)
             code, _ = run_logged([tool, "embed"], cwd=self.root, env=dict(env, **CPU_ONLY))
         if code:
@@ -609,10 +617,10 @@ class Knowledge:
         with self.command_environment() as env:
             code, results, errors = self.run_lookup([tool, *args], env)
             # QMD exits 0 with no results, or lexical ones only, when it cannot load its models on Metal.
-            if METAL_ERROR.search(errors) and not CPU_ONLY.keys() & env.keys():
+            if metal_failed(errors) and not CPU_ONLY.keys() & env.keys():
                 print("QMD failed on Metal; retrying on the CPU with " + CPU_SETTINGS, file=sys.stderr, flush=True)
                 code, results, errors = self.run_lookup([tool, *args], dict(env, **CPU_ONLY))
-        if METAL_ERROR.search(errors):
+        if metal_failed(errors):
             raise RuntimeError("QMD could not load its models on Metal; no results returned. " + self.repair())
         if code:
             raise RuntimeError("QMD lookup failed (exit " + str(code) + "); no results returned. " + self.repair())
