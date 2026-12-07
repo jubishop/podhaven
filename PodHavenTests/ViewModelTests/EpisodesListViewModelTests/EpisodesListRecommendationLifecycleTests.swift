@@ -383,10 +383,6 @@ import Testing
   @Test("re-appearing after a podcastAffinityWeight change rescores the candidate set")
   func reappearAfterAffinityWeightChangeRescores() async throws {
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
-    // A podcastAffinityWeight change also rebuilds the Up Next set, and that
-    // pass reads embeddings for the same candidate IDs. Disabling it leaves the
-    // view model's own rescan as the only embeddings(for:) read to assert on.
-    Container.shared.userSettings().$maxRecommendedEpisodesInUpNext.new(0)
 
     let embeddable = ScriptedEmbeddable { text in
       if text.contains("Filler") { return [0, 0, 1] }
@@ -422,6 +418,9 @@ import Testing
     try await RecommendationHelpers.embedEpisodes(targets, embeddable: embeddable)
 
     _ = try await RecommendationHelpers.startAndWaitForScores(for: targets)
+    // Quiesce the setup's rebuilds so the weight change below is the only
+    // scoringRevision bump and Up Next rebuild after the first appear.
+    try await RecommendationScoringTestHelpers.settleRecommendationEngine()
 
     let targetIDs = Set(targets.map(\.id))
     let viewModel = try await EpisodesListTestHelpers.makeViewModel(
@@ -448,7 +447,6 @@ import Testing
     // withRunningObservationLoop's teardown already called viewModel.disappear()
     // — the tab switch away from the Episodes list.
 
-    await RecommendationScoringTestHelpers.drainRecommendationSleeper()
     let fakeRecommendationRepo = try #require(
       Container.shared.recommendationRepo() as? FakeRecommendationRepo
     )
@@ -458,7 +456,15 @@ import Testing
     // podcastAffinityWeight feeds scoreEpisodes live, so the score retained
     // across disappear() is now stale even though the candidate set is unchanged.
     Container.shared.userSettings().$podcastAffinityWeight.new(0.8)
-    await RecommendationScoringTestHelpers.drainRecommendationSleeper()
+    // The weight change also rebuilds the Up Next set, and that pass reads
+    // embeddings for the same candidate IDs. Let it land while the list is away,
+    // so the read after re-appearing is the view model's own rescore.
+    try await RecommendationScoringTestHelpers.waitForScopedEmbeddingsCalls(
+      matching: targetIDs,
+      atLeast: 1,
+      reason: "Expected the podcastAffinityWeight change to rebuild the Up Next set."
+    )
+    fakeRecommendationRepo.clearAllCalls()
 
     // Re-appear (tab switch back) with the candidate set unchanged. The retained
     // key must not suppress the rescore — the weight changed the scoring inputs.

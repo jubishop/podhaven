@@ -21,7 +21,13 @@ func runObservationLoop(_ viewModel: EpisodesListViewModel) async {
     let observationTask = Task { @MainActor in
       await viewModel.startDisplayObservation()
     }
-    _ = await iterator.next()
+    // Cancelling the loop cancels the observation at once, so it can't restart work that
+    // `disappear()` ends.
+    _ = await withTaskCancellationHandler {
+      await iterator.next(isolation: #isolation)
+    } onCancel: {
+      observationTask.cancel()
+    }
     observationTask.cancel()
     _ = await observationTask.value
   }
