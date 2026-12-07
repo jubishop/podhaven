@@ -237,38 +237,19 @@ class CacheTests(unittest.TestCase):
         self.assertTrue(unknown.is_dir())
         self.assertTrue(self.artifact.is_file())
 
-    def test_removes_the_folders_xctestrun_runs_leave_once_nothing_has_written_to_them_for_a_while(self):
-        # Each xcodebuild run from an .xctestrun file without -derivedDataPath writes its logs, coverage, and test
-        # timings to a new folder, named for no checkout and without the info.plist Xcode writes for a project.
-        def test_run(name, *more):
-            folder = self.derived / ("PodHaven-" + name)
-            for path in ("Logs/Test", "Logs/Build", "Build/ProfileData/device", "TestResults", *more):
-                (folder / path).mkdir(parents=True)
-            (folder / "Build/ProfileData/device/run.profraw").write_bytes(b"x" * 8192)
-            (folder / "TestResults/metadata.db").write_text("timings")
-            return folder
-
-        def idle(folder):
-            then = datetime.now().timestamp() - caches.TEST_RUN_IDLE_SECONDS - 60
-            for path in (folder, *folder.rglob("*")):
-                os.utime(path, (then, then), follow_symlinks=False)
-            return folder
-
-        finished = idle(test_run("finished"))
-        running = test_run("running")
-        written = idle(test_run("written"))
-        (written / "Build/ProfileData/device/run.profraw").touch()
-        products = idle(test_run("products", "Build/Products"))
-        packages = idle(test_run("packages", "SourcePackages"))
-        self.busy.return_value = True
-        busy = caches.sweep(self.repo, apply=True)
-        self.assertEqual((busy["candidates"], busy["removed"]), ([str(finished)], []))
-        self.busy.return_value = False
+    def test_an_old_test_run_folder_that_names_no_checkout_survives(self):
+        # An xcodebuild run from an .xctestrun file without -derivedDataPath leaves a folder without Xcode's
+        # info.plist, which no cleanup can attribute to a checkout of this clone.
+        folder = self.derived / "PodHaven-testrun"
+        for path in ("Logs/Test", "Build/ProfileData/device", "TestResults"):
+            (folder / path).mkdir(parents=True)
+        (folder / "Build/ProfileData/device/run.profraw").write_bytes(b"x" * 8192)
+        then = datetime(2026, 1, 1).timestamp()
+        for path in (folder, *folder.rglob("*")):
+            os.utime(path, (then, then), follow_symlinks=False)
         result = caches.sweep(self.repo, apply=True)
-        self.assertEqual(result["removed"], [str(finished)])
-        self.assertGreater(result["removed_cache_bytes"], 0)
-        self.assertFalse(finished.exists())
-        self.assertTrue(all(folder.is_dir() for folder in (running, written, products, packages)))
+        self.assertEqual((result["candidates"], result["removed"], result["deferred"]), ([], [], []))
+        self.assertTrue(folder.is_dir())
 
     def test_busy_builds_and_open_files_defer(self):
         folder = self.cache()
