@@ -24,6 +24,17 @@ import Testing
     let embeddable = RecommendationScoringTestHelpers.scoringEmbeddable()
     try await RecommendationScoringTestHelpers.primeEngine(with: embeddable)
 
+    // The Up Next pool rebuild reads embeddings for every candidate. A candidate
+    // outside this podcast keeps that read from matching the podcast's, so the
+    // gate and the wait below see only the view model's own scoring.
+    let (_, bystanders) = try await RecommendationHelpers.createPodcastWithEpisodes(
+      count: 1,
+      podcastTitle: "Bystander",
+      podcastDescription: "Bystander",
+      episodeDescriptions: ["Bystander"]
+    )
+    try await RecommendationHelpers.embedEpisodes(bystanders, embeddable: embeddable)
+
     let feedURL = FeedURL(URL(string: "https://example.com/stale-snapshot.rss")!)
     let savedSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(

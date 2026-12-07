@@ -24,11 +24,14 @@ import Testing
     let embeddable = RecommendationScoringTestHelpers.scoringEmbeddable()
     try await RecommendationScoringTestHelpers.primeEngine(with: embeddable)
 
+    // The Up Next pool rebuild reads embeddings for every candidate. A second
+    // candidate keeps that read from matching the target's, so the gate and the
+    // wait below see only the view model's own scoring.
     let (_, candidateEpisodes) = try await RecommendationHelpers.createPodcastWithEpisodes(
-      count: 1,
+      count: 2,
       podcastTitle: "Target",
       podcastDescription: "Target",
-      episodeDescriptions: ["Target 0"]
+      episodeDescriptions: ["Target 0", "Target 1"]
     )
     try await RecommendationHelpers.embedEpisodes(candidateEpisodes, embeddable: embeddable)
     _ = try await RecommendationHelpers.startAndWaitForScores(for: candidateEpisodes)
