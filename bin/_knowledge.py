@@ -30,6 +30,7 @@ SHELLCHECK_MISSING = "ShellCheck is required by bin/check but not installed. Res
 # runs on the CPU.
 METAL_ERROR = re.compile(r"\bggml_(?:backend_)?metal\w*: error\b")
 CPU_ONLY = {"QMD_FORCE_CPU": "1", "GGML_METAL_DEVICES": "0"}
+CPU_SETTINGS = " ".join(name + "=" + value for name, value in CPU_ONLY.items())
 
 
 def stamp():
@@ -51,17 +52,23 @@ def git(*args, root=ROOT, optional=False):
     return result.stdout.strip()
 
 
+def copy_stream(source, target):
+    """Copy a binary stream to a text stream as it arrives, then close the source; return the text copied."""
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    copied = []
+    with source:
+        for chunk in iter(lambda: source.read1(65536), b""):
+            copied.append(decoder.decode(chunk))
+            target.write(copied[-1])
+            target.flush()
+    return "".join(copied)
+
+
 def run_logged(command, **options):
     """Run a command, copying its output and errors to stdout as they arrive; return its exit code and output."""
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
-    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-    output = []
-    with process.stdout:
-        for chunk in iter(lambda: process.stdout.read1(65536), b""):
-            output.append(decoder.decode(chunk))
-            sys.stdout.write(output[-1])
-            sys.stdout.flush()
-    return process.wait(), "".join(output)
+    output = copy_stream(process.stdout, sys.stdout)
+    return process.wait(), output
 
 
 def read_json(path, default=None):
@@ -527,8 +534,7 @@ class Knowledge:
         """Run qmd embed, retrying once on the CPU when Metal fails, unless the caller chose either CPU variable."""
         code, output = run_logged([tool, "embed"], cwd=self.root, env=env)
         if code and METAL_ERROR.search(output) and not CPU_ONLY.keys() & env.keys():
-            print(stamp() + " qmd embed failed on Metal; retrying on the CPU with " +
-                  " ".join(name + "=" + value for name, value in CPU_ONLY.items()), flush=True)
+            print(stamp() + " qmd embed failed on Metal; retrying on the CPU with " + CPU_SETTINGS, flush=True)
             code, _ = run_logged([tool, "embed"], cwd=self.root, env=dict(env, **CPU_ONLY))
         if code:
             raise subprocess.CalledProcessError(code, [tool, "embed"])
@@ -601,15 +607,30 @@ class Knowledge:
             if not self.current_index(version):
                 raise RuntimeError("Search freshness could not be established; no results returned. " + self.repair())
         with self.command_environment() as env:
-            result = subprocess.run([tool, *args], cwd=self.root, env=env, text=True, stdout=subprocess.PIPE)
-        if result.returncode:
-            raise RuntimeError("QMD lookup failed (exit " + str(result.returncode) + "); no results returned. " +
-                               self.repair())
+            code, results, errors = self.run_lookup([tool, *args], env)
+            # QMD exits 0 with no results, or lexical ones only, when it cannot load its models on Metal.
+            if METAL_ERROR.search(errors) and not CPU_ONLY.keys() & env.keys():
+                print("QMD failed on Metal; retrying on the CPU with " + CPU_SETTINGS, file=sys.stderr, flush=True)
+                code, results, errors = self.run_lookup([tool, *args], dict(env, **CPU_ONLY))
+        if METAL_ERROR.search(errors):
+            raise RuntimeError("QMD could not load its models on Metal; no results returned. " + self.repair())
+        if code:
+            raise RuntimeError("QMD lookup failed (exit " + str(code) + "); no results returned. " + self.repair())
         if retrieves and not self.current_index(version):
             raise RuntimeError("Knowledge changed during lookup; results discarded. Retry after " +
                                self.refresh_command + " completes.")
-        sys.stdout.write(result.stdout)
+        sys.stdout.write(results)
         return 0
+
+    def run_lookup(self, command, env):
+        """Run a QMD lookup, holding its results and copying its progress and errors to stderr as they arrive;
+        return its exit code, results, and errors."""
+        with tempfile.TemporaryFile("w+", dir=self.cache) as results:
+            process = subprocess.Popen(command, cwd=self.root, env=env, stdout=results, stderr=subprocess.PIPE)
+            errors = copy_stream(process.stderr, sys.stderr)
+            code = process.wait()
+            results.seek(0)
+            return code, results.read(), errors
 
     def diagnose_index(self):
         """Diagnose the search index alone, for a root that is not a set-up checkout; return the report."""

@@ -83,13 +83,18 @@ refresh leaves no embedding chunks for replaced or removed pages, and cleanup
 also repacks partly empty vector storage. QMD keeps a collection's pages and
 vectors after the configuration drops it, so when a collection leaves
 `.config/knowledge.json`, renamed ones included, the refresh deletes the
-index and rebuilds it. When `embed` fails with a Metal error, as in a macOS
-sandbox that denies GPU access, the refresh logs the failure and retries once
-on the CPU with `QMD_FORCE_CPU=1` and `GGML_METAL_DEVICES=0`, unless the
-caller set either variable. Lookups during cleanup wait or refuse, as during
-the rest of a refresh. Avoid direct `qmd update`, `qmd embed`, and
-`qmd cleanup`, which bypass this coordination. Logs rotate at about 1 MB and
-keep one previous file.
+index and rebuilds it. Lookups during cleanup wait or refuse, as during the
+rest of a refresh. Avoid direct `qmd update`, `qmd embed`, and `qmd cleanup`,
+which bypass this coordination. Logs rotate at about 1 MB and keep one
+previous file.
+
+Where Metal fails, as in a macOS sandbox that denies GPU access, QMD's model
+work retries once on the CPU with `QMD_FORCE_CPU=1` and
+`GGML_METAL_DEVICES=0`, unless the caller set either variable. A refresh logs
+a failed `embed` and retries it. A lookup whose QMD reports a Metal error on
+stderr, as `vsearch` and `query` do while still exiting 0 without vector
+matches, discards those results and reruns; it fails, returning nothing, when
+the error remains or the caller set either variable.
 
 ## Worktrees and models
 
