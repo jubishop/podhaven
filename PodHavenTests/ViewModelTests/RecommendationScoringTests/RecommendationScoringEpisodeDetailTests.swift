@@ -7,7 +7,11 @@ import Testing
 @testable import PodHaven
 
 // Regression tests for the recommendation-score fan-out OOM.
-@Suite("of recommendation scoring EpisodeDetailViewModel tests", .container)
+@Suite(
+  "of recommendation scoring EpisodeDetailViewModel tests",
+  .container,
+  .timeLimit(.minutes(5))
+)
 @MainActor final class RecommendationScoringEpisodeDetailTests {
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
@@ -60,11 +64,7 @@ import Testing
     // The scoringRevision bump emitted right after observation starts must not
     // be dropped: it cancels the gated bootstrap pass and restarts a fresh one,
     // which scores the target episode again.
-    try await RecommendationScoringTestHelpers.waitForScopedEmbeddingsCalls(
-      matching: targetIDs,
-      atLeast: 1,
-      reason: "Expected the post-start scoringRevision bump to trigger a re-score."
-    )
+    try await fakeRepo.awaitEmbeddingsRead(matching: targetIDs)
 
     fakeRepo.releaseEmbeddingsGate()
   }

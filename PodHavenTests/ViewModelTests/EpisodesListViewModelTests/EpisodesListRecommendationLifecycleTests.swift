@@ -6,7 +6,11 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of EpisodesListViewModel recommendation lifecycle tests", .container)
+@Suite(
+  "of EpisodesListViewModel recommendation lifecycle tests",
+  .container,
+  .timeLimit(.minutes(5))
+)
 @MainActor final class EpisodesListRecommendationLifecycleTests {
   @DynamicInjected(\.observatory) private var observatory
 
@@ -450,34 +454,25 @@ import Testing
     let fakeRecommendationRepo = try #require(
       Container.shared.recommendationRepo() as? FakeRecommendationRepo
     )
-    fakeRecommendationRepo.clearAllCalls()
+    let engine = Container.shared.recommendationEngine()
+    let revision = engine.scoringRevision
 
     // The affinity slider moves while the user is away on the Settings screen.
     // podcastAffinityWeight feeds scoreEpisodes live, so the score retained
     // across disappear() is now stale even though the candidate set is unchanged.
     Container.shared.userSettings().$podcastAffinityWeight.new(0.8)
-    // The weight change also rebuilds the Up Next set, and that pass reads
-    // embeddings for the same candidate IDs. Let it land while the list is away,
-    // so the read after re-appearing is the view model's own rescore.
-    try await RecommendationScoringTestHelpers.waitForScopedEmbeddingsCalls(
-      matching: targetIDs,
-      atLeast: 1,
-      reason: "Expected the podcastAffinityWeight change to rebuild the Up Next set."
-    )
+    for await current in engine.$scoringRevision.stream() where current > revision {
+      break
+    }
+    // The weight change also schedules an Up Next rebuild that reads embeddings
+    // for the same candidate IDs. Nothing below advances time, so it stays in
+    // its debounce, and the read after re-appearing is the view model's rescore.
     fakeRecommendationRepo.clearAllCalls()
 
     // Re-appear (tab switch back) with the candidate set unchanged. The retained
     // key must not suppress the rescore — the weight changed the scoring inputs.
     try await withRunningObservationLoop(viewModel) {
-      try await RecommendationScoringTestHelpers.waitForScopedEmbeddingsCalls(
-        matching: targetIDs,
-        atLeast: 1,
-        reason: """
-          Re-appearing on the Episodes tab after a podcastAffinityWeight change \
-          skipped rescoring. podcastAffinityWeight feeds scoreEpisodes, so the \
-          score retained across the tab switch is stale and must be recomputed.
-          """
-      )
+      try await fakeRecommendationRepo.awaitEmbeddingsRead(matching: targetIDs)
     }
   }
 }

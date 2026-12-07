@@ -47,9 +47,9 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
   }
   let embeddingsGateState = ThreadSafe<EmbeddingsGateState>(EmbeddingsGateState())
 
-  // The ID set of every `embeddings(for:)` read, so tests can await a scoring
-  // pass over a given list.
-  let embeddingsReads = Broadcast<[Set<Episode.ID>]>([])
+  // Pulses after each `embeddings(for:)` read lands in the call record, so
+  // `awaitEmbeddingsRead` wakes on reads instead of polling.
+  private let embeddingsReadRecorded = Broadcast<Void>(())
 
   struct EmbeddingUpsertGateState: Sendable {
     var armed = false
@@ -125,8 +125,19 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     try await embeddingsGateState { $0.finished }.wait()
   }
 
+  // MARK: - Embeddings Reads (test-facing)
+
+  // Reads since the last `clearAllCalls()` whose ID set is exactly `ids`.
+  func embeddingsReadCount(matching ids: Set<Episode.ID>) -> Int {
+    calls(of: MethodCall<[Episode.ID]>.self)
+      .count { $0.methodName == "embeddings" && Set($0.parameters) == ids }
+  }
+
+  // Awaits a read since the last `clearAllCalls()` instead of a poll budget,
+  // so callers need a time limit. It advances no time, so it never fires a
+  // debounced pass.
   func awaitEmbeddingsRead(matching ids: Set<Episode.ID>) async throws {
-    for await reads in embeddingsReads.stream() where reads.contains(ids) {
+    for await _ in embeddingsReadRecorded.stream() where embeddingsReadCount(matching: ids) > 0 {
       return
     }
     throw TestError.waitUntilFailure("Expected an embeddings read of \(ids)")
@@ -354,7 +365,7 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     -> IdentifiedArray<Episode.ID, EpisodeEmbedding>
   {
     recordCall(methodName: "embeddings", parameters: episodeIDs)
-    embeddingsReads.update { $0.append(Set(episodeIDs)) }
+    embeddingsReadRecorded.new(())
     let gateFinished: AsyncLatch<Void>? = embeddingsGateState { state in
       guard let target = state.armedTarget, Set(episodeIDs) == target else { return nil }
       state.armedTarget = nil

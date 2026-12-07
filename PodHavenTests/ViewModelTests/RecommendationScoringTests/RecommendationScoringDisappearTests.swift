@@ -7,7 +7,11 @@ import Testing
 @testable import PodHaven
 
 // Regression tests for the recommendation-score fan-out OOM.
-@Suite("of recommendation scoring disappear/re-appear tests", .container)
+@Suite(
+  "of recommendation scoring disappear/re-appear tests",
+  .container,
+  .timeLimit(.minutes(5))
+)
 @MainActor final class RecommendationScoringDisappearTests {
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
@@ -82,9 +86,7 @@ import Testing
 
     await RecommendationScoringTestHelpers.drainRecommendationSleeper(by: .seconds(2))
 
-    let postDisappearCalls = RecommendationScoringTestHelpers.scopedEmbeddingsCallCount(
-      matching: targetIDs
-    )
+    let postDisappearCalls = fakeRepo.embeddingsReadCount(matching: targetIDs)
     #expect(
       postDisappearCalls == 0,
       """
@@ -163,14 +165,8 @@ import Testing
     fakeRecommendationRepo.clearAllCalls()
     recommendationEngine.$scoringRevision.update { $0 += 1 }
 
-    try await RecommendationScoringTestHelpers.waitForScopedEmbeddingsCalls(
-      matching: targetIDs,
-      atLeast: 1,
-      reason: """
-        After re-appearing with the rec sort selected, a $scoringRevision bump \
-        did not trigger a rescore — the scoring-revision observation was not \
-        resumed on performAppear().
-        """
-    )
+    // The bump rescores only if performAppear() resumed the scoring-revision
+    // observation.
+    try await fakeRecommendationRepo.awaitEmbeddingsRead(matching: targetIDs)
   }
 }

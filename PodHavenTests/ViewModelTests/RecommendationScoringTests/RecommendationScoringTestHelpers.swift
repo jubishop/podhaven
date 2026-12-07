@@ -51,36 +51,6 @@ import Testing
     _ = try await RecommendationHelpers.startAndWaitForScores(for: signals)
   }
 
-  static func scopedEmbeddingsCallCount(matching ids: Set<Episode.ID>) -> Int {
-    fakeRecommendationRepo.calls(of: MethodCall<[Episode.ID]>.self)
-      .filter { $0.methodName == "embeddings" && Set($0.parameters) == ids }
-      .count
-  }
-
-  static func waitForScopedEmbeddingsCalls(
-    matching ids: Set<Episode.ID>,
-    atLeast expectedCount: Int,
-    reason: String
-  ) async throws {
-    try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
-      {
-        await MainActor.run {
-          scopedEmbeddingsCallCount(matching: ids) >= expectedCount
-        }
-      },
-      {
-        await MainActor.run {
-          """
-          \(reason)
-          expected: >= \(expectedCount)
-          actual: \(scopedEmbeddingsCallCount(matching: ids))
-          """
-        }
-      }
-    )
-  }
-
   // Asserts no candidate-scoped scoring pass runs within a bounded window.
   // Drives the production sleeper each round so any debounced rescore is forced
   // to fire, then watches for the first `embeddings(for:)` read whose ID set
@@ -92,6 +62,7 @@ import Testing
     maxAttempts: Int = 100,
     regression: String
   ) async {
+    let fakeRecommendationRepo = self.fakeRecommendationRepo
     do {
       try await Wait.until(
         maxAttempts: maxAttempts,
@@ -99,7 +70,7 @@ import Testing
         priority: .userInitiated,
         {
           await fakeSleeper.advanceTime(by: .milliseconds(400))
-          return await MainActor.run { scopedEmbeddingsCallCount(matching: ids) >= 1 }
+          return fakeRecommendationRepo.embeddingsReadCount(matching: ids) >= 1
         },
         { "regression sentinel — see Issue.record below" }
       )

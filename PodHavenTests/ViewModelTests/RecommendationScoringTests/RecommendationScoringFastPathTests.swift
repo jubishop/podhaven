@@ -90,7 +90,7 @@ import Testing
 
     #expect(viewModel.episodeList.filteredEntries.compactMap(\.episodeID) == recOrder)
 
-    let calls = RecommendationScoringTestHelpers.scopedEmbeddingsCallCount(matching: targetIDs)
+    let calls = fakeRecommendationRepo.embeddingsReadCount(matching: targetIDs)
     #expect(
       calls == 0,
       """

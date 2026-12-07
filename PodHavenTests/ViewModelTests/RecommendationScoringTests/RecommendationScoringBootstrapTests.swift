@@ -7,7 +7,7 @@ import Testing
 @testable import PodHaven
 
 // Regression tests for the recommendation-score fan-out OOM.
-@Suite("of recommendation scoring bootstrap tests", .container)
+@Suite("of recommendation scoring bootstrap tests", .container, .timeLimit(.minutes(5)))
 @MainActor final class RecommendationScoringBootstrapTests {
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.repo) private var repo
@@ -111,15 +111,13 @@ import Testing
     )
 
     let newestFirstOrder = viewModel.episodeList.filteredEntries.compactMap(\.episodeID)
+    // Setup scored these episodes, so clear that read before the one awaited.
+    fakeRecommendationRepo.clearAllCalls()
     viewModel.currentSortMethod = .recommendationScore
 
     // Selecting the rec sort is the sole trigger: scoring fetches embeddings
     // for exactly the candidate set, then applies the rec-score order.
-    try await RecommendationScoringTestHelpers.waitForScopedEmbeddingsCalls(
-      matching: targetIDs,
-      atLeast: 1,
-      reason: "Expected selecting .recommendationScore to run a scoring pass."
-    )
+    try await fakeRecommendationRepo.awaitEmbeddingsRead(matching: targetIDs)
 
     try await RecommendationHelpers.untilAdvancing(
       priority: .userInitiated,
