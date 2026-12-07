@@ -43,9 +43,13 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     var pendingContinuation: CheckedContinuation<Void, Never>?
     var pendingRelease: Bool = false
     var didSuspend: Bool = false
-    var didComplete: Bool = false
+    var finished = AsyncLatch<Void>()
   }
   let embeddingsGateState = ThreadSafe<EmbeddingsGateState>(EmbeddingsGateState())
+
+  // The ID set of every `embeddings(for:)` read, so tests can await a scoring
+  // pass over a given list.
+  let embeddingsReads = Broadcast<[Set<Episode.ID>]>([])
 
   struct EmbeddingUpsertGateState: Sendable {
     var armed = false
@@ -89,7 +93,7 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
       state.pendingRelease = false
       state.armedTarget = ids
       state.didSuspend = false
-      state.didComplete = false
+      state.finished = AsyncLatch()
       return pending
     }
     stale?.resume()
@@ -116,10 +120,16 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     }
   }
 
-  var didEmbeddingsGateComplete: Bool {
-    embeddingsGateState { state in
-      state.didComplete
+  // Returns once the gated call has returned or thrown.
+  func awaitEmbeddingsGateFinished() async throws {
+    try await embeddingsGateState { $0.finished }.wait()
+  }
+
+  func awaitEmbeddingsRead(matching ids: Set<Episode.ID>) async throws {
+    for await reads in embeddingsReads.stream() where reads.contains(ids) {
+      return
     }
+    throw TestError.waitUntilFailure("Expected an embeddings read of \(ids)")
   }
 
   // MARK: - Embedding Upsert Gate (test-facing)
@@ -344,12 +354,14 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     -> IdentifiedArray<Episode.ID, EpisodeEmbedding>
   {
     recordCall(methodName: "embeddings", parameters: episodeIDs)
-    let shouldGate: Bool = embeddingsGateState { state -> Bool in
-      guard let target = state.armedTarget, Set(episodeIDs) == target else { return false }
+    embeddingsReads.update { $0.append(Set(episodeIDs)) }
+    let gateFinished: AsyncLatch<Void>? = embeddingsGateState { state in
+      guard let target = state.armedTarget, Set(episodeIDs) == target else { return nil }
       state.armedTarget = nil
-      return true
+      return state.finished
     }
-    if shouldGate {
+    defer { gateFinished?.open() }
+    if gateFinished != nil {
       await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
         let resumeImmediately = embeddingsGateState { state -> Bool in
           if state.pendingRelease {
@@ -366,13 +378,7 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
         }
       }
     }
-    let embeddings = try await recommendationRepo.embeddings(for: episodeIDs)
-    if shouldGate {
-      embeddingsGateState { state in
-        state.didComplete = true
-      }
-    }
-    return embeddings
+    return try await recommendationRepo.embeddings(for: episodeIDs)
   }
 
   func podcastEmbedding(for podcastID: Podcast.ID) async throws -> PodcastEmbedding? {

@@ -238,7 +238,7 @@ class PodcastDetailViewModel:
     score: { [weak self] in
       guard let self, let snapshotState = currentSnapshotState()
       else { return .cancelled }
-      let entries = episodeList.allEntries
+      let entries = episodeList.baselineEntries
       do {
         let (pass, cacheable) = try await computeRecommendationScores(
           for: snapshotState,
@@ -269,12 +269,14 @@ class PodcastDetailViewModel:
     recommendationCoordinator.refresh()
   }
 
+  // Keys on `baselineEntries`, as `score` does, since `allEntries` still holds
+  // the previous list until a list change's sort lands.
   private func currentRecommendationScoringSnapshot() -> RecommendationScoringSnapshot? {
     guard let snapshotState = currentSnapshotState() else { return nil }
     return RecommendationScoringSnapshot(
       scoringRevision: recommendationEngine.scoringRevision,
       state: snapshotState,
-      entries: Set(episodeList.allEntries.map(scoringSnapshotEntry))
+      entries: Set(episodeList.baselineEntries.map(scoringSnapshotEntry))
     )
   }
 

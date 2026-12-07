@@ -7,7 +7,11 @@ import Testing
 @testable import PodHaven
 
 // Regression tests for the recommendation-score fan-out OOM.
-@Suite("of recommendation scoring stale-snapshot publish tests", .container)
+@Suite(
+  "of recommendation scoring stale-snapshot publish tests",
+  .container,
+  .timeLimit(.minutes(5))
+)
 @MainActor final class RecommendationScoringStaleSnapshotTests {
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
@@ -17,16 +21,101 @@ import Testing
     recommendationRepo as! FakeRecommendationRepo
   }
 
+  private let newGUID = GUID("target-4")
+
+  @Test("a list change under rec-score sort starts a scoring pass against the new entries")
+  func listChangeStartsScoringPassAgainstNewEntries() async throws {
+    let (_, podcast, initialIDs) = try await showRecSortedPodcast()
+
+    let newEpisodeID = try await addEpisode(to: podcast)
+
+    // No time advances, so no rebuild's `$scoringRevision` bump can start it.
+    try await fakeRecommendationRepo.awaitEmbeddingsRead(
+      matching: initialIDs.union([newEpisodeID])
+    )
+  }
+
   @Test(
     "a scoring pass against a stale list-identity must not overwrite scores from a newer pass"
   )
   func staleListIdentityMustNotOverwriteNewerScores() async throws {
+    let (viewModel, podcast, initialIDs) = try await showRecSortedPodcast()
+    await RecommendationScoringTestHelpers.drainRecommendationSleeper()
+
+    let fakeRepo = fakeRecommendationRepo
+    fakeRepo.armEmbeddingsGate(matching: initialIDs)
+    recommendationEngine.$scoringRevision.update { $0 += 1 }
+
+    try await RecommendationHelpers.untilAdvancing(
+      priority: .userInitiated,
+      { fakeRepo.isEmbeddingsGateSuspended },
+      { "Expected scoring pass to suspend on gated embeddings call before list change." }
+    )
+
+    let newEpisodeID = try await addEpisode(to: podcast)
+    let expectedIDs = initialIDs.union([newEpisodeID])
+
+    // With the stale pass parked and the new episode not yet embedded, only
+    // the list change can start this pass.
+    try await fakeRepo.awaitEmbeddingsRead(matching: expectedIDs)
+    #expect(fakeRepo.isEmbeddingsGateSuspended)
+
+    let newEpisode = try #require(try await repo.episode(newEpisodeID))
+    try await RecommendationHelpers.embedEpisodes(
+      [newEpisode],
+      embeddable: RecommendationScoringTestHelpers.scoringEmbeddable()
+    )
+    await RecommendationScoringTestHelpers.drainRecommendationSleeper()
+
+    try await RecommendationHelpers.untilAdvancing(
+      priority: .userInitiated,
+      { @MainActor in
+        Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == expectedIDs
+      },
+      { @MainActor in
+        """
+        Expected the newer pass to score all five episodes once the new one is embedded.
+        filteredEntries: \(viewModel.episodeList.filteredEntries.compactMap(\.episodeID))
+        """
+      }
+    )
+
+    // The stale pass scored only the initial four, so applying it would hide
+    // the new episode again.
+    fakeRepo.releaseEmbeddingsGate()
+    try await fakeRepo.awaitEmbeddingsGateFinished()
+    do {
+      try await Wait.until(
+        maxAttempts: 50,
+        delay: .milliseconds(20),
+        priority: .userInitiated,
+        { @MainActor in
+          Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) != expectedIDs
+        },
+        { "regression sentinel — see Issue.record below" }
+      )
+      Issue.record(
+        """
+        Stale scoring pass overwrote scores from the newer list-identity.
+        filteredEntries: \(viewModel.episodeList.filteredEntries.compactMap(\.episodeID))
+        """
+      )
+    } catch {
+      // Expected timeout: the stale pass was dropped.
+    }
+  }
+
+  // MARK: - Helpers
+
+  private func showRecSortedPodcast() async throws
+    -> (PodcastDetailViewModel, Podcast, Set<Episode.ID>)
+  {
     let embeddable = RecommendationScoringTestHelpers.scoringEmbeddable()
     try await RecommendationScoringTestHelpers.primeEngine(with: embeddable)
 
     // The Up Next pool rebuild reads embeddings for every candidate. A candidate
     // outside this podcast keeps that read from matching the podcast's, so the
-    // gate and the wait below see only the view model's own scoring.
+    // gate and the waits see only the view model's own scoring.
     let (_, bystanders) = try await RecommendationHelpers.createPodcastWithEpisodes(
       count: 1,
       podcastTitle: "Bystander",
@@ -43,32 +132,15 @@ import Testing
           title: "Target",
           description: "Target"
         ),
-        unsavedEpisodes: [
-          try Create.unsavedEpisode(
-            guid: "target-0",
-            title: "Target 0",
-            pubDate: Date(timeIntervalSince1970: 100),
-            description: "Target 0"
-          ),
-          try Create.unsavedEpisode(
-            guid: "target-1",
-            title: "Target 1",
-            pubDate: Date(timeIntervalSince1970: 200),
-            description: "Target 1"
-          ),
-          try Create.unsavedEpisode(
-            guid: "target-2",
-            title: "Target 2",
-            pubDate: Date(timeIntervalSince1970: 300),
-            description: "Target 2"
-          ),
-          try Create.unsavedEpisode(
-            guid: "target-3",
-            title: "Target 3",
-            pubDate: Date(timeIntervalSince1970: 400),
-            description: "Target 3"
-          ),
-        ]
+        unsavedEpisodes: try (0..<4)
+          .map { index in
+            try Create.unsavedEpisode(
+              guid: GUID("target-\(index)"),
+              title: "Target \(index)",
+              pubDate: Date(timeIntervalSince1970: TimeInterval(100 * (index + 1))),
+              description: "Target \(index)"
+            )
+          }
       )
     )
     let savedEpisodes = Array(savedSeries.episodes)
@@ -87,7 +159,7 @@ import Testing
       },
       { @MainActor in
         """
-        Expected all four target episodes to load before arming the gate.
+        Expected all four target episodes to load before sorting.
         ids: \(viewModel.episodeList.allEntries.compactMap(\.episodeID))
         """
       }
@@ -107,76 +179,24 @@ import Testing
       }
     )
 
-    let newGUID = GUID("target-4")
-    let newPubDate = Date(timeIntervalSince1970: 500)
+    return (viewModel, savedSeries.podcast, initialIDs)
+  }
 
-    await RecommendationScoringTestHelpers.drainRecommendationSleeper()
-
-    let fakeRepo = fakeRecommendationRepo
-    fakeRepo.clearAllCalls()
-    fakeRepo.armEmbeddingsGate(matching: initialIDs)
-    recommendationEngine.$scoringRevision.update { $0 += 1 }
-
-    try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
-      { fakeRepo.isEmbeddingsGateSuspended },
-      { "Expected scoring pass to suspend on gated embeddings call before list change." }
-    )
-
+  private func addEpisode(to podcast: Podcast) async throws -> Episode.ID {
     try await repo.updateSeriesFromFeed(
-      podcast: savedSeries.podcast,
+      podcast: podcast,
       updatedPodcast: nil,
       unsavedEpisodes: [
         try Create.unsavedEpisode(
           guid: newGUID,
           title: "Target 4",
-          pubDate: newPubDate,
+          pubDate: Date(timeIntervalSince1970: 500),
           description: "Target 4"
         )
       ],
       existingEpisodes: []
     )
-
-    try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
-      { @MainActor in viewModel.episodeList.allEntries.count == 5 },
-      { @MainActor in
-        """
-        Expected observation to grow the list to five episodes before releasing the stale pass.
-        count: \(viewModel.episodeList.allEntries.count)
-        """
-      }
-    )
-
-    let newEpisode = try #require(
-      viewModel.episodeList.allEntries.first { $0.mediaGUID.guid == newGUID }
-    )
-    let newEpisodeID = try #require(newEpisode.episodeID)
-    let newEpisodeModel = try #require(try await repo.episode(newEpisodeID))
-    try await RecommendationHelpers.embedEpisodes([newEpisodeModel], embeddable: embeddable)
-
-    fakeRepo.releaseEmbeddingsGate()
-
-    let expectedIDs = initialIDs.union([newEpisodeID])
-    try await RecommendationScoringTestHelpers.waitForScopedEmbeddingsCalls(
-      matching: expectedIDs,
-      atLeast: 1,
-      reason: "Expected stale-pass discard to rerun scoring against the newer list-identity."
-    )
-    await RecommendationScoringTestHelpers.drainRecommendationSleeper()
-
-    try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
-      { @MainActor in
-        Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == expectedIDs
-      },
-      { @MainActor in
-        """
-        Stale scoring pass overwrote scores from the newer list-identity.
-        Expected all 5 episodes visible under rec-score sort.
-        filteredEntries: \(viewModel.episodeList.filteredEntries.compactMap(\.episodeID))
-        """
-      }
-    )
+    let series = try #require(try await repo.podcastSeriesDetail(podcast.id))
+    return try #require(series.episodes.first { $0.mediaGUID.guid == newGUID }).id
   }
 }
