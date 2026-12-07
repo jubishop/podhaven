@@ -45,7 +45,9 @@ where Item.ID: Sendable {
   private var searchTerms: [String] = [] {
     didSet { scheduleEntriesUpdate() }
   }
-  private var baselineEntries = IdentifiedArrayOf<Item>()
+  // The entries last assigned to `allEntries`, which trails them until their
+  // sort and filter land.
+  private(set) var baselineEntries = IdentifiedArrayOf<Item>()
 
   // MARK: - Entry List Getters / Setters
 
