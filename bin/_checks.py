@@ -693,11 +693,25 @@ def application_checks(root, application, reuse, variables=()):
             print("Could not record the passing application checks for reuse: " + str(error), file=sys.stderr)
 
 
+USAGE = "Usage: bin/check [--documents-only | --full [--no-reuse] | --fetch-base]"
+# What -h or --help prints after the usage.
+SUMMARY = """\
+Check this checkout's documents, then its Python syntax, shell scripts, and Git
+whitespace. --documents-only runs only the document checks. --full then runs
+bin/check-application, when present, reusing its recent pass on the same clean
+tree and environment unless --no-reuse is given. --fetch-base checks nothing:
+it fetches the base files the whitespace check reads in a GitHub Actions
+partial clone. See docs/foundation/engineering-policy.md#checks."""
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        print(USAGE + "\n\n" + SUMMARY)
+        return 0
     try:
         if sys.argv[1:] not in ([], ["--documents-only"], ["--full"], ["--full", "--no-reuse"], ["--fetch-base"]):
-            raise ValueError("Usage: bin/check [--documents-only | --full [--no-reuse] | --fetch-base]")
+            raise ValueError(USAGE)
         if sys.argv[1:] == ["--fetch-base"]:
             fetch_base(root)
             return 0

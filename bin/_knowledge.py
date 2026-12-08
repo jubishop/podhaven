@@ -715,21 +715,60 @@ class Knowledge:
         return dict(report, **index)
 
 
+# Each tool's usage, which a bad argument fails with, and what -h or --help prints after it.
+USAGES = {
+    "knowledge": ("bin/knowledge <search|query|vsearch|get|multi-get|ls|status> [arguments]", """\
+Look up this checkout's Markdown knowledge with QMD, refreshing a stale index
+first, as docs/foundation/knowledge-search.md#search describes. A command's
+--help, such as bin/knowledge search --help, prints QMD's help. Edit
+.config/knowledge.json for collections; use bin/qmd-index for refreshes."""),
+    "index": ("bin/qmd-index [--background] [--force]", """\
+Refresh this checkout's search index and wait for the result. --background
+requests the refresh without waiting, and --force rebuilds even when the inputs
+match. See docs/foundation/knowledge-search.md#refresh-and-recovery."""),
+    "doctor": ("bin/doctor [--json]", """\
+Report this checkout's hooks, tools, collections, models, and index freshness
+without changing anything, and exit 1 when something needs repair. --json
+prints the report as JSON. See docs/foundation/knowledge-search.md#diagnostics."""),
+    "setup": ("bin/setup", """\
+Set up this checkout after cloning: activate the bundled Git hooks, add the git
+knowledge alias, prepare the checkout as bin/prep-worktree does, build the
+search index, then run bin/setup-application, when present. See
+docs/foundation/knowledge-search.md."""),
+    "prep": ("bin/prep-worktree [checkout-root]", """\
+Prepare a checkout, this one by default, as Git's post-checkout hook prepares a
+new worktree: link its QMD models to the shared ones, allow its .envrc when it
+matches the primary checkout's trusted one, and run bin/setup-application, when
+present. See docs/foundation/knowledge-search.md#worktrees-and-models."""),
+    "hook": ("bin/knowledge-hook <" + "|".join(EVENTS) + "> [hook arguments]", """\
+Do the knowledge work for a Git hook event, which bin/hooks, or an existing
+hook manager, forwards with the hook's arguments and input. See
+docs/foundation/knowledge-search.md#existing-hooks."""),
+}
+
+
+def usage(action):
+    return "Usage: " + USAGES[action][0]
+
+
 def cli(action):
     args = sys.argv[1:]
+    if args in (["-h"], ["--help"]):
+        print(usage(action) + "\n\n" + USAGES[action][1])
+        return 0
     engine = Knowledge()
     try:
         if Path(git("rev-parse", "--show-toplevel")).resolve() != engine.root:
             raise ValueError("Copy the starter into the target checkout root before running its tools")
         if action == "prep":
             if len(args) > 1:
-                raise ValueError("Usage: bin/prep-worktree [checkout-root]")
+                raise ValueError(usage(action))
             root = Path(args[0]).resolve() if args else engine.root
             prepare(root)
             return setup_application(root)
         if action == "setup":
             if args:
-                raise ValueError("Usage: bin/setup")
+                raise ValueError(usage(action))
             engine.config()  # Validate before changing local setup.
             engine.install_hooks()
             alias = '!f() { "$(git rev-parse --show-toplevel)/bin/knowledge" "$@"; }; f'
@@ -746,12 +785,12 @@ def cli(action):
             if len(args) == 2 and args[0] == "--worker":
                 return engine.worker(int(args[1]))
             if any(a not in {"--background", "--force"} for a in args):
-                raise ValueError("Usage: bin/qmd-index [--background] [--force]")
+                raise ValueError(usage(action))
             ticket = engine.enqueue(force="--force" in args)
             return 0 if "--background" in args else engine.wait_for(ticket)
         if action == "doctor":
             if args not in ([], ["--json"]):
-                raise ValueError("Usage: bin/doctor [--json]")
+                raise ValueError(usage(action))
             report = engine.diagnose()
             if args:
                 print(json.dumps(report, indent=2))
@@ -763,7 +802,7 @@ def cli(action):
             return bool(report["issues"])
         if action == "hook":
             if not args or args[0] not in EVENTS:
-                raise ValueError("Usage: bin/knowledge-hook <" + "|".join(EVENTS) + "> [hook arguments]")
+                raise ValueError(usage(action))
             event = args[0]
             with lock_file(engine.cache / "hooks.lock"):
                 observed = read_json(engine.cache / "hooks.json")
@@ -784,7 +823,7 @@ def cli(action):
         if action == "knowledge":
             allowed = {"search", "query", "vsearch", "get", "multi-get", "ls", "status", "--version"}
             if not args or (args[0] not in allowed and args != ["context", "list"]):
-                raise ValueError("Usage: bin/knowledge <search|query|vsearch|get|multi-get|ls|status> [arguments]. Edit .config/knowledge.json for collections; use bin/qmd-index for refreshes.")
+                raise ValueError(usage(action) + ". Edit .config/knowledge.json for collections; use bin/qmd-index for refreshes.")
             if "--index" in args or any(a.startswith("--index=") for a in args):
                 raise ValueError("This command uses the checkout's own index; named indexes are not supported")
             return engine.lookup(args)
