@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unicodedata
 from urllib.parse import unquote, urlsplit
 
@@ -544,8 +545,22 @@ def base_blobs(root, base):
     return sorted(excluded), sorted(set(names).difference(present))
 
 
+def untracked_files(root):
+    """Return the untracked files that no ignore rule covers, as paths from root, outside GitHub Actions.
+
+    In a GitHub Actions job they are its own steps' artifacts, not the change. Git lists an embedded repository as
+    its folder, which holds none of this repository's file content.
+    """
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return []
+    listed = subprocess.run(["git", "ls-files", "-z", "--others", "--exclude-standard"], cwd=root,
+                            env=git_environment(), check=True, capture_output=True).stdout
+    return [path for path in listed.split(b"\0")[:-1] if not path.endswith(b"/")]
+
+
 def check_whitespace(root):
-    """Run Git's whitespace check on staged changes and on the working tree since the change base."""
+    """Run Git's whitespace check on staged changes, and on the working tree since the change base, untracked files
+    included."""
     base = change_base(root)
     environment, excluded = git_environment(), []
     if hosted_partial_clone(root):
@@ -559,10 +574,25 @@ def check_whitespace(root):
                                "bin/check --fetch-base with the job's token in a step before it, as "
                                "docs/foundation/engineering-policy.md#hosted-ci describes.")
     paths = ["--", *(":(top,literal,exclude)" + path for path in excluded)] if excluded else []
-    # Comparing the base with the working tree covers commits since it, and a fix counts once it's made. A deletion
-    # adds no lines, so Git reads a deleted file's base only for rename detection, when the run adds a file.
-    subprocess.run(["git", "diff", "--check", "--diff-filter=d", *([base] if base else []), *paths], cwd=root,
-                   env=environment, check=True)
+    untracked = untracked_files(root)
+    with tempfile.TemporaryDirectory(prefix="project-starter-index-") as temporary:
+        working = environment
+        if untracked:
+            # A copy of the index that marks each untracked file as intent-to-add puts it in the one diff below, so
+            # rename detection pairs it as it will once committed, and the user's index is never written.
+            index = Path(git("rev-parse", "--path-format=absolute", "--git-path", "index", root=root))
+            working = environment | {"GIT_INDEX_FILE": str(Path(temporary) / "index")}
+            if index.exists():
+                shutil.copyfile(index, working["GIT_INDEX_FILE"])
+            # --sparse reaches files outside a sparse checkout's patterns too.
+            subprocess.run(["git", "add", "--intent-to-add", "--sparse", "--pathspec-from-file=-",
+                            "--pathspec-file-nul"], cwd=root, env=working | {"GIT_LITERAL_PATHSPECS": "1"},
+                           input=b"".join(path + b"\0" for path in untracked), check=True)
+        # Comparing the base with the working tree covers commits since it, and a fix counts once it's made. A
+        # deletion adds no lines, so Git reads a deleted file's base only for rename detection, when the run adds a
+        # file.
+        subprocess.run(["git", "diff", "--check", "--diff-filter=d", *([base] if base else []), *paths], cwd=root,
+                       env=working, check=True)
     subprocess.run(["git", "diff", "--cached", "--check"], cwd=root, env=environment, check=True)
 
 

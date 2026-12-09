@@ -165,7 +165,10 @@ A project's `.shellcheckrc` configures ShellCheck, such as
 
 The whitespace checks read the checkout's own changes: staged changes, and
 the working tree compared with where the branch left `origin`'s default
-branch, so they catch errors already committed on the branch. Before anything
+branch, so they catch errors already committed on the branch. Outside GitHub
+Actions, the working tree includes untracked files that no ignore rule
+covers, so a new file fails before it is added; in a GitHub Actions job,
+untracked files are its own steps' output, which they skip. Before anything
 is fetched or pushed, every commit counts. In [hosted CI](#hosted-ci), a pull
 request's commits count from where it left its base branch, and a push's from
 the commit it replaced. Content already on the default branch never fails
