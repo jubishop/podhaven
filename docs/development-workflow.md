@@ -71,8 +71,8 @@ and swift-tagged, deliberately track each project's development branch,
 `main` or GRDB's `master`, instead of release versions. Fixes and support for
 new toolchains, such as Swift 6.4 and Xcode 27, arrive as soon as they land
 rather than with the next release. Version ranges from the newest releases and
-exact release pins were considered and rejected. Only Swift Collections
-differs, with the exact pin described below.
+exact release pins were considered and rejected. Only Swift Collections and
+sentry-cocoa differ, as described below.
 
 These safeguards make branch tracking safe:
 
@@ -84,6 +84,18 @@ These safeguards make branch tracking safe:
   development branch introduced a Swift runtime symbol that prevented the app
   from launching on OS 26. Keep dependency runtime requirements compatible
   with the app's deployment target.
+
+sentry-cocoa tracks its `v9.x` branch until it publishes a final 10.x release.
+Since November 30, 2026, its `main` holds only the unreleased v10, which
+removes APIs PodHaven calls, such as legacy App Hang tracking, and changes
+privacy and diagnostics defaults, while 9.x fixes and releases land on
+`v9.x`. Tracking `v9.x` keeps those fixes arriving without adopting
+pre-release API. The user chose this on December 9, 2026, rejecting both v10
+on `main` before its release and a frozen pin on `main`, which would stop 9.x
+fixes (jubishop/podhaven#1248). Any final 10.x release, such as 10.0 or a
+later 10.1, ends the exception; betas and release candidates don't. Then
+jubishop/podhaven#1249 returns sentry-cocoa to `main` and migrates the app to
+v10.
 
 The app's `Package.resolved` and `PodHavenMacros/Package.resolved` pin the
 macro package's dependencies separately. Xcode builds the macros from the

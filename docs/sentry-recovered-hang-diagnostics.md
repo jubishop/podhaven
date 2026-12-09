@@ -35,24 +35,24 @@ workarounds, or broad warning suppression.
 
 ## Migration to beforeSend
 
-PodHaven tracks sentry-cocoa's `main`. Migrate once `main` offers a public,
-non-deprecated way for the event callback to add attachments to SDK-captured
-events in the default build, most likely `beforeSend` receiving the hint. Then
-use that supported signature and remove `beforeSendWithHint`. Availability only
-behind the SDK's `V10` trait doesn't count, because enabling that trait changes
-far more than this callback. The SDK's deprecation message describes the change
-as part of its next major version. Check the actual API before migrating;
-[#1006](https://github.com/jubishop/podhaven/issues/1006) tracks the migration
-and its monthly recheck.
+The SDK's deprecation message says its next major version, v10, passes the
+hint to `beforeSend` and removes this callback. Since November 30, 2026,
+sentry-cocoa's `main` holds only v10, and 9.x releases, which keep the
+deprecated setter, come from its `v9.x` branch. PodHaven tracks `v9.x` until a
+final 10.x release ships, as the
+[package policy](development-workflow.md#package-dependencies) describes, so
+this migration comes with the v10 migration.
+[#1249](https://github.com/jubishop/podhaven/issues/1249) checks monthly for
+that release, and its pull request does
+[#1006](https://github.com/jubishop/podhaven/issues/1006)'s work and closes it.
+Check the actual API then: adopt v10's public, non-deprecated way for the
+event callback to add attachments to SDK-captured events, most likely
+`beforeSend` receiving the hint, and remove `beforeSendWithHint`.
 
 Last checked December 9, 2026: neither the 9.37.0 release nor `main` at
 [`c9e2b294`](https://github.com/getsentry/sentry-cocoa/blob/c9e2b29439b644eae49ac16fe3d3048fd954fa8a/Sources/Swift/Options.swift#L137-L150)
 offers it. `beforeSend` still takes only the event, and the
-`beforeSendWithHint` setter is still deprecated. PodHaven still pins `main` at
-`5c9d0765`, whose binary is 9.35.0. Since November 30, 2026, sentry-cocoa's
-`main` is v10-only, with no `V10` trait, and 9.x releases come from its `v9.x`
-branch; [#1248](https://github.com/jubishop/podhaven/issues/1248) decides which
-branch PodHaven tracks, and the migration waits on it.
+`beforeSendWithHint` setter is still deprecated.
 
 At migration, remove the function's `@diagnose` annotation, the matching validation
 exception, its tests, and the exception's mentions in `AGENTS.md` and the
@@ -78,11 +78,14 @@ reports alone was rejected because it needs its own diagnostics review and
 loses recovered-hang context, and staying on 9.28.0 was rejected because it
 keeps a transport race that delays envelopes.
 
-PodHaven already enables MetricKit. A future detector migration must explicitly
-review diagnostic timing, operation-history retention, and coverage; replacing
-the detector is separate from renaming the event callback. At that migration,
-remove both `@diagnose` annotations, their validation exceptions and tests, and
-the exception's mentions in `AGENTS.md` and the
+PodHaven already enables MetricKit. sentry-cocoa's v10-only `main` has already
+removed the detector, so replacing it comes with the v10 migration in
+[#1249](https://github.com/jubishop/podhaven/issues/1249), once a final 10.x
+release ships. That migration must explicitly review diagnostic timing,
+operation-history retention, and coverage, apart from the event callback's
+migration, though both land in one pull request. At that migration, remove
+both `@diagnose` annotations, their validation exceptions and tests, and the
+exception's mentions in `AGENTS.md` and the
 [development workflow](development-workflow.md).
 
 ## Operation history
