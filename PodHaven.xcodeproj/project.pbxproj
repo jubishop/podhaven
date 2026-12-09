@@ -1528,7 +1528,7 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/getsentry/sentry-cocoa/";
 			requirement = {
-				branch = main;
+				branch = v9.x;
 				kind = branch;
 			};
 		};
