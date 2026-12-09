@@ -45,12 +45,14 @@ as part of its next major version. Check the actual API before migrating;
 [#1006](https://github.com/jubishop/podhaven/issues/1006) tracks the migration
 and its monthly recheck.
 
-Last checked November 24, 2026, when PodHaven moved to `main` at `5c9d0765`,
-whose binary is the 9.35.0 release: neither that release nor
-[`5c9d0765`](https://github.com/getsentry/sentry-cocoa/blob/5c9d0765385bf762c0f99ab1a502c6ec71c6f1d2/Sources/Swift/Options.swift#L175-L188)
+Last checked December 9, 2026: neither the 9.37.0 release nor `main` at
+[`c9e2b294`](https://github.com/getsentry/sentry-cocoa/blob/c9e2b29439b644eae49ac16fe3d3048fd954fa8a/Sources/Swift/Options.swift#L137-L150)
 offers it. `beforeSend` still takes only the event, and the
-`beforeSendWithHint` setter is still deprecated, with or without the `V10`
-trait.
+`beforeSendWithHint` setter is still deprecated. PodHaven still pins `main` at
+`5c9d0765`, whose binary is 9.35.0. Since November 30, 2026, sentry-cocoa's
+`main` is v10-only, with no `V10` trait, and 9.x releases come from its `v9.x`
+branch; [#1248](https://github.com/jubishop/podhaven/issues/1248) decides which
+branch PodHaven tracks, and the migration waits on it.
 
 At migration, remove the function's `@diagnose` annotation, the matching validation
 exception, its tests, and the exception's mentions in `AGENTS.md` and the
