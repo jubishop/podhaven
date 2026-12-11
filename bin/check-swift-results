@@ -64,17 +64,19 @@ def approved_sentry_warning(warning):
     url = urlparse(warning.get("sourceURL", ""))
     return url.scheme == "file" and any(
         warning.get("message", "").lower() == message.lower()
-        and Path(unquote(url.path)) == source
+        and Path(unquote(url.path)).resolve() == source
         and parse_qs(url.fragment).get("StartingLineNumber") == [str(line - 1)]
         for source, line, message in approved_sentry_deprecations())
 
 
 def approved_sentry_log_warning(line):
-    return any(
-        re.fullmatch(
-            re.escape(str(source)) + ":" + str(number) + r":\d+: warning: "
-            + re.escape(message) + r"(?: \[#DeprecatedDeclaration\])?", line) is not None
-        for source, number, message in approved_sentry_deprecations())
+    for source, number, message in approved_sentry_deprecations():
+        match = re.fullmatch(
+            r"(/.+):" + str(number) + r":\d+: warning: "
+            + re.escape(message) + r"(?: \[#DeprecatedDeclaration\])?", line)
+        if match is not None and Path(match[1]).resolve() == source:
+            return True
+    return False
 
 
 def failures(summary, build, runtime_logs, build_log):

@@ -190,6 +190,31 @@ class SwiftResultTests(unittest.TestCase):
         self.assertTrue(results.failures(self.summary, build, {"stdout": "Finished"},
                                          log.replace("AppHangReportingGate", "Other")))
 
+    def test_approved_sentry_warnings_are_accepted_through_a_symbolic_link(self):
+        message = ("setter for 'beforeSendWithHint' is deprecated: In the next major version, "
+                   "the hint parameter will be added to `beforeSend` directly and this callback "
+                   "will be removed. Use this only to adopt hints ahead of the next major version.")
+        line = next(i for i, text in enumerate((ROOT / "PodHaven/AppLauncher.swift").read_text().splitlines(), 1)
+                    if "options.beforeSendWithHint =" in text)
+        with tempfile.TemporaryDirectory() as folder:
+            link = Path(folder) / "checkout"
+            link.symlink_to(ROOT, target_is_directory=True)
+            source = link / "PodHaven/AppLauncher.swift"
+            warning = {"issueType": "DeprecatedDeclaration", "message": message,
+                       "sourceURL": source.as_uri() + f"#StartingLineNumber={line - 1}"}
+            build = {**self.build, "warningCount": 1, "warnings": [warning]}
+            log = f"{source}:{line}:5: warning: {message} [#DeprecatedDeclaration]"
+            self.assertEqual(results.failures(self.summary, build, {"stdout": "Finished"}, log), [])
+            copy = Path(folder) / "copy"
+            (copy / "PodHaven").mkdir(parents=True)
+            (copy / "PodHaven/AppLauncher.swift").write_text(source.read_text())
+            copied = {**warning, "sourceURL": warning["sourceURL"].replace(link.as_uri(), copy.as_uri())}
+            for changed_build, changed_log in (({**build, "warnings": [copied]}, log),
+                                               (build, log.replace(str(link), str(copy)))):
+                with self.subTest(changed_build=changed_build, changed_log=changed_log):
+                    self.assertTrue(results.failures(self.summary, changed_build, {"stdout": "Finished"},
+                                                     changed_log))
+
     def test_missing_parameter_results_fail_even_if_method_says_passed(self):
         tree = {"nodeIdentifier": "SilenceSchedulerTests/foregroundTaskPriority(priority:)",
                 "result": "Passed", "children": [
