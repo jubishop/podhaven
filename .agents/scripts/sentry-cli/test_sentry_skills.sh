@@ -23,7 +23,8 @@ TMP="$(mktemp -d /tmp/podhaven_sentry_test.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== fetch_issue_bundle ==="
-LATEST_ISSUE="$(sentry_cmd issue list "$SENTRY_TARGET" --period 30d --limit 1 --sort date --fresh --json |
+LATEST_ISSUE="$(sentry_cmd issue list "$SENTRY_TARGET" --period 30d --limit 1 --sort date \
+  --query '!has:diagnostic-run' --fresh --json |
   python3 -c 'import json, sys; print(json.load(sys.stdin)["data"][0]["shortId"])')"
 bash "${SENTRY_CLI}/fetch_issue_bundle.sh" "$LATEST_ISSUE" --out "$TMP/issue" --events 2
 test -f "$TMP/issue/issue.json"

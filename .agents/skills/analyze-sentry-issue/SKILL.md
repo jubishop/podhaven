@@ -90,6 +90,12 @@ with `.agents/scripts/sentry-cli/fetch_issue_bundle.sh`. Pass an event query
 only when the user scoped the investigation; if it matches nothing, adjust the
 scope or report the absence.
 
+Events tagged `diagnostic-run` come from the controlled smoke probes, not the
+field, so they are never evidence of field failures, demand, or impact. The
+helper leaves them out of its events, counts, first and last seen, and tag
+distributions, and says how many it left out; Sentry's own totals and pages
+include them.
+
 Inspect enough events to explain meaningful variation across time, release,
 environment, device, or other dominant clusters. Prefer in-app stack frames,
 then the breadcrumbs just before the error. Record the relevant exception

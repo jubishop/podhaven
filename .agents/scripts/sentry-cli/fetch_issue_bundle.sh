@@ -1,9 +1,11 @@
 #!/bin/bash
-# Fetch issue metadata, representative events, and tag distribution via `sentry` CLI.
+# Fetch issue metadata, representative events, counts, and tag distribution via
+# `sentry` CLI. Events tagged diagnostic-run come from the controlled smoke
+# probes, not the field; they are left out and counted unless --include-probes.
 #
 # Usage:
 #   fetch_issue_bundle.sh <issue-ref> --out DIR [--events N] [--event-query QUERY]
-#                         [--spans DEPTH]
+#                         [--spans DEPTH] [--include-probes]
 #
 # Examples:
 #   fetch_issue_bundle.sh PODHAVEN-3W --out /tmp/podhaven-issue/issue
@@ -21,6 +23,7 @@ OUT=""
 EVENTS=3
 EVENT_QUERY=""
 SPANS=""
+INCLUDE_PROBES=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -40,8 +43,12 @@ while [[ $# -gt 0 ]]; do
       SPANS="$2"
       shift 2
       ;;
+    --include-probes)
+      INCLUDE_PROBES=true
+      shift
+      ;;
     -h | --help)
-      sed -n '1,12p' "$0"
+      sed -n '1,14p' "$0"
       exit 0
       ;;
     *)
@@ -57,7 +64,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$ISSUE_REF" || -z "$OUT" ]]; then
-  echo "Usage: fetch_issue_bundle.sh <issue-ref> --out DIR [--events N] [--event-query QUERY] [--spans DEPTH]" >&2
+  echo "Usage: fetch_issue_bundle.sh <issue-ref> --out DIR [--events N] [--event-query QUERY] [--spans DEPTH] [--include-probes]" >&2
   exit 1
 fi
 
@@ -123,6 +130,34 @@ if [[ -z "$FIRST_SEEN" ]]; then
   exit 1
 fi
 
+# explore_evidence <name> <query> <explore option>...
+# Saves an errors-dataset query over the issue's lifetime as <name>.json in the
+# shape the README gives it, or warns that it is unavailable.
+explore_evidence() {
+  local name="$1" query="$2" response
+  shift 2
+  response="$(mktemp)" || return
+  if sentry_cmd explore "$SENTRY_TARGET" --dataset errors --query "$query" \
+    --period ">=${FIRST_SEEN}" --fresh --json "$@" >"$response" &&
+    python3 "${SCRIPT_DIR}/explore_payload.py" "$name" <"$response" >"${OUT}/${name}.json"; then
+    rm -f "$response"
+    return
+  fi
+  rm -f "$response" "${OUT}/${name}.json"
+  echo "Warning: ${name} unavailable; no file was saved." >&2
+  return 1
+}
+
+PROBE_FILTER='!has:diagnostic-run'
+COUNT_FIELDS=(--field 'count()' --field 'count_unique(user)' --field 'min(timestamp)' --field 'max(timestamp)')
+SCOPE_QUERY="issue.id:${NUMERIC_ID}"
+if [[ "$INCLUDE_PROBES" == false ]]; then
+  SCOPE_QUERY+=" ${PROBE_FILTER}"
+  EVENT_QUERY="${PROBE_FILTER}${EVENT_QUERY:+ ${EVENT_QUERY}}"
+  explore_evidence probe_counts "issue.id:${NUMERIC_ID} has:diagnostic-run" "${COUNT_FIELDS[@]}" || true
+fi
+explore_evidence counts "$SCOPE_QUERY" "${COUNT_FIELDS[@]}" || true
+
 EVENT_ARGS=(issue events "$ISSUE_ID" --full --fresh --json --limit "$EVENTS" --period ">=${FIRST_SEEN}")
 if [[ -n "$EVENT_QUERY" ]]; then
   EVENT_ARGS+=(--query "$EVENT_QUERY")
@@ -139,7 +174,15 @@ out = Path(sys.argv[1])
 payload = json.loads((out / "events.json").read_text())
 events = payload.get("data", [])
 if not events:
-    print("Error: No representative events matched the issue and requested filters.", file=sys.stderr)
+    message = "Error: No representative events matched the issue and requested filters."
+    try:
+        probes = json.loads((out / "probe_counts.json").read_text())["events"]
+    except (OSError, json.JSONDecodeError, KeyError):
+        probes = 0
+    if probes:
+        message += (f" It left out the issue's {probes} probe event(s) tagged diagnostic-run;"
+                    " pass --include-probes to inspect them.")
+    print(message, file=sys.stderr)
     raise SystemExit(1)
 for event in events:
     event_id = str(event.get("id") or "")
@@ -152,23 +195,47 @@ PY
 
 TAG_KEYS=(environment release device os user)
 for key in "${TAG_KEYS[@]}"; do
-  if ! sentry_api_json "organizations/${ISSUE_ORG}/issues/${NUMERIC_ID}/tags/${key}/values/" \
-    tags "${OUT}/tags_${key}.json"; then
-    echo "Warning: ${key} tag distribution unavailable; no tag file was saved." >&2
-  fi
+  explore_evidence "tags_${key}" "$SCOPE_QUERY" --field "$key" --field 'count()' \
+    --sort='-count()' --limit 100 || true
 done
 
-python3 - "$OUT" <<'PY'
+python3 - "$OUT" "$INCLUDE_PROBES" <<'PY'
 import json
 import sys
 
-out = sys.argv[1]
-issue = json.load(open(f"{out}/issue.json"))
-events = json.load(open(f"{out}/events.json")).get("data", [])
+out, include_probes = sys.argv[1], sys.argv[2] == "true"
+
+
+def load(name):
+    try:
+        return json.load(open(f"{out}/{name}.json"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+issue = load("issue")
+events = load("events").get("data", [])
+counts = load("counts")
+probes = load("probe_counts")
+totals = f"{issue.get('count')} events and {issue.get('userCount')} users"
+label = "Events, probes included" if include_probes else "Field events"
 print(f"Issue {issue.get('shortId')} — {issue.get('title')}")
 print(f"  Status: {issue.get('status')}  Level: {issue.get('level')}")
-print(f"  Events: {issue.get('count')}  Users: {issue.get('userCount')}")
-print(f"  First seen: {issue.get('firstSeen')}  Last seen: {issue.get('lastSeen')}")
+if counts is None:
+    note = "" if include_probes else ", which may include probe events"
+    print(f"  {label}: unavailable; Sentry's totals are {totals}{note}")
+    print(f"  Sentry's first seen: {issue.get('firstSeen')}  Last seen: {issue.get('lastSeen')}")
+else:
+    print(f"  {label}: {counts['events']}  Users: {counts['users']}")
+    print(f"  First seen: {counts['firstSeen'] or 'none'}  Last seen: {counts['lastSeen'] or 'none'}")
+if not include_probes:
+    if probes is None:
+        print("  Probe events left out: unavailable")
+    elif probes["events"]:
+        print(f"  Probe events left out: {probes['events']} tagged diagnostic-run;"
+              f" Sentry's totals of {totals} include them")
+    else:
+        print("  Probe events left out: 0")
 print(f"  Output: {out}")
 print()
 print("Representative events:")
@@ -181,12 +248,10 @@ for event in events:
         f"{top.get('type') or event.get('title')}: {(top.get('value') or '')[:80]}"
     )
 print()
-print("Tag distribution:")
+print(f"Tag distribution ({label.lower()}):")
 for key in ("environment", "release", "device", "os", "user"):
-    path = f"{out}/tags_{key}.json"
-    try:
-        values = json.load(open(path))
-    except (OSError, json.JSONDecodeError):
+    values = load(f"tags_{key}")
+    if values is None:
         print(f"  {key}: unavailable")
         continue
     if not values:

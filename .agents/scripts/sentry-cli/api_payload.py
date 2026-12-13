@@ -26,10 +26,7 @@ def payload(response, kind):
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise ValueError(f"expected a list of objects for {kind}")
     for row in rows:
-        if kind == "tags":
-            if not isinstance(row.get("value"), str) or type(row.get("count")) is not int:
-                raise ValueError("expected tag value (string) and count (integer)")
-        elif kind == "attachments":
+        if kind == "attachments":
             if (not isinstance(row.get("id"), (str, int)) or isinstance(row["id"], bool)
                     or not str(row["id"]) or not isinstance(row.get("name"), str)):
                 raise ValueError("expected attachment id and name")

@@ -35,6 +35,41 @@ args = sys.argv[1:]
 with open(os.environ["FAKE_SENTRY_CALL_LOG"], "a") as stream:
     stream.write(json.dumps(args) + "\\n")
 
+
+def option(name):
+    return args[args.index(name) + 1] if name in args else ""
+
+
+def fake_events():
+    if "FAKE_SENTRY_EVENTS" in os.environ:
+        return json.loads(os.environ["FAKE_SENTRY_EVENTS"])
+    event = {"id": os.environ.get("FAKE_SENTRY_EVENT_ID", "event-1"),
+             "timestamp": "2025-01-03T03:04:05Z", "tags": {}}
+    if os.environ.get("FAKE_SENTRY_FEEDBACK_DETAILS") == "1":
+        event["tags"] = {"release": "example-release", "environment": "testFlight",
+                         "git-commit-hash": "abc123", "log-session-id": "session-1",
+                         "device": "iPhone18,1", "os": "iOS 27.0.1"}
+        event["user"] = "user-1"
+    return [event]
+
+
+def matches(event, query):
+    for term in query.split():
+        negated = term.startswith("!")
+        key, _, value = term.lstrip("!").partition(":")
+        if key == "issue.id":
+            continue
+        found = value in event["tags"] if key == "has" else event["tags"].get(key) == value
+        if found == negated:
+            return False
+    return True
+
+
+def tag_value(event, key):
+    if key == "user":
+        return "id:" + event["user"] if event.get("user") else None
+    return event["tags"].get(key)
+
 if args[:2] == ["auth", "status"]:
     raise SystemExit(int(os.environ.get("FAKE_SENTRY_AUTH_EXIT", "0")))
 
@@ -63,18 +98,42 @@ if args[:2] == ["issue", "events"]:
         print('{"data": []}')
     else:
         print(json.dumps({"data": [{
-            "id": os.environ.get("FAKE_SENTRY_EVENT_ID", "event-1"),
-            "dateCreated": "2025-01-03T03:04:05Z",
+            "id": event["id"],
+            "dateCreated": event["timestamp"],
             "title": "Example failure",
             "entries": [{"type": "exception", "data": {"values": [{"type": "ExampleError", "value": "failed"}]}}],
-            "tags": [],
-            **({"tags": [{"key": key, "value": value} for key, value in (
-                    ("release", "example-release"), ("environment", "testFlight"),
-                    ("git-commit-hash", "abc123"), ("log-session-id", "session-1"),
-                    ("device", "iPhone18,1"), ("os", "iOS 27.0.1"))],
-                "user": {"id": "user-1"}}
-               if os.environ.get("FAKE_SENTRY_FEEDBACK_DETAILS") == "1" else {}),
-        }]}))
+            "tags": [{"key": key, "value": value} for key, value in event["tags"].items()],
+            **({"user": {"id": event["user"]}} if event.get("user") else {}),
+        } for event in fake_events() if matches(event, option("--query"))]}))
+    raise SystemExit(0)
+
+if args and args[0] == "explore" and option("--query").startswith("issue.id:"):
+    fields = [args[index + 1] for index, arg in enumerate(args) if arg == "--field"]
+    if os.environ.get("FAKE_SENTRY_EXPLORE_MATCH") in fields:
+        mode = os.environ.get("FAKE_SENTRY_EXPLORE_MODE")
+        if mode == "exit":
+            print("synthetic CLI failure", file=sys.stderr)
+            raise SystemExit(1)
+        print({"json": "not json", "type": json.dumps({"data": "unexpected"}),
+               "row": json.dumps({"data": [{field: "unexpected" for field in fields}]}),
+               "column": json.dumps({"data": [{"count()": 1}]}),
+               "empty": json.dumps({"data": []})}[mode])
+        raise SystemExit(0)
+    columns = [field for field in fields if "(" not in field]
+    groups = {}
+    for event in fake_events():
+        if matches(event, option("--query")):
+            groups.setdefault(tuple(tag_value(event, column) for column in columns), []).append(event)
+    if not columns:
+        groups = {(): groups.get((), [])}
+    rows = []
+    for key, members in groups.items():
+        times = sorted(member["timestamp"] for member in members) or ["1970-01-01T00:00:00+00:00"]
+        aggregates = {"count()": len(members), "min(timestamp)": times[0], "max(timestamp)": times[-1],
+                      "count_unique(user)": len({member["user"] for member in members if member.get("user")})}
+        rows.append({**dict(zip(columns, key)),
+                     **{field: aggregates[field] for field in fields if field not in columns}})
+    print(json.dumps({"data": sorted(rows, key=lambda row: -row.get("count()", 0)), "hasMore": False}))
     raise SystemExit(0)
 
 if args and args[0] == "api":
@@ -92,8 +151,6 @@ if args and args[0] == "api":
             {"id": "attachment-1", "name": "log.ndjson", "size": 4},
             {"id": "attachment-2", "name": "../../escape.txt", "size": 6},
         ]
-    elif "/tags/" in endpoint:
-        body = [{"value": "example", "count": 3}]
     elif "/events/?" in endpoint:
         body = [{"id": os.environ.get("FAKE_SENTRY_EVENT_ID", "event-1"),
                  "tags": [{"key": "release", "value": "example-release"}],
@@ -213,29 +270,127 @@ raise SystemExit(2)
         )
         return path
 
-    def test_issue_fetch_uses_recorded_lifetime_and_writes_an_event(self) -> None:
-        output = self.root / "issue-output"
+    FIELD_EVENT = {
+        "id": "field-1", "timestamp": "2025-01-02T03:04:05+00:00", "user": "user-1",
+        "tags": {"environment": "testFlight", "release": "example@1.7.1+596",
+                 "device": "iPhone17,1", "os": "iOS 27.2.1"},
+    }
+    PROBE_EVENT = {
+        "id": "probe-1", "timestamp": "2025-01-03T03:04:05+00:00", "user": "probe-user",
+        "tags": {"environment": "diagnostics-issue-715", "release": "example.sirismoke@1.8+1",
+                 "device": "arm64", "os": "macOS 27.0", "diagnostic-run": "run-1"},
+    }
 
+    def fetch_issue(
+        self, *arguments: str, events: list[dict] | None = None
+    ) -> tuple[subprocess.CompletedProcess[str], Path]:
+        output = self.root / "issue-output"
         result = self.run_script(
-            "fetch_issue_bundle.sh",
-            "PODHAVEN-ABC",
-            "--out",
-            str(output),
-            "--events",
-            "2",
-        )
+            "fetch_issue_bundle.sh", "PODHAVEN-ABC", "--out", str(output), *arguments,
+            extra_environment={"FAKE_SENTRY_EVENTS": json.dumps(
+                [self.FIELD_EVENT, self.PROBE_EVENT] if events is None else events)})
+        return result, output
+
+    def test_issue_fetch_uses_recorded_lifetime_and_writes_an_event(self) -> None:
+        result, output = self.fetch_issue("--events", "2", events=[self.FIELD_EVENT])
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((output / "event_event-1.json").is_file())
-        self.assertIn("environment: example (3)", result.stdout)
+        self.assertTrue((output / "event_field-1.json").is_file())
         self.assertIn("ExampleError: failed", result.stdout)
-        self.assertEqual(json.loads((output / "tags_environment.json").read_text()),
-                         [{"value": "example", "count": 3}])
-        event_call = next(
-            call for call in self.calls() if call[:2] == ["issue", "events"]
-        )
-        period_index = event_call.index("--period")
-        self.assertEqual(event_call[period_index + 1], ">=2025-01-02T03:04:05Z")
+        self.assertIn("  Probe events left out: 0\n", result.stdout)
+        sentry_calls = [call for call in self.calls()
+                        if call[:2] == ["issue", "events"] or call[:1] == ["explore"]]
+        self.assertGreater(len(sentry_calls), 1)
+        for call in sentry_calls:
+            self.assertEqual(call[call.index("--period") + 1], ">=2025-01-02T03:04:05Z")
+
+    def test_issue_fetch_leaves_probe_events_out_of_its_evidence(self) -> None:
+        result, output = self.fetch_issue()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(path.name for path in output.glob("event_*.json")),
+                         ["event_field-1.json"])
+        for key, value in (("environment", "testFlight"), ("release", "example@1.7.1+596"),
+                           ("device", "iPhone17,1"), ("os", "iOS 27.2.1"), ("user", "id:user-1")):
+            self.assertEqual(json.loads((output / f"tags_{key}.json").read_text()),
+                             [{"value": value, "count": 1}])
+            self.assertIn(f"{key}: {value} (1)", result.stdout)
+        self.assertEqual(json.loads((output / "counts.json").read_text()),
+                         {"events": 1, "users": 1, "firstSeen": "2025-01-02T03:04:05+00:00",
+                          "lastSeen": "2025-01-02T03:04:05+00:00"})
+        self.assertEqual(json.loads((output / "probe_counts.json").read_text())["events"], 1)
+        self.assertIn("  Field events: 1  Users: 1\n", result.stdout)
+        self.assertIn("  First seen: 2025-01-02T03:04:05+00:00  Last seen: 2025-01-02T03:04:05+00:00\n",
+                      result.stdout)
+        self.assertIn("  Probe events left out: 1 tagged diagnostic-run", result.stdout)
+        for probe_value in ("probe-1", "probe-user", "diagnostics-issue-715", "sirismoke",
+                            "arm64", "macOS", "2025-01-03"):
+            self.assertNotIn(probe_value, result.stdout)
+
+    def test_issue_fetch_combines_the_probe_filter_with_an_event_query(self) -> None:
+        result, output = self.fetch_issue(
+            "--event-query", "environment:testFlight",
+            events=[self.FIELD_EVENT, self.PROBE_EVENT,
+                    {**self.PROBE_EVENT, "id": "probe-2", "tags": {**self.PROBE_EVENT["tags"],
+                                                                  "environment": "testFlight"}}])
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(path.name for path in output.glob("event_*.json")),
+                         ["event_field-1.json"])
+        event_call = next(call for call in self.calls() if call[:2] == ["issue", "events"])
+        self.assertEqual(event_call[event_call.index("--query") + 1],
+                         "!has:diagnostic-run environment:testFlight")
+        self.assertIn("  Probe events left out: 2 tagged diagnostic-run", result.stdout)
+
+    def test_issue_fetch_includes_probe_events_on_request(self) -> None:
+        result, output = self.fetch_issue("--include-probes")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(path.name for path in output.glob("event_*.json")),
+                         ["event_field-1.json", "event_probe-1.json"])
+        self.assertEqual(json.loads((output / "counts.json").read_text())["events"], 2)
+        self.assertEqual(len(json.loads((output / "tags_environment.json").read_text())), 2)
+        self.assertFalse((output / "probe_counts.json").exists())
+        self.assertIn("  Events, probes included: 2  Users: 2\n", result.stdout)
+        self.assertNotIn("left out", result.stdout)
+
+    def test_issue_fetch_names_the_probe_events_it_left_out_when_none_remain(self) -> None:
+        result, _ = self.fetch_issue(events=[self.PROBE_EVENT])
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No representative events", result.stderr)
+        self.assertIn("left out the issue's 1 probe event(s) tagged diagnostic-run", result.stderr)
+        self.assertIn("--include-probes", result.stderr)
+
+    def test_issue_fetch_marks_failed_field_evidence_unavailable(self) -> None:
+        for field, filename, line in (
+            ("environment", "tags_environment.json", "  environment: unavailable\n"),
+            ("count_unique(user)", "counts.json", "  Field events: unavailable"),
+        ):
+            for mode in ("exit", "json", "type", "row", "column"):
+                with self.subTest(field=field, mode=mode):
+                    output = self.root / f"field-{filename}-{mode}"
+                    result = self.run_script(
+                        "fetch_issue_bundle.sh", "123", "--out", str(output),
+                        extra_environment={"FAKE_SENTRY_EXPLORE_MATCH": field,
+                                           "FAKE_SENTRY_EXPLORE_MODE": mode})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("unavailable", result.stderr)
+                    self.assertIn(line, result.stdout)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertFalse((output / filename).exists())
+
+    def test_issue_fetch_saves_empty_field_evidence_as_empty(self) -> None:
+        output = self.root / "issue-output"
+        result = self.run_script(
+            "fetch_issue_bundle.sh", "123", "--out", str(output),
+            extra_environment={"FAKE_SENTRY_EXPLORE_MATCH": "environment",
+                               "FAKE_SENTRY_EXPLORE_MODE": "empty"})
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads((output / "tags_environment.json").read_text()), [])
+        self.assertIn("  environment: none\n", result.stdout)
+        self.assertNotIn("unavailable", result.stdout + result.stderr)
 
     def test_issue_fetch_rejects_an_empty_event_result(self) -> None:
         result = self.run_script(
@@ -471,7 +626,6 @@ raise SystemExit(2)
 
     def test_optional_evidence_failure_is_unavailable_not_empty(self) -> None:
         for target, script, filename in (
-            ("tags/environment", "fetch_issue_bundle.sh", "tags_environment.json"),
             ("activities", "fetch_feedback_bundle.sh", "activities.json"),
             ("notes", "fetch_feedback_bundle.sh", "notes.json"),
         ):
@@ -490,7 +644,6 @@ raise SystemExit(2)
 
     def test_empty_api_lists_are_successful_evidence(self) -> None:
         for script, target, filename, expected in (
-            ("fetch_issue_bundle.sh", "tags/environment", "tags_environment.json", []),
             ("fetch_feedback_bundle.sh", "activities", "activities.json", {"activity": []}),
             ("fetch_feedback_bundle.sh", "notes", "notes.json", []),
             ("fetch_feedback_bundle.sh", "attachments", "attachments.json", []),

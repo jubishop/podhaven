@@ -852,7 +852,9 @@ The controlled `bin/integration` probes behind the `bin/sentry-*-smoke`
 commands report to the production Sentry project, so the smokes can verify
 delivery end to end. Each probe tags its events `diagnostic-run`.
 `bin/check-sentry-issues` and `bin/snissue` skip issues whose only events carry
-that tag; an issue with any untagged event still gets intake. A probe event
+that tag; an issue with any untagged event still gets intake, and
+`.agents/scripts/sentry-cli/fetch_issue_bundle.sh` leaves the tagged events out
+of the evidence it gathers for triage. A probe event
 still joins any issue that shares its fingerprint and can regress it once
 resolved: Sentry compares release versions without the bundle ID, so a probe
 built from a newer marketing version sorts after the resolution's release.
