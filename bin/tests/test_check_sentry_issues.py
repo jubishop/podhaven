@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -18,10 +19,15 @@ FINDINGS = "<!-- analyze-sentry-issue-findings:start -->\n<!-- analyze-sentry-is
 BY_BOT = {"user": {"login": "github-actions[bot]", "type": "Bot"}}
 BY_OWNER = {"user": {"login": "JubiShop", "type": "User"}}
 BY_STRANGER = {"user": {"login": "stranger", "type": "User"}}
+FIX_COMMIT = "5cdeee294cde1fafbd534458ea9ac50f36d0b56b"
 
 
 def sentry_issue(identifier, short_id):
     return {"id": identifier, "shortId": short_id, "permalink": f"{PERMALINK}{identifier}/"}
+
+
+def sentry_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 class CheckSentryIssuesTests(unittest.TestCase):
@@ -47,13 +53,36 @@ class CheckSentryIssuesTests(unittest.TestCase):
     def write(self, name, value):
         (self.directory / name).write_text(json.dumps(value))
 
-    def writes(self):
-        path = self.directory / "writes.json"
+    def read(self, name):
+        return json.loads((self.directory / name).read_text())
+
+    def writes(self, log="writes.json"):
+        path = self.directory / log
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def sentry_writes(self):
+        return self.writes("sentry-writes.json")
+
+    def report_event(self, identifier, short_id, covered):
+        # Like Sentry, a resolved issue keeps an event from a build its resolution covers
+        # without a status change, and regresses on one from a newer build.
+        status = self.directory / f"status-{identifier}.json"
+        resolved = status.exists() and self.read(status.name)["status"] == "resolved"
+        if resolved and covered:
+            return
+        if resolved:
+            self.write(status.name, {"status": "unresolved", "statusDetails": {}})
+            regression = {"type": "set_regression", "dateCreated": sentry_now()}
+            self.write(f"activity-{identifier}.json", [regression, *self.read(f"activity-{identifier}.json")])
+            listed = self.read("sentry.json")
+            listed["data"].append(sentry_issue(identifier, short_id))
+            self.write("sentry.json", listed)
+        self.write(f"events-{identifier}.json", {"data": [{"id": "0123abcd"}], "hasMore": False})
 
     def stub(self, command):
         path = self.bin / command
         path.write_text(f"#!{sys.executable}\n" + '''
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -87,6 +116,37 @@ if command == "sentry":
         record("events", log="sentry-reads.json", issue=identifier, query=option("--query"),
                period=option("--period"))
         print((directory / f"events-{identifier}.json").read_text())
+    elif arguments[:2] == ["issue", "view"]:
+        identifier = arguments[2].rsplit("/", 1)[1]
+        path = directory / f"status-{identifier}.json"
+        state = json.loads(path.read_text()) if path.exists() else {"status": "unresolved", "statusDetails": {}}
+        print(json.dumps({"id": identifier, **state}))
+    elif arguments[:2] == ["issue", "resolve"]:
+        identifier = arguments[2].rsplit("/", 1)[1]
+        resolution = option("--in") if "--in" in arguments else None
+        record("resolve", log="sentry-writes.json", issue=identifier, resolution=resolution)
+        if (directory / f"resolve-fails-{identifier}").exists():
+            raise SystemExit("Error: Sentry request failed.")
+        # Like Sentry, record the resolution's activity and drop the issue from the unresolved list.
+        if resolution is None:
+            details, activity = {}, {"type": "set_resolved", "data": {}}
+        elif resolution.startswith("@commit:jubishop/podhaven@"):
+            commit = resolution.rsplit("@", 1)[1]
+            details = {"inCommit": {"id": commit}}
+            activity = {"type": "set_resolved_in_commit", "data": {"commit": {"id": commit}}}
+        elif resolution == "@next":
+            details, activity = {"inNextRelease": True}, {"type": "set_resolved_in_release", "data": {"version": ""}}
+        else:
+            details = {"inRelease": resolution}
+            activity = {"type": "set_resolved_in_release", "data": {"version": resolution}}
+        (directory / f"status-{identifier}.json").write_text(
+            json.dumps({"status": "resolved", "statusDetails": details}))
+        activity["dateCreated"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        path = directory / f"activity-{identifier}.json"
+        path.write_text(json.dumps([activity, *json.loads(path.read_text())]))
+        listed = json.loads((directory / "sentry.json").read_text())
+        listed["data"] = [item for item in listed["data"] if item["id"] != identifier]
+        (directory / "sentry.json").write_text(json.dumps(listed))
     else:
         (directory / "sentry.args").write_text(json.dumps(arguments))
         print((directory / "sentry.json").read_text())
@@ -239,7 +299,7 @@ else:
         regression = [
             {"type": "set_regression", "dateCreated": "2026-12-20T09:00:00Z"},
             {"type": "note", "dateCreated": "2026-12-14T09:00:00Z"},
-            {"type": "set_resolved_in_commit", "dateCreated": resolved},
+            {"type": "set_resolved_in_commit", "dateCreated": resolved, "data": {"commit": {"id": FIX_COMMIT}}},
             {"type": "first_seen", "dateCreated": "2026-12-13T02:53:22Z"},
         ]
         self.write("activity-7060.json", regression)
@@ -264,12 +324,117 @@ else:
                       result.stdout)
         self.assertIn(f"Skipped probe-only regression: PODHAVEN-G4 since its resolution at {resolved}",
                       result.stdout)
-        self.assertIn("skipped 2 probe-only regression(s)", result.stdout)
-        reads = [json.loads(line) for line in (self.directory / "sentry-reads.json").read_text().splitlines()]
+        self.assertIn("skipped 2 probe-only regression(s), restored 2 resolution(s)", result.stdout)
+        self.assertEqual(self.sentry_writes(), [
+            {"kind": "resolve", "issue": issue, "resolution": f"@commit:jubishop/podhaven@{FIX_COMMIT}"}
+            for issue in ("7060", "7063")
+        ])
+        reads = self.writes("sentry-reads.json")
         self.assertEqual([read for read in reads if read["kind"] == "events"], [
             {"kind": "events", "issue": issue, "query": "!has:diagnostic-run", "period": f">={resolved}"}
             for issue in ("7060", "7061", "7063")
         ])
+
+    def test_restored_resolution_absorbs_covered_builds_and_regresses_on_newer_ones(self):
+        resolved = "2026-12-13T17:50:30.873937Z"
+        self.write("sentry.json", {"data": [sentry_issue("7070", "PODHAVEN-H1")], "hasMore": False})
+        self.write("issues.json", [[
+            {"number": 120, "state": "closed", **BY_BOT, "labels": [{"name": "sentry-issue"}],
+             "body": "<!-- sentry-issue:7070 -->\n" + FINDINGS},
+        ]])
+        self.write("activity-7070.json", [
+            {"type": "set_regression", "dateCreated": "2026-12-20T09:00:00Z"},
+            {"type": "set_resolved_in_commit", "dateCreated": resolved, "data": {"commit": {"id": FIX_COMMIT}}},
+        ])
+        self.write("events-7070.json", {"data": [], "hasMore": False})
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.sentry_writes(), [
+            {"kind": "resolve", "issue": "7070", "resolution": f"@commit:jubishop/podhaven@{FIX_COMMIT}"},
+        ])
+        self.assertIn(f"Sentry issue 7070 is resolved in commit {FIX_COMMIT}.", result.stdout)
+        self.assertEqual(self.writes(), [])
+
+        self.report_event("7070", "PODHAVEN-H1", covered=True)
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.writes(), [])
+        self.assertIn("Found 0 unresolved Sentry issue(s)", result.stdout)
+
+        self.report_event("7070", "PODHAVEN-H1", covered=False)
+        restored = self.read("activity-7070.json")[1]["dateCreated"]
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([write["title"] for write in self.writes() if write["kind"] == "create"],
+                         ["Triage recurrence of Sentry issue PODHAVEN-H1"])
+        self.assertEqual(self.writes("sentry-reads.json")[-1],
+                         {"kind": "events", "issue": "7070", "query": "!has:diagnostic-run", "period": f">={restored}"})
+        self.assertEqual(len(self.sentry_writes()), 1)
+
+    def test_restores_each_kind_of_reversed_resolution(self):
+        release = "com.artisanalsoftware.PodHaven@1.8+597"
+        for resolution, restored, message in (
+            ({"type": "set_resolved_in_release", "data": {"version": release}}, release,
+             f"is resolved in release {release}."),
+            ({"type": "set_resolved_in_release", "data": {"version": ""}}, "@next", "is resolved in the next release."),
+            ({"type": "set_resolved", "data": {}}, None, "is resolved."),
+            ({"type": "set_resolved_by_age", "data": {}}, None, "is resolved."),
+        ):
+            with self.subTest(resolution=resolution):
+                for log in ("writes.json", "sentry-writes.json", "status-7071.json"):
+                    (self.directory / log).unlink(missing_ok=True)
+                self.write("sentry.json", {"data": [sentry_issue("7071", "PODHAVEN-H2")], "hasMore": False})
+                self.write("issues.json", [[]])
+                self.write("activity-7071.json", [
+                    {"type": "set_regression", "dateCreated": "2026-12-20T09:00:00Z"},
+                    {**resolution, "dateCreated": "2026-12-13T17:50:30Z"},
+                ])
+                self.write("events-7071.json", {"data": [], "hasMore": False})
+
+                result = self.run_check()
+
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.sentry_writes(), [{"kind": "resolve", "issue": "7071", "resolution": restored}])
+                self.assertIn(f"Sentry issue 7071 {message}", result.stdout)
+                self.assertEqual(self.writes(), [])
+
+    def test_unrestored_resolutions_fail_the_run_after_every_issue_is_checked(self):
+        self.write("sentry.json", {"data": [
+            sentry_issue("7072", "PODHAVEN-H3"),
+            sentry_issue("7073", "PODHAVEN-H4"),
+            sentry_issue("7074", "PODHAVEN-H5"),
+        ], "hasMore": False})
+        self.write("issues.json", [[]])
+        self.write("activity-7072.json", [
+            {"type": "set_regression", "dateCreated": "2026-12-20T09:00:00Z"},
+            {"type": "set_resolved_in_pull_request", "dateCreated": "2026-12-13T17:50:30Z", "data": {}},
+        ])
+        self.write("activity-7073.json", [
+            {"type": "set_regression", "dateCreated": "2026-12-20T09:00:00Z"},
+            {"type": "set_resolved_in_commit", "dateCreated": "2026-12-13T17:50:30Z",
+             "data": {"commit": {"id": FIX_COMMIT}}},
+        ])
+        (self.directory / "resolve-fails-7073").touch()
+        for identifier in ("7072", "7073"):
+            self.write(f"events-{identifier}.json", {"data": [], "hasMore": False})
+
+        result = self.run_check()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual([write["title"] for write in self.writes() if write["kind"] == "create"],
+                         ["Triage Sentry issue PODHAVEN-H5"])
+        self.assertEqual(self.sentry_writes(), [
+            {"kind": "resolve", "issue": "7073", "resolution": f"@commit:jubishop/podhaven@{FIX_COMMIT}"},
+            {"kind": "resolve", "issue": "7073", "resolution": "@next"},
+        ])
+        self.assertIn("cannot restore PODHAVEN-H3's set_resolved_in_pull_request resolution", result.stderr)
+        self.assertIn("could not restore PODHAVEN-H4's resolution", result.stderr)
+        self.assertIn("skipped 2 probe-only regression(s), restored 0 resolution(s)", result.stdout)
+        self.assertIn("2 probe-only regression(s) stay unresolved", result.stderr)
 
     def test_unexpected_event_response_fails_without_writes(self):
         self.write("sentry.json", {"data": [sentry_issue("7064", "PODHAVEN-G5")], "hasMore": False})
@@ -420,15 +585,25 @@ else:
         self.write("sentry.json", {"data": [
             sentry_issue("7007", "PODHAVEN-A7"),
             sentry_issue("7008", "PODHAVEN-A8"),
+            sentry_issue("7065", "PODHAVEN-G6"),
         ], "hasMore": False})
         self.write("issues.json", [[
             {"number": 60, "state": "closed", **BY_BOT, "labels": [], "body": f"{PERMALINK}7008/"},
         ]])
+        self.write("activity-7065.json", [
+            {"type": "set_regression", "dateCreated": "2026-12-20T09:00:00Z"},
+            {"type": "set_resolved_in_commit", "dateCreated": "2026-12-13T17:50:30Z",
+             "data": {"commit": {"id": FIX_COMMIT}}},
+        ])
+        self.write("events-7065.json", {"data": [], "hasMore": False})
 
         result = self.run_check(DRY_RUN="true")
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.writes(), [])
+        self.assertEqual(self.sentry_writes(), [])
+        self.assertIn(f"Would restore PODHAVEN-G6's resolution: close_sentry_issue.sh 7065 --commit {FIX_COMMIT}\n",
+                      result.stdout)
         self.assertIn("Would create issue: Triage Sentry issue PODHAVEN-A7 with labels sentry-issue, p2\n",
                       result.stdout)
         self.assertIn("Would create issue: Triage recurrence of Sentry issue PODHAVEN-A8 (after #60)"

@@ -13,6 +13,7 @@ import service_guard
 SCRIPT = Path(__file__).resolve().parents[2] / ".agents/scripts/sentry-cli/close_sentry_issue.sh"
 ISSUE = "artisanal-software/7001"
 COMMIT = "970179c2d7eeeb2eb5d6ba0f82b03dbb4c1106a6"
+RELEASE = "com.artisanalsoftware.PodHaven@1.8+597"
 WRITES = ("resolve", "unresolve", "archive")
 
 
@@ -74,6 +75,10 @@ elif command == ["issue", "resolve"] and args[3] == "--in" and args[4].startswit
             state = {"status": "resolved", "statusDetails": {"inRelease": "1.0+2"}, "activity": activity}
         else:
             state = {"status": "resolved", "statusDetails": {"inCommit": {"id": commit}}}
+elif command == ["issue", "resolve"] and args[3] == "--in":
+    if state["status"] != "resolved":
+        release = "1.0+1" if mode == "other-release" else args[4]
+        state = {"status": "resolved", "statusDetails": {"inRelease": release}}
 else:
     sys.exit(f"Unexpected command: {args}")
 with open(state_path, "w") as stream:
@@ -137,6 +142,24 @@ with open(state_path, "w") as stream:
         self.assertEqual(self.writes(), [["issue", "resolve", ISSUE, "--in", "@next"]])
         self.assertIn("resolved in the next release", result.stdout)
 
+    def test_release_resolves_the_issue_in_that_release(self):
+        result = self.close("7001", "--release", RELEASE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), [["issue", "resolve", ISSUE, "--in", RELEASE]])
+        self.assertEqual(self.final_state()["statusDetails"], {"inRelease": RELEASE})
+        self.assertIn(f"7001 is resolved in release {RELEASE}.", result.stdout)
+
+    def test_release_reopens_an_already_resolved_issue_so_sentry_records_the_release(self):
+        result = self.close("7001", "--release", RELEASE, status="resolved", details={"inRelease": "1.0+1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[1] for call in self.writes()], ["unresolve", "resolve"])
+        self.assertEqual(self.final_state()["statusDetails"], {"inRelease": RELEASE})
+
+    def test_a_resolution_in_another_release_fails(self):
+        result = self.close("7001", "--release", RELEASE, mode="other-release")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("did not record", result.stderr)
+
     def test_archive_ignores_the_issue_until_it_escalates(self):
         result = self.close("7001", "--archive")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -152,7 +175,7 @@ with open(state_path, "w") as stream:
         self.assertIn("7001 is resolved.", result.stdout)
 
     def test_a_closure_sentry_did_not_record_fails(self):
-        for arguments in (("--commit", COMMIT), ("--next",), ("--archive",), ("--resolve",)):
+        for arguments in (("--commit", COMMIT), ("--release", RELEASE), ("--next",), ("--archive",), ("--resolve",)):
             with self.subTest(arguments=arguments):
                 result = self.close("7001", *arguments, mode="ignored-writes")
                 self.assertNotEqual(result.returncode, 0)
@@ -171,7 +194,9 @@ with open(state_path, "w") as stream:
     def test_invalid_arguments_change_nothing(self):
         for arguments in ((), ("7001",), ("PODHAVEN-6J", "--next"), ("7001", "--next", "--archive"),
                           ("7001", "--resolve", "--next"), ("7001", "--commit", COMMIT[:8]), ("7001", "--commit"),
-                          ("7001", "8001", "--next")):
+                          ("7001", "8001", "--next"), ("7001", "--release"), ("7001", "--release", "@next"),
+                          ("7001", "--release", "-x"), ("7001", "--release", "1.0 1"), ("7001", "--release", "a/b"),
+                          ("7001", "--release", RELEASE, "--next")):
             with self.subTest(arguments=arguments):
                 result = self.close(*arguments)
                 self.assertNotEqual(result.returncode, 0)
@@ -180,7 +205,7 @@ with open(state_path, "w") as stream:
     def test_help_names_every_mode(self):
         result = self.close("--help")
         self.assertEqual(result.returncode, 0, result.stderr)
-        for mode in ("--commit", "--next", "--archive", "--resolve"):
+        for mode in ("--commit", "--release", "--next", "--archive", "--resolve"):
             self.assertIn(mode, result.stdout)
         self.assertFalse(self.calls.exists())
 

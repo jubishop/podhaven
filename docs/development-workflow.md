@@ -858,8 +858,14 @@ resolved: Sentry compares release versions without the bundle ID, so a probe
 built from a newer marketing version sorts after the resolution's release.
 `bin/check-sentry-issues` therefore also skips an issue whose newest status
 change is a regression while every event since the resolution it reversed
-carries the tag. A new probe that starts the Sentry SDK must set the tag, and
-a tooling test enforces it. Each probe needs its own `bin/<probe>-smoke`, whose
+carries the tag, and restores that resolution as it was, such as in the same
+commit, with `.agents/scripts/sentry-cli/close_sentry_issue.sh`. Events from
+builds it covered, such as pre-fix builds still in use, then stay absorbed
+instead of opening recurrence intake. With `DRY_RUN=true`, the checker only
+says what it would restore. Restoring needs a Sentry token that may resolve
+issues, and a resolution it can't restore fails the run once every other issue
+is checked. A new probe that starts the Sentry SDK must set the tag, and a
+tooling test enforces it. Each probe needs its own `bin/<probe>-smoke`, whose
 `--build-only` mode `bin/test-all` runs, as
 [current-revision validation](#current-revision-swift-validation) describes.
 

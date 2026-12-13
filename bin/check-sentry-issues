@@ -10,25 +10,30 @@ COMMENT_MARKER="snissue"
 ANALYSIS_SKILL="analyze-sentry-issue"
 TRIAGE_COMMAND="bin/snissue"
 SENTRY_DETAILS="Event details"
+CLOSE_SCRIPT="$(dirname "${BASH_SOURCE[0]}")/../.agents/scripts/sentry-cli/close_sentry_issue.sh"
 CREATED=0
 RECURRED=0
 PROBE_ONLY=0
+RESTORED=0
+UNRESTORED=0
 
 # probe_only_regression <sentry-issue-id>
 # A smoke probe's event joins any issue that shares its fingerprint, so it can
-# regress a resolved issue that holds real events. Prints when Sentry resolved
-# the issue if its newest status change is a regression and every event since
-# that resolution carries the diagnostic-run tag; prints nothing otherwise.
+# regress a resolved issue that holds real events. Prints the activity of the
+# resolution the regression reversed if the issue's newest status change is a
+# regression and every event since that resolution carries the diagnostic-run
+# tag; prints nothing otherwise.
 probe_only_regression() {
-  local id="$1" activity="$WORK_DIR/activity.json" resolved_at events count
+  local id="$1" activity="$WORK_DIR/activity.json" resolution resolved_at events count
 
   sentry_api_json "organizations/$SENTRY_ORG/issues/$id/activities/" activity "$activity" || return
-  resolved_at="$(jq -r '
+  resolution="$(jq -c '
     [.activity[] | select(.type | test("^set_(resolved|unresolved|regression|ignored|escalating)"))]
     | if .[0].type == "set_regression" and (.[1].type // "" | startswith("set_resolved"))
-      then .[1].dateCreated else empty end
+      then .[1] else empty end
   ' "$activity")" || return
-  [[ -n "$resolved_at" ]] || return 0
+  [[ -n "$resolution" ]] || return 0
+  resolved_at="$(jq -r '.dateCreated' <<< "$resolution")" || return
 
   events="$(sentry_cmd issue events "$SENTRY_ORG/$id" --query '!has:diagnostic-run' \
     --period ">=$resolved_at" --limit 1 --fresh --json --fields id)" || return
@@ -37,8 +42,42 @@ probe_only_regression() {
     return 1
   }
   if [[ "$count" == 0 ]]; then
-    echo "$resolved_at"
+    echo "$resolution"
   fi
+}
+
+# restore_resolution <sentry-issue-id> <short-id> <resolution-activity>
+# Resolves a probe-regressed issue again as the reversed resolution did, so
+# Sentry's release rules again absorb events from the builds it covered.
+restore_resolution() {
+  local id="$1" short_id="$2" resolution="$3" type mode value arguments
+
+  type="$(jq -r '.type' <<< "$resolution")" || return
+  mode="$(jq -r '
+    if .type == "set_resolved_in_commit" then "commit"
+    elif .type == "set_resolved_in_release" then (if (.data.version // "") == "" then "next" else "release" end)
+    elif .type == "set_resolved" or .type == "set_resolved_by_age" then "resolve"
+    else "" end
+  ' <<< "$resolution")" || return
+  value="$(jq -r '.data.commit.id? // .data.version? // ""' <<< "$resolution")" || return
+  if [[ -z "$mode" ]]; then
+    echo "Error: cannot restore $short_id's $type resolution" >&2
+    return 1
+  fi
+  arguments=("$id" "--$mode")
+  if [[ "$mode" == commit || "$mode" == release ]]; then
+    arguments+=("$value")
+  fi
+
+  if [[ "$DRY_RUN" == "true" ]]; then
+    echo "Would restore $short_id's resolution: close_sentry_issue.sh ${arguments[*]}"
+    return
+  fi
+  if ! bash "$CLOSE_SCRIPT" "${arguments[@]}"; then
+    echo "Error: could not restore $short_id's resolution" >&2
+    return 1
+  fi
+  RESTORED=$((RESTORED + 1))
 }
 
 intake_start 'is:unresolved !issue.category:feedback !has:diagnostic-run' issue issues
@@ -60,10 +99,13 @@ while IFS= read -r sentry_issue; do
     continue
   fi
 
-  RESOLVED_AT="$(probe_only_regression "$ID")"
-  if [[ -n "$RESOLVED_AT" ]]; then
+  RESOLUTION="$(probe_only_regression "$ID")"
+  if [[ -n "$RESOLUTION" ]]; then
     PROBE_ONLY=$((PROBE_ONLY + 1))
-    echo "Skipped probe-only regression: $SHORT_ID since its resolution at $RESOLVED_AT"
+    echo "Skipped probe-only regression: $SHORT_ID since its resolution at $(jq -r '.dateCreated' <<< "$RESOLUTION")"
+    if ! restore_resolution "$ID" "$SHORT_ID" "$RESOLUTION"; then
+      UNRESTORED=$((UNRESTORED + 1))
+    fi
     continue
   fi
 
@@ -91,4 +133,8 @@ while IFS= read -r sentry_issue; do
 done < <(intake_items)
 
 intake_finish "Sentry issue check" \
-  "Found $TOTAL unresolved Sentry issue(s): created $CREATED intake issue(s), created $RECURRED recurrence issue(s), skipped $PROBE_ONLY probe-only regression(s), found $TRACKED already tracked, added $COMMENTS_ADDED instruction comment(s)."
+  "Found $TOTAL unresolved Sentry issue(s): created $CREATED intake issue(s), created $RECURRED recurrence issue(s), skipped $PROBE_ONLY probe-only regression(s), restored $RESTORED resolution(s), found $TRACKED already tracked, added $COMMENTS_ADDED instruction comment(s)."
+if [[ "$UNRESTORED" -gt 0 ]]; then
+  echo "Error: $UNRESTORED probe-only regression(s) stay unresolved without the resolution they reversed" >&2
+  exit 1
+fi

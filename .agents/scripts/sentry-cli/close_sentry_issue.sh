@@ -3,24 +3,31 @@
 # is done, then read it back and fail unless Sentry recorded the closure.
 #
 # Usage:
-#   close_sentry_issue.sh ISSUE_ID (--commit SHA | --next | --archive | --resolve)
+#   close_sentry_issue.sh ISSUE_ID (--commit SHA | --release VERSION | --next | --archive | --resolve)
 #
-#   ISSUE_ID      The numeric Sentry issue ID.
-#   --commit SHA  A merged commit, given as its full SHA, fixes the error:
-#                 resolve the issue in it, so only builds that contain the fix
-#                 regress it. An already resolved issue is reopened first,
-#                 since Sentry ignores the request otherwise. When a release
-#                 already contains the commit, Sentry records the first such
-#                 release instead, which the issue's newest resolution activity
-#                 must attribute to the commit. If Sentry rejects the commit,
-#                 the issue is resolved in the next release.
-#   --next        The work closes without a fix commit, such as a stale-build
-#                 recurrence: resolve the issue in the next release.
-#   --archive     The error is accepted as expected behavior: archive the issue
-#                 until it escalates, so the daily intake ignores it.
-#   --resolve     A feedback item's work is done: resolve it plainly, since a
-#                 feedback submission gets no later events for a commit or
-#                 release resolution to guard.
+#   ISSUE_ID           The numeric Sentry issue ID.
+#   --commit SHA       A merged commit, given as its full SHA, fixes the error:
+#                      resolve the issue in it, so only builds that contain the
+#                      fix regress it. An already resolved issue is reopened
+#                      first, since Sentry ignores the request otherwise. When a
+#                      release already contains the commit, Sentry records the
+#                      first such release instead, which the issue's newest
+#                      resolution activity must attribute to the commit. If
+#                      Sentry rejects the commit, the issue is resolved in the
+#                      next release.
+#   --release VERSION  Resolve the issue in that Sentry release, so only later
+#                      releases regress it, such as to restore a resolution an
+#                      event regressed. An already resolved issue is reopened
+#                      first, as for --commit.
+#   --next             The work closes without a fix commit, such as a
+#                      stale-build recurrence: resolve the issue in the next
+#                      release.
+#   --archive          The error is accepted as expected behavior: archive the
+#                      issue until it escalates, so the daily intake ignores it.
+#   --resolve          Resolve the issue plainly, guarding no release: a
+#                      feedback item whose work is done, since a feedback
+#                      submission gets no later events, or a plain resolution
+#                      being restored.
 
 set -euo pipefail
 
@@ -28,10 +35,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "${SCRIPT_DIR}/lib.sh"
 
-USAGE="Usage: close_sentry_issue.sh ISSUE_ID (--commit SHA | --next | --archive | --resolve)"
+USAGE="Usage: close_sentry_issue.sh ISSUE_ID (--commit SHA | --release VERSION | --next | --archive | --resolve)"
 ISSUE_ID=""
 MODE=""
 COMMIT=""
+RELEASE=""
 
 usage_error() {
   echo "Error: $1" >&2
@@ -40,7 +48,7 @@ usage_error() {
 }
 
 set_mode() {
-  [[ -z "$MODE" ]] || usage_error "give exactly one of --commit, --next, --archive, or --resolve."
+  [[ -z "$MODE" ]] || usage_error "give exactly one of --commit, --release, --next, --archive, or --resolve."
   MODE="$1"
 }
 
@@ -52,12 +60,18 @@ while [[ $# -gt 0 ]]; do
       COMMIT="$2"
       shift 2
       ;;
+    --release)
+      [[ $# -ge 2 ]] || usage_error "--release needs the release version."
+      set_mode release
+      RELEASE="$2"
+      shift 2
+      ;;
     --next | --archive | --resolve)
       set_mode "${1#--}"
       shift
       ;;
     -h | --help)
-      sed -n '2,23p' "$0"
+      sed -n '2,30p' "$0"
       exit 0
       ;;
     -*)
@@ -72,9 +86,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ "$ISSUE_ID" =~ ^[0-9]+$ ]] || usage_error "give the numeric Sentry issue ID."
-[[ -n "$MODE" ]] || usage_error "give exactly one of --commit, --next, --archive, or --resolve."
+[[ -n "$MODE" ]] || usage_error "give exactly one of --commit, --release, --next, --archive, or --resolve."
 if [[ "$MODE" == commit && ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
   usage_error "--commit needs the full 40-character lowercase commit SHA."
+fi
+if [[ "$MODE" == release && ! "$RELEASE" =~ ^[^@[:space:]/-][^[:space:]/]*$ ]]; then
+  usage_error "--release needs a release version without spaces or slashes that starts with neither @ nor -."
 fi
 
 require_sentry_auth
@@ -133,11 +150,12 @@ read -r STATUS _ <<<"$STATE"
 EXPECTED_COMMIT=""
 REJECTED=0
 
+if [[ "$STATUS" == resolved && ("$MODE" == commit || "$MODE" == release) ]]; then
+  sentry_cmd issue unresolve "$ISSUE" >/dev/null
+fi
+
 case "$MODE" in
   commit)
-    if [[ "$STATUS" == resolved ]]; then
-      sentry_cmd issue unresolve "$ISSUE" >/dev/null
-    fi
     if sentry_cmd issue resolve "$ISSUE" --in "@commit:jubishop/podhaven@${COMMIT}" >/dev/null; then
       EXPECTED_COMMIT="$COMMIT"
     else
@@ -145,6 +163,10 @@ case "$MODE" in
       REJECTED=1
       sentry_cmd issue resolve "$ISSUE" --in @next >/dev/null
     fi
+    EXPECTED=resolved
+    ;;
+  release)
+    sentry_cmd issue resolve "$ISSUE" --in "$RELEASE" >/dev/null
     EXPECTED=resolved
     ;;
   next)
@@ -171,7 +193,8 @@ if [[ -n "$EXPECTED_COMMIT" && "$STATUS" == resolved && "$RECORDED_COMMIT" != "$
     RESOLVED_RELEASE="$RECORDED_RELEASE"
   fi
 fi
-if [[ "$STATUS" != "$EXPECTED" || (-n "$EXPECTED_COMMIT" && "$RECORDED_COMMIT" != "$EXPECTED_COMMIT" && -z "$RESOLVED_RELEASE") ]]; then
+if [[ "$STATUS" != "$EXPECTED" || (-n "$EXPECTED_COMMIT" && "$RECORDED_COMMIT" != "$EXPECTED_COMMIT" && -z "$RESOLVED_RELEASE") ||
+  (-n "$RELEASE" && "$RECORDED_RELEASE" != "$RELEASE") ]]; then
   echo "Error: Sentry did not record the closure: issue ${ISSUE_ID} reads status ${STATUS}${RECORDED_COMMIT:+ in commit ${RECORDED_COMMIT}}${RECORDED_RELEASE:+ in release ${RECORDED_RELEASE}}." >&2
   exit 1
 fi
@@ -186,6 +209,7 @@ case "$MODE" in
       echo "Sentry issue ${ISSUE_ID} is resolved in commit ${COMMIT}."
     fi
     ;;
+  release) echo "Sentry issue ${ISSUE_ID} is resolved in release ${RELEASE}." ;;
   next) echo "Sentry issue ${ISSUE_ID} is resolved in the next release." ;;
   archive) echo "Sentry issue ${ISSUE_ID} is archived until it escalates." ;;
   resolve) echo "Sentry issue ${ISSUE_ID} is resolved." ;;
