@@ -319,12 +319,12 @@ raise SystemExit(2)
                          {"events": 1, "users": 1, "firstSeen": "2025-01-02T03:04:05+00:00",
                           "lastSeen": "2025-01-02T03:04:05+00:00"})
         self.assertEqual(json.loads((output / "probe_counts.json").read_text())["events"], 1)
-        self.assertIn("  Field events: 1  Users: 1\n", result.stdout)
-        self.assertIn("  First seen: 2025-01-02T03:04:05+00:00  Last seen: 2025-01-02T03:04:05+00:00\n",
-                      result.stdout)
-        self.assertIn("  Probe events left out: 1 tagged diagnostic-run", result.stdout)
+        self.assertIn("  Field events Sentry retains: 1  Users: 1\n"
+                      "    First seen: 2025-01-02T03:04:05+00:00  Last seen: 2025-01-02T03:04:05+00:00\n"
+                      "  Sentry's lifetime events, probes included: 3  Users: 2\n", result.stdout)
+        self.assertIn("  Probe events left out: 1 tagged diagnostic-run\n", result.stdout)
         for probe_value in ("probe-1", "probe-user", "diagnostics-issue-715", "sirismoke",
-                            "arm64", "macOS", "2025-01-03"):
+                            "arm64", "macOS", "2025-01-03T03:04:05+00:00"):
             self.assertNotIn(probe_value, result.stdout)
 
     def test_issue_fetch_combines_the_probe_filter_with_an_event_query(self) -> None:
@@ -351,8 +351,20 @@ raise SystemExit(2)
         self.assertEqual(json.loads((output / "counts.json").read_text())["events"], 2)
         self.assertEqual(len(json.loads((output / "tags_environment.json").read_text())), 2)
         self.assertFalse((output / "probe_counts.json").exists())
-        self.assertIn("  Events, probes included: 2  Users: 2\n", result.stdout)
+        self.assertIn("  Events Sentry retains, probes included: 2  Users: 2\n", result.stdout)
+        self.assertIn("  Sentry's lifetime events: 3  Users: 2\n", result.stdout)
         self.assertNotIn("left out", result.stdout)
+
+    def test_issue_fetch_reports_lifetime_totals_beyond_retained_events(self) -> None:
+        result, _ = self.fetch_issue(
+            events=[{**self.FIELD_EVENT, "timestamp": "2025-01-03T00:00:00+00:00"}])
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("  Field events Sentry retains: 1  Users: 1\n"
+                      "    First seen: 2025-01-03T00:00:00+00:00  Last seen: 2025-01-03T00:00:00+00:00\n"
+                      "  Sentry's lifetime events: 3  Users: 2\n"
+                      "    First seen: 2025-01-02T03:04:05Z  Last seen: 2025-01-03T03:04:05Z\n"
+                      "  Probe events left out: 0\n", result.stdout)
 
     def test_issue_fetch_names_the_probe_events_it_left_out_when_none_remain(self) -> None:
         result, _ = self.fetch_issue(events=[self.PROBE_EVENT])
@@ -365,7 +377,8 @@ raise SystemExit(2)
     def test_issue_fetch_marks_failed_field_evidence_unavailable(self) -> None:
         for field, filename, line in (
             ("environment", "tags_environment.json", "  environment: unavailable\n"),
-            ("count_unique(user)", "counts.json", "  Field events: unavailable"),
+            ("count_unique(user)", "counts.json", "  Field events Sentry retains: unavailable\n"
+             "  Sentry's lifetime events, which may include probes: 3  Users: 2\n"),
         ):
             for mode in ("exit", "json", "type", "row", "column"):
                 with self.subTest(field=field, mode=mode):

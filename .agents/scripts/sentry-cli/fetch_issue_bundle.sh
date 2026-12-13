@@ -217,23 +217,27 @@ issue = load("issue")
 events = load("events").get("data", [])
 counts = load("counts")
 probes = load("probe_counts")
-totals = f"{issue.get('count')} events and {issue.get('userCount')} users"
-label = "Events, probes included" if include_probes else "Field events"
+scope = "events, probes included" if include_probes else "field events"
+label = "Events Sentry retains, probes included" if include_probes else "Field events Sentry retains"
+lifetime = "Sentry's lifetime events"
+if not include_probes and probes is None:
+    lifetime += ", which may include probes"
+elif not include_probes and probes["events"]:
+    lifetime += ", probes included"
 print(f"Issue {issue.get('shortId')} — {issue.get('title')}")
 print(f"  Status: {issue.get('status')}  Level: {issue.get('level')}")
 if counts is None:
-    note = "" if include_probes else ", which may include probe events"
-    print(f"  {label}: unavailable; Sentry's totals are {totals}{note}")
-    print(f"  Sentry's first seen: {issue.get('firstSeen')}  Last seen: {issue.get('lastSeen')}")
+    print(f"  {label}: unavailable")
 else:
     print(f"  {label}: {counts['events']}  Users: {counts['users']}")
-    print(f"  First seen: {counts['firstSeen'] or 'none'}  Last seen: {counts['lastSeen'] or 'none'}")
+    print(f"    First seen: {counts['firstSeen'] or 'none'}  Last seen: {counts['lastSeen'] or 'none'}")
+print(f"  {lifetime}: {issue.get('count')}  Users: {issue.get('userCount')}")
+print(f"    First seen: {issue.get('firstSeen')}  Last seen: {issue.get('lastSeen')}")
 if not include_probes:
     if probes is None:
         print("  Probe events left out: unavailable")
     elif probes["events"]:
-        print(f"  Probe events left out: {probes['events']} tagged diagnostic-run;"
-              f" Sentry's totals of {totals} include them")
+        print(f"  Probe events left out: {probes['events']} tagged diagnostic-run")
     else:
         print("  Probe events left out: 0")
 print(f"  Output: {out}")
@@ -248,7 +252,7 @@ for event in events:
         f"{top.get('type') or event.get('title')}: {(top.get('value') or '')[:80]}"
     )
 print()
-print(f"Tag distribution ({label.lower()}):")
+print(f"Tag distribution ({scope}):")
 for key in ("environment", "release", "device", "os", "user"):
     values = load(f"tags_{key}")
     if values is None:
