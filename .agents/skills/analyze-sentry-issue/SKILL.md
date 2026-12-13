@@ -94,7 +94,9 @@ Events tagged `diagnostic-run` come from the controlled smoke probes, not the
 field, so they are never evidence of field failures, demand, or impact. The
 helper leaves them out of its events, counts, first and last seen, and tag
 distributions, and says how many it left out; Sentry's own totals and pages
-include them.
+include them. Its distributions cover environment, release, device, OS, and
+user; pass `--tag <key>` for any other tag the diagnosis depends on, such as an
+issue-specific diagnostic tag, rather than reading Sentry's distribution.
 
 Inspect enough events to explain meaningful variation across time, release,
 environment, device, or other dominant clusters. Prefer in-app stack frames,

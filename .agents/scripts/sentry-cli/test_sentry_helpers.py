@@ -355,6 +355,52 @@ raise SystemExit(2)
         self.assertIn("  Sentry's lifetime events: 3  Users: 2\n", result.stdout)
         self.assertNotIn("left out", result.stdout)
 
+    def test_issue_fetch_adds_requested_tag_distributions(self) -> None:
+        option_key = "siri-unsupported-options"
+        events = [{**self.FIELD_EVENT, "tags": {**self.FIELD_EVENT["tags"], option_key: "artistName",
+                                                "siri-outcome": "unsupported"}},
+                  {**self.PROBE_EVENT, "tags": {**self.PROBE_EVENT["tags"], option_key: "sortOrder=1",
+                                                "siri-outcome": "unsupported"}}]
+        for arguments, expected in (
+            ((), [{"value": "artistName", "count": 1}]),
+            (("--include-probes",), [{"value": "artistName", "count": 1},
+                                     {"value": "sortOrder=1", "count": 1}]),
+        ):
+            with self.subTest(arguments=arguments):
+                self.call_log.unlink(missing_ok=True)
+                output = self.root / f"tag-output{len(arguments)}"
+                result = self.run_script(
+                    "fetch_issue_bundle.sh", "PODHAVEN-ABC", "--out", str(output), *arguments,
+                    "--tag", option_key, "--tag", "siri-outcome", "--tag", "release",
+                    extra_environment={"FAKE_SENTRY_EVENTS": json.dumps(events)})
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertCountEqual(json.loads((output / f"tags_{option_key}.json").read_text()), expected)
+                self.assertEqual(json.loads((output / "tags_siri-outcome.json").read_text()),
+                                 [{"value": "unsupported", "count": len(expected)}])
+                distribution = result.stdout.split("Tag distribution", 1)[1]
+                self.assertEqual([line.split(":")[0].strip() for line in distribution.splitlines()[1:]],
+                                 ["environment", "release", "device", "os", "user", option_key,
+                                  "siri-outcome"])
+                self.assertIn(f"  {option_key}: artistName (1)", distribution)
+                self.assertEqual("sortOrder=1" in result.stdout, bool(arguments))
+                fields = [call[call.index("--field") + 1] for call in self.calls()
+                          if call[:1] == ["explore"] and "--field" in call]
+                self.assertEqual(fields.count("release"), 1)
+
+    def test_issue_fetch_rejects_an_unsafe_tag_key_before_any_request(self) -> None:
+        for tag in (("../escape",), ("-x",), ("a/b",), ("",), ("tag key",), ()):
+            with self.subTest(tag=tag):
+                self.call_log.unlink(missing_ok=True)
+                output = self.root / "issue-output"
+                result = self.run_script("fetch_issue_bundle.sh", "PODHAVEN-ABC", "--out", str(output),
+                                         "--tag", *tag)
+
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("--tag", result.stderr)
+                self.assertFalse(self.call_log.exists())
+                self.assertFalse(output.exists())
+
     def test_issue_fetch_reports_lifetime_totals_beyond_retained_events(self) -> None:
         result, _ = self.fetch_issue(
             events=[{**self.FIELD_EVENT, "timestamp": "2025-01-03T00:00:00+00:00"}])

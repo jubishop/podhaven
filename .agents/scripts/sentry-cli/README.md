@@ -12,14 +12,15 @@ name the endpoint without printing the response body.
 
 `fetch_issue_bundle.sh` takes an issue's counts and tag distributions from
 `sentry explore --dataset errors --json` queries on its numeric ID over its
-lifetime, which return a `data` list of rows keyed by field. `explore_payload.py`
-validates them and writes each in the shape below. Events tagged
-`diagnostic-run` come from the controlled smoke probes, so the helper leaves
-them out of its representative events, counts, and tag distributions, and
-counts them in `probe_counts.json`, unless given `--include-probes`. These
-queries see only the events Sentry still retains, so the summary also prints
-the issue's lifetime events, users, and first and last seen from `issue.json`,
-which include probe events.
+lifetime, which return a `data` list of rows keyed by field. It always
+distributes `environment`, `release`, `device`, `os`, and `user`, and each key
+given with `--tag`. `explore_payload.py` validates them and writes each in the
+shape below. Events tagged `diagnostic-run` come from the controlled smoke
+probes, so the helper leaves them out of its representative events, counts,
+and tag distributions, and counts them in `probe_counts.json`, unless given
+`--include-probes`. These queries see only the events Sentry still retains, so
+the summary also prints the issue's lifetime events, users, and first and last
+seen from `issue.json`, which include probe events.
 
 The bundle files retain these payload shapes:
 

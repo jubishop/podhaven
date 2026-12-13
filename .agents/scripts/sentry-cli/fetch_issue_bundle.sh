@@ -1,16 +1,18 @@
 #!/bin/bash
-# Fetch issue metadata, representative events, counts, and tag distribution via
+# Fetch issue metadata, representative events, counts, and tag distributions via
 # `sentry` CLI. Events tagged diagnostic-run come from the controlled smoke
 # probes, not the field; they are left out and counted unless --include-probes.
+# Each --tag KEY adds that tag's distribution to the default keys'.
 #
 # Usage:
 #   fetch_issue_bundle.sh <issue-ref> --out DIR [--events N] [--event-query QUERY]
-#                         [--spans DEPTH] [--include-probes]
+#                         [--spans DEPTH] [--tag KEY]... [--include-probes]
 #
 # Examples:
 #   fetch_issue_bundle.sh PODHAVEN-3W --out /tmp/podhaven-issue/issue
 #   fetch_issue_bundle.sh 7505772270 --out /tmp/podhaven-issue/issue --events 2
 #   fetch_issue_bundle.sh PODHAVEN-3W --out /tmp/podhaven-issue/issue --spans all
+#   fetch_issue_bundle.sh PODHAVEN-7D --out /tmp/podhaven-issue/issue --tag siri-unsupported-options
 
 set -euo pipefail
 
@@ -24,6 +26,7 @@ EVENTS=3
 EVENT_QUERY=""
 SPANS=""
 INCLUDE_PROBES=false
+TAG_KEYS=(environment release device os user)
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -43,12 +46,23 @@ while [[ $# -gt 0 ]]; do
       SPANS="$2"
       shift 2
       ;;
+    --tag)
+      # The key names a bundle file, so it can't hold a path separator or read as an option.
+      if [[ ! "${2:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+        echo "Error: --tag needs a tag key of letters, digits, '.', '_', and '-' that starts with a letter or digit." >&2
+        exit 1
+      fi
+      if [[ " ${TAG_KEYS[*]} " != *" $2 "* ]]; then
+        TAG_KEYS+=("$2")
+      fi
+      shift 2
+      ;;
     --include-probes)
       INCLUDE_PROBES=true
       shift
       ;;
     -h | --help)
-      sed -n '1,14p' "$0"
+      sed -n '1,16p' "$0"
       exit 0
       ;;
     *)
@@ -64,7 +78,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$ISSUE_REF" || -z "$OUT" ]]; then
-  echo "Usage: fetch_issue_bundle.sh <issue-ref> --out DIR [--events N] [--event-query QUERY] [--spans DEPTH] [--include-probes]" >&2
+  echo "Usage: fetch_issue_bundle.sh <issue-ref> --out DIR [--events N] [--event-query QUERY] [--spans DEPTH] [--tag KEY]... [--include-probes]" >&2
   exit 1
 fi
 
@@ -193,17 +207,16 @@ for event in events:
     path.write_text(json.dumps(event, indent=2) + "\n")
 PY
 
-TAG_KEYS=(environment release device os user)
 for key in "${TAG_KEYS[@]}"; do
   explore_evidence "tags_${key}" "$SCOPE_QUERY" --field "$key" --field 'count()' \
     --sort='-count()' --limit 100 || true
 done
 
-python3 - "$OUT" "$INCLUDE_PROBES" <<'PY'
+python3 - "$OUT" "$INCLUDE_PROBES" "${TAG_KEYS[@]}" <<'PY'
 import json
 import sys
 
-out, include_probes = sys.argv[1], sys.argv[2] == "true"
+out, include_probes, tag_keys = sys.argv[1], sys.argv[2] == "true", sys.argv[3:]
 
 
 def load(name):
@@ -253,7 +266,7 @@ for event in events:
     )
 print()
 print(f"Tag distribution ({scope}):")
-for key in ("environment", "release", "device", "os", "user"):
+for key in tag_keys:
     values = load(f"tags_{key}")
     if values is None:
         print(f"  {key}: unavailable")
