@@ -850,12 +850,14 @@ which the checkers and pickers share.
 
 The controlled `bin/integration` probes behind the `bin/sentry-*-smoke`
 commands report to the production Sentry project, so the smokes can verify
-delivery end to end. Each probe tags its events `diagnostic-run`.
+delivery end to end. Each probe tags its events `diagnostic-run`, and a probe
+that sends Sentry logs gives them a `diagnostic-run` attribute.
 `bin/check-sentry-issues` and `bin/snissue` skip issues whose only events carry
 that tag; an issue with any untagged event still gets intake, and
 `.agents/scripts/sentry-cli/fetch_issue_bundle.sh` leaves the tagged events out
-of the evidence it gathers for triage. A probe event
-still joins any issue that shares its fingerprint and can regress it once
+of the evidence it gathers for triage, as
+`.agents/scripts/sentry-cli/fetch_sentry_logs.sh` does the probe logs. A probe
+event still joins any issue that shares its fingerprint and can regress it once
 resolved: Sentry compares release versions without the bundle ID, so a probe
 built from a newer marketing version sorts after the resolution's release.
 `bin/check-sentry-issues` therefore also skips an issue whose newest status
@@ -866,9 +868,10 @@ builds it covered, such as pre-fix builds still in use, then stay absorbed
 instead of opening recurrence intake. With `DRY_RUN=true`, the checker only
 says what it would restore. Restoring needs a Sentry token that may resolve
 issues, and a resolution it can't restore fails the run once every other issue
-is checked. A new probe that starts the Sentry SDK must set the tag, and a
-tooling test enforces it. Each probe needs its own `bin/<probe>-smoke`, whose
-`--build-only` mode `bin/test-all` runs, as
+is checked. A new probe that starts the Sentry SDK must set the tag, and one
+that sends logs the log attribute too; a tooling test enforces both. Each probe
+needs its own `bin/<probe>-smoke`, whose `--build-only` mode `bin/test-all`
+runs, as
 [current-revision validation](#current-revision-swift-validation) describes.
 
 Both skills require the GitHub issue to include a Sentry record and closeout

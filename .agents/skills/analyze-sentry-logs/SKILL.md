@@ -31,6 +31,10 @@ delete it after reporting.
 
 ## Coverage
 
+Logs with a `diagnostic-run` attribute come from the controlled smoke probes,
+not the field, so they are never evidence of field failures or impact. The
+helper leaves them out and counts them in `coverage.json`.
+
 Report complete counts for every matching pattern in the window, and check
 `coverage.json` before drawing conclusions. Detail entries can be a sample, so
 their count is not the window's total; fetch targeted samples within the same
@@ -75,8 +79,8 @@ hypothetical failures.
 
 Choose a concise layout that makes the findings easy to assess. Include:
 
-- Requested scope, effective query, absolute time range, coverage limits, and
-  counts by severity.
+- Requested scope, effective query, absolute time range, coverage limits,
+  counts by severity, and the probe logs left out.
 - Every pattern's count, severity, source evidence or unresolved source,
   assessment, reasoning, uncertainty, and recommendations.
 - Concrete missing observability found during the investigation.

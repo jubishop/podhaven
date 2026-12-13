@@ -622,14 +622,21 @@ else:
                          "is:unresolved !issue.category:feedback !has:diagnostic-run")
         self.assertEqual(arguments[arguments.index("--fields") + 1], "id,shortId,permalink")
 
-    def test_every_sentry_probe_tags_its_diagnostic_run(self):
-        probes = [path for path in sorted((ROOT / "bin/integration").glob("*/*.swift"))
-                  if "SentrySDK.start" in path.read_text()]
+    def test_every_sentry_probe_marks_its_events_and_logs_with_its_diagnostic_run(self):
+        probes = {path: path.read_text() for path in sorted((ROOT / "bin/integration").glob("*/*.swift"))
+                  if "SentrySDK.start" in path.read_text()}
+        logging = [path for path, source in probes.items()
+                   if "SentryLogHandler" in source or "SentrySDK.logger" in source]
         self.assertTrue(probes)
-        for probe in probes:
+        self.assertTrue(logging)
+        for probe, source in probes.items():
             with self.subTest(probe=probe.relative_to(ROOT)):
-                self.assertTrue('scope.setTag(value: run, key: "diagnostic-run")' in probe.read_text(),
+                self.assertTrue('scope.setTag(value: run, key: "diagnostic-run")' in source,
                                 "Sentry intake skips probe events only by their diagnostic-run tag")
+                if probe in logging:
+                    self.assertTrue(
+                        'log.setAttribute(SentryLog.Attribute(string: run), forKey: "diagnostic-run")' in source,
+                        "Sentry log triage leaves probe logs out only by their diagnostic-run attribute")
 
     def test_skill_lists_and_tracks_issues_through_the_picker(self):
         skill = (ROOT / ".agents/skills/analyze-sentry-issue/SKILL.md").read_text()

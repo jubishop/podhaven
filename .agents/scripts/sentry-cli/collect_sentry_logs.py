@@ -11,6 +11,9 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+# Logs with this attribute come from the controlled bin/sentry-*-smoke probes, not the field.
+PROBE_FILTER = "has:diagnostic-run"
+
 
 def effective_query(query: str) -> str:
     query = query.strip()
@@ -65,27 +68,26 @@ def main() -> int:
     parser.add_argument("--period", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--query", default="")
+    parser.add_argument("--include-probes", action="store_true")
     args = parser.parse_args()
     rows: dict[tuple, dict] = {}
+    query = effective_query(args.query)
     coverage = {
         "target": args.target,
         "requested_period": args.period,
-        "query": effective_query(args.query),
+        "query": query if args.include_probes else f"!{PROBE_FILTER} {query}",
         "summary": "partial",
         "detail": "unavailable",
         "summary_pages": 0,
         "detail_rows": 0,
+        "probes": "included" if args.include_probes else "excluded",
     }
+    if not args.include_probes:
+        coverage["probe_logs_left_out"] = None
     try:
         coverage["period"] = fixed_period(args.period)
-        common = [
-            "--query",
-            coverage["query"],
-            "--period",
-            coverage["period"],
-            "--fresh",
-            "--json",
-        ]
+        window = ["--period", coverage["period"], "--fresh", "--json"]
+        common = ["--query", coverage["query"], *window]
         command = [
             args.sentry,
             "explore",
@@ -152,6 +154,30 @@ def main() -> int:
             if detail.get("hasMore") is False and len(detail["data"]) == total
             else "sample"
         )
+
+        if not args.include_probes:
+            probes = request(
+                [
+                    args.sentry,
+                    "explore",
+                    args.target,
+                    "--dataset",
+                    "logs",
+                    "--field",
+                    "count()",
+                    "--query",
+                    f"{PROBE_FILTER} {query}",
+                    *window,
+                ]
+            )["data"]
+            if (
+                len(probes) != 1
+                or not isinstance(probes[0], dict)
+                or type(probes[0].get("count()")) is not int
+                or probes[0]["count()"] < 0
+            ):
+                raise ValueError("Sentry returned an invalid probe log count")
+            coverage["probe_logs_left_out"] = probes[0]["count()"]
     except (OSError, ValueError, TypeError, OverflowError) as error:
         coverage["error"] = str(error)
         print(f"Error: {error}", file=sys.stderr)
@@ -169,6 +195,15 @@ def main() -> int:
 
     print(f"Aggregate coverage: {coverage['summary']} ({len(rows)} groups)")
     print(f"Detail coverage: {coverage['detail']} ({coverage['detail_rows']} entries)")
+    if args.include_probes:
+        print("Probe logs: included")
+    elif coverage["probe_logs_left_out"] is None:
+        print("Probe logs left out: unavailable")
+    else:
+        print(
+            f"Probe logs left out: {coverage['probe_logs_left_out']} tagged diagnostic-run;"
+            " pass --include-probes to fetch them"
+        )
     print(f"Output: {args.out}")
     return 1 if "error" in coverage else 0
 

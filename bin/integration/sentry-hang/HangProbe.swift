@@ -170,8 +170,18 @@ struct HangProbe: App {
     options.sendDefaultPii = false
     options.enableAutoSessionTracking = false
     options.enableMetricKit = false
-    let initialScope = options.initialScope
     let run = run
+    let beforeSendLog = options.beforeSendLog
+    options.beforeSendLog = { log in
+      guard let log = beforeSendLog?(log) else { return nil }
+      log.setAttribute(
+        SentryLog.Attribute(string: "diagnostics-issue-644"),
+        forKey: "sentry.environment"
+      )
+      log.setAttribute(SentryLog.Attribute(string: run), forKey: "diagnostic-run")
+      return log
+    }
+    let initialScope = options.initialScope
     options.initialScope = { scope in
       let scope = initialScope(scope)
       scope.setTag(value: run, key: "diagnostic-run")
