@@ -208,12 +208,15 @@ and [Siri authorization](https://developer.apple.com/documentation/sirikit/reque
 
 Every file-backed resolution records read, decode, and match durations, bytes,
 entry count, maximum title length in UTF-8 bytes, request kind and media type,
-callback and worker thread flags, outcome, and a random operation ID. The app
-and extension each retain at most 16 summaries in a 16 KiB atomic JSON journal.
-Records include their original timestamp, process session, version, build, and
-commit. Each phase replaces the same operation record, so an interrupted read
-or match leaves a pending marker. These files contain no query, media title,
-media ID, GUID, or feed URL.
+callback and worker thread flags, outcome, and a random operation ID. It also
+names each request option other than the media type that resolution refuses as
+unsupported, with an enumerated option's raw value, such as `sortOrder=1`, and
+only the presence of any other, such as `artistName`. The app and extension each
+retain at most 16 summaries in a 16 KiB atomic JSON journal. Records include
+their original timestamp, process session, version, build, and commit. Each
+phase replaces the same operation record, so an interrupted read or match leaves
+a pending marker. These files contain no query, media title, media ID, GUID, or
+feed URL.
 
 Phase durations exclude synchronous journal writes. Total duration includes
 diagnostic overhead between phases. In the app, it also includes any wait for
@@ -223,16 +226,17 @@ therefore be reported as slow; compare it with the same log session's
 
 Sentry receives an automatic event for a resolution taking at least one second
 or returning a failure, limited to one event per category per minute in the
-process. Slow successes and failures use separate categories, including when
-a failure is also slow. The extension retains its summaries in the shared app
-group. The app reports eligible slow successes and failures on its next Sentry
-startup, with separate origin and upload attribution and a bounded receipt list
-to prevent repeat uploads. This deferred path needs a later app launch. Both journals accompany
-Sentry events, including recovered and delayed fatal hang events, through the
-existing attachment-hint callback. The combined additional attachment bound is
-32 KiB. Original record attribution must be compared with the incident; nearby
-or previous-session work alone does not establish a hang cause. Bounded history
-can be displaced by later operations.
+process. Slow successes and failures use separate categories, including when a
+failure is also slow. An event for a request with refused options also names
+them in its `siri-unsupported-options` tag. The extension retains its summaries
+in the shared app group. The app reports eligible slow successes and failures on
+its next Sentry startup, with separate origin and upload attribution and a
+bounded receipt list to prevent repeat uploads. This deferred path needs a later
+app launch. Both journals accompany Sentry events, including recovered and
+delayed fatal hang events, through the existing attachment-hint callback. The
+combined additional attachment bound is 32 KiB. Original record attribution must
+be compared with the incident; nearby or previous-session work alone does not
+establish a hang cause. Bounded history can be displaced by later operations.
 
 `SiriLargeCatalogTests` exercises 100,100 entries with unknown and episode media
 types, matching and mismatching album filters, no match, long Unicode titles,
@@ -253,16 +257,18 @@ took 429–665 ms; album matching took 214 ms. Afterward, read/decode took about
 code is unchanged, so its timing difference is run-to-run variation. This experiment does not
 reproduce or fully explain the reported 98-second hang.
 
-Run `bin/sentry-siri-smoke --device <iOS-Simulator-UDID>` with Sentry CLI access.
-The helper uses its authenticated token for exact-byte downloads. It builds an isolated probe
-from current sources, delays only its synthetic file handle, and uses the real
-handler and production Sentry configuration. It then triggers a controlled
-recovered hang. The helper lists both remote events, downloads the retained
-summaries, and verifies bounds, phase data, matching operation/session/build
-attribution, and absence of the private sentinel metadata. Evidence stays in
-ignored `.cache/sentry-siri-smoke/`, within the
-[smoke evidence bound](sentry-recovered-hang-diagnostics.md#controlled-ios-verification).
-It never installs on a physical device.
+Run `bin/sentry-siri-smoke --device <iOS-Simulator-UDID>` with Sentry CLI
+access. The helper uses its authenticated token for exact-byte downloads. It
+builds an isolated probe from current sources, delays only its synthetic file
+handle, and uses the real handler and production Sentry configuration. Before
+the slow request, it resolves one that asks for a refused sort order, and after
+it, it triggers a controlled recovered hang. The helper lists all three remote
+events, downloads the retained summaries, and verifies bounds, phase data, the
+refused event's named option, matching operation/session/build attribution, and
+absence of the private sentinel metadata. Evidence stays in ignored
+`.cache/sentry-siri-smoke/`, within the [smoke evidence
+bound](sentry-recovered-hang-diagnostics.md#controlled-ios-verification). It
+never installs on a physical device.
 
 ## Catalog size
 

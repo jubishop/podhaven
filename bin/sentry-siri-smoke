@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify automatic slow Siri diagnostics and retained summaries on a real Simulator AppHang."""
+"""Verify automatic slow and refused-option Siri diagnostics and retained summaries on a real Simulator AppHang."""
 
 import json
 import os
@@ -12,6 +12,12 @@ from _sentry_smoke import api, arguments, build, build_only, command, source_sta
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATION = "sentry-siri"
 BUNDLE = "com.artisanalsoftware.PodHaven.sirismoke"
+# The probe's refused request asks for the newest episodes, INMediaSortOrder.newest.
+REFUSED_OPTIONS = ["sortOrder=1"]
+
+
+def tags(event):
+    return {tag["key"]: tag["value"] for tag in event["tags"]}
 
 
 def main():
@@ -39,7 +45,7 @@ def main():
     command("xcrun", "simctl", "launch", "--terminate-running-process", args.device, BUNDLE,
             env=dict(os.environ, SIMCTL_CHILD_PODHAVEN_SIRI_RUN=run))
     try:
-        print(f"Controlled run {run}; waiting for slow-resolution and recovered-hang events", flush=True)
+        print(f"Controlled run {run}; waiting for refused, slow-resolution, and recovered-hang events", flush=True)
         events = {}
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
@@ -49,18 +55,19 @@ def main():
             for row in listing.get("data", []):
                 if row["id"] not in events:
                     events[row["id"]] = api(f"projects/artisanal-software/podhaven/events/{row['id']}/")
-            slow = [key for key, event in events.items() if event.get("contexts", {}).get("siri_resolution")]
+            slow = [key for key, event in events.items() if tags(event).get("siri-diagnostic") == "slow"]
+            refused = [key for key, event in events.items() if tags(event).get("siri-diagnostic") == "failed"]
             hangs = [key for key, event in events.items() if any(
                 value.get("mechanism", {}).get("type", "").lower() == "apphang"
                 for entry in event["entries"] if entry["type"] == "exception" for value in entry["data"]["values"])]
-            if slow and hangs:
+            if slow and refused and hangs:
                 break
             time.sleep(5)
         else:
-            raise RuntimeError("Both controlled events did not arrive within 180 seconds")
+            raise RuntimeError("All three controlled events did not arrive within 180 seconds")
         result = {"run": run, "source": source, "events": {}}
         operation_ids = set()
-        for kind, event_id in [("slow", slow[0]), ("hang", hangs[0])]:
+        for kind, event_id in [("slow", slow[0]), ("hang", hangs[0]), ("refused", refused[0])]:
             event = events[event_id]
             (evidence / f"{kind}-event.json").write_text(json.dumps(event, indent=2) + "\n")
             base = f"projects/artisanal-software/podhaven/events/{event_id}/"
@@ -80,18 +87,27 @@ def main():
             assert 0 < len(records) <= 16
             summary = records[-1]["summary"]
             record = records[-1]
-            operation_ids.add(summary["operationID"])
             assert record["commit"] == source["gitCommitHash"] and record["sessionID"]
             assert record["build"] and record["version"] and record["process"] == "app"
-            assert summary["phase"] == "finished" and summary["outcome"] == "unique"
-            assert summary["readMs"] >= 1000 and summary["decodeMs"] > 0 and summary["matchMs"] > 0
-            assert summary["bytes"] > 0 and summary["entries"] == 1 and summary["maxTitleBytes"] > 0
+            assert summary["phase"] == "finished"
             assert summary["callbackMainThread"] and not summary["workerMainThread"]
             assert summary["mode"] == "resolve" and summary["requestMode"] == "name"
-            tags = {tag["key"]: tag["value"] for tag in event["tags"]}
-            if kind == "slow":
-                assert tags["siri-operation-id"] == summary["operationID"]
-                assert tags["log-session-id"] == record["sessionID"]
+            event_tags = tags(event)
+            if kind == "refused":
+                assert summary["outcome"] == "unsupported" and summary["bytes"] == 0
+                assert summary["unsupportedOptions"] == REFUSED_OPTIONS
+                assert event_tags["siri-outcome"] == "unsupported"
+                assert event_tags["siri-unsupported-options"] == ",".join(REFUSED_OPTIONS)
+                assert event["contexts"]["siri_resolution"]["unsupportedOptions"] == REFUSED_OPTIONS
+            else:
+                operation_ids.add(summary["operationID"])
+                assert summary["outcome"] == "unique" and summary["unsupportedOptions"] == []
+                assert summary["readMs"] >= 1000 and summary["decodeMs"] > 0 and summary["matchMs"] > 0
+                assert summary["bytes"] > 0 and summary["entries"] == 1 and summary["maxTitleBytes"] > 0
+                assert "siri-unsupported-options" not in event_tags
+            if kind != "hang":
+                assert event_tags["siri-operation-id"] == summary["operationID"]
+                assert event_tags["log-session-id"] == record["sessionID"]
             for private in ["Private Sentinel Title", "private-sentinel.invalid", "913759"]:
                 assert private not in data.decode() and private not in json.dumps(event)
             result["events"][kind] = {"id": event_id, "bytes": len(data), "records": len(records),
@@ -99,7 +115,8 @@ def main():
         assert len(operation_ids) == 1, "Hang and slow diagnostic did not retain the same operation"
         assert source_state() == source, "Sources changed during the smoke run"
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-        print(f"Verified both remote events, matching bounded summaries, attribution, and privacy: {evidence}")
+        print(f"Verified all three remote events, refused options, matching bounded summaries, attribution, and "
+              f"privacy: {evidence}")
     finally:
         subprocess.run(["xcrun", "simctl", "terminate", args.device, BUNDLE], check=False)
 

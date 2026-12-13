@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of retained Siri resolution diagnostics", .container)
+@Suite("of retained Siri resolution diagnostics", .container, .timeLimit(.minutes(5)))
 struct SiriResolutionDiagnosticsTests {
   @Test("slow successes and failures have independent bounded uploads", arguments: [false, true])
   func independentFailureCapture(deferred: Bool) async throws {
@@ -142,6 +142,61 @@ struct SiriResolutionDiagnosticsTests {
       #expect(!json.contains(privateValue))
     }
     #expect(json.contains(record.summary.operationID.uuidString))
+  }
+
+  @Test("refused request options reach the failure event and journal without their values")
+  func refusedOptions() async throws {
+    let captured = ThreadSafe<[Data]>([])
+    Container.shared.siriDiagnosticCapture.context(.test) {
+      { event in
+        do {
+          let data = try JSONSerialization.data(withJSONObject: [
+            "tags": event.tags ?? [:], "context": event.context ?? [:],
+          ])
+          captured { $0.append(data) }
+        } catch { Issue.record(error) }
+      }
+    }
+    let diagnostics = Container.shared.siriResolutionDiagnostics()
+    let handler = SiriMediaIntentHandler(
+      catalog: { SiriCatalog(podcasts: []) },
+      authorized: { true },
+      diagnostic: { diagnostics.record($0) }
+    )
+    let refused = SiriTestIntent.named(
+      "Private query",
+      artist: "Private artist",
+      sortOrder: .newest,
+      queueLocation: .next
+    )
+    for intent in [refused, SiriTestIntent.named("Private accepted query")] {
+      await withCheckedContinuation { continuation in
+        handler.resolveMediaItems(for: intent) { _ in continuation.resume() }
+      }
+    }
+    let expected = [
+      "playbackQueueLocation=\(INPlaybackQueueLocation.next.rawValue)", "artistName",
+      "sortOrder=\(INMediaSortOrder.newest.rawValue)",
+    ]
+    #expect(captured().count == 1)
+    let eventData = try #require(captured().first)
+    let event = try #require(try JSONSerialization.jsonObject(with: eventData) as? [String: Any])
+    let tags = try #require(event["tags"] as? [String: String])
+    #expect(tags["siri-outcome"] == "unsupported")
+    #expect(tags["siri-unsupported-options"] == expected.joined(separator: ","))
+    let context = try #require(event["context"] as? [String: [String: Any]])
+    #expect(context["siri_resolution"]?["unsupportedOptions"] as? [String] == expected)
+    let attachment = try #require(diagnostics.attachments().first)
+    let data = try #require(attachment.data)
+    let records = try #require(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+    let recorded = records.map {
+      ($0["summary"] as? [String: Any])?["unsupportedOptions"] as? [String]
+    }
+    #expect(recorded == [expected, []])
+    let json = String(decoding: eventData + data, as: UTF8.self)
+    for privateValue in ["Private query", "Private artist", "Private accepted query"] {
+      #expect(!json.contains(privateValue))
+    }
   }
 
   @Test(

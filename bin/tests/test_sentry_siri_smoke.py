@@ -47,7 +47,7 @@ class SiriSmokeTests(unittest.TestCase):
                 patch.object(smoke.time, "monotonic", side_effect=[0, 181]), \
                 patch.dict(smoke.os.environ, {"SENTRY_AUTH_TOKEN": "test-token"}), \
                 patch("sys.argv", ["sentry-siri-smoke", "--device", "test-simulator"]):
-            with self.assertRaisesRegex(RuntimeError, "Both controlled events did not arrive"):
+            with self.assertRaisesRegex(RuntimeError, "All three controlled events did not arrive"):
                 smoke.main()
         self.assertIn(("xcrun", "simctl", "terminate", "test-simulator", smoke.BUNDLE), calls)
 

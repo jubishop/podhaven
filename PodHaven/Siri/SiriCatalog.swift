@@ -230,26 +230,6 @@ struct SiriCatalog: Codable, Sendable {
         return $0.identity.id < $1.identity.id
       }
   }
-
-  static func validateOptions(_ intent: INPlayMediaIntent) throws {
-    guard (intent.mediaItems?.count ?? 0) <= 1,
-      intent.playShuffled != true,
-      [.unknown, .none].contains(intent.playbackRepeatMode),
-      [.unknown, .now].contains(intent.playbackQueueLocation),
-      intent.playbackSpeed == nil,
-      intent.resumePlayback != false,
-      intent.mediaContainer == nil || intent.mediaItems?.isEmpty != false
-    else { throw SiriMediaFailure.unsupported }
-    if let search = intent.mediaSearch {
-      guard search.artistName == nil,
-        search.genreNames?.isEmpty != false,
-        search.moodNames?.isEmpty != false,
-        search.releaseDate == nil,
-        [.unknown, .my].contains(search.reference),
-        search.sortOrder == .unknown
-      else { throw SiriMediaFailure.unsupported }
-    }
-  }
 }
 
 struct SiriMediaRequest: Sendable {
@@ -260,13 +240,41 @@ struct SiriMediaRequest: Sendable {
   let mediaType: INMediaItemType
 
   init(_ intent: INPlayMediaIntent) throws {
-    try SiriCatalog.validateOptions(intent)
+    guard Self.unsupportedOptions(intent).isEmpty else { throw SiriMediaFailure.unsupported }
     let selected = intent.mediaItems?.first ?? intent.mediaContainer
     identifier = selected?.identifier ?? intent.mediaSearch?.mediaIdentifier
     selectedTitle = selected?.title
     name = intent.mediaSearch?.mediaName ?? selected?.title ?? ""
     album = intent.mediaSearch?.albumName ?? ""
     mediaType = intent.mediaSearch?.mediaType ?? selected?.type ?? .unknown
+  }
+
+  // Enumerated options give raw values and others only presence, so no request text leaks.
+  static func unsupportedOptions(_ intent: INPlayMediaIntent) -> [String] {
+    var options: [String] = []
+    if let count = intent.mediaItems?.count, count > 1 { options.append("mediaItems=\(count)") }
+    if intent.playShuffled == true { options.append("playShuffled") }
+    if ![.unknown, .none].contains(intent.playbackRepeatMode) {
+      options.append("playbackRepeatMode=\(intent.playbackRepeatMode.rawValue)")
+    }
+    if ![.unknown, .now].contains(intent.playbackQueueLocation) {
+      options.append("playbackQueueLocation=\(intent.playbackQueueLocation.rawValue)")
+    }
+    if intent.playbackSpeed != nil { options.append("playbackSpeed") }
+    if intent.resumePlayback == false { options.append("resumePlayback=false") }
+    if intent.mediaContainer != nil, intent.mediaItems?.isEmpty == false {
+      options.append("mediaContainer")
+    }
+    guard let search = intent.mediaSearch else { return options }
+    if search.artistName != nil { options.append("artistName") }
+    if search.genreNames?.isEmpty == false { options.append("genreNames") }
+    if search.moodNames?.isEmpty == false { options.append("moodNames") }
+    if search.releaseDate != nil { options.append("releaseDate") }
+    if ![.unknown, .my].contains(search.reference) {
+      options.append("reference=\(search.reference.rawValue)")
+    }
+    if search.sortOrder != .unknown { options.append("sortOrder=\(search.sortOrder.rawValue)") }
+    return options
   }
 }
 
