@@ -12,6 +12,34 @@ TRIAGE_COMMAND="bin/snissue"
 SENTRY_DETAILS="Event details"
 CREATED=0
 RECURRED=0
+PROBE_ONLY=0
+
+# probe_only_regression <sentry-issue-id>
+# A smoke probe's event joins any issue that shares its fingerprint, so it can
+# regress a resolved issue that holds real events. Prints when Sentry resolved
+# the issue if its newest status change is a regression and every event since
+# that resolution carries the diagnostic-run tag; prints nothing otherwise.
+probe_only_regression() {
+  local id="$1" activity="$WORK_DIR/activity.json" resolved_at events count
+
+  sentry_api_json "organizations/$SENTRY_ORG/issues/$id/activities/" activity "$activity" || return
+  resolved_at="$(jq -r '
+    [.activity[] | select(.type | test("^set_(resolved|unresolved|regression|ignored|escalating)"))]
+    | if .[0].type == "set_regression" and (.[1].type // "" | startswith("set_resolved"))
+      then .[1].dateCreated else empty end
+  ' "$activity")" || return
+  [[ -n "$resolved_at" ]] || return 0
+
+  events="$(sentry_cmd issue events "$SENTRY_ORG/$id" --query '!has:diagnostic-run' \
+    --period ">=$resolved_at" --limit 1 --fresh --json --fields id)" || return
+  count="$(jq -er '.data | arrays | length' <<< "$events")" || {
+    echo "Error: Sentry returned an unexpected event response for issue $id" >&2
+    return 1
+  }
+  if [[ "$count" == 0 ]]; then
+    echo "$resolved_at"
+  fi
+}
 
 intake_start 'is:unresolved !issue.category:feedback !has:diagnostic-run' issue issues
 
@@ -29,6 +57,13 @@ while IFS= read -r sentry_issue; do
 
   if [[ -n "$OPEN_MATCH" ]]; then
     intake_track "$OPEN_MATCH" "$ID" "$SHORT_ID" "$PERMALINK"
+    continue
+  fi
+
+  RESOLVED_AT="$(probe_only_regression "$ID")"
+  if [[ -n "$RESOLVED_AT" ]]; then
+    PROBE_ONLY=$((PROBE_ONLY + 1))
+    echo "Skipped probe-only regression: $SHORT_ID since its resolution at $RESOLVED_AT"
     continue
   fi
 
@@ -56,4 +91,4 @@ while IFS= read -r sentry_issue; do
 done < <(intake_items)
 
 intake_finish "Sentry issue check" \
-  "Found $TOTAL unresolved Sentry issue(s): created $CREATED intake issue(s), created $RECURRED recurrence issue(s), found $TRACKED already tracked, added $COMMENTS_ADDED instruction comment(s)."
+  "Found $TOTAL unresolved Sentry issue(s): created $CREATED intake issue(s), created $RECURRED recurrence issue(s), skipped $PROBE_ONLY probe-only regression(s), found $TRACKED already tracked, added $COMMENTS_ADDED instruction comment(s)."

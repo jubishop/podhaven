@@ -63,8 +63,8 @@ directory = Path(os.environ["CHECK_SENTRY_ISSUES_TEST"])
 command = Path(sys.argv[0]).name
 arguments = sys.argv[1:]
 
-def record(kind, **values):
-    with (directory / "writes.json").open("a") as stream:
+def record(kind, log="writes.json", **values):
+    with (directory / log).open("a") as stream:
         stream.write(json.dumps({"kind": kind, **values}) + "\\n")
 
 def option(name):
@@ -76,8 +76,20 @@ def options(name):
 if command == "sentry":
     if arguments[:2] == ["auth", "status"]:
         raise SystemExit(0)
-    (directory / "sentry.args").write_text(json.dumps(arguments))
-    print((directory / "sentry.json").read_text())
+    if arguments[0] == "api":
+        identifier = arguments[1].split("/issues/")[1].split("/")[0]
+        record("activity", log="sentry-reads.json", issue=identifier)
+        path = directory / f"activity-{identifier}.json"
+        activity = json.loads(path.read_text()) if path.exists() else []
+        print(json.dumps({"status": 200, "body": {"activity": activity}}))
+    elif arguments[:2] == ["issue", "events"]:
+        identifier = arguments[2].rsplit("/", 1)[1]
+        record("events", log="sentry-reads.json", issue=identifier, query=option("--query"),
+               period=option("--period"))
+        print((directory / f"events-{identifier}.json").read_text())
+    else:
+        (directory / "sentry.args").write_text(json.dumps(arguments))
+        print((directory / "sentry.json").read_text())
 elif arguments[0] == "api":
     endpoint = arguments[-1]
     if endpoint.startswith("repos/jubishop/podhaven/issues?"):
@@ -207,6 +219,72 @@ else:
         self.assertIn("#51, #52", create["body"])
         self.assertIn("<!-- fix-issue-prerequisite: analyze-sentry-issue 7006 -->", comment["body"])
         self.assertIn("created 1 recurrence issue(s)", result.stdout)
+
+    def test_regression_with_only_probe_events_since_resolution_opens_no_intake(self):
+        resolved = "2026-12-13T17:50:30.873937Z"
+        self.write("sentry.json", {"data": [
+            sentry_issue("7060", "PODHAVEN-G1"),
+            sentry_issue("7061", "PODHAVEN-G2"),
+            sentry_issue("7062", "PODHAVEN-G3"),
+            sentry_issue("7063", "PODHAVEN-G4"),
+        ], "hasMore": False})
+        self.write("issues.json", [[
+            {"number": 110, "state": "closed", **BY_BOT, "labels": [{"name": "sentry-issue"}],
+             "body": "<!-- sentry-issue:7060 -->\n" + FINDINGS},
+            {"number": 111, "state": "closed", **BY_BOT, "labels": [{"name": "sentry-issue"}],
+             "body": "<!-- sentry-issue:7061 -->\n" + FINDINGS},
+            {"number": 112, "state": "closed", **BY_BOT, "labels": [{"name": "sentry-issue"}],
+             "body": "<!-- sentry-issue:7062 -->\n" + FINDINGS},
+        ]])
+        regression = [
+            {"type": "set_regression", "dateCreated": "2026-12-20T09:00:00Z"},
+            {"type": "note", "dateCreated": "2026-12-14T09:00:00Z"},
+            {"type": "set_resolved_in_commit", "dateCreated": resolved},
+            {"type": "first_seen", "dateCreated": "2026-12-13T02:53:22Z"},
+        ]
+        self.write("activity-7060.json", regression)
+        self.write("activity-7061.json", regression)
+        self.write("activity-7062.json", [
+            {"type": "set_unresolved", "dateCreated": "2026-12-20T09:00:00Z"},
+            {"type": "set_resolved", "dateCreated": resolved},
+        ])
+        self.write("activity-7063.json", regression)
+        self.write("events-7060.json", {"data": [], "hasMore": False})
+        self.write("events-7061.json", {"data": [{"id": "0123abcd"}], "hasMore": False})
+        self.write("events-7063.json", {"data": [], "hasMore": False})
+
+        result = self.run_check()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([write["title"] for write in self.writes() if write["kind"] == "create"], [
+            "Triage recurrence of Sentry issue PODHAVEN-G2",
+            "Triage recurrence of Sentry issue PODHAVEN-G3",
+        ])
+        self.assertIn(f"Skipped probe-only regression: PODHAVEN-G1 since its resolution at {resolved}",
+                      result.stdout)
+        self.assertIn(f"Skipped probe-only regression: PODHAVEN-G4 since its resolution at {resolved}",
+                      result.stdout)
+        self.assertIn("skipped 2 probe-only regression(s)", result.stdout)
+        reads = [json.loads(line) for line in (self.directory / "sentry-reads.json").read_text().splitlines()]
+        self.assertEqual([read for read in reads if read["kind"] == "events"], [
+            {"kind": "events", "issue": issue, "query": "!has:diagnostic-run", "period": f">={resolved}"}
+            for issue in ("7060", "7061", "7063")
+        ])
+
+    def test_unexpected_event_response_fails_without_writes(self):
+        self.write("sentry.json", {"data": [sentry_issue("7064", "PODHAVEN-G5")], "hasMore": False})
+        self.write("issues.json", [[]])
+        self.write("activity-7064.json", [
+            {"type": "set_regression", "dateCreated": "2026-12-20T09:00:00Z"},
+            {"type": "set_resolved_in_release", "dateCreated": "2026-12-13T17:50:30Z"},
+        ])
+        self.write("events-7064.json", {"data": {}})
+
+        result = self.run_check()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.writes(), [])
+        self.assertIn("unexpected event response", result.stderr)
 
     def test_issues_from_other_accounts_never_track_errors(self):
         self.write("sentry.json", {"data": [
