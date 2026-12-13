@@ -118,35 +118,42 @@ struct SiriProbe: App {
               authorized: { true },
               diagnostic: { Container.shared.siriResolutionDiagnostics().record($0) }
             )
-            let intent = INPlayMediaIntent(
-              mediaItems: nil,
-              mediaContainer: nil,
-              playShuffled: nil,
-              playbackRepeatMode: .unknown,
-              resumePlayback: nil,
-              playbackQueueLocation: .unknown,
-              playbackSpeed: nil,
-              mediaSearch: INMediaSearch(
-                mediaType: .podcastShow,
-                sortOrder: .unknown,
-                mediaName: "Private Sentinel Title",
-                artistName: nil,
-                albumName: nil,
-                genreNames: nil,
-                moodNames: nil,
-                releaseDate: nil,
-                reference: .unknown,
-                mediaIdentifier: nil
-              )
-            )
-            handler.resolveMediaItems(for: intent) { _ in
-              DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                Thread.sleep(forTimeInterval: 4)
-                Self.log.debug("controlled hang recovered after Siri resolution")
+            handler.resolveMediaItems(for: Self.intent(sortOrder: .newest)) { _ in
+              DispatchQueue.main.async {
+                handler.resolveMediaItems(for: Self.intent(sortOrder: .unknown)) { _ in
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    Thread.sleep(forTimeInterval: 4)
+                    Self.log.debug("controlled hang recovered after Siri resolution")
+                  }
+                }
               }
             }
           }
         }
     }
+  }
+
+  nonisolated private static func intent(sortOrder: INMediaSortOrder) -> INPlayMediaIntent {
+    INPlayMediaIntent(
+      mediaItems: nil,
+      mediaContainer: nil,
+      playShuffled: nil,
+      playbackRepeatMode: .unknown,
+      resumePlayback: nil,
+      playbackQueueLocation: .unknown,
+      playbackSpeed: nil,
+      mediaSearch: INMediaSearch(
+        mediaType: .podcastShow,
+        sortOrder: sortOrder,
+        mediaName: "Private Sentinel Title",
+        artistName: nil,
+        albumName: nil,
+        genreNames: nil,
+        moodNames: nil,
+        releaseDate: nil,
+        reference: .unknown,
+        mediaIdentifier: nil
+      )
+    )
   }
 }

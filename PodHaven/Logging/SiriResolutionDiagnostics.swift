@@ -101,13 +101,17 @@ struct SiriResolutionDiagnostics: Sendable {
     let event = Sentry.Event(level: .warning)
     event.message = SentryMessage(formatted: "Siri catalog resolution diagnostic")
     event.fingerprint = ["siri-catalog-resolution", key]
-    event.tags = [
+    var tags = [
       "siri-operation-id": summary.operationID.uuidString,
       "siri-outcome": summary.outcome,
       "siri-diagnostic": key,
       "log-session-id": FileLogHandler.sessionID,
       "git-commit-hash": AppInfo.gitCommitHash,
     ]
+    if let options = summary.unsupportedOptions, !options.isEmpty {
+      tags["siri-unsupported-options"] = options.joined(separator: ",")
+    }
+    event.tags = tags
     event.context = [
       "siri_resolution": [
         "operationID": summary.operationID.uuidString,
@@ -122,6 +126,7 @@ struct SiriResolutionDiagnostics: Sendable {
         "requestMode": summary.requestMode, "mediaType": summary.mediaType,
         "callbackMainThread": summary.callbackMainThread,
         "workerMainThread": summary.workerMainThread, "outcome": summary.outcome,
+        "unsupportedOptions": summary.unsupportedOptions ?? [],
       ]
     ]
     capture(event)

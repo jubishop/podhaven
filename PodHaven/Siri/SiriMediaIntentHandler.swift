@@ -182,6 +182,7 @@ final class SiriResolutionOperation: Sendable {
     let requestMode: String
     let mediaType: Int
     let callbackMainThread: Bool
+    var unsupportedOptions: [String]?
     var workerMainThread = false
     var phase = Phase.queued
     var readMs = 0.0
@@ -211,7 +212,8 @@ final class SiriResolutionOperation: Sendable {
         requestMode: (selected?.identifier ?? intent.mediaSearch?.mediaIdentifier) == nil
           ? "name" : "identifier",
         mediaType: (intent.mediaSearch?.mediaType ?? selected?.type ?? .unknown).rawValue,
-        callbackMainThread: Thread.isMainThread
+        callbackMainThread: Thread.isMainThread,
+        unsupportedOptions: SiriMediaRequest.unsupportedOptions(intent)
       )
     )
     self.report = report
@@ -267,6 +269,7 @@ final class SiriResolutionOperation: Sendable {
         "maxTitleBytes": .stringConvertible(summary.maxTitleBytes),
         "callbackMainThread": .stringConvertible(summary.callbackMainThread),
         "workerMainThread": .stringConvertible(summary.workerMainThread),
+        "unsupportedOptions": .stringConvertible(summary.unsupportedOptions ?? []),
         "outcome": .string(summary.outcome),
       ]
     )

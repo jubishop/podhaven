@@ -9,7 +9,10 @@ enum SiriTestIntent {
     _ name: String?,
     type: INMediaItemType = .unknown,
     shuffled: Bool? = nil,
-    album: String? = nil
+    album: String? = nil,
+    artist: String? = nil,
+    sortOrder: INMediaSortOrder = .unknown,
+    queueLocation: INPlaybackQueueLocation = .unknown
   )
     -> INPlayMediaIntent
   {
@@ -19,13 +22,13 @@ enum SiriTestIntent {
       playShuffled: shuffled,
       playbackRepeatMode: .unknown,
       resumePlayback: nil,
-      playbackQueueLocation: .unknown,
+      playbackQueueLocation: queueLocation,
       playbackSpeed: nil,
       mediaSearch: INMediaSearch(
         mediaType: type,
-        sortOrder: .unknown,
+        sortOrder: sortOrder,
         mediaName: name,
-        artistName: nil,
+        artistName: artist,
         albumName: album,
         genreNames: nil,
         moodNames: nil,
