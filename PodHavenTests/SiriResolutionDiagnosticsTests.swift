@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of retained Siri resolution diagnostics", .container)
+@Suite("of retained Siri resolution diagnostics", .container, .timeLimit(.minutes(5)))
 struct SiriResolutionDiagnosticsTests {
   @Test("slow successes and failures have independent bounded uploads", arguments: [false, true])
   func independentFailureCapture(deferred: Bool) async throws {

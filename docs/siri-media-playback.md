@@ -209,13 +209,14 @@ and [Siri authorization](https://developer.apple.com/documentation/sirikit/reque
 Every file-backed resolution records read, decode, and match durations, bytes,
 entry count, maximum title length in UTF-8 bytes, request kind and media type,
 callback and worker thread flags, outcome, and a random operation ID. It also
-names each request option that resolution refuses as unsupported, with an
-enumerated option's raw value, such as `sortOrder=1`, and only the presence of
-any other, such as `artistName`. The app and extension each retain at most 16
-summaries in a 16 KiB atomic JSON journal. Records include their original
-timestamp, process session, version, build, and commit. Each phase replaces the
-same operation record, so an interrupted read or match leaves a pending marker.
-These files contain no query, media title, media ID, GUID, or feed URL.
+names each request option other than the media type that resolution refuses as
+unsupported, with an enumerated option's raw value, such as `sortOrder=1`, and
+only the presence of any other, such as `artistName`. The app and extension each
+retain at most 16 summaries in a 16 KiB atomic JSON journal. Records include
+their original timestamp, process session, version, build, and commit. Each
+phase replaces the same operation record, so an interrupted read or match leaves
+a pending marker. These files contain no query, media title, media ID, GUID, or
+feed URL.
 
 Phase durations exclude synchronous journal writes. Total duration includes
 diagnostic overhead between phases. In the app, it also includes any wait for
