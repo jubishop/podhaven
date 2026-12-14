@@ -268,8 +268,10 @@ bin/appstore
 ```
 
 Plain `bin/appstore` starts a release. Use `bin/appstore --status` for read-only
-status. The default release number increments the minor number and removes the
-patch number: `2.1.2` or `2.1` becomes `2.2`, and `2` becomes `2.1`.
+status, which also names the iOS build testers in Everyone have and any newer
+build in Everyone with its beta state and when it was submitted for review. The
+default release number increments the minor number and removes the patch
+number: `2.1.2` or `2.1` becomes `2.2`, and `2` becomes `2.1`.
 
 Without `--notes`, the public "What's New" text is
 [generated](#generated-release-notes) from the app changes since the live App

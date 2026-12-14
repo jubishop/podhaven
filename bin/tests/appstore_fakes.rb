@@ -113,6 +113,10 @@ class FakeApp
     $reviews << review
     review
   end
+  def get_beta_groups(filter:)
+    $events << ["beta_groups", filter]
+    [OpenStruct.new(id: "everyone-id", name: "Everyone", is_internal_group: false)]
+  end
 end
 
 module FastlaneCore
@@ -155,6 +159,23 @@ module Spaceship
         $events << ["audience", build_id]
         audience = $scenario == "internal_only" ? "INTERNAL_ONLY" : "APP_STORE_ELIGIBLE"
         OpenStruct.new(body: { "data" => { "attributes" => { "buildAudienceType" => audience } } })
+      end
+      # TestFlight builds in Everyone, newest first, as APPSTORE_TESTFLIGHT describes them.
+      def get_builds(filter:, includes:, sort:, limit:)
+        $events << ["testflight_builds", { filter: filter, includes: includes, sort: sort, limit: limit }]
+        build = lambda do |number, state|
+          OpenStruct.new(version: number, app_version: "1.1", build_beta_detail: OpenStruct.new(external_build_state: state),
+                         pre_release_version: OpenStruct.new(platform: "IOS"),
+                         beta_app_review_submission: OpenStruct.new(id: "submission-#{number}"))
+        end
+        builds = { "pending" => [build.call("599", "WAITING_FOR_BETA_REVIEW"), build.call("598", "IN_BETA_TESTING")],
+                   "current" => [build.call("598", "IN_BETA_TESTING")],
+                   "none" => [] }.fetch(ENV.fetch("APPSTORE_TESTFLIGHT", "pending"))
+        included = [{ "type" => "betaAppReviewSubmissions", "id" => "submission-599",
+                      "attributes" => { "submittedDate" => "2026-12-13T05:15:00Z" } }]
+        page = OpenStruct.new(to_models: builds, body: { "included" => included })
+        page.define_singleton_method(:next_page) { nil }
+        page
       end
       def post_app_store_version(app_id:, attributes:)
         $events << ["write_create_version", app_id, attributes]

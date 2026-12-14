@@ -201,8 +201,9 @@ landed, and what they change, then asks whether to release anyway. Without a
 terminal, it stops instead; run `bin/shipit` first to give testers those
 changes.
 
-Show the live version, pending versions and reviews, and uploaded builds for the
-current local app version without releasing:
+Show the live version, pending versions and reviews, uploaded builds for the
+current local app version, and the TestFlight build testers in Everyone have,
+with any newer build's beta review state, without releasing:
 
 ```sh
 bin/appstore --status

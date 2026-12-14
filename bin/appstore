@@ -174,7 +174,7 @@ def main():
                "Every App Store Connect request uses the API key, from the options below or ASC_KEY_PATH, "
                "ASC_KEY_ID, and ASC_ISSUER_ID; there is no Apple ID login.",
     )
-    parser.add_argument("--status", action="store_true", help="Show read-only App Store status; does not release.")
+    parser.add_argument("--status", action="store_true", help="Show read-only App Store and TestFlight status; does not release.")
     parser.add_argument("--release", metavar="VERSION", help="Override the next minor version. Must be greater than the current version, with zero or one dot.")
     parser.add_argument("--notes", help="Public What's New text (maximum 4000 characters). Without it, llm summarizes app "
                                         "changes since the live App Store build; in a terminal, you can use, edit, or decline them.")

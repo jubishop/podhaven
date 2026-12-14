@@ -36,6 +36,24 @@ class AppStoreReleaseTests(unittest.TestCase):
         self.assertTrue(any("Live App Store version: 1.0" in str(event) for event in events))
         self.assertTrue(any("570: PROCESSING" in str(event) for event in events))
 
+    def test_status_reports_what_testflight_testers_in_everyone_have(self):
+        expected = {
+            "pending": ["Testers in Everyone have build 598.",
+                        "Build 599 (1.1) has not reached Everyone: WAITING_FOR_BETA_REVIEW, "
+                        "submitted for review 2026-12-12 21:15 PST."],
+            "current": ["Testers in Everyone have build 598.", "No newer build is waiting to reach Everyone."],
+            "none": ["No iOS build is in testing for Everyone."],
+        }
+        for builds, lines in expected.items():
+            with self.subTest(builds=builds):
+                result, events = self.run_release("status", APPSTORE_MODE="status", APPSTORE_TESTFLIGHT=builds,
+                                                  TZ="America/Los_Angeles")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(self.writes(events))
+                messages = [event[1] for event in events if event[0] == "message"]
+                self.assertEqual(messages[-len(lines):], lines)
+                self.assertIn(["beta_groups", {"name": "Everyone", "isInternalGroup": "false"}], events)
+
     def test_base_reports_the_build_of_the_newest_live_version(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "base"

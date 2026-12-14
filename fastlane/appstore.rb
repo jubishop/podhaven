@@ -1,6 +1,8 @@
 require "pilot"
 require "pilot/options"
+require "time"
 require_relative "connect"
+require_relative "testflight"
 
 module PodHavenAppStore
   UI = FastlaneCore::UI
@@ -77,6 +79,14 @@ module PodHavenAppStore
       UI.message("None.") if builds.empty?
       builds.first(10).each do |build|
         UI.message("  #{build.version}: #{build.processing_state}#{build.expired ? ', expired' : ''}")
+      end
+      tested, pending = PodHavenTestFlight.latest_tested_build(PodHavenTestFlight.everyone(app))
+      if pending
+        submitted = pending[:submitted] ? Time.iso8601(pending[:submitted]).localtime.strftime("%Y-%m-%d %H:%M %Z") : nil
+        UI.message("Build #{pending[:build]} (#{pending[:version]}) has not reached Everyone: #{pending[:state]}, " \
+                   "#{submitted ? "submitted for review #{submitted}" : 'with no beta review submission'}.")
+      elsif tested
+        UI.message("No newer build is waiting to reach Everyone.")
       end
       return
     end
