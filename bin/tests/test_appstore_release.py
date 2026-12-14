@@ -42,6 +42,8 @@ class AppStoreReleaseTests(unittest.TestCase):
                         "Build 599 (1.1) has not reached Everyone: WAITING_FOR_BETA_REVIEW, "
                         "submitted for review 2026-12-12 21:15 PST."],
             "current": ["Testers in Everyone have build 598.", "No newer build is waiting to reach Everyone."],
+            "unsubmitted": ["No iOS build is in testing for Everyone.",
+                            "Build 599 (1.1) has not reached Everyone: READY_FOR_BETA_SUBMISSION."],
             "none": ["No iOS build is in testing for Everyone."],
         }
         for builds, lines in expected.items():

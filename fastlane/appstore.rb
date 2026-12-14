@@ -82,9 +82,9 @@ module PodHavenAppStore
       end
       tested, pending = PodHavenTestFlight.latest_tested_build(PodHavenTestFlight.everyone(app))
       if pending
-        submitted = pending[:submitted] ? Time.iso8601(pending[:submitted]).localtime.strftime("%Y-%m-%d %H:%M %Z") : nil
-        UI.message("Build #{pending[:build]} (#{pending[:version]}) has not reached Everyone: #{pending[:state]}, " \
-                   "#{submitted ? "submitted for review #{submitted}" : 'with no beta review submission'}.")
+        line = "Build #{pending[:build]} (#{pending[:version]}) has not reached Everyone: #{pending[:state]}"
+        line += ", submitted for review #{Time.iso8601(pending[:submitted]).localtime.strftime('%Y-%m-%d %H:%M %Z')}" if pending[:submitted]
+        UI.message("#{line}.")
       elsif tested
         UI.message("No newer build is waiting to reach Everyone.")
       end
