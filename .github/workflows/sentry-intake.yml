@@ -28,8 +28,11 @@ jobs:
         id: node
         shell: bash
         run: |
-          version=$(curl -fsSL --retry 3 https://nodejs.org/dist/index.json |
-            jq -er '[.[] | select(.lts) | .version | ltrimstr("v")] | max_by(split(".") | map(tonumber))')
+          index="$RUNNER_TEMP/node-index.json"
+          curl -fsSL --retry 6 --retry-all-errors --retry-max-time 60 --max-time 20 \
+            -o "$index" https://nodejs.org/dist/index.json
+          version=$(jq -er '[.[] | select(.lts) | .version | ltrimstr("v")] |
+            max_by(split(".") | map(tonumber))' "$index")
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:

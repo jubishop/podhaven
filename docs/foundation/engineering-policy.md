@@ -110,13 +110,23 @@ bump. For Node, that is the newest LTS line.
   `check-latest` reads the same manifest. On 2026-11-01, four days after
   nodejs.org marked v26.13.0 LTS, `lts/*` still installed 24.22.2.
 
+  The step reads the index once per job and retries any failure, HTTP errors
+  included, for about a minute, pausing 1, 2, 4, 8, 16, then 32 seconds, so a
+  short nodejs.org outage doesn't fail every job and its required checks;
+  `--max-time` makes a hung attempt fail and retry too. curl writes the index
+  to a file because it clears a file before each retry but can't clear a pipe,
+  where a retry after a partial body would hand `jq` duplicated data.
+
   ```yaml
   - name: Find the newest Node LTS on nodejs.org
     id: node
     shell: bash
     run: |
-      version=$(curl -fsSL --retry 3 https://nodejs.org/dist/index.json |
-        jq -er '[.[] | select(.lts) | .version | ltrimstr("v")] | max_by(split(".") | map(tonumber))')
+      index="$RUNNER_TEMP/node-index.json"
+      curl -fsSL --retry 6 --retry-all-errors --retry-max-time 60 --max-time 20 \
+        -o "$index" https://nodejs.org/dist/index.json
+      version=$(jq -er '[.[] | select(.lts) | .version | ltrimstr("v")] |
+        max_by(split(".") | map(tonumber))' "$index")
       echo "version=$version" >> "$GITHUB_OUTPUT"
   - uses: actions/setup-node@v7
     with:
