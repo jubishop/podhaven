@@ -2,7 +2,7 @@
 name: analyze-sentry-logs
 description: >-
   Analyze PodHaven Sentry structured logs for real issues, severity mismatches,
-  and missing observability. Use only when explicitly invoked.
+  and missing observability.
 disable-model-invocation: true
 argument-hint: "<time-span, such as 2d> [logs-query]"
 ---
@@ -23,22 +23,20 @@ Analyze warnings and errors unless the user asks for other levels.
 
 Fetch with the authenticated `sentry` CLI through the shared
 [fetch helper](../../scripts/sentry-cli/fetch_sentry_logs.sh). Its `--help`
-gives the periods, query defaults, outputs, and coverage states, and why to
-filter by `user.id` or `release` rather than `environment`. If the CLI or
-authentication is missing, stop and report it; do not install tools or use the
-Sentry MCP server. Give each fetch its own empty temporary directory and
-delete it after reporting.
+gives the periods, query defaults, probe handling, outputs, and coverage
+states, and why to filter by `user.id` or `release` rather than
+`environment`. If the CLI or authentication is missing, stop and report it; do
+not install tools or use the Sentry MCP server. Fetch into temporary
+directories and delete them after reporting.
 
 ## Coverage
 
 Logs with a `diagnostic-run` attribute come from the controlled smoke probes,
-not the field, so they are never evidence of field failures or impact. The
-helper leaves them out and counts them in `coverage.json`.
+so they are never evidence of field failures or impact.
 
 Report complete counts for every matching pattern in the window, and check
-`coverage.json` before drawing conclusions. Detail entries can be a sample, so
-their count is not the window's total; fetch targeted samples within the same
-fixed window when a pattern needs more.
+`coverage.json` before drawing conclusions. Detail entries can be a sample;
+resample within the same window when a pattern needs more.
 
 If a request or pagination fails, resolve it and fetch again where possible.
 Disclose any coverage that remains incomplete, and claim no full-window totals
