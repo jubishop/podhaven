@@ -70,44 +70,40 @@ continue from the GitHub history in Step 2 alone.
 ## Step 2: Find the tracking issue and history
 
 Review the tracking history as `track-sentry-findings` describes, listing
-the tracking issues, canonical first, with
-`bin/snissue --track <numeric-id>`, which leaves out issues the intake's
-`github-actions[bot]` or the owner, `jubishop`, did not open. The daily
-`bin/check-sentry-issues` placeholder is titled `Triage Sentry issue <shortId>`
-or `Triage recurrence of Sentry issue <shortId>`. Search for the same failure
-under other IDs with:
+the tracking issues with `bin/snissue --track <numeric-id>`, which keeps only
+issues whose openers can track an item and lists the canonical one first. The
+daily `bin/check-sentry-issues` placeholder is titled
+`Triage Sentry issue <shortId>` or
+`Triage recurrence of Sentry issue <shortId>`. Search issues for the same
+failure under other IDs with:
 
 ```bash
 gh issue list --repo jubishop/podhaven --state all \
   --search 'label:sentry-issue,sentry-feedback <terms>'
-bin/knowledge search "<terms>"
 ```
 
 ## Step 3: Fetch the evidence
 
-Fetch the issue into an empty directory under the triage's working directory
-with `.agents/scripts/sentry-cli/fetch_issue_bundle.sh`. Pass an event query
-only when the user scoped the investigation; if it matches nothing, adjust the
+Fetch the issue into a directory under the triage's working directory with
+`.agents/scripts/sentry-cli/fetch_issue_bundle.sh`. Pass an event query only
+when the user scoped the investigation; if it matches nothing, adjust the
 scope or report the absence.
 
-Events tagged `diagnostic-run` come from the controlled smoke probes, not the
-field, so they are never evidence of field failures, demand, or impact. The
-helper leaves them out of its events, counts, first and last seen, and tag
-distributions, and says how many it left out; Sentry's own totals and pages
-include them. Its distributions cover environment, release, device, OS, and
-user; pass `--tag <key>` for any other tag the diagnosis depends on, such as an
-issue-specific diagnostic tag, rather than reading Sentry's distribution.
+Events tagged `diagnostic-run` come from the controlled smoke probes, so they
+are never evidence of field failures, demand, or impact. Judge impact from the
+helper's field-only events, counts, and distributions, not from Sentry's own
+totals and pages, which include probes; pass `--tag <key>` for any tag the
+diagnosis depends on beyond its defaults.
 
 Inspect enough events to explain meaningful variation across time, release,
 environment, device, or other dominant clusters. Prefer in-app stack frames,
 then the breadcrumbs just before the error. Record the relevant exception
 details, tags, user and request context, release and commit, trace context,
-replay links, and attachment metadata. Use tag distributions and event samples
-to judge impact and whether the issue is isolated, recurring, or regressing.
-When a linked trace could change the diagnosis, fetch its span context with
-the helper's span depth option and analyze only the relevant path; otherwise
-say what trace context was available without implying that the full trace was
-analyzed.
+and attachment metadata, and judge from the distributions and events whether
+the issue is isolated, recurring, or regressing. When a linked trace could
+change the diagnosis, fetch its span context with the helper's span depth
+option and analyze only the relevant path; otherwise say what trace context
+was available without implying that the full trace was analyzed.
 
 When build history, attachments, structured logs, or MetricKit evidence could
 change the conclusion, read

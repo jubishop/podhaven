@@ -2,7 +2,7 @@
 # Fetch issue metadata, representative events, counts, and tag distributions via
 # `sentry` CLI. Events tagged diagnostic-run come from the controlled smoke
 # probes, not the field; they are left out and counted unless --include-probes.
-# Each --tag KEY adds that tag's distribution to the default keys'.
+# Distributions cover environment, release, device, os, user, and each --tag KEY.
 #
 # Usage:
 #   fetch_issue_bundle.sh <issue-ref> --out DIR [--events N] [--event-query QUERY]
