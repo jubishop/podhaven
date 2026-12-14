@@ -36,7 +36,7 @@ so they are never evidence of field failures or impact.
 
 Report complete counts for every matching pattern in the window, and check
 `coverage.json` before drawing conclusions. Detail entries can be a sample;
-resample within the same window when a pattern needs more.
+resample that pattern within the same window when it needs more.
 
 If a request or pagination fails, resolve it and fetch again where possible.
 Disclose any coverage that remains incomplete, and claim no full-window totals
