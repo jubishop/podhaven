@@ -1,4 +1,5 @@
-"""Check the MetricKit crash smoke fixture and its Sentry readback verification, including the killed launch's timeline."""
+"""Check the MetricKit crash smoke fixture and its Sentry readback verification, including the killed launch's timeline
+and the background task it held."""
 
 import json
 from pathlib import Path
@@ -30,6 +31,21 @@ def launch_timeline():
             "appVersion": "1.4.1", "appBuild": KILLED["build"], "gitCommitHash": "0123abcd",
             "origin": "processStart", "originTimestamp": "2026-10-30T17:59:59.750Z", "retainedLaunches": 1,
             "unreadableLaunches": 0, "lastMilestone": smoke.LAUNCH_MILESTONES[-1], "millisecondsAfterOrigin": milestones}
+
+
+def exit_event():
+    execution = {"name": smoke.HELD_TASK, "kind": "uiApplication", "heldAtExit": 1, "expirations": 0,
+                 "lastBegan": "2026-10-30T18:00:00.500Z"}
+    launch = {"sessionID": KILLED["sessionID"], "appBuild": KILLED["build"], "gitCommitHash": "0123abcd",
+              "processStart": "2026-10-30T17:59:59.750Z", "lastActivity": "2026-10-30T18:00:00.500Z",
+              "executions": [execution]}
+    context = {"type": "default", "coverage": "partial", "retainedLaunches": 1, "unreadableLaunches": 0,
+               "oldestRetainedLaunch": "2026-10-30T17:59:59.750Z", "launchesInPeriod": 1,
+               "launchesWithExecutions": 1, "launches": [launch]}
+    tags = {"diagnostic-run": RUN, "metrickit-exit": "background"}
+    return {"tags": [{"key": key, "value": value} for key, value in tags.items()],
+            "contexts": {"metrickit_exit": {"backgroundTaskAssertionTimeout": "1"},
+                         "background_executions": context}}
 
 
 def fixture():
@@ -139,6 +155,44 @@ class MetricKitSmokeTests(unittest.TestCase):
                 mutate(event["contexts"]["launch_timeline"])
                 with self.assertRaises(AssertionError):
                     smoke.verify(event, sent, len(sent), sent, offline, UPLOADER, RUN, KILLED)
+
+    def test_verify_executions_accepts_the_killed_launch_holding_its_task(self):
+        result = smoke.verify_executions(exit_event(), RUN, KILLED)
+        self.assertEqual(result["heldExecution"]["name"], smoke.HELD_TASK)
+        self.assertEqual(result["coverage"], "partial")
+
+    def test_verify_executions_rejects_a_summary_that_does_not_name_the_held_task(self):
+        def other_run(event):
+            event["tags"][0]["value"] = "other-run"
+
+        def no_timeout(event):
+            event["contexts"]["metrickit_exit"]["backgroundTaskAssertionTimeout"] = "0"
+
+        def unavailable(event):
+            event["contexts"]["background_executions"]["coverage"] = "unavailable"
+
+        def other_session(event):
+            event["contexts"]["background_executions"]["launches"][0]["sessionID"] = "other"
+
+        def ended(event):
+            execution = event["contexts"]["background_executions"]["launches"][0]["executions"][0]
+            execution.update(heldAtExit=0, lastEnded="2026-10-30T18:00:01.000Z")
+
+        def other_kind(event):
+            event["contexts"]["background_executions"]["launches"][0]["executions"][0]["kind"] = "bgTaskScheduler"
+
+        def stringified(event):
+            event["contexts"]["background_executions"]["launchesInPeriod"] = "1"
+
+        def extra_field(event):
+            event["contexts"]["background_executions"]["launches"][0]["title"] = "episode title"
+
+        for mutate in (other_run, no_timeout, unavailable, other_session, ended, other_kind, stringified, extra_field):
+            with self.subTest(mutate.__name__):
+                event = exit_event()
+                mutate(event)
+                with self.assertRaises(AssertionError):
+                    smoke.verify_executions(event, RUN, KILLED)
 
     def test_verify_rejects_misattribution_unsymbolicated_frames_and_private_data(self):
         def uploader_release(event, sent, offline):

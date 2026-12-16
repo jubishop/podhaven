@@ -290,6 +290,45 @@ struct BackgroundTaskSchedulerTests {
     #expect(task.completionCount == 1)
   }
 
+  @Test(
+    "an execution's launch, expiration, and completion reach the launch's record",
+    arguments: [
+      (BackgroundTaskExpirationBehavior.completeImmediately, 0),
+      (BackgroundTaskExpirationBehavior.awaitCancellation, 1),
+    ]
+  )
+  func lifecycleReachesLaunchRecord(
+    expirationBehavior: BackgroundTaskExpirationBehavior,
+    heldAfterExpiration: Int
+  ) async throws {
+    let scheduler = makeScheduler(cadence: .seconds(0), expirationBehavior: expirationBehavior)
+    let started = AsyncLatch<Void>()
+    let release = AsyncSemaphore(value: 0)
+    scheduler.register { complete in
+      started.open()
+      await release.wait()
+      complete(true)
+    }
+
+    let task = try #require(fake.launchTask(withIdentifier: Self.testIdentifier))
+    try await started.wait()
+    let running = try LaunchTimeline.laterLaunchExecutions().execution(named: "bgScheduler")
+    task.expire()
+    let expired = try LaunchTimeline.laterLaunchExecutions().execution(named: "bgScheduler")
+    release.signal()
+    try await task.completed.wait()
+    let completed = try LaunchTimeline.laterLaunchExecutions().execution(named: "bgScheduler")
+
+    #expect(running?.kind == "bgTaskScheduler")
+    #expect(running?.heldAtExit == 1)
+    #expect(running?.expirations == 0)
+    #expect(expired?.heldAtExit == heldAfterExpiration)
+    #expect(expired?.expirations == 1)
+    #expect(completed?.heldAtExit == 0)
+    #expect(completed?.lastEnded != nil)
+    #expect(task.completionCount == 1)
+  }
+
   @Test("completion remains idempotent after execution completes")
   func completionRemainsIdempotentAfterExecutionCompletes() async throws {
     let scheduler = makeScheduler(cadence: .seconds(0))

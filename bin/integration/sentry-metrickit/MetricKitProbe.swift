@@ -34,11 +34,21 @@ private struct ProbePayload: MetricKitDiagnosticReporting {
   let otherDiagnostics: [MetricKitDiagnosticRecord] = []
 }
 
+private struct ProbeMetrics: MetricKitMetricReporting {
+  let foregroundExitCounts: ForegroundExitCounts? = nil
+  let backgroundExitCounts: BackgroundExitCounts? = BackgroundExitCounts(
+    backgroundTaskAssertionTimeout: 1
+  )
+  let reportingPeriod: MetricKitReportingPeriod
+}
+
 @main
 struct MetricKitProbe: App {
   nonisolated private static let log = Log.as(LogSubsystem.App.main)
   private let run = ProcessInfo.processInfo.environment["PODHAVEN_METRICKIT_RUN"] ?? "missing"
   private let phase = ProcessInfo.processInfo.environment["PODHAVEN_METRICKIT_PHASE"] ?? "missing"
+  // The launch phase holds this until the smoke helper kills it.
+  private static var heldTask: BackgroundTask?
 
   init() {
     Container.shared.fileManager.register { ProbeFileManager() }
@@ -84,18 +94,23 @@ struct MetricKitProbe: App {
     }
     SentrySDK.start(options: options)
     timeline.record(.sentryStarted)
-    guard phase == "launch" else { return }
-    // The smoke helper waits for this flushed record, then kills this launch with SIGKILL.
-    Self.log.debug("controlled launch timeline recorded run=\(run) pid=\(getpid())")
-    FileLogHandler.flush()
   }
 
   var body: some Scene {
     WindowGroup {
       Text("Controlled MetricKit crash forwarding")
         .onAppear {
-          guard phase == "deliver" else { return }
-          DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Self.deliver() }
+          switch phase {
+          case "launch":
+            Self.heldTask = BackgroundTask.start(withName: "metricKitSmokeHold")
+            // The smoke helper waits for this flushed record, then kills this launch with SIGKILL.
+            Self.log.debug("controlled launch timeline recorded run=\(run) pid=\(getpid())")
+            FileLogHandler.flush()
+          case "deliver":
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Self.deliver() }
+          default:
+            break
+          }
         }
     }
   }
@@ -144,14 +159,25 @@ struct MetricKitProbe: App {
       raw: raw
     )
     let end = Date()
-    MetricKitMonitor()
-      .receive(
-        ProbePayload(
-          timeStampBegin: end.addingTimeInterval(-60),
-          timeStampEnd: end,
-          crashReports: [crash]
+    let monitor = MetricKitMonitor()
+    monitor.receive(
+      ProbePayload(
+        timeStampBegin: end.addingTimeInterval(-60),
+        timeStampEnd: end,
+        crashReports: [crash]
+      )
+    )
+    monitor.receive(
+      ProbeMetrics(
+        reportingPeriod: MetricKitReportingPeriod(
+          begin: end.addingTimeInterval(-3_600),
+          end: end,
+          latestApplicationVersion: version,
+          applicationBuildVersion: build,
+          includesMultipleApplicationVersions: false
         )
       )
+    )
     log.debug("controlled MetricKit delivery complete")
   }
 }

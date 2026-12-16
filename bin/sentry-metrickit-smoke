@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Kill a Simulator probe launch, forward a controlled MetricKit crash diagnostic naming it, and verify both in Sentry."""
+"""Kill a Simulator probe launch that holds a background task, forward a controlled MetricKit crash diagnostic naming it
+and a background exit summary with an assertion timeout, and verify both in Sentry."""
 
 import json
 import os
@@ -49,6 +50,11 @@ LAUNCH_KEYS = {
 # The milestones the probe records before the helper kills its launch phase.
 LAUNCH_MILESTONES = ["loggingStarted", "logsOpened", "sentryStarted"]
 LAUNCH_READY = "controlled launch timeline recorded run="
+# The background task the probe's launch phase holds until the helper kills it.
+HELD_TASK = "metricKitSmokeHold"
+EXECUTION_KEYS = {"coverage", "retainedLaunches", "unreadableLaunches", "oldestRetainedLaunch", "launchesInPeriod",
+                  "launchesWithExecutions", "launches"}
+EXECUTION_LAUNCH_KEYS = {"sessionID", "appBuild", "gitCommitHash", "processStart", "lastActivity", "executions"}
 
 
 def in_app_offsets(binary):
@@ -107,6 +113,33 @@ def verify_launch(timeline, killed):
             "retainedLaunches": timeline["retainedLaunches"]}
 
 
+def verify_executions(event, run, killed):
+    """Check that the assertion-timeout summary names the background task the killed launch still held."""
+    tags = {tag["key"]: tag["value"] for tag in event["tags"]}
+    assert tags["diagnostic-run"] == run and tags["metrickit-exit"] == "background"
+    assert event["contexts"]["metrickit_exit"]["backgroundTaskAssertionTimeout"] == "1"
+    context = event["contexts"]["background_executions"]
+    fields = set(context) - {"type"}
+    assert fields == EXECUTION_KEYS, f"Unexpected background execution fields: {sorted(fields ^ EXECUTION_KEYS)}"
+    assert context["coverage"] in ("complete", "partial"), "Retained launches were not read"
+    counts = [context[key] for key in ("retainedLaunches", "unreadableLaunches", "launchesInPeriod",
+                                       "launchesWithExecutions")]
+    assert all(type(value) is int for value in counts), "Launch counts are not integers"
+    launches = [launch for launch in context["launches"] if launch["sessionID"] == killed["sessionID"]]
+    assert len(launches) == 1, "The killed launch's executions are missing"
+    launch, = launches
+    fields = set(launch)
+    assert fields == EXECUTION_LAUNCH_KEYS, f"Unexpected launch fields: {sorted(fields ^ EXECUTION_LAUNCH_KEYS)}"
+    assert launch["appBuild"] == killed["build"], "Executions are not the killed launch's own build"
+    held = [execution for execution in launch["executions"] if execution["name"] == HELD_TASK]
+    assert len(held) == 1, "The held background task is missing"
+    execution, = held
+    assert set(execution) == {"name", "kind", "heldAtExit", "expirations", "lastBegan"}, "Unexpected execution fields"
+    assert execution["kind"] == "uiApplication" and execution["heldAtExit"] == 1 and execution["expirations"] == 0
+    return {"coverage": context["coverage"], "launchesWithExecutions": context["launchesWithExecutions"],
+            "heldExecution": execution}
+
+
 def verify(event, data, remote_size, sent, offline, uploader_release, run, killed):
     assert 0 < len(data) <= ATTACHMENT_LIMIT and len(data) == remote_size, "Invalid attachment bounds"
     assert data == sent, "Attachment is not the forwarded raw diagnostic"
@@ -153,6 +186,19 @@ def verify(event, data, remote_size, sent, offline, uploader_release, run, kille
             "inAppFunctions": [frame["function"] for frame in in_app],
             "offlineSymbols": [frame["symbol"] for frame in offline_frames],
             "title": event.get("title"), "groupID": event.get("groupID"), "launchTimeline": launch}
+
+
+def arrived(run, tag):
+    """Return the ID of this run's event with the tag, once Sentry has ingested it."""
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        listing = json.loads(command("sentry", "explore", "artisanal-software/podhaven",
+                                     "--query", f"diagnostic-run:{run} {tag}", "--field", "id",
+                                     "--period", "1h", "--fresh", "--json"))
+        if listing.get("data"):
+            return listing["data"][0]["id"]
+        time.sleep(5)
+    raise RuntimeError(f"Controlled MetricKit event {tag} did not arrive within 180 seconds")
 
 
 def kill_launch(device, run, evidence):
@@ -229,20 +275,13 @@ def main():
                          SIMCTL_CHILD_PODHAVEN_METRICKIT_PHASE="deliver",
                          SIMCTL_CHILD_PODHAVEN_METRICKIT_DIAGNOSTIC=sent.decode()))
         print(f"Controlled MetricKit crash run {run}; waiting for remote ingestion", flush=True)
-        deadline = time.monotonic() + 180
-        while time.monotonic() < deadline:
-            listing = json.loads(command("sentry", "explore", "artisanal-software/podhaven",
-                                         "--query", "diagnostic-run:" + run, "--field", "id",
-                                         "--period", "1h", "--fresh", "--json"))
-            if listing.get("data"):
-                break
-            time.sleep(5)
-        else:
-            raise RuntimeError("Controlled MetricKit crash did not arrive within 180 seconds")
-        event_id = listing["data"][0]["id"]
+        event_id = arrived(run, "metrickit-crash:watchdog")
+        exit_id = arrived(run, "metrickit-exit:background")
         base = f"projects/artisanal-software/podhaven/events/{event_id}/"
         event = api(base)
         (evidence / "event.json").write_text(json.dumps(event, indent=2) + "\n")
+        exit_event = api(f"projects/artisanal-software/podhaven/events/{exit_id}/")
+        (evidence / "exit-event.json").write_text(json.dumps(exit_event, indent=2) + "\n")
         attachments = api(base + "attachments/")
         (evidence / "attachments.json").write_text(json.dumps(attachments, indent=2) + "\n")
         matches = [item for item in attachments if item["name"] == ATTACHMENT]
@@ -261,12 +300,13 @@ def main():
         ], cwd=ROOT, text=True))
         (evidence / "offline-symbolication.json").write_text(json.dumps(offline, indent=2) + "\n")
         result = verify(event, data, item["size"], sent, offline, uploader_release, run, killed)
+        result["backgroundExecutions"] = verify_executions(exit_event, run, killed)
         assert source_state() == source, "Sources changed during the smoke run"
-        result.update(eventID=event_id, run=run, source=source,
+        result.update(eventID=event_id, exitEventID=exit_id, run=run, source=source,
                       attachments=sorted((entry["name"], entry["size"]) for entry in attachments))
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))
-        print(f"Verified MetricKit crash forwarding from Sentry: {evidence}")
+        print(f"Verified MetricKit crash forwarding and background executions from Sentry: {evidence}")
     finally:
         subprocess.run(["xcrun", "simctl", "terminate", args.device, BUNDLE], check=False)
 

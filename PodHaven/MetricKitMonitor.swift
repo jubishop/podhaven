@@ -226,7 +226,22 @@ final class MetricKitMonitor: NSObject, MXMetricManagerSubscriber, Sendable {
     event.message = SentryMessage(formatted: directive.message)
     event.fingerprint = ["metrickit-exit", scope] + abnormalReasons
     event.tags = ["metrickit-exit": scope]
-    event.context = ["metrickit_exit": metadata.mapValues(\.description)]
+    var context: [String: [String: Any]] = ["metrickit_exit": metadata.mapValues(\.description)]
+    // An assertion-timeout count names no launch or assertion, so the launches' own records
+    // of their background executions stand in.
+    if abnormalReasons.contains("backgroundTaskAssertionTimeout") {
+      let executions = Container.shared.launchTimeline()
+        .backgroundExecutionContext(from: period.begin, to: period.end)
+      context["background_executions"] = executions
+      Self.log.info(
+        """
+        Attached background executions to the \(scope) exit summary: \
+        coverage=\(executions["coverage"] ?? "missing"), \
+        launches=\(executions["launchesWithExecutions"] ?? 0)
+        """
+      )
+    }
+    event.context = context
     Container.shared.metricKitExitCapture()(event)
   }
 

@@ -29,18 +29,43 @@ struct MetricKitMonitorTests {
     let fingerprint: [String]?
     let tags: [String: String]?
     let context: [String: String]?
+    let backgroundExecutions: Data?
+  }
+
+  private struct BackgroundExecutions: Decodable {
+    struct Launch: Decodable {
+      let executions: [Execution]
+    }
+
+    struct Execution: Decodable {
+      let name: String
+      let kind: String
+      let heldAtExit: Int
+    }
+
+    let coverage: String
+    let launches: [Launch]
   }
 
   private func sentryEvents(_ payloads: [Payload]) -> [ExitEvent] {
     let captured = ThreadSafe<[ExitEvent]>([])
     Container.shared.metricKitExitCapture.context(.test) {
       { event in
+        var backgroundExecutions: Data?
+        if let context = event.context?["background_executions"] {
+          do {
+            backgroundExecutions = try JSONSerialization.data(withJSONObject: context)
+          } catch {
+            Issue.record(error, "background_executions is not JSON")
+          }
+        }
         let exitEvent = ExitEvent(
           level: event.level,
           message: event.message?.formatted,
           fingerprint: event.fingerprint,
           tags: event.tags,
-          context: event.context?["metrickit_exit"] as? [String: String]
+          context: event.context?["metrickit_exit"] as? [String: String],
+          backgroundExecutions: backgroundExecutions
         )
         captured { $0.append(exitEvent) }
       }
@@ -196,6 +221,41 @@ struct MetricKitMonitorTests {
     #expect(context["metricKit.multipleVersions"] == "true")
     #expect(events[3].tags == ["metrickit-exit": "foreground"])
     #expect(events[3].context?["metricKit.scope"] == "foreground")
+  }
+
+  @Test("an assertion-timeout summary names the background task an earlier launch held")
+  @MainActor func assertionTimeoutSummaryNamesHeldBackgroundTask() throws {
+    let periodStart = Date(timeIntervalSince1970: 1_700_000_000)
+    Container.shared.fakeDate().freeze(at: periodStart.addingTimeInterval(100))
+    Container.shared.launchProcess.register {
+      LaunchProcess(pid: 11, start: periodStart.addingTimeInterval(-60), prewarmed: false)
+    }
+    let backgroundTask = BackgroundTask.start(withName: "databaseMaintenance")
+    defer { backgroundTask.end() }
+    Container.shared.launchProcess.register {
+      LaunchProcess(pid: 12, start: periodStart.addingTimeInterval(90_000), prewarmed: false)
+    }
+    Container.shared.launchTimeline.reset(.scope)
+
+    let events = sentryEvents([
+      Payload(
+        backgroundExitCounts: BackgroundExitCounts(
+          appWatchdog: 1,
+          backgroundTaskAssertionTimeout: 1
+        )
+      ),
+      Payload(backgroundExitCounts: BackgroundExitCounts(appWatchdog: 1)),
+    ])
+
+    try #require(events.count == 2)
+    let data = try #require(events[0].backgroundExecutions)
+    let executions = try JSONDecoder().decode(BackgroundExecutions.self, from: data)
+    #expect(executions.coverage == "complete")
+    let launch = try #require(executions.launches.first)
+    #expect(launch.executions.map(\.name) == ["databaseMaintenance"])
+    #expect(launch.executions.first?.kind == "uiApplication")
+    #expect(launch.executions.first?.heldAtExit == 1)
+    #expect(events[1].backgroundExecutions == nil)
   }
 
   @Test("routine exit summaries send no Sentry event")
