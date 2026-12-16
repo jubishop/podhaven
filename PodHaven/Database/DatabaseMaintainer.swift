@@ -42,6 +42,11 @@ struct DatabaseMaintainer: Sendable {
         Self.log.caughtError("handleScenePhaseChange: PRAGMA optimize failed", error)
       }
       await checkPublisherTranscriptBudget()
+      do {
+        try await appDB.releaseMemory()
+      } catch {
+        Self.log.caughtError("handleScenePhaseChange: memory release failed", error)
+      }
     }
   }
 

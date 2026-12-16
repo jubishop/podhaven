@@ -298,11 +298,15 @@ Read a reported launch whose `lastActivity` falls near the kill:
   before ending the task, or, when `lastExpired` precedes `lastBegan`, iOS
   called it before `beginBackgroundTask` returned, which `BackgroundTask.start`
   logs as a warning.
-- No execution held in the period: an assertion PodHaven doesn't record, such
-  as the one GRDB's `DatabasePool` begins without an expiration handler when
-  the app enters the background and ends from its writer. A `databaseMaintenance`
-  expiration in that launch, which queues on the same writer at the same
-  moment, points at that task behind a busy writer.
+- No execution held in the period: an assertion PodHaven doesn't record. In a
+  build whose `AppDB.makeConfiguration` turns off GRDB's
+  `automaticMemoryManagement`, no known code begins one: `databaseMaintenance`
+  releases the pool's memory on backgrounding inside its `BackgroundTask`, so
+  look for a framework or dependency that began one. Earlier builds, which the
+  launch's `gitCommitHash` identifies, kept GRDB's own release, whose
+  `DatabasePool` task has no expiration handler and ends from the writer. A
+  `databaseMaintenance` expiration in such a launch, which queues on the same
+  writer at the same moment, points at that task behind a busy writer.
 
 ## PODHAVEN-3J assessment
 
