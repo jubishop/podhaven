@@ -68,6 +68,7 @@ struct BackgroundTaskScheduler: Sendable {
   }
 
   @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
+  @DynamicInjected(\.launchTimeline) private var launchTimeline
   @DynamicInjected(\.backgroundTaskRegistrationStates) private var registrationStates
   @DynamicInjected(\.taskPriority) private var taskPriority
 
@@ -80,6 +81,10 @@ struct BackgroundTaskScheduler: Sendable {
   private let schedulingMode: BackgroundTaskSchedulingMode
   private let expirationBehavior: BackgroundTaskExpirationBehavior
   private let activeExecutions = ThreadSafe<[UUID: Task<Void, Never>]>([:])
+
+  private var executionName: String {
+    identifier.components(separatedBy: ".").last ?? identifier
+  }
 
   private var shouldSchedule: Bool {
     switch schedulingMode {
@@ -149,6 +154,7 @@ struct BackgroundTaskScheduler: Sendable {
       using: nil
     ) { task in
       Self.log.debug("iOS is executing the background task: \(identifier)")
+      launchTimeline.record(.began, of: executionName, kind: .bgTaskScheduler)
 
       let executionState = ThreadSafe(ExecutionState.waiting)
       let context = ExecutionContext()
@@ -166,12 +172,14 @@ struct BackgroundTaskScheduler: Sendable {
           }
         }
         if let completionResult {
+          launchTimeline.record(.ended, of: executionName, kind: .bgTaskScheduler)
           task.setTaskCompleted(success: completionResult)
         }
       }
 
       task.setExpirationHandler {
         Self.log.debug("handle: expiration triggered, cancelling running task for: \(identifier)")
+        launchTimeline.record(.expired, of: executionName, kind: .bgTaskScheduler)
 
         let expirationAction: (runningTask: Task<Void, Never>?, completesImmediately: Bool) =
           executionState { state in
@@ -204,6 +212,7 @@ struct BackgroundTaskScheduler: Sendable {
           runningTask.cancel()
         }
         if expirationAction.completesImmediately {
+          launchTimeline.record(.ended, of: executionName, kind: .bgTaskScheduler)
           task.setTaskCompleted(success: false)
         }
       }

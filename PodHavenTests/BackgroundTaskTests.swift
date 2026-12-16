@@ -141,6 +141,33 @@ import UIKit
     try fakeApplication.expectNoCall(methodName: "endBackgroundTask")
   }
 
+  @Test("that a task's begin, expiration, and end reach the launch's record")
+  func testLifecycleReachesLaunchRecord() async throws {
+    let held = BackgroundTask.start(withName: "Held")
+    let expired = BackgroundTask.start(withName: "Expired")
+    let ended = BackgroundTask.start(withName: "Ended")
+    fakeApplication.expireTask(expired.id)
+    ended.end()
+
+    let whileHeld = try LaunchTimeline.laterLaunchExecutions()
+    held.end()
+    let afterEnd = try LaunchTimeline.laterLaunchExecutions()
+
+    let heldExecution = try #require(whileHeld.execution(named: "Held"))
+    #expect(heldExecution.kind == "uiApplication")
+    #expect(heldExecution.heldAtExit == 1)
+    #expect(heldExecution.lastEnded == nil)
+    let expiredExecution = try #require(whileHeld.execution(named: "Expired"))
+    #expect(expiredExecution.heldAtExit == 0)
+    #expect(expiredExecution.expirations == 1)
+    #expect(expiredExecution.lastExpired != nil)
+    #expect(expiredExecution.lastEnded != nil)
+    let endedExecution = try #require(whileHeld.execution(named: "Ended"))
+    #expect(endedExecution.heldAtExit == 0)
+    #expect(endedExecution.expirations == 0)
+    #expect(afterEnd.execution(named: "Held")?.heldAtExit == 0)
+  }
+
   // MARK: - Multiple Tasks Tests
 
   @Test("that multiple background tasks can run concurrently")

@@ -193,6 +193,140 @@ struct LaunchTimelineTests {
     #expect(oldest.attribution == "not_retained")
   }
 
+  // MARK: - Background Executions
+
+  private func executions(
+    _ timeline: LaunchTimeline,
+    from start: TimeInterval,
+    to end: TimeInterval
+  ) throws -> WireBackgroundExecutions {
+    try WireBackgroundExecutions(
+      timeline.backgroundExecutionContext(
+        from: Self.processStart.addingTimeInterval(start),
+        to: Self.processStart.addingTimeInterval(end)
+      )
+    )
+  }
+
+  @Test("an earlier launch's background executions reach a later launch's exit-summary context")
+  func earlierLaunchExecutionsAreReported() throws {
+    let killed = launch(pid: 4601, startingAfter: 0)
+    at(10)
+    killed.record(.began, of: "databaseMaintenance", kind: .uiApplication)
+    at(20)
+    killed.record(.began, of: "embeddingComputation", kind: .bgTaskScheduler)
+    at(25)
+    killed.record(.expired, of: "embeddingComputation", kind: .bgTaskScheduler)
+    at(30)
+    killed.record(.began, of: "databaseMaintenance", kind: .uiApplication)
+    at(35)
+    killed.record(.ended, of: "databaseMaintenance", kind: .uiApplication)
+
+    let next = launch(pid: 4602, startingAfter: 3_600)
+    let context = try executions(next, from: 0, to: 86_400)
+
+    #expect(context.coverage == "complete")
+    #expect(context.retainedLaunches == 1)
+    #expect(context.unreadableLaunches == 0)
+    #expect(context.oldestRetainedLaunch == Self.timestamp(0))
+    #expect(context.launchesInPeriod == 1)
+    #expect(context.launchesWithExecutions == 1)
+    let launches = try #require(context.launches)
+    try #require(launches.count == 1)
+    #expect(launches[0].sessionID == FileLogHandler.sessionID)
+    #expect(launches[0].appBuild == AppInfo.buildNumber)
+    #expect(launches[0].gitCommitHash == AppInfo.gitCommitHash)
+    #expect(launches[0].processStart == Self.timestamp(0))
+    #expect(launches[0].lastActivity == Self.timestamp(35))
+    #expect(launches[0].droppedExecutions == nil)
+    #expect(
+      launches[0].executions == [
+        WireBackgroundExecutions.Execution(
+          name: "databaseMaintenance",
+          kind: "uiApplication",
+          heldAtExit: 1,
+          expirations: 0,
+          lastBegan: Self.timestamp(30),
+          lastExpired: nil,
+          lastEnded: Self.timestamp(35)
+        ),
+        WireBackgroundExecutions.Execution(
+          name: "embeddingComputation",
+          kind: "bgTaskScheduler",
+          heldAtExit: 1,
+          expirations: 1,
+          lastBegan: Self.timestamp(20),
+          lastExpired: Self.timestamp(25),
+          lastEnded: nil
+        ),
+      ]
+    )
+  }
+
+  @Test("the exit-summary context reports only launches in the period that held or expired one")
+  func executionContextKeepsLaunchesInPeriod() throws {
+    at(-9_990)
+    launch(pid: 4701, startingAfter: -10_000).record(.began, of: "early", kind: .uiApplication)
+    let clean = launch(pid: 4702, startingAfter: 60)
+    at(70)
+    clean.record(.began, of: "clean", kind: .uiApplication)
+    at(71)
+    clean.record(.ended, of: "clean", kind: .uiApplication)
+    let expired = launch(pid: 4703, startingAfter: 100)
+    at(110)
+    expired.record(.began, of: "expired", kind: .uiApplication)
+    at(140)
+    expired.record(.expired, of: "expired", kind: .uiApplication)
+    expired.record(.ended, of: "expired", kind: .uiApplication)
+    let held = launch(pid: 4704, startingAfter: 200)
+    at(210)
+    held.record(.began, of: "held", kind: .bgTaskScheduler)
+    at(5_010)
+    launch(pid: 4705, startingAfter: 5_000).record(.began, of: "late", kind: .uiApplication)
+
+    let next = launch(pid: 4706, startingAfter: 6_000)
+    let context = try executions(next, from: 50, to: 1_000)
+
+    #expect(context.coverage == "complete")
+    #expect(context.retainedLaunches == 5)
+    #expect(context.oldestRetainedLaunch == Self.timestamp(-10_000))
+    #expect(context.launchesInPeriod == 3)
+    #expect(context.launchesWithExecutions == 2)
+    let launches = try #require(context.launches)
+    #expect(launches.map(\.processStart) == [Self.timestamp(200), Self.timestamp(100)])
+    #expect(launches.map { $0.executions.map(\.name) } == [["held"], ["expired"]])
+  }
+
+  @Test("coverage says whether retention reaches back to the period's start")
+  func executionContextReportsCoverage() throws {
+    let only = launch(pid: 4801, startingAfter: 100)
+    #expect(try executions(only, from: 50, to: 1_000).coverage == "none")
+
+    at(110)
+    only.record(.began, of: "held", kind: .uiApplication)
+    let next = launch(pid: 4802, startingAfter: 2_000)
+    let partial = try executions(next, from: 50, to: 1_000)
+    #expect(partial.coverage == "partial")
+    #expect(partial.oldestRetainedLaunch == Self.timestamp(100))
+    #expect(partial.launches?.count == 1)
+    #expect(try executions(next, from: 100, to: 1_000).coverage == "complete")
+  }
+
+  @Test("executions beyond the record's slots are counted as dropped")
+  func executionsBeyondCapacityAreDropped() throws {
+    let killed = launch(pid: 4901, startingAfter: 0)
+    at(10)
+    for index in 0..<(LaunchTimeline.executionCapacity + 3) {
+      killed.record(.began, of: "execution\(index)", kind: .uiApplication)
+    }
+
+    let next = launch(pid: 4902, startingAfter: 3_600)
+    let reported = try #require(try executions(next, from: 0, to: 3_600).launches?.first)
+
+    #expect(reported.executions.count == LaunchTimeline.executionCapacity)
+    #expect(reported.droppedExecutions == 3)
+  }
+
   @Test("the launch Siri catalog publication marks its start and finish")
   func siriPublicationIsMarked() async throws {
     _ = launch(pid: 501, startingAfter: 0)

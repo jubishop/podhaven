@@ -72,6 +72,8 @@ abnormal reasons in a stable order. Each scope and set of reasons gets its own
 issue, and recurrences group whatever their counts. The `metrickit-exit` tag
 holds the scope. The `metrickit_exit` context holds the summary's log
 metadata: the `metricKit.*` fields below and the unprefixed per-reason counts.
+A background summary with an assertion timeout also carries the
+[background executions](#background-executions) of the launches in its period.
 The summary logs below `.critical`, so `CrashReportHandler` does not send a
 second, stack-grouped event.
 
@@ -178,11 +180,14 @@ Each launch maps one fixed 4 KiB file under `launch-timelines/` in the app's
 documents directory. Its header holds the pid, the kernel's process start time,
 whether iOS prewarmed the process, the log session ID, version, build, git
 commit, and the milestone names in slot order. Recording a milestone stores its
-wall-clock time in that slot, and only the first occurrence counts. The mapping
-is shared, so the kernel keeps the stores after a SIGKILL, and a milestone costs
-no write, encoding, or queue hop. Creating the file costs a directory listing, a
-pruning pass, and one mapping, once per launch. The directory keeps the newest
-`LaunchTimeline.capacity` launches, counting the current one.
+wall-clock time in that slot, and only the first occurrence counts. The file
+also holds the launch's [background executions](#background-executions). The
+mapping is shared, so the kernel keeps the stores after a SIGKILL, and a
+milestone costs no write, encoding, or queue hop. Creating the file costs a
+directory listing, a pruning pass, and one mapping, once per launch. The
+directory keeps the newest `LaunchTimeline.capacity` launches, counting the
+current one, enough to usually span a MetricKit reporting day and the wait
+until its delivery.
 
 The milestones follow the launch path:
 
@@ -246,6 +251,59 @@ Read a matched timeline against the termination reason's allowance:
 - The Siri publication milestones show whether that publication overlapped the
   slow window.
 
+### Background executions
+
+MetricKit's background `backgroundTaskAssertionTimeout` count says iOS killed a
+process that still held a background-execution assertion after its time ran
+out, but not which launch or assertion. Each launch's timeline file therefore
+also records its background executions, in slots keyed by name and kind:
+
+- `uiApplication`: each `BackgroundTask`, recorded when `beginBackgroundTask`
+  returns a task, when its expiration handler starts, and when the task ends,
+  from its owner or from that handler.
+- `bgTaskScheduler`: each `BackgroundTaskScheduler` run, named by its
+  identifier's last component, recorded when iOS launches it, when its
+  expiration handler starts, and as it calls `setTaskCompleted`.
+
+A slot counts the executions held and the expirations, and keeps the latest
+begin, expiration, and end times. Beyond `LaunchTimeline.executionCapacity`
+names, a launch counts each further event as dropped.
+
+When `MetricKitMonitor` sends a background exit summary whose reasons include
+`backgroundTaskAssertionTimeout`, the event's `background_executions` context
+reads the retained launches other than the current one:
+
+- `coverage`: `complete` when a retained launch started by the period's start,
+  so every launch in the period was retained; `partial` when the oldest one
+  started later; `none` without earlier launches; and `unavailable` when the
+  directory can't be listed.
+- `retainedLaunches`, `unreadableLaunches`, and `oldestRetainedLaunch`.
+- `launchesInPeriod`: the launches whose recorded times overlap the period.
+- `launchesWithExecutions` and, for the newest
+  `LaunchTimeline.reportedLaunchLimit` of them, `launches`: those that exited
+  holding an execution or saw one expire. Each gives its `sessionID`,
+  `appBuild`, `gitCommitHash`, `processStart`, `lastActivity` (the latest time
+  it recorded), any `droppedExecutions`, and every execution's `name`, `kind`,
+  `heldAtExit`, `expirations`, and `lastBegan`, `lastExpired`, and `lastEnded`
+  times.
+
+Read a reported launch whose `lastActivity` falls near the kill:
+
+- A `bgTaskScheduler` execution held after an expiration: that run's work
+  outlived the time left after its cooperative cancellation.
+- A `uiApplication` execution held with no expiration: its handler never ran,
+  which points at a blocked main thread. Look for an App Hang event with the
+  launch's `sessionID`.
+- A `uiApplication` execution held after an expiration: the handler stalled
+  before ending the task, or, when `lastExpired` precedes `lastBegan`, iOS
+  called it before `beginBackgroundTask` returned, which `BackgroundTask.start`
+  logs as a warning.
+- No execution held in the period: an assertion PodHaven doesn't record, such
+  as the one GRDB's `DatabasePool` begins without an expiration handler when
+  the app enters the background and ends from its writer. A `databaseMaintenance`
+  expiration in that launch, which queues on the same writer at the same
+  moment, points at that task behind a busy writer.
+
 ## PODHAVEN-3J assessment
 
 The cause of the build 573 termination remains unknown. The SDK's watchdog
@@ -301,7 +359,11 @@ caller-to-callee order, an issue title naming the crashing in-app function,
 diagnostic attribution, the exact bounded attachment, the context fields, and
 the absence of user identity. It also checks that `launch_timeline` matched the
 killed launch's pid, session, and own build, and that its milestones survived
-the kill in order. It then symbolicates the downloaded attachment offline.
+the kill in order. It then symbolicates the downloaded attachment offline. The
+killed launch also holds a `BackgroundTask` when it dies, and the second launch
+sends a background exit summary with an assertion timeout; the helper checks
+that its `background_executions` context names that launch's session and build
+and the task it still held.
 Evidence stays under ignored `.cache/sentry-metrickit-smoke/`, within the
 [smoke evidence bound](sentry-recovered-hang-diagnostics.md#controlled-ios-verification).
 It never installs on a physical device. Actual MetricKit delivery of a real watchdog
