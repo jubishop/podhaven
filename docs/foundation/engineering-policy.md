@@ -346,8 +346,11 @@ read through `bundle_settings` in `bin/_checks.py` and name when one is
 missing. Settings are tracked, so keep secrets out of them; a setting may
 name an untracked file that holds them. A bundle may also add lines to the
 managed `.gitignore` block, under a comment naming it; when sync names lines
-it adds, remove the project's own lines that they cover. Improve a bundle's
-files and lines in Project Starter, as with every managed file.
+it adds, remove the project's own lines that they cover. Link each page a
+bundle syncs under `docs/`, such as `vps-service`'s
+`docs/vps-service/README.md`, from `docs/README.md` or a README index it
+links, as `bin/check` requires, and remove the link with the bundle. Improve
+a bundle's files and lines in Project Starter, as with every managed file.
 
 The manifest lists under `production` the bundle files that run in
 production or ship inside the application. They are production code: when

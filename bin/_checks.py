@@ -260,11 +260,15 @@ def validate(root, areas=("memory", "docs"), options=None):
     files = tracked_files(root)
     markdown = [p for p in files if p.suffix == ".md" and not matches(p.relative_to(root).as_posix(), exclusions)]
     errors, active, archived, parsed_links = [], {area: set() for area in areas}, set(), {}
+    # README pages need no frontmatter, but the area's index must reach each outside an archive, such as a bundle's.
+    indexes = {area: set() for area in areas}
     for page in markdown:
         relative = page.relative_to(root)
         text = page.read_text()
         area = relative.parts[0]
-        if area in active and page.name != "README.md":
+        if area in active and page.name == "README.md" and len(relative.parts) > 2 and "archive" not in relative.parts:
+            indexes[area].add(page.resolve())
+        elif area in active and page.name != "README.md":
             try:
                 fields = metadata(text)
                 in_archive = len(relative.parts) > 1 and relative.parts[1] == "archive"
@@ -326,7 +330,7 @@ def validate(root, areas=("memory", "docs"), options=None):
                     todo.append(resolved)
                 else:
                     covered.add(resolved)
-        for page in sorted(expected - covered):
+        for page in sorted((expected - covered) | (indexes[area] - visited)):
             errors.append(str(page.relative_to(root)) + ": active page missing from " + area + "/README.md or a linked README index")
     return errors
 
