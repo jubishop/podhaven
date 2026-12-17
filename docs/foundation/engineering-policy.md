@@ -193,7 +193,8 @@ Choose checks by the change and its stage:
   read every tracked Markdown file, so a broken link or missing index entry
   that skips them fails the next unrelated change. A change of another kind
   that touches Markdown runs them too; every `bin/check` mode includes them.
-- Project Starter syncs: none.
+- Project Starter syncs: none, unless one changes a bundle's
+  [production files](#project-starter-bundles).
 - Development code: the checks that exercise it, such as the changed tests or
   the tool's own tests. Changes to tests as a whole, CI, hooks, or the checks
   themselves run `bin/check --full` locally.
@@ -300,7 +301,8 @@ deliberate `checks.exclude` patterns in `.config/knowledge.json`, never to
 bypass failures in hand-written pages.
 
 A Project Starter sync writes text and development code that Project
-Starter's release checks already exercised, so it goes directly to the default
+Starter's release checks already exercised, so unless it changes a bundle's
+[production files](#project-starter-bundles), it goes directly to the default
 branch without further checks; the [pre-push hook](#pre-push-hook) still
 checks the manifest and pages it changes. With no manual follow-up, commit only the
 synced files, with `[skip ci]` in the message, such as at the end of its
@@ -315,7 +317,8 @@ enforced branch protection.
 
 Documentation, agent instructions, comments, and other nonfunctional
 changes may be pushed without a deployment or release. A
-Project Starter sync with no manual follow-up needs no deployment. Assess every change since the last successful release.
+Project Starter sync with no manual follow-up and no
+[production files](#project-starter-bundles) needs no deployment. Assess every change since the last successful release.
 Deploy when behavior, dependencies, assets, migrations, configuration, or
 operations change, when uncertain, or when asked. A project that deploys on
 push documents its supported skip mechanism and a manual override for edits a
@@ -331,3 +334,21 @@ to a one-line value, as `syncCommitTrailers` in `.project-starter.json` for a
 sync with no manual follow-up, and in `~/bin/guidance-review`'s
 `ADOPTER_SETTINGS` for the audits' commits, as `~/docs/guidance-review.md`
 describes.
+
+## Project Starter bundles
+
+A project may enable Project Starter bundles, sets of managed files that
+projects of one kind share, such as iOS apps. Enable one with Project
+Starter's `bin/sync --bundle <name>` and remove one with
+`--remove-bundle <name>`. `.project-starter.json` maps each enabled bundle
+under `bundles` to its settings, such as an app's scheme, which its scripts
+read through `bundle_settings` in `bin/_checks.py` and name when one is
+missing. Settings are tracked, so keep secrets out of them; a setting may
+name an untracked file that holds them. Improve a bundle's files in Project
+Starter, as with every managed file.
+
+The manifest lists under `production` the bundle files that run in
+production or ship inside the application. They are production code: when
+`bin/sync` lists any under `production`, deliver that sync as the project
+delivers production code, with `bin/check --full` and its deployment rules,
+never as a `[skip ci]` commit with `syncCommitTrailers`.

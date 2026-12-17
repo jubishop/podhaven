@@ -5,7 +5,7 @@ each release, so do not edit them here. Put project-specific rules in project
 pages and link to these; project rules take precedence wherever they differ.
 
 - [Engineering policy](engineering-policy.md): dependencies, tests, file and
-  page organization, checkout isolation, runtime versions, checks, and
-  deployment.
+  page organization, checkout isolation, runtime versions, checks,
+  deployment, and Project Starter bundles.
 - [Knowledge search](knowledge-search.md): search commands, required tools,
   failures, refreshes, worktrees, hooks, and diagnostics.

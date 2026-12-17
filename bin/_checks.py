@@ -74,6 +74,28 @@ def manifest_errors(root):
     return errors
 
 
+def bundle_settings(bundle, *required):
+    """Return a Project Starter bundle's settings from this repository's .project-starter.json, for its scripts.
+
+    Exit with a message naming each required setting that is missing or null, so a script stops before using one.
+    """
+    see = "; see docs/foundation/engineering-policy.md#project-starter-bundles"
+    try:
+        manifest = json.loads((Path(__file__).resolve().parents[1] / ".project-starter.json").read_text())
+    except (OSError, ValueError) as error:
+        raise SystemExit("Can't read .project-starter.json: " + str(error) + see) from None
+    enabled = manifest.get("bundles") if isinstance(manifest, dict) else None
+    settings = enabled.get(bundle) if isinstance(enabled, dict) else None
+    if not isinstance(settings, dict):
+        raise SystemExit(".project-starter.json doesn't enable the " + bundle + " bundle" + see)
+    missing = [key for key in required if settings.get(key) is None]
+    if missing:
+        raise SystemExit(".project-starter.json lacks the " + bundle + " bundle's setting" + "s" * (len(missing) > 1)
+                         + " " + ", ".join(missing) + "; add " + ("them" if len(missing) > 1 else "it")
+                         + " under bundles." + bundle + see)
+    return settings
+
+
 def tracked_files(root):
     result = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
                             cwd=root, check=True, capture_output=True)
