@@ -360,9 +360,10 @@ delivers production code, with `bin/check --full` and its deployment rules,
 never as a `[skip ci]` commit with `syncCommitTrailers`.
 
 It lists under `checked` the bundle files that run nowhere in production but
-decide whether the project's checks pass, such as `ios-app`'s
-`.swift-format`. When `bin/sync` lists any under `checked`, commit the synced
-files without `[skip ci]`, ending the message with `syncCommitTrailers`, run
-`bin/check --full`, commit any fix it needs, push, and confirm CI; deliver a
-fix to production code, such as reformatted Swift files, with the sync's
-commit as the project delivers production code.
+decide whether the project's checks pass, and whose change makes those checks
+run again rather than reuse an earlier pass, such as `ios-app`'s
+`.swift-format` and check scripts. When `bin/sync` lists any under `checked`,
+commit the synced files without `[skip ci]`, ending the message with
+`syncCommitTrailers`, run `bin/check --full`, commit any fix it needs, push,
+and confirm CI; deliver a fix to production code, such as reformatted Swift
+files, with the sync's commit as the project delivers production code.
