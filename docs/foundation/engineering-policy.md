@@ -344,8 +344,10 @@ Starter's `bin/sync --bundle <name>` and remove one with
 under `bundles` to its settings, such as an app's scheme, which its scripts
 read through `bundle_settings` in `bin/_checks.py` and name when one is
 missing. Settings are tracked, so keep secrets out of them; a setting may
-name an untracked file that holds them. Improve a bundle's files in Project
-Starter, as with every managed file.
+name an untracked file that holds them. A bundle may also add lines to the
+managed `.gitignore` block, under a comment naming it; when sync names lines
+it adds, remove the project's own lines that they cover. Improve a bundle's
+files and lines in Project Starter, as with every managed file.
 
 The manifest lists under `production` the bundle files that run in
 production or ship inside the application. They are production code: when
