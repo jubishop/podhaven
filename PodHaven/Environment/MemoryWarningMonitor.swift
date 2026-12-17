@@ -31,6 +31,11 @@ extension Container {
         if AppInfo.environment.allowsDiagnostics, AppInfo.myDevice {
           alert("Memory warning received")
         }
+        do {
+          try await Container.shared.appDB().releaseMemory()
+        } catch {
+          Self.log.caughtError("Database memory release failed", error)
+        }
       }
     }
   }

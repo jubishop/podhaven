@@ -16,6 +16,8 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
   private var nextTaskIdentifier: Int = 1
   private var activeTasks: [UIBackgroundTaskIdentifier: (@MainActor @Sendable () -> Void)?] = [:]
   private var begunTasks: [(identifier: UIBackgroundTaskIdentifier, name: String?)] = []
+  private var firstBeginLatches: [String: AsyncLatch<UIBackgroundTaskIdentifier>] = [:]
+  private var endLatches: [UIBackgroundTaskIdentifier: AsyncLatch<Void>] = [:]
 
   var openedURLs: [URL] = []
 
@@ -31,6 +33,7 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
     nextTaskIdentifier += 1
     activeTasks[identifier] = handler
     begunTasks.append((identifier, taskName))
+    if let taskName { firstBeginLatch(named: taskName).open(identifier) }
     return identifier
   }
 
@@ -38,6 +41,7 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
     recordCall(methodName: "endBackgroundTask", parameters: identifier.rawValue)
 
     activeTasks.removeValue(forKey: identifier)
+    endLatch(for: identifier).open()
   }
 
   // MARK: - URL Opening
@@ -74,6 +78,14 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
       }
   }
 
+  func awaitFirstTask(named name: String) async throws -> UIBackgroundTaskIdentifier {
+    try await firstBeginLatch(named: name).wait()
+  }
+
+  func awaitEnd(of identifier: UIBackgroundTaskIdentifier) async throws {
+    try await endLatch(for: identifier).wait()
+  }
+
   func expireAllTasks() {
     for (identifier, handler) in activeTasks {
       handler?()
@@ -85,5 +97,19 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
     guard let handler = activeTasks[identifier] else { return }
     handler?()
     activeTasks.removeValue(forKey: identifier)
+  }
+
+  private func firstBeginLatch(named name: String) -> AsyncLatch<UIBackgroundTaskIdentifier> {
+    if let latch = firstBeginLatches[name] { return latch }
+    let latch = AsyncLatch<UIBackgroundTaskIdentifier>()
+    firstBeginLatches[name] = latch
+    return latch
+  }
+
+  private func endLatch(for identifier: UIBackgroundTaskIdentifier) -> AsyncLatch<Void> {
+    if let latch = endLatches[identifier] { return latch }
+    let latch = AsyncLatch<Void>()
+    endLatches[identifier] = latch
+    return latch
   }
 }

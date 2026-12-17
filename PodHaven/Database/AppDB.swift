@@ -143,6 +143,9 @@ struct AppDB {
     if let qos = qos { config.qos = qos }
 
     config.maximumReaderCount = 10
+    // GRDB's own release holds a background task without an expiration handler until the writer
+    // is free, so the app releases memory itself on backgrounding and memory warnings.
+    config.automaticMemoryManagement = false
 
     config.prepareDatabase { db in
       try db.execute(sql: "PRAGMA analysis_limit=\(analysisLimit)")
@@ -403,6 +406,13 @@ struct AppDB {
     try await db.writeWithoutTransaction { db in
       try db.execute(sql: "PRAGMA optimize=\(Self.optimizeMask)")
     }
+  }
+
+  // A pool closes its idle readers at once and busy ones after their reads.
+  func releaseMemory() async throws {
+    if let pool = db as? DatabasePool { pool.releaseMemoryEventually() }
+    try await db.writeWithoutTransaction { db in db.releaseMemory() }
+    Self.log.debug("releaseMemory: released connection memory")
   }
 
   #if DEBUG
