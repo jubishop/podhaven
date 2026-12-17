@@ -26,3 +26,6 @@ cache:
 - `sentry api` reads, and scripts with several Sentry calls, run with
   `SENTRY_NO_CACHE=1`. `bin/deploy.sh` exports it before its first Sentry
   call.
+
+Still true on CLI 4.8.0 on December 17, 2026, UTC: a repeated `sentry api`
+read logged `cache hit` and returned an `age` header.

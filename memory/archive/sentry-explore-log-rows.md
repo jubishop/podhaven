@@ -30,3 +30,10 @@ header, which only `--verbose` prints, or an offset cursor,
 `cursor=0:<offset>:0`. `fetch_sentry_logs.sh` pages aggregates rather than raw
 rows and rejects a repeated group; in that check, its total matched the events
 API's.
+
+## Resolved
+
+On December 17, 2026, UTC, CLI 4.8.0 no longer reproduced this. `sentry explore
+--dataset logs` with plain fields honored `--sort=-timestamp` without a warning,
+and paging 795 rows 100 at a time with `--cursor` returned exactly the 795 rows
+that `count()` reported, in order, so the events API workaround isn't needed.
