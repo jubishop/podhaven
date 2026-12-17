@@ -194,7 +194,7 @@ Choose checks by the change and its stage:
   that skips them fails the next unrelated change. A change of another kind
   that touches Markdown runs them too; every `bin/check` mode includes them.
 - Project Starter syncs: none, unless one changes a bundle's
-  [production files](#project-starter-bundles).
+  [production or checked files](#project-starter-bundles).
 - Development code: the checks that exercise it, such as the changed tests or
   the tool's own tests. Changes to tests as a whole, CI, hooks, or the checks
   themselves run `bin/check --full` locally.
@@ -302,9 +302,10 @@ bypass failures in hand-written pages.
 
 A Project Starter sync writes text and development code that Project
 Starter's release checks already exercised, so unless it changes a bundle's
-[production files](#project-starter-bundles), it goes directly to the default
-branch without further checks; the [pre-push hook](#pre-push-hook) still
-checks the manifest and pages it changes. With no manual follow-up, commit only the
+[production or checked files](#project-starter-bundles), it goes directly to
+the default branch without further checks; the
+[pre-push hook](#pre-push-hook) still checks the manifest and pages it
+changes. With no manual follow-up, commit only the
 synced files, with `[skip ci]` in the message, such as at the end of its
 subject, so GitHub Actions starts no push workflows. End the message with any
 `syncCommitTrailers` the project records, which `bin/sync` prints after the
@@ -330,8 +331,8 @@ last deployment records them for Project Starter sync commits and the home
 guidance review's audit commits too: such a commit without them makes the
 next push deploy, even when that push's own commit skips. When the project
 starts deciding deployment this way, record them, mapping each trailer name
-to a one-line value, as `syncCommitTrailers` in `.project-starter.json` for a
-sync with no manual follow-up, and in `~/bin/guidance-review`'s
+to a one-line value, as `syncCommitTrailers` in `.project-starter.json` for
+sync commits, and in `~/bin/guidance-review`'s
 `ADOPTER_SETTINGS` for the audits' commits, as `~/docs/guidance-review.md`
 describes.
 
@@ -357,3 +358,11 @@ production or ship inside the application. They are production code: when
 `bin/sync` lists any under `production`, deliver that sync as the project
 delivers production code, with `bin/check --full` and its deployment rules,
 never as a `[skip ci]` commit with `syncCommitTrailers`.
+
+It lists under `checked` the bundle files that run nowhere in production but
+decide whether the project's checks pass, such as `ios-app`'s
+`.swift-format`. When `bin/sync` lists any under `checked`, commit the synced
+files without `[skip ci]`, ending the message with `syncCommitTrailers`, run
+`bin/check --full`, commit any fix it needs, push, and confirm CI; deliver a
+fix to production code, such as reformatted Swift files, with the sync's
+commit as the project delivers production code.
