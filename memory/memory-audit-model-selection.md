@@ -6,7 +6,7 @@ type: "feedback"
 
 # Memory-audit model selection
 
-Use Sonnet (`claude-sonnet-5-5`, high effort) through the local Claude Code
+Use Sonnet (`claude-sonnet-5-6`, high effort) through the local Claude Code
 CLI for the scheduled memory audit, billed to the Anthropic API key that
 every adopter's memory-note audit on this Mac shares. The audit falls back to
 the Claude subscription when the API refuses the key for spend, out of credit
@@ -23,8 +23,11 @@ better audits. On 2026-11-13, the user moved every Project Starter memory
 audit, PodHaven's and Screenr's included, onto one shared key, so there is one
 key to rotate and one in the Console instead of one per project
 ([jubishop/project-starter#52](https://github.com/jubishop/project-starter/issues/52));
-that superseded the PodHaven-only key. The Sentry Intake workflow should stay
-on GitHub: it uses no AI model.
+that superseded the PodHaven-only key. On 2026-12-21, the user moved the
+overnight audits from the 5.5 models to 5.6, each within its own family, so
+this audit went from Sonnet 5.5 to Sonnet 5.6
+([jubishop/zshrc#882](https://github.com/jubishop/zshrc/pull/882)). The Sentry
+Intake workflow should stay on GitHub: it uses no AI model.
 
 **How to apply:** The key is `ANTHROPIC_MEMORY_AUDIT_API_KEY` in `~/.env`,
 shared with every other adopter's memory-note audit on this Mac. Keep that
