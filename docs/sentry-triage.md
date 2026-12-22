@@ -18,11 +18,11 @@ issues.
 
 Release `com.artisanalsoftware.PodHaven@<version>+<build>` maps to Git tag
 `v<version>b<build>`, such as `v1.7.1b595`; prefer the event's
-`git-commit-hash` tag when present. A MetricKit event takes that tag from the
-later launch that sent it, and older builds took the release of Sentry's own
-MetricKit events from it too, so take a MetricKit event's build from the
-diagnostic's metadata: the `metrickit_crash` context or the raw payload
-attachment.
+`git-commit-hash` tag when present. The MetricKit events PodHaven sends take
+that tag from the later launch that sent them. Sentry's own carry no launch's
+tags, though in older builds they took that launch's tag and release. So take a
+MetricKit event's build from the diagnostic's metadata: the `metrickit_crash`
+context or the raw payload attachment.
 
 ## Attachments and logs
 
@@ -33,16 +33,15 @@ event's user is proven to be the same device. Analyze the logs with the
 timestamp in the launch whose `sessionID` is the event's `log-session-id` tag,
 and add the widget log when widget behavior is plausible.
 
-MetricKit diagnostics arrive on the launch after the incident, which is the
-launch a MetricKit event's `log-session-id` names. A `metrickit_crash` event
-whose `launch_timeline` context has `attribution` `pid_match` names the failing
-launch's `sessionID` and `gitCommitHash`; otherwise look for that launch among
-the attachment's earlier launches by the diagnostic's build and period. Search
-the whole attachment by the `MetricKit` category rather than only around the
-Sentry timestamp. The
-[termination diagnostics](sentry-termination-diagnostics.md) and
-[recovered-hang diagnostics](sentry-recovered-hang-diagnostics.md) pages
-describe these events.
+MetricKit diagnostics arrive on a launch after the incident, which is the
+launch a MetricKit event's `log-session-id` names when it has one. A
+`metrickit_crash` event whose `launch_timeline` context has `attribution`
+`pid_match` names the failing launch's `sessionID` and `gitCommitHash`;
+otherwise look for that launch among the attachment's earlier launches by the
+diagnostic's build and period. Search the whole attachment by the `MetricKit`
+category rather than only around the Sentry timestamp. The [termination
+diagnostics](sentry-termination-diagnostics.md) and [recovered-hang
+diagnostics](sentry-recovered-hang-diagnostics.md) pages describe these events.
 
 ## Feedback
 
