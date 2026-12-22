@@ -18,10 +18,11 @@ issues.
 
 Release `com.artisanalsoftware.PodHaven@<version>+<build>` maps to Git tag
 `v<version>b<build>`, such as `v1.7.1b595`; prefer the event's
-`git-commit-hash` tag when present. A MetricKit event takes that tag, and for
-Sentry's own MetricKit events its release too, from the later launch that sent
-it, so take its build from the diagnostic's metadata: the `metrickit_crash`
-context or the raw payload attachment.
+`git-commit-hash` tag when present. A MetricKit event takes that tag from the
+later launch that sent it, and older builds took the release of Sentry's own
+MetricKit events from it too, so take a MetricKit event's build from the
+diagnostic's metadata: the `metrickit_crash` context or the raw payload
+attachment.
 
 ## Attachments and logs
 
