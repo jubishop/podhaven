@@ -51,9 +51,12 @@ app tail's `flushed` says whether its writer
 [caught up](sentry-recovered-hang-diagnostics.md#attachments-on-every-event)
 before Sentry read the file. This contains no path or log contents. Its
 `observation=capture_time` and `observationSessionID` identify the process
-inspecting the files, which can be the next launch. A successful file-size check
-does not prove attachment ingestion; compare this context with the event's
-downloadable attachments when investigating another missing upload.
+inspecting the files, which can be the next launch. So on a crash or fatal hang,
+`flushed: true` describes that launch's writer and doesn't mean the process that
+ended saved its last records; a record whose write failed counts as handled too.
+A successful file-size check does not prove attachment ingestion; compare this
+context with the event's downloadable attachments when investigating another
+missing upload.
 
 For the recovered AppHang scope gap and temporary callback, see
 [recovered-hang diagnostic delivery](sentry-recovered-hang-diagnostics.md).
