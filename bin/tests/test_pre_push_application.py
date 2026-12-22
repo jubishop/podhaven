@@ -14,6 +14,7 @@ import unittest
 
 import hang_guard
 import service_guard
+from test_check_application import SCRIPTS
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -234,8 +235,7 @@ class PrePushApplicationTests(unittest.TestCase):
         self.assertCountEqual(self.worktrees(), [self.repo, unlocked])
 
     def test_refuses_a_push_that_leaves_a_skill_script_failing_its_tests(self):
-        for name in ("check-application", "_ios_app.py", "_ios_build_slot.py", "_ios_lane_host.py", "_ios_slots.py",
-                     "_ios_step.py", "_swift_phases.py"):
+        for name in SCRIPTS:
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
         # Without xcodebuild on PATH, bin/check-application skips the Swift checks.
         tools = self.base / "tools"

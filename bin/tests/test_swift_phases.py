@@ -14,13 +14,12 @@ import unittest
 import fake_caffeinate
 import hang_guard
 import service_guard
+from test_check_application import SCRIPTS
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "bin"))
 import _swift_phases
 
-SCRIPTS = ("check-application", "check-swift-results", "_checks.py", "_ios_app.py", "_ios_build_slot.py",
-           "_ios_lane_host.py", "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py", "_test_host_files.py")
 PHASES = ("database-pool", "priority-arguments", "siri-performance", "opml-performance")
 APP_PINS = "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 PINS = {"pins": [{"identity": "swift-syntax", "state": {"branch": "main", "revision": "a" * 40}}]}
@@ -174,7 +173,7 @@ class SwiftPhasesTests(unittest.TestCase):
         for data in (self.data, self.second_data):
             (data.parent / ".com.apple.containermanagerd.metadata.plist").write_bytes(
                 plistlib.dumps({"MCMMetadataIdentifier": TEST_HOST}))
-        for name in SCRIPTS:
+        for name in ("check-swift-results", *SCRIPTS):
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
         for path in (*(commands / name for name in ("xcodebuild", "xcrun", "sw_vers", "ssh")),
                      self.repo / "bin/check-ios", self.repo / "bin/sentry-probe-smoke"):
