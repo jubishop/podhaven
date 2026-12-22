@@ -25,7 +25,7 @@ Install QMD using its
 [official instructions](https://github.com/tobi/qmd#installation);
 `bin/doctor` reports the installed QMD version. Checks also require
 ShellCheck, available through the operating system's package manager;
-`bin/check --full` also requires actionlint, fish, and Ruby.
+`bin/check --full` also requires actionlint and fish.
 
 Setup validates configuration, activates bundled hooks when no existing
 integration would be displaced, prepares caches, and waits for the initial
@@ -72,36 +72,33 @@ and swift-tagged, deliberately track each project's development branch,
 new toolchains, such as Swift 6.4 and Xcode 27, arrive as soon as they land
 rather than with the next release. Version ranges from the newest releases and
 exact release pins were considered and rejected. Only Swift Collections and
-sentry-cocoa differ, as described below.
+Sentry differ, as described below.
 
 These safeguards make branch tracking safe:
 
 - `Package.resolved` records each package's exact revision, so builds stay
   reproducible until someone updates packages.
-- Every package update is a reviewed change that passes `bin/test-all`.
+- Every package update is a reviewed change that passes `bin/check --full`.
 - A package whose development branch breaks the app's deployment target gets
   an exact release pin. Swift Collections uses release 1.6.0 because its
   development branch introduced a Swift runtime symbol that prevented the app
   from launching on OS 26. Keep dependency runtime requirements compatible
   with the app's deployment target.
 
-sentry-cocoa tracks its `v9.x` branch until it publishes a final 10.x release.
-Since November 30, 2026, its `main` holds only the unreleased v10, which
-removes APIs PodHaven calls, such as legacy App Hang tracking, and changes
-privacy and diagnostics defaults, while 9.x fixes and releases land on
-`v9.x`. Tracking `v9.x` keeps those fixes arriving without adopting
-pre-release API. The user chose this on December 9, 2026, rejecting both v10
-on `main` before its release and a frozen pin on `main`, which would stop 9.x
-fixes (jubishop/podhaven#1248). Any final 10.x release, such as 10.0 or a
-later 10.1, ends the exception; betas and release candidates don't. Then
-jubishop/podhaven#1249 returns sentry-cocoa to `main` and migrates the app to
-v10.
+Project Starter sets the Sentry SDK's version: the bundle's
+[AppTelemetry](../Packages/AppTelemetry/README.md) package pins one exact
+release, 9.37.0 when PodHaven adopted it, and a sync that changes the pin
+updates `Package.resolved` in the same reviewed change. The owner chose this on
+2026-12-21 (jubishop/podhaven#1264), replacing PodHaven's own tracking of
+sentry-cocoa's `v9.x` branch (jubishop/podhaven#1248). AppTelemetry's move to
+Sentry v10 happens in Project Starter once a final 10.x release ships, and
+jubishop/podhaven#1249 then moves PodHaven's own Sentry calls.
 
 The app's `Package.resolved` and `PodHavenMacros/Package.resolved` pin the
 macro package's dependencies separately. Xcode builds the macros from the
-app's pins, while `bin/test-all` tests them with `swift test` from the macro
-package's own. Before running tests, `bin/test-all` fails when a macro
-package pin differs from or is missing in the app's file. After updating
+app's pins, while `bin/check-ios` tests them with `swift test` from the macro
+package's own. Before it runs either, `bin/check-application` fails when a
+macro package pin differs from or is missing in the app's file. After updating
 packages, copy the app's new pins for those dependencies into
 `PodHavenMacros/Package.resolved`.
 
@@ -167,17 +164,17 @@ package bump, the first checkout to build at the new pins fetches them, and
 each checkout prepared once a refresh succeeds starts from them. Preparation
 also replaces a checkout's earlier link to the seed with a clone once that
 checkout's DerivedData is idle and the clone verifies, and so do
-`bin/test-all` in every mode, including the `--preflight` that release
-commands run before they build, `bin/with-my-mac-lock`, the Sentry smokes, and
-each cleanup sweep, before its refresh, for every checkout of this clone while
+`bin/with-my-mac-lock`, the Sentry smokes, `bin/simulator-check`, and each
+cleanup sweep, before its refresh, for every checkout of this clone while
 no build or Xcode runs. Until then the link stays, because checkouts still
 linking the seed may read paths it recorded through that link; the commands
 fail before building, naming `bin/prep-worktree`, and the sweep reports a
 deferral. A raw `xcodebuild` or Xcode build in such a checkout can still fail
 on a missing XCFramework. Preparation makes a missing seed from a private
-package folder.
-It copies missing per-user workspace settings from the primary checkout and
-preserves existing settings. It does not start a warm-up build.
+package folder. It copies missing per-user workspace settings from the primary
+checkout and preserves existing settings. It does not start a warm-up build.
+`bin/check-ios` and the release commands keep packages of their own in the
+checkout's `.build/xcode/`, so they never use the seed.
 
 `bin/install-cleanup-agent` installs an idempotent macOS LaunchAgent from the
 primary checkout. It runs at login/load and once each hour while the user is
@@ -254,7 +251,7 @@ within Xcode's default limit, half the disk's free space.
 
 Shared rules are in [checkout isolation](foundation/engineering-policy.md#validation-checkout-isolation).
 Xcode's synchronized target folders define application sources, and
-`bin/lint-swift-format` searches its declared production roots. Foundation
+`bin/format-swift` searches the bundle's `lintRoots`. Foundation
 static checks use this checkout's Git file list; tooling tests are discovered
 under `bin/tests`. Preserve these boundaries when extending the commands.
 
@@ -354,117 +351,41 @@ them with `layer.render(in:)`, which draws the view's own layers
 Use this full-suite procedure when the [validation policy](#checks-and-project-extensions)
 requires it for functionally material changes. For a PR merge, integrate its
 current head with the latest `main` before validation and verify the merge
-will contain the tested tree.
-
-For the final clean revision that requires full validation, run:
+will contain the tested tree. For the final clean revision, run:
 
 ```sh
-bin/test-all --ensure --revision <sha>
+bin/check --full
 ```
 
-Replace `<sha>` with the full or abbreviated hash of the commit being
-validated. The command requires a clean checkout at that revision. It searches
-the retained reports newest first and reuses the first passing one whose
-revision, checkout contents, toolchain, macOS version, destination, and
-evidence artifacts still match, so a newer failed, interrupted, or
-other-checkout run does not hide it. Otherwise, it runs the complete suite. A
-new commit or change to the integration base requires a fresh full run.
-`bin/test-all --verify --revision <sha>` checks existing evidence without
-running tests and fails when it cannot reuse that evidence. Plain
-`bin/test-all` always runs the complete suite and also supports uncommitted
-development work.
+After the foundation and tooling checks, `bin/check-application` runs the
+Swift checks on a Mac, stopping at the first that fails:
 
-`bin/test-all` runs repository checks, Python skill and helper tests, shell
-tooling tests, Swift formatting checks, macro tests, builds of the Sentry
-smokes' probes, and the complete `PodHaven` test plan on My Mac (Designed for
-iPhone). Each timing suite, the large Siri catalog suite and the large OPML
-import suite, runs in its own required phase after the other app tests, so its
-budgets exclude contention from unrelated tests. The OPML suite's main-thread
-budget counts the main thread's own CPU time, which other tests' main-actor
-work would inflate. Every phase must pass with zero skipped tests and validated
-diagnostics; their logs and result bundles are retained in the same evidence
-directory.
+1. It fails when a pin in the macro package's `Package.resolved` differs from
+   the app's; see [package dependencies](#package-dependencies).
+2. The [ios-app bundle](ios-app/README.md)'s `bin/check-ios --reuse` checks the
+   Swift formatting, tests the macro package, builds the app's Release variant
+   for the Simulator, and runs the `PodHaven` test plan on My Mac (Designed
+   for iPhone), here or on the [second Mac](#second-mac).
+3. [PodHaven's own phases](#podhavens-own-swift-phases) run on this Mac.
 
-App tests open an in-memory `DatabaseQueue`, but production opens a
-file-backed `DatabasePool`, so after the app tests, the database pool phase
-runs the suites that use the database types directly again on a pool. They
-are the top-level suites in the files that `DATABASE_POOL_SUITES` in
-`bin/test-all` matches: every `*RepoTests.swift`, `TagsTests.swift`,
-`RepoFreshnessCadenceTests.swift`, `QueueTests.swift`, and the files in
-`ObservatoryTests/`. The phase sets `TEST_RUNNER_PODHAVEN_TEST_DATABASE=pool`,
-which `xcodebuild` passes to the test host as `PODHAVEN_TEST_DATABASE`, and
-the test container then opens each test's database with `AppDB.onDisk(at:)`
-under `TestFiles.uniqueURL()`. Set that variable before the
-[suite command](../README.md#run-a-specific-test-suite) to run a focused suite
-on a pool. A test that uses `SelectTrace` fails at once on a pool: a trace
-sees only the connection it is installed on, and a pool serves reads from its
-reader connections, which only a hook in production's pool configuration
-could trace (jubishop/podhaven#1205). A run fails before its first phase when
-a pattern matches no file or suite, or when it can't read the name of each
-top-level `@Suite` in a file.
-Running every test on a pool, only the `Observatory` suites, or none was
-rejected, as were a Swift Testing scope trait, which runs each test once, and
-a database-kind argument on every test (jubishop/podhaven#930).
+Every test must pass with none skipped and no build warning or runtime
+diagnostic. A pass of steps 2 and 3 is recorded for the app's committed files,
+as the bundle's `checkedPaths` setting names them, the toolchain, and the
+check scripts, so later runs in any worktree of this clone skip them for 7
+days. `bin/check` also reuses its whole pass on the same clean tree for 12
+hours; `bin/check --full --no-reuse` runs the tooling checks again. A run over
+uncommitted app files checks them but records no pass.
 
-The `bin/integration` probes behind the
-[Sentry smokes](#sentry-triage-commands) compile app sources into apps of
-their own, which no other phase builds, so an app change could break one
-unseen until its smoke next ran, as removing `Schema.migrate(_:)` broke the
-Siri publication probe (jubishop/podhaven#1229). After the macro tests, the
-probe phase runs each `bin/sentry-*-smoke --build-only`. That mode builds the
-probe as a full smoke run does, needing no Simulator, installing and launching
-nothing, and contacting no Sentry service, and fails on a build error, which
-it prints, or on a warning the Swift results gate doesn't approve. Each probe
-builds for any iOS Simulator into one DerivedData folder of its own,
-`SentryProbes/<probe>` inside the checkout's DerivedData rather than the
-checkout, so later builds stay incremental even in the
-[second Mac](#second-mac)'s lane, and the cache sweep removes it with its
-checkout. Their builds use the compilation cache that Xcode's builds of every
-checkout share, whose one size limit then bounds them too. An incremental
-build shows warnings only in what it compiles; the app phases' full builds
-cover the app sources. On this Mac on 2026-12-03, at 1-minute loads of 13–17
-on 18 cores, a checkout's first builds of the four probes took about two
-minutes and left 5.4 GB of DerivedData, 9 GB with a cache in each probe's
-folder, and builds with nothing to compile took 5–8 seconds each. Running the
-probe builds only in the Mac mini's nightly runs (jubishop/home-infra#29), or
-not at all, was rejected.
+The bundle keeps its newest runs' logs and result bundles in
+`.build/xcode/check/`, and PodHaven's phases keep theirs in
+`.build/xcode/podhaven/`; the output names both folders. When full validation
+is required, keep them through the push, merge, or release.
 
-Each run compiles every project source again, so its logs show warnings in
-files that an earlier build, such as a focused run's, compiled and an
-incremental build would skip (jubishop/podhaven#1007). Before the macro tests,
-`bin/test-all` removes the macro package's own build folder,
-`PodHavenMacros/.build/out/Intermediates.noindex/PodHavenMacros.build`.
-Before its first `xcodebuild test` phase, it reads Xcode's intermediates
-folder, `OBJROOT`, from the build settings and removes the project's and the
-macro package's folders there, `PodHaven.build` and `PodHavenMacros.build`,
-with Xcode's explicit module caches, `SwiftExplicitPrecompiledModules` and
-`ExplicitPrecompiledModules`, and before them its build database,
-`XCBuildData`. The package clone and the dependencies' builds stay. A build
-that doesn't remake a removed folder fails the run, since the tools then build
-where `bin/test-all` doesn't look. The compilation cache replays
-a cached compile's warnings, so they show either way. `swift test` colors its
-diagnostics even in a file, so the macro check strips terminal escapes before
-it looks for warnings; before, it missed the compiler's colored warnings.
-
-Before every target compiled with the
-[compilation cache](#compilation-cache), a checkout whose DerivedData had
-built another sentry-cocoa pin compiled the tests against stale Sentry
-modules and failed, with `has been modified since the module file` or
-`missing required module` errors, until the module caches went. Full runs
-still remove them, at about 3 seconds, so they don't rely on that setting. A
-module cache removed while the build database remains breaks every later
-build, so the database goes first.
-
-On this Mac on 2026-11-24 and 25, at 1-minute loads of 12–20 on 18 cores, the
-removal made the build about 30 seconds longer than one with nothing to
-compile, 34–38.5 seconds against 7; the module caches and build database add
-about 3 of those. A build after the pin change took 49–53 seconds. The macro
-build took about 1.5 seconds longer, and reading the build settings takes 2–3
-seconds. Removing only the Swift object folders saved nothing. Recompiling
-only files that no checked build compiled at their current content was
-rejected: a file's warnings depend on other files, as when one deprecates an
-API another calls, so a file can gain a warning without changing, and an
-incremental build then needn't compile it again.
+**Decision — 2026-12-21:** The owner chose to replace PodHaven's own full gate,
+`bin/test-all`, and its second-Mac client with the bundle's
+(jubishop/podhaven#1264). Improvements to bundled commands go to
+[Project Starter](https://github.com/jubishop/project-starter), where every
+adopter gets them.
 
 My Mac also runs hosted UI tests that the iOS Simulator skips. When a change
 needs the app running in the Simulator, use a
@@ -473,18 +394,104 @@ physical-device testing belongs to separate release workflows and must respect
 the [device restriction](../AGENTS.md#repo-guardrails).
 The local run is the test gate; GitHub does not run test CI.
 
-For focused application tests, use My Mac by default with
-`-destination 'platform=macOS,name=My Mac'`. Select a complete suite/class with
-`-only-testing:PodHavenTests/SomeSuite`; method filters can report success while
-running zero tests.
+#### PodHaven's own Swift phases
+
+`bin/_swift_phases.py` holds these phases, which only PodHaven needs:
+
+- **Sentry probes:** each `bin/sentry-*-smoke --build-only`. The
+  `bin/integration` probes compile app sources into apps of their own, which
+  no other phase builds, so an app change could break one unseen until its
+  smoke next ran, as removing `Schema.migrate(_:)` broke the Siri publication
+  probe (jubishop/podhaven#1229). The mode builds the probe as a full smoke
+  run does, for any iOS Simulator, installing and launching nothing and
+  contacting no Sentry service, into `SentryProbes/<probe>` in the checkout's
+  DerivedData, which the cache sweep removes with its checkout. On this Mac on
+  2026-12-03, at 1-minute loads of 13–17 on 18 cores, a checkout's first
+  builds of the four probes took about two minutes and left 5.4 GB of
+  DerivedData, and builds with nothing to compile took 5–8 seconds each.
+  Building them only in the Mac mini's nightly runs, or not at all, was
+  rejected.
+- **Database pool:** app tests open an in-memory `DatabaseQueue`, but
+  production opens a file-backed `DatabasePool`, so the suites that use the
+  database types directly run again on a pool. They are the top-level suites
+  in the files that `DATABASE_POOL_SUITES` matches; the phase fails before it
+  runs when a pattern matches no file or suite, or when it can't read the name
+  of each top-level `@Suite` in a file. It sets
+  `TEST_RUNNER_PODHAVEN_TEST_DATABASE=pool`, which `xcodebuild` passes to the
+  test host as `PODHAVEN_TEST_DATABASE`, and the test container then opens
+  each test's database with `AppDB.onDisk(at:)` under
+  `TestFiles.uniqueURL()`. Set that variable before the
+  [suite command](../README.md#run-a-specific-test-suite) to run a focused
+  suite on a pool. A test that uses `SelectTrace` fails at once on a pool: a
+  trace sees only the connection it is installed on, and a pool serves reads
+  from its reader connections, which only a hook in production's pool
+  configuration could trace (jubishop/podhaven#1205). Running every test on a
+  pool, only the `Observatory` suites, or none was rejected, as were a Swift
+  Testing scope trait, which runs each test once, and a database-kind argument
+  on every test (jubishop/podhaven#930).
+- **Priority arguments:** the worker and silence priority suites must pass
+  with every argument that `ARGUMENTS` lists, so a removed one can't go
+  unnoticed.
+- **Timing:** the large Siri catalog suite and the large OPML import suite each
+  run alone in their own test host, so their budgets exclude other tests'
+  work. The OPML suite's main-thread budget counts the main thread's own CPU
+  time, which other tests' main-actor work would inflate.
+  `PodHaven.xctestplan` skips both, and `PodHavenTiming.xctestplan` holds
+  them.
+- **Test files:** tests write under `TestFiles.uniqueURL()`, which keeps one
+  root per test process. The process removes its root when it exits, and the
+  next test process removes any root that a crashed one left. The check fails
+  when its tests on this Mac, `bin/check-ios`'s included, left another entry
+  in the test host's temporary directory, `Data/tmp` in the
+  `com.artisanalsoftware.PodHaven.debug` container; only the system's
+  `TemporaryItems` and saved-state folders are exempt. Reading it needs access
+  to PodHaven's data: in System Settings → Privacy & Security → Files &
+  Folders, expand the terminal or app running tests and enable PodHaven.
+
+The phases build in `bin/check-ios`'s DerivedData, `.build/xcode/DerivedData`,
+under a [validation slot](#validation-slots-and-the-my-mac-test-lock), one of
+the Mac's build slots, and then the My Mac test lock.
+
+#### Warnings
+
+A Swift warning fails every target's build, since the project's build
+configurations set `SWIFT_TREAT_WARNINGS_AS_ERRORS` and
+`bin/tests/test_xcode_project.py` keeps any target from overriding it; the
+macro package treats its own as errors too. An incremental build compiles only
+what changed, so its log misses a warning in a file that an earlier build
+compiled (jubishop/podhaven#1007). As an error, the warning instead fails each
+build until it is fixed. `bin/test-all` used to remove the project's builds
+before every full run to show such warnings again.
+
+No warning is approved. The two functions that call Sentry's deprecated App
+Hang tracking silence that warning in the source, as
+[recovered-hang diagnostics](sentry-recovered-hang-diagnostics.md) explains.
+Intentional application warning and error logs from error-path tests are
+distinct from compiler and framework diagnostics and remain available.
+
+#### Focused tests
+
+Use My Mac by default with `-destination 'platform=macOS,name=My Mac'`. Select
+a complete suite/class with `-only-testing:PodHavenTests/SomeSuite`; method
+filters can report success while running zero tests. The timing suites need
+`-testPlan PodHavenTiming`, since the main plan skips them.
 
 Run focused tests with the README's
-[suite command](../README.md#run-a-specific-test-suite), which passes the
-test-build flags listed below. Its `bin/with-my-mac-lock env -u SDKROOT` prefix
-takes a [validation slot](#validation-slots) and the
-[My Mac test lock](#my-mac-test-lock), and lets Xcode select the SDK for the
-requested destination; `bin/test-all` takes both and clears inherited `SDKROOT`
-itself.
+[suite command](../README.md#run-a-specific-test-suite). Its
+`bin/with-my-mac-lock env -u SDKROOT` prefix takes a validation slot and the
+My Mac test lock, and lets Xcode select the SDK for the requested destination.
+It also passes these flags:
+
+- `-hideShellScriptEnvironment` keeps inherited environment values out of the
+  log.
+- `-skipMacroValidation`: without it, the build stops at package macros Xcode
+  hasn't been told to trust.
+
+Then run `bin/check-swift-results <bundle.xcresult> --build-log
+<xcodebuild.log>`, which requires passing tests, none skipped, no build
+diagnostic or raw build warning, no framework runtime diagnostic in the tests'
+output, and no `Runtime Warning` node, such as a Thread Performance Checker
+priority inversion, in the result bundle.
 
 Keep each test host of a repeated focused run, such as a flaky test's
 50-iteration acceptance run, under 100 presented alerts. A My Mac host keeps
@@ -492,402 +499,81 @@ every AppKit window alive until its Swift Testing run ends, each alert's
 `_NSAlertPanel` included: XCTest waits out the run in one autorelease pool it
 never drains, and on each turn of that wait, AppKit's UIKit event handling lists
 the app's windows, autoreleasing every live one into that pool. Past 100 live
-windows, AppKit logs `NSWindow has detected an excessive live window count`,
-which `bin/check-swift-results` rejects (jubishop/podhaven#1054). So split the
-iterations across runs, each with its own result bundle and check, such as five
-runs of `-test-iterations 10` for `SheetAlertPresentationTests`, which presents
-five alerts per iteration. `-test-repetition-relaunch-enabled YES` doesn't help:
-each relaunched host runs every Swift Testing iteration again.
+windows, AppKit logs `NSWindow has detected an excessive live window count`
+(jubishop/podhaven#1054). So split the iterations across runs, each with its
+own result bundle and check, such as five runs of `-test-iterations 10` for
+`SheetAlertPresentationTests`, which presents five alerts per iteration.
+`-test-repetition-relaunch-enabled YES` doesn't help: each relaunched host runs
+every Swift Testing iteration again.
 
-Run `bin/test-all --preflight` to check the Xcode, Swift, and macOS versions
-and give the checkout [private packages](#xcode-caches-and-automatic-cleanup)
-without running tests. Release commands run this preflight too.
+The live Sentry log test, `.agents/scripts/sentry-cli/test_sentry_skills.sh`,
+and real QMD smoke tests remain separate because they need external
+credentials, current service data, or installed models. Run the relevant one
+when those integrations change; they do not replace the automated suite.
 
-My Mac code coverage also needs access to the PodHaven app's data. In System
-Settings → Privacy & Security → Files & Folders, expand the terminal or app
-running tests and enable PodHaven. If this access is denied, tests can pass
-while Xcode cannot collect coverage files; the diagnostic check rejects that
-run's warnings.
+#### Validation slots and the My Mac test lock
 
-After its `xcodebuild test` phases, `bin/test-all` compares the test host's
-temporary directory, `Data/tmp` in the `com.artisanalsoftware.PodHaven.debug`
-container, with its contents before the run. It fails when tests left a new
-entry there; only the system's `TemporaryItems` and saved-state folders are
-exempt. Tests write files under `TestFiles.uniqueURL()`, which keeps one root
-per test process. The process removes its root when it exits, and the next
-test process removes any root that a crashed one left behind. Reading that
-directory needs the same access to PodHaven's data.
+Concurrent sessions queue for the bundle's Mac-wide validation slots instead
+of saturating the Mac, and only one My Mac test run at a time uses the test
+host; see [concurrent My Mac test runs](../memory/concurrent-my-mac-test-runs.md).
+`bin/_ios_slots.py` describes both. Every ios-app adopter on the Mac shares
+them, in `~/.cache/ios-app`, and `IOS_APP_VALIDATION_SLOTS`, 2 by default, sets
+the slot count. Set it outside the repository, so every checkout shares one
+count. Besides `bin/check-ios`, these take a slot:
 
-Each `xcodebuild test` run also makes a directory in that container's `Data`
-for the test host's coverage profiles and leaves it there. Xcode names it with
-`ProcessInfo.globallyUniqueString`, `<UUID>-<pid>-<hex>`, where the pid is the
-process that made it. When its `xcodebuild test` phases end, even when one
-fails and stops the run, `bin/test-all` removes each directory of exactly that
-shape, with any profile inside, unless its pid is still running and started
-before the directory was made. That keeps a live run's directory and clears
-those that focused runs and Xcode's own test action leave behind.
+- `bin/check-application`, for its tooling checks and again for PodHaven's
+  Swift phases. It holds none while `bin/check-ios` runs, which takes its own
+  only when it runs here.
+- [Simulator checks](#simulator-checks) with `bin/simulator-check`.
+- Focused runs under `bin/with-my-mac-lock COMMAND [ARG...]`, which then takes
+  the My Mac test lock and keeps the display awake until the command exits.
 
-Each attempt retains logs, its `.xcresult` bundle, diagnostic reports, and
-`run.json` under `.cache/test-all/`. The report records the revision, local
-changes, toolchain, destination, and outcome. Its `phases` record each phase
-the run reached: tooling, Swift lint, macros, and the four `xcodebuild test`
-phases, each with its result validation. For each, it records the 1-, 5-, and
-15-minute load averages and the core count at the phase's start and end, and
-the peak 1-minute load sampled every `LOAD_SAMPLE_SECONDS` while it ran. A
-phase whose peak exceeded twice the core count is `saturated`. When a
-saturated phase fails, including when a check of its output fails, the failure
-output and the report's `saturation` field say that the failure may be
-load-induced. The flag only informs: the run still fails, and `--ensure` and
-`--verify` never reuse it. A new attempt keeps only the
-newest evidence directories, up to `RETAINED_RUNS` in `bin/test-all` (five,
-counting itself), and removes older ones. That bound always keeps the newest
-earlier run, which reuse and comparison need, and leaves other entries alone.
-The command permits uncommitted development work but rejects a checkout that
-changes during the run. When full validation is required, retain a passing
-report for the final clean revision through the push, merge, or release. An
-earlier dirty-worktree run does not establish acceptance of that commit.
+The fast `bin/check`, `bin/format-swift`, and the macro `swift test` take no
+slot when run on their own. Xcode's own test action takes neither. If a holder
+hangs, stop its run, including its `xcodebuild`, to release both.
 
-While each `xcodebuild test` phase runs, `bin/test-all` watches for a stalled
-test host. The host is the latest `PodHaven (<pid>)` the phase's log names, so
-a host that XCTest relaunches after a timeout is followed, and build output
-before any host exists never counts. When the log stops growing for
-`QUIET_LOG_SECONDS` (two minutes) while that host is alive, the command takes
-two `sample` captures of it, `SAMPLE_GAP_SECONDS` apart, as
-`<log>-host-<pid>-1.sample.txt` and `-2.sample.txt` in the evidence directory,
-and names them in the failure output. It takes at most one pair per phase and
-then keeps waiting for `xcodebuild`, so the samples add evidence without
-ending the run early or changing whether it passes. Comparing the two samples
-shows which threads stayed blocked. Only the app phase's log names its host
-in XCTest's form while tests run. A timing phase's log does so only after the
-host exits, and this watch doesn't follow the host's own
-`PodHaven[<pid>:<thread>]` lines, so a stall in that phase leaves no samples.
-
-Each phase's build is watched too. The watch starts at `xcodebuild`'s first
-line, `Command line invocation:`, so a wrapper still waiting to start it, as
-for a build slot, never counts, and ends once the log shows a test host, in
-XCTest's form or the host's own `PodHaven[<pid>:<thread>]` lines. The build
-has stalled once, for `BUILD_STALL_SECONDS` (five minutes), its log hasn't
-grown and `xcodebuild` and the processes it started have used under
-`BUILD_IDLE_CPU_SECONDS` of CPU time, so a slow build that keeps logging or
-compiling never counts. The command then samples each of those processes at
-once, such as `xcodebuild` and `SWBBuildService`, as
-`<log>-build-<executable>-<pid>.sample.txt` in the evidence directory. It
-interrupts `xcodebuild`, kills it if it hasn't stopped after `STOP_SECONDS`,
-and kills whatever it started that outlives it, since those processes can keep
-the My Mac test lock and build slot they inherited. The phase then fails with
-an error naming the stall and its samples. The command doesn't retry the
-build: the one stall seen, on 2026-11-25, deadlocked Swift Build's driver
-planning while another worktree built, and a fresh run passed, so failing
-costs a rerun while a retry would hide how often stalls recur
-(jubishop/podhaven#1091).
-
-The command runs automated tests with isolated service fixtures. Live Sentry
-smoke tests in `.agents/scripts/sentry-cli/test_sentry_skills.sh` and real QMD
-smoke tests remain separate because they need external credentials, current
-service data, or installed models. Run the relevant smoke tests when those
-integrations change; they do not replace the automated suite.
-
-Retain the `.xcresult` bundle and raw `xcodebuild` log for local runs.
-Pass `-hideShellScriptEnvironment`, `-skipMacroValidation`, and
-`LM_FORCE_LINK_GENERATION=YES` to test builds, as the
-[suite command](../README.md#run-a-specific-test-suite) does. Without
-`-skipMacroValidation`, the build stops at package macros Xcode hasn't been
-told to trust. `LM_FORCE_LINK_GENERATION=YES` runs App Intents extraction even
-when a dynamic package's dependency file does not list App Intents. It
-confirms that there are no relevant symbols instead of emitting a
-skipped-extraction warning; it does not suppress warnings or bypass metadata
-validation.
-
-Run `bin/check-swift-results <bundle.xcresult> --build-log <xcodebuild.log>`
-after focused tests, adding `--full` for the complete suite. This gate requires
-passing tests, zero skipped tests, complete priority arguments, zero build diagnostics and raw
-build warnings, no framework runtime diagnostics in exported test output, and no
-`Runtime Warning` node, such as a Thread Performance Checker priority
-inversion, in the result bundle's test tree.
-The only approved exceptions are the exact Sentry deprecation warnings for the
-transitional hint callback and the App Hang tracking pause and resume calls,
-described in [recovered-hang diagnostics](sentry-recovered-hang-diagnostics.md).
-Intentional application warning/error logs from error-path tests remain
-available and are distinct from compiler and framework diagnostics.
-
-#### My Mac test lock
-
-Only one My Mac test run can use the PodHaven test host at a time on this Mac:
-a second `xcodebuild test` that installs the app kills the host of a run in
-progress, from any checkout or session. See
-[concurrent My Mac test runs](../memory/concurrent-my-mac-test-runs.md).
-`bin/test-all` therefore holds a machine-wide lock,
-`~/.cache/podhaven/my-mac-tests.lock`, across both of its `xcodebuild test`
-phases, and `bin/with-my-mac-lock COMMAND [ARG...]` runs a focused command
-under the same lock. A run that finds the lock busy prints the holder's
-process ID, start time, command, and checkout, then waits for it.
-
-The lock is an advisory file lock, so the system releases it when every
-process holding it exits or is killed; no stale lock outlives a run. The
-`xcodebuild` processes started under the lock keep it too, so one that
-outlives its `bin/test-all` still blocks the next run. A nested
-`bin/with-my-mac-lock` or `bin/test-all` reuses the lock it inherits instead
-of waiting on itself. If a holder hangs, stop its run, including its
-`xcodebuild`, to release the lock. Xcode's own test action does not take the
-lock.
-
-UIKit on the Mac sends every scene to the background while the displays
-sleep, which fails every hosted test running then, so a run that takes the
-lock also holds a display-sleep assertion with
-`caffeinate -d -u -w <its process ID>`. That wakes a display that is already
-off and keeps it on until the run exits, or for `bin/with-my-mac-lock`, until
-its command exits. A nested run reuses the assertion with the lock.
+**Decision — 2026-11-09:** The slots exist because that day about ten sessions
+each ran the full gate at once, load averages reached 289–510 on 18 cores, and
+every run failed with timeouts that said nothing about the code under test.
 
 A screen saver or a locked screen doesn't background hosted tests while the
 display is on, so runs hold neither off. On 2026-11-24, hosted suites passed
-under a screen saver started before and during their run, and a full
-`bin/test-all` passed on a Mac whose screen stayed locked with a password
-while its display was on (jubishop/podhaven#1061).
-
-#### Validation slots
-
-**Decision — 2026-11-09:** Concurrent sessions queue for machine-wide
-validation slots instead of saturating the Mac. That day, about ten sessions
-each ran `bin/test-all` at once, load averages reached 289–510 on 18 cores, and
-every run failed with timeouts that said nothing about the code under test.
-The My Mac test lock serializes only the `xcodebuild test` phases; the tooling
-phase, whose `bin/tests` fakes start thousands of short-lived processes, was
-the largest source of load.
-
-`PODHAVEN_VALIDATION_SLOTS` sets how many heavy runs do their work at once on
-this Mac, as a positive integer that defaults to 2; any other value fails with
-a clear error. Set it outside the repository, such as in a shell profile, so
-every checkout on the Mac shares one count. These runs take a slot:
-
-- `bin/test-all`, from before its first phase until it exits.
-  `bin/test-all --preflight`, `--verify`, and an `--ensure` run that reuses
-  evidence do no heavy work and take no slot.
-- `bin/check --full`, through `bin/check-application`, including in the
-  [tooling pre-push gate](#tooling-pre-push-gate). A pass that `bin/check`
-  reuses runs no checks and takes no slot.
-- Focused runs under `bin/with-my-mac-lock`.
-- [Simulator checks](#simulator-checks) with `bin/simulator-check`.
-
-The fast `bin/check`, `bin/lint-swift-format`, and the macro `swift test` take
-no slot when run on their own.
-
-Each slot is an advisory file lock, `~/.cache/podhaven/validation-slot-<n>.lock`,
-which holds a one-line record of its holder's process ID, start time, command,
-and checkout. The system releases a slot when its holder exits or is killed,
-so no stale slot outlives a run. Every run waits without a time limit, whether
-interactive or unattended, and says which slot it took.
-
-**Decision — 2026-11-24:** Waiting runs take free slots in the order they
-began waiting, so a run is never passed over. Before, whichever waiter polled
-first after a release won, and on 2026-11-24 one run waited 15 minutes
-while four that began waiting later took slots ahead of it. A run that finds
-no slot free, or earlier runs still waiting, holds the lock on a numbered
-ticket in `~/.cache/podhaven/validation-queue/` until it takes a slot, so a
-waiter that exits or is killed leaves the queue at once, and the next run to
-look deletes its file. Only the oldest live waiter takes a free slot. A full
-run waiting for the [second Mac](#second-mac)'s lane too holds a ticket the
-same way. A short lock, `~/.cache/podhaven/validation-queue.lock`, guards the
-queue; nothing waits for anything else while holding it. A waiting run polls
-at a short interval and prints the holders and how many earlier runs wait
-ahead of it, then each slot's new holder and its new place whenever they
-change.
-
-A run from a checkout that predates the queue ignores it and can still take a
-freed slot ahead of the queue, but every run takes a slot through the same
-lock, so no slot ever has two holders.
-
-A nested run reuses the slot it runs inside instead of waiting on itself. The
-holder exports `PODHAVEN_VALIDATION_SLOT`, which names the slot's file and
-holder process, because managed `bin/check` starts `bin/check-application`
-without passing it any descriptor. A child reuses that slot only when the
-slot's record names that process and the slot is still locked. So the tooling
-phase of `bin/test-all` runs inside the run's own slot.
-
-Runs take their slot before the My Mac test lock and never wait for a slot
-while holding that lock, so a focused run and `bin/test-all` can't deadlock.
-They also take it before an Xcode or SwiftPM build limit kept outside the
-repository: nothing that holds such a build slot waits for a validation slot.
-The limit uses only this repository's lock files, so it works the same on any
-Mac.
+under a screen saver started before and during their run, and a full run passed
+on a Mac whose screen stayed locked with a password while its display was on
+(jubishop/podhaven#1061).
 
 #### Second Mac
 
-**Decision — 2026-11-10:** `bin/test-all` sends a run to a second Mac whenever
-that Mac's lane is free, not only when this Mac is busy, to take load off this
-Mac, whose load comes from all its sessions. Runs there are somewhat slower,
-which the owner accepted. The second Mac is the Mac mini that the private
-jubishop/home-infra repository keeps as a test host; its `memory/mac-mini.md`
-covers the host's toolchain, signing, and scheduled jobs.
-
-The Git config value `podhaven.testHost` names the host as an SSH destination,
-such as `mac-mini`. Set it in the primary checkout with
+`bin/check-ios` runs a commit's check on the Mac mini that the private
+jubishop/home-infra repository keeps as a test host whenever one of that Mac's
+lanes is free, to take load off this Mac, whose load comes from all its
+sessions. The [bundle](ios-app/README.md) owns the lanes, which every adopter
+shares; home-infra's `memory/mac-mini.md` covers the host's toolchain, signing,
+and scheduled jobs. The Git config value `podhaven.testHost` names the host as
+an SSH destination. Set it in the primary checkout with
 `git config podhaven.testHost mac-mini`, so every worktree shares it; the
-repository is public, so the destination stays out of it. With no value set,
-`bin/test-all` runs here as it always has.
+repository is public, so the destination stays out of it.
 
-A run can go to the second Mac only when its checkout is clean, since only a
-commit can be sent there; with or without `--ensure` and `--revision`, that
-covers the full runs before a push, merge, or release. A run over uncommitted
-changes, one under `bin/with-my-mac-lock`, and focused runs stay here. So do
-`--preflight`, `--verify`, and an `--ensure` run that reuses evidence, which
-run no tests.
-
-- **Choosing a lane:** a run takes the second Mac's lane when it is free,
-  otherwise this Mac's when it is, and otherwise waits, saying who holds each
-  and then each new holder, and takes whichever frees first. This Mac's lane
-  is free when its My Mac test lock is and a
-  [validation slot](#validation-slots) is free with no earlier run waiting.
-  The run prints which Mac it uses, and why when it stays here.
-- **Waiting in the queue:** a run waiting for both lanes holds a ticket in the
-  validation queue, so no run that begins waiting later takes a slot here
-  first, and leaves the queue once it takes the second Mac's lane. When that
-  run can't count, it queues again behind every run then waiting. While the
-  My Mac test lock alone keeps it waiting at the head of the queue, later runs
-  wait behind it, even for a free slot. On 2026-11-27, before this, two
-  focused runs that began waiting later took this Mac's slots ahead of a full
-  run waiting for both lanes (jubishop/podhaven#1103).
-- **The lane:** the run pushes its commit, and the tip of origin's default
-  branch, to a mirror on the host,
-  `~/Library/Caches/podhaven/test-lanes/mirror.git`, and runs
-  `bin/_test_lane_host.py` there over SSH. That checks the commit out in the
-  lane's own worktree, `test-lanes/lane-1`, with every untracked and ignored
-  file removed, so the run sees only the commit's files while the lane's
-  fixed path keeps its DerivedData warm. The lane's `origin/HEAD` names this
-  checkout's, so `bin/check`'s whitespace check reads the same changes there.
-  It then runs that checkout's `bin/test-all` in the host's desktop session
-  under `nice`, where signing works. The mirror keeps the newest
-  `MIRROR_REFS` commits pushed to it, and the lane keeps only its latest
-  run's files, so the host's disk use stays bounded.
-- **Locks:** the run there goes through home-infra's lane lock helper on the
-  host, which holds PodHaven's lane exclusively and the host's scheduled-jobs
-  lock shared, both without waiting. So the host runs one PodHaven run at a
-  time, beside at most one Screenr check in Screenr's own lane, as home-infra's
-  page allows since its measurement of 2026-12-03, and the host's own jobs,
-  such as its Xcode updates and nightly test runs, which take that lock
-  exclusively, can't start under a run. The lane is busy, and the run names
-  the holder, while another PodHaven run holds it, a host job holds the lock,
-  or a job waiting for the lock holds its gate, which keeps new runs from
-  starting until the job has it. A run there holds no validation slot or My
-  Mac test lock on this Mac. The host's `bin/test-all` takes that Mac's own,
-  so the stall watches, the test host's temporary-directory check, and every
-  other check run there as here.
-- **Evidence:** the run's output streams back as it runs, with the host's
-  evidence paths shown as this checkout's, and its logs, result bundles, and
-  samples come back into this checkout's `.cache/test-all`. The `run.json`
-  there records the run under `remote`, with the host and that run's own
-  checkout state and toolchain. A run there passes only when it tested exactly
-  this commit's files with this Mac's Xcode, Swift, and macOS, and its files
-  match its report. This checkout must stay unchanged until the run ends, as
-  for a run here. `--ensure` and `--verify` then reuse it like evidence from
-  this Mac.
-- **Falling back:** when the host is unreachable, has no one logged in at its
-  desktop, refuses commands in its desktop session, lacks the lane lock helper,
-  which home-infra's `bin/deploy-mac-mini` installs, runs another Xcode, Swift,
-  or macOS than this Mac, or can't take the commit, the run stays here and
-  says why. It also comes back here when the connection fails during the run,
-  or the run ends without a report. A run there that failed only to sign,
-  such as for a profile a new extension needs, asks the host to renew its
-  signing, by creating the request file its renewal job watches, and runs
-  here. Any other failure there fails the run, as it would here.
-- **Long runs:** SSH keepalives end the client when the host stops answering,
-  and the run writes a heartbeat to the session every `HEARTBEAT_SECONDS`.
-  When the session's input ends or the heartbeat stops for
-  `HEARTBEAT_TIMEOUT_SECONDS`, the host stops its run, and the helper then
-  releases the lane, so a dropped connection never holds it.
+PodHaven's own Swift phases and uncommitted changes always run here. When the
+Mac mini can't sign the build, such as for a profile a new extension needs,
+`bin/check-application` asks it to renew its signing, by creating the request
+file its renewal job watches, and runs `bin/check-ios --here`.
 
 ## Sentry triage commands
 
-Run `bin/snfeedback` to select unresolved user feedback, or `bin/snissue` to
-select an unresolved issue that is not feedback. Both show the newest items
-first, with activity within the last 365 days. They use `fzf` when installed
-and a numbered prompt otherwise. With `--list`, they print the rows and exit
-instead, which is how the analysis skills list them. With `--track
-<reference>`, they print every issue tracking one item, canonical first, for
-the analysis skills to start from; `bin/snissue --track` takes a numeric ID or
-issue URL and needs no Sentry access. Both are fish scripts, so they require
-fish. Listing requires authenticated `sentry` and `gh` commands plus `jq`;
-analysis requires Claude Code (`claude`).
+The bundle's [Sentry intake and triage](../.agents/scripts/sentry-cli/README.md)
+files a tracking issue for each unresolved Sentry error and feedback item each
+morning, `bin/snissue` and `bin/snfeedback` list them, and its skills triage
+each. [Sentry triage](sentry-triage.md) holds what they need to know about
+PodHaven, including its controlled probes and the intake's token.
+`analyze-sentry-logs` stays PodHaven's own skill, with the log helpers beside
+the bundle's: `fetch_sentry_logs.sh`, `collect_sentry_logs.py`, and
+`filter_sentry_logs.py`.
 
-`bin/snissue` shows severity, available event and user counts, and the state
-of the GitHub issue that tracks the Sentry issue. It accepts a Sentry issue
-URL, a short ID such as `PODHAVEN-42`, or a numeric ID to skip the picker.
-Selection launches Claude Code with `/analyze-sentry-issue` from the current
-checkout root. `bin/snfeedback` does the same for feedback with
-`/analyze-sentry-feedback`. Each skill reads its tracking issue's history,
-diagnoses the item, recommends a fix, and uses `create-issue` to track
-sanitized findings in GitHub without changing application code. It updates
-the canonical issue only when the findings materially change.
-
-The daily Sentry Intake GitHub workflow gives every unresolved item a tracking
-issue. `bin/check-sentry-feedback` covers feedback and `bin/check-sentry-issues`
-covers error issues. Each creates an intake issue with a body marker, its
-label, and an instruction comment declaring its analysis skill as a
-`fix-issue` prerequisite. When an error issue recurs after all its tracking
-issues closed, the checker opens a recurrence intake issue that links them
-instead of reopening shipped work. Feedback never recurs: each Sentry feedback
-issue is one user's submission, and new feedback arrives under a new slug with
-its own tracking issue. A feedback item's tracking issue, open or closed,
-therefore stays its record for good, and the checker reports it as already
-tracked. Both checkers share `bin/_sentry_intake.sh` and fail rather than
-check a partial Sentry list. Each new intake issue starts at `p2`, and its
-analysis skill then sets `p1`, `p2`, or `p3` from the findings; the checkers
-never change the priority of an issue that already tracks an item.
-
-| | Feedback | Error issues |
-| --- | --- | --- |
-| Label | `sentry-feedback` | `sentry-issue` |
-| Body marker | `<!-- sentry-feedback:<slug> -->` | `<!-- sentry-issue:<numeric-id> -->` |
-| Findings block | `analyze-sentry-feedback-findings` | `analyze-sentry-issue-findings` |
-
-The pickers and checkers match an issue by its marker or a link to the Sentry
-item; the pickers show it as intake, analyzed, closed, or untracked. Only an
-issue opened by the intake's `github-actions[bot]` or the repository owner can
-track an item, and only the bot's comment counts as its instruction comment:
-the repository is public, so anyone can copy a marker or link. Error issues
-analyzed before the marker existed count as analyzed when their body has a
-`## Sentry closeout` section. These rules live in `bin/_sentry_tracking.jq`,
-which the checkers and pickers share.
-
-The controlled `bin/integration` probes behind the `bin/sentry-*-smoke`
-commands report to the production Sentry project, so the smokes can verify
-delivery end to end. Each probe tags its events `diagnostic-run`, and a probe
-that sends Sentry logs gives them a `diagnostic-run` attribute.
-`bin/check-sentry-issues` and `bin/snissue` skip issues whose only events carry
-that tag; an issue with any untagged event still gets intake, and
-`.agents/scripts/sentry-cli/fetch_issue_bundle.sh` leaves the tagged events out
-of the evidence it gathers for triage, as
-`.agents/scripts/sentry-cli/fetch_sentry_logs.sh` does the probe logs. A probe
-event still joins any issue that shares its fingerprint and can regress it once
-resolved: Sentry compares release versions without the bundle ID, so a probe
-built from a newer marketing version sorts after the resolution's release.
-`bin/check-sentry-issues` therefore also skips an issue whose newest status
-change is a regression while every event since the resolution it reversed
-carries the tag, and restores that resolution as it was, such as in the same
-commit, with `.agents/scripts/sentry-cli/close_sentry_issue.sh`. Events from
-builds it covered, such as pre-fix builds still in use, then stay absorbed
-instead of opening recurrence intake. With `DRY_RUN=true`, the checker only
-says what it would restore. Restoring needs a Sentry token that may resolve
-issues, and a resolution it can't restore fails the run once every other issue
-is checked. A new probe that starts the Sentry SDK must set the tag, and one
-that sends logs the log attribute too; a tooling test enforces both. Each probe
-needs its own `bin/<probe>-smoke`, whose `--build-only` mode `bin/test-all`
-runs, as
-[current-revision validation](#current-revision-swift-validation) describes.
-
-Both skills require the GitHub issue to include a Sentry record and closeout
-instructions. Sentry drops events after its retention period and drops an
-issue once they all age out; a recurrence then gets a new short ID, so later
-triage finds the history by the record's signature. Once the work is done, an
-agent closes each linked Sentry item with
-`.agents/scripts/sentry-cli/close_sentry_issue.sh`, which reads back its
-status: it resolves an error issue in the fix's commit when there is one,
-resolves a feedback item plainly, or archives an error accepted as noise. For
-PR-backed work, `fix-issue` carries that task into
-`Do After Merging` for the `after-merge` agent to execute and verify after
-GitHub closure. For issue-only work, the agent that finishes the work does it
-before closing the issue or handing closure to a caller that owns it, because
-that caller may not touch Sentry. Never delete a Sentry issue; its history
-goes with it.
+A new probe that starts Sentry must tag its events `diagnostic-run`, and one
+that sends logs must give them that attribute too. Each needs its own
+`bin/<probe>-smoke`, whose `--build-only` mode
+[full validation](#podhavens-own-swift-phases) runs.
 
 ## Checks and project extensions
 
@@ -907,7 +593,7 @@ material. A documentation commit does not exempt unvalidated functional work
 in the same delivery. If the effect is uncertain, run the full suite. The
 tradeoff is that non-functional deliveries do not produce fresh full-suite
 evidence. Creating a versioned release or fresh archive still uses the
-[release gate](releases.md#full-local-validation-gate).
+[release gate](releases.md#release-commands).
 
 Choose validation by the changed files and the stage of the work:
 
@@ -920,7 +606,7 @@ Choose validation by the changed files and the stage of the work:
 | Tooling edits during development | Focused tooling tests and `bin/check`. |
 | Initial setup; changes to foundation tools, hooks, configuration, tests, or CI | `bin/check --full` after the edits are complete. |
 | A tooling PR ready for review | `bin/check --full` once for the final changes. |
-| Pushing, merging, or releasing functionally material changes | `bin/test-all --ensure --revision <sha>` for the final clean revision, including integration with the latest `main` before a PR merge. |
+| Pushing, merging, or releasing functionally material changes | `bin/check --full` for the final clean revision, including integration with the latest `main` before a PR merge. |
 | Focused checks leave material uncertainty | Full validation for the affected application or tooling. |
 | A check of the running app, such as a gesture, that unit and hosted tests can't reach | `bin/simulator-check <driver.swift>`, as [Simulator checks](#simulator-checks) describes. |
 
@@ -938,22 +624,17 @@ needs verification.
 [shared check modes](foundation/engineering-policy.md#checks). Here,
 `bin/check-application` lints what the foundation checks skip, then runs
 every repository tooling test. ShellCheck lints every other shell script, such
-as the Sentry helpers under `.agents`, and follows the files they source;
-actionlint lints the GitHub workflows; and fish and Ruby check the syntax of
-their scripts, including fastlane's. It then runs the suites in `bin/tests`
-together, then each Python skill and helper suite under `.agents` on its own
-through unittest, so a suite runs its tests even without a main block. It runs
-every check and suite even after one fails, then fails on each Swift file
-that breaks the [line limit](#file-organization), tracked or untracked but not
-ignored, naming it. Keep the existing Swift build
-and test requirements for application changes; documentation-only delivery
-does not require building the Swift app.
+as the Sentry log helpers under `.agents`, and follows the files they source;
+actionlint lints the GitHub workflows; and fish checks its scripts' syntax. It
+then runs the suites in `bin/tests` together, then each Python skill and
+helper suite under `.agents` on its own through unittest, so a suite runs its
+tests even without a main block. Next, it fails on each Swift file that breaks
+the [line limit](#file-organization), tracked or untracked but not ignored,
+naming it. Last, on a Mac, it runs the
+[Swift checks](#current-revision-swift-validation), which an earlier pass for
+the same app files skips; documentation-only delivery needs none of this. It
+runs every check and suite even after one fails.
 
-`bin/test-all` includes the separate application and macro tests and
-`bin/check --full --no-reuse`, which reruns the tooling tests, including the
-skill tests and the shell tests in `bin/tests`, instead of reusing an earlier
-pass.
-`bin/check --full` alone is not a full test run.
 `bin/tests` covers cache ownership and package cloning; Project Starter tests
 the knowledge tools. `bin/smoke-knowledge` checks real QMD retrieval and
 linked-worktree isolation in disposable repositories. It reuses
@@ -961,12 +642,12 @@ linked-worktree isolation in disposable repositories. It reuses
 
 Every tooling test suite, in `bin/tests` and `.agents`, imports
 `bin/tests/service_guard.py`. It puts failing stand-ins for commands that
-reach live services, such as `sentry`, `gh`, `fastlane`, `llm`, and
+reach live services, such as `sentry`, `gh`, `ssh`, `llm`, and
 `xcodebuild`, ahead of `PATH`. A test that runs one fails, even when the
 script under test ignores the failure, instead of acting on real accounts.
 Fake every such command a script under test runs. A test that runs one on
 purpose claims the blocked calls with `service_guard.take_blocked()`.
-Run one suite with `python3 -B -m unittest discover -s bin/tests -p 'test_deploy.py'`,
+Run one suite with `python3 -B -m unittest discover -s bin/tests -p 'test_swift_phases.py'`,
 which keeps the guard importable; a dotted `bin.tests` module name fails to
 import it instead of running unguarded.
 
@@ -1010,8 +691,8 @@ tests. The command:
 - deletes the Simulator and the build output, also when interrupted.
 
 It exits 0 only when at least one test ran and every test passed. Each run
-holds a [validation slot](#validation-slots) and a lock of its own under
-`~/.cache/podhaven/simulator-check`. Before creating its Simulator, a run
+holds a [validation slot](#validation-slots-and-the-my-mac-test-lock) and a
+lock of its own under `~/.cache/podhaven/simulator-check`. Before creating its Simulator, a run
 deletes each Simulator named `PodHaven simulator-check <run>` and each build
 folder there whose run holds no lock, so a killed run's leftovers go with the
 next run from any checkout. Logs, the result bundle, attachments, any video,
@@ -1079,12 +760,17 @@ with off takes two runs; no option changes a setting partway through one.
 
 ### Tooling pre-push gate
 
+`bin/pre-push-application` first runs the bundle's `bin/pre-push-ios`, which
+refuses a push that changes the app's covered files without a recorded
+`bin/check-ios` pass for them. It never runs the check itself, so run
+`bin/check --full` before pushing application changes.
+
 **Decision — 2026-11-06:** The pre-push hook enforces the tooling tests, so a
 Project Starter sync or direct tooling push can't leave them failing on `main`
 unnoticed. After the managed
 [document checks](foundation/engineering-policy.md#pre-push-hook),
-`bin/pre-push-application` runs `bin/check --full`, which includes the skill
-and helper tests under `.agents`, on each pushed revision that changes tooling,
+the gate runs `bin/check --full`, which includes the skill and helper tests
+under `.agents`, on each pushed revision that changes tooling,
 in a disposable linked worktree, and Git refuses the push when it fails or
 cannot run. Uncommitted edits neither hide nor cause a failure.
 
@@ -1100,15 +786,15 @@ tooling tests read skill prose, and every other non-Markdown path outside the
 application targets except `.project-starter.json`. No tooling test depends on
 that manifest's contents, and every `bin/check` mode compares it with the
 managed files, so a Project Starter sync that changes no other tooling skips
-the gate. Pushes that change only application targets or other Markdown skip
-it too; application changes reach `main` through pull requests validated by
-`bin/test-all`. A new branch counts only its commits that no remote-tracking
-branch holds.
+the gate. Pushes that change only the application targets, `Packages/`, or
+other Markdown skip it too. A new branch counts only its commits that no
+remote-tracking branch holds.
 
 The gate reuses a recent passing `bin/check --full` for the same tree, so
 running `bin/check --full` on the final clean commit before pushing makes the
 gate nearly instant. Rebasing changes the tree, so the gate runs the tooling
-tests again, which takes several minutes.
+tests again, though a pass of the Swift checks for the same app files still
+counts.
 
 **Decision — 2026-11-08:** Git opens an SSH connection and reads the remote's
 refs before it runs the hook, then leaves that connection idle until the hook

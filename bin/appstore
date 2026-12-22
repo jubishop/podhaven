@@ -1,231 +1,315 @@
 #!/usr/bin/env python3
-"""Inspect App Store status or prepare, upload, and submit an exact release."""
+"""Release the next App Store version of the iOS app for automatic release after App Review, or show its status.
+
+A release first reports the app commits that the newest build the TestFlight group has lacks, and asks whether to
+release anyway; without a terminal it stops. From a clean origin/main, it moves the version to the next minor
+version, such as 1.0.3 to 1.1, or to --release's, in a commit of the version file alone pushed straight to main once
+the release gate passes. llm drafts the public What's New text from the app changes since the live App Store build,
+which a terminal can use, edit, or decline, and --notes replaces; the app's first version takes none. It archives
+and uploads a fresh build as bin/testflight does, tagging it <tagPrefix><version>b<build> with the notes, then waits
+for processing, replaces an older App Store version still pending, and submits the version for automatic release
+after approval, without a phased release. It records its version, notes, and build in the clone's Git directory, so
+repeating the command resumes the same release, and deleting that record abandons it. --status only reads App Store
+Connect.
+
+Needs ASC_KEY_PATH, ASC_KEY_ID, and ASC_ISSUER_ID for the App Store Connect API key, which every request uses. A
+release that uploads also needs the sentry CLI and gh signed in, llm unless --notes is given, openssl, and Git access
+to push to origin. Processing waits up to two hours; IOS_APP_PROCESSING_TIMEOUT_SECONDS sets another wait in whole
+seconds. Only one release command runs at a time in this clone; bin/testflight holds the same lock.
+"""
 
 import argparse
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from itertools import islice
 import json
 import os
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from _release_lock import INHERITED_FD, release_lock
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _app_store_connect as asc  # noqa: E402
+import _ios_release as rel  # noqa: E402
+
+log = rel.log
+RECEIPT = "ios-app-appstore-release.json"
+STATUSES = ("preparing", "uploading", "uploaded", "submitted")
+RETRY = "Repeat the same bin/appstore command to retry."
+FIRST_NOTES = "• The first App Store release."
 
 
-def git(root, *args):
-    return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+def arguments():
+    parser = argparse.ArgumentParser(prog="appstore", description=__doc__.strip().split("\n\n")[0],
+                                     epilog="\n\n".join(__doc__.strip().split("\n\n")[1:]),
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--status", action="store_true", help="show App Store and TestFlight status; change nothing")
+    parser.add_argument("--release", metavar="VERSION",
+                        help="release this version instead of the next minor one; it has zero or one dot, such as 2 "
+                             "or 2.1, and must be newer than the current version")
+    parser.add_argument("--notes", metavar="TEXT", help="use TEXT as the public What's New text instead of drafting it")
+    parser.add_argument("--build", metavar="NUMBER",
+                        help="submit this build, already uploaded and tagged for --release's version, instead of "
+                             "changing the version and uploading one")
+    args = parser.parse_args()
+    if args.status and any(value is not None for value in (args.release, args.notes, args.build)):
+        parser.error("--status can't be combined with --release, --notes, or --build")
+    if args.release is not None and not rel.STORE_VERSION.fullmatch(args.release):
+        parser.error("--release must have zero or one dot, such as 2 or 2.1")
+    if args.build is not None and (args.release is None or not re.fullmatch(r"[1-9]\d*", args.build)):
+        parser.error("--build needs --release and a build number, such as 569")
+    return args
 
 
-def save_release(path, release):
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=path.name + ".", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            json.dump(release, stream)
-            stream.flush()
-            os.fsync(stream.fileno())
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+def when(stamp):
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    except ValueError:
+        return stamp
 
 
-def run_lane(root, environment, mode, version, build=None):
-    command = ["fastlane", "manage_appstore", "mode:" + mode, "version:" + version]
-    if build is not None:
-        command.append("build:" + build)
-    subprocess.run(command, cwd=root, env=environment, check=True)
+def status():
+    """Report the local version, the App Store versions and reviews, the current version's uploads, and the
+    TestFlight group's builds, reading App Store Connect only."""
+    found = rel.settings(sentry=False)
+    current = rel.read_version(found)
+    client = asc.Client(asc.credentials())
+    app = asc.find_app(client, found.bundle_id)
+    versions = asc.store_versions(client, app)
+    log(f"{app.name} ({found.bundle_id}), local app version {current}")
+    # Apple keeps every version it ever released ready for distribution; the newest is the live one.
+    live = asc.live_versions(versions)[-1:]
+    log("Live App Store version: " + (f"{live[0].version} (build {live[0].build or 'none'})" if live else "none"))
+    for version in versions:
+        if version.state not in asc.FINISHED:
+            log(f"App Store {version.version} (build {version.build or 'none'}): {version.state}; release "
+                f"{version.release}")
+    for review in asc.open_reviews(client, app):
+        log(f"Review submission {review.id}: {review.state}")
+    uploads = list(islice(asc.builds(client, {"filter[app]": app.id, "filter[preReleaseVersion.version]": current,
+                                              "sort": "-uploadedDate", "limit": "10"},
+                                     {"fields[builds]": "version,expired,processingState"}), 10))
+    log(f"Uploaded builds of {current}, newest first:" + ("" if uploads else " none"))
+    for build in uploads:
+        log(f"  {build.number}: {build.processing}{', expired' if build.expired else ''}")
+    group = asc.find_group(client, app, found.group)
+    tested, pending = asc.tested_build(client, app, group)
+    log(f'Testers in "{group.name}" have ' + (tested.label() if tested else "no build in testing") + ".")
+    if pending:
+        line = f'Build {pending.label()} hasn\'t reached "{group.name}": {pending.state(group) or "no state"}'
+        log(line + (f", submitted for review {when(pending.submitted)}." if pending.submitted else "."))
+    return 0
 
 
-def release_app(root, environment, version, notes, build=None):
-    with release_lock(root, f"bin/appstore in {root}") as lock:
-        if git(root, "branch", "--show-current") != "main":
-            raise ValueError("App Store releases require the main branch.")
-        if git(root, "status", "--porcelain"):
-            raise ValueError("Commit your changes before releasing; the working tree must be clean.")
+@dataclass
+class Receipt:
+    version: str
+    notes: str
+    commit: str
+    build: object
+    status: str
 
-        path = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "podhaven-appstore-release.json"))
-        head = git(root, "rev-parse", "HEAD")
-        release = json.loads(path.read_text()) if path.exists() else None
-        if release is not None:
-            if (not isinstance(release, dict) or set(release) != {"version", "notes", "commit", "build", "status"}
-                    or release["status"] not in ("preparing", "uploading", "uploaded", "submitted")
-                    or not all(isinstance(release[key], str) for key in ("version", "notes", "commit"))
-                    or (release["build"] is not None and not isinstance(release["build"], str))):
-                raise ValueError(f"Invalid release receipt: {path}")
-            resume = release["version"] == version or (version is None and (
-                release["status"] != "submitted" or (head == release["commit"] and notes in (None, release["notes"]))))
-            if resume:
-                if notes is not None and release["notes"] != notes:
-                    raise ValueError("Retry this release with the same --notes as the original command.")
-                if build is not None and release["build"] != build:
-                    raise ValueError("Retry this release with its original build; the selected build cannot change.")
-                version, notes = release["version"], release["notes"]
-                if release["build"] is None and head != release["commit"]:
-                    project = "PodHaven.xcodeproj/project.pbxproj"
-                    version_commit = False
-                    if release["status"] == "preparing" and git(root, "rev-parse", "HEAD^") == release["commit"]:
-                        source = git(root, "show", f"{release['commit']}:{project}")
-                        expected = re.sub(r"(?m)^([ \t]*MARKETING_VERSION[ \t]*=[ \t]*)([^;\r\n]+)(;)",
-                                          lambda match: match[1] + version + match[3], source)
-                        version_commit = (git(root, "diff", "--name-only", release["commit"], head) == project
-                                          and git(root, "show", f"HEAD:{project}") == expected)
-                    if not version_commit:
-                        raise ValueError("The checkout changed before upload completed. Return to the release commit to retry.")
-            elif release["status"] != "submitted":
-                raise ValueError(f"Release {release['version']} is unfinished. Retry that --release with its original --notes first.")
+
+def receipt_path():
+    return rel.common_dir() / RECEIPT
+
+
+def load_receipt():
+    path = receipt_path()
+    if not path.exists():
+        return None
+    try:
+        found = Receipt(**json.loads(path.read_text()))
+    except (OSError, ValueError, TypeError) as error:
+        raise asc.Failure(f"Can't read the release receipt {path}: {error}") from None
+    if (found.status not in STATUSES or not all(isinstance(value, str) for value in (found.version, found.notes,
+                                                                                       found.commit))
+            or not (found.build is None or isinstance(found.build, int))):
+        raise asc.Failure(f"The release receipt {path} is invalid.")
+    return found
+
+
+def abandon(receipt):
+    return f"delete {receipt_path()} to abandon App Store {receipt.version}"
+
+
+def save(found):
+    path = receipt_path()
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=path.name, delete=False) as stream:
+        json.dump(asdict(found), stream)
+    os.replace(stream.name, path)
+
+
+def report_untested(found, tags, client, app, group, end):
+    """Stop, unless the person releasing says otherwise in a terminal, when testers lack app commits."""
+    tested, pending = asc.tested_build(client, app, group)
+    if tested is None:
+        raise asc.Failure(f'No build is in testing for "{group.name}", so testers haven\'t tried this release. Run '
+                          "bin/testflight first.")
+    base = rel.tag_for_build(found, tags, tested.number, f'the newest in testing for "{group.name}"')
+    commits = rel.app_commits(found, f"{base.name}..{end}")
+    if not commits:
+        return
+    lines = [f'==> Testers in "{group.name}" don\'t have {len(commits)} app commit{"s" * (len(commits) != 1)} yet; '
+             f"their newest build is {base.name}."]
+    if pending:
+        lines.append(f"A newer build, {pending.label()}, hasn't reached them: Apple lists it as "
+                     f"{pending.state(group) or 'no state'}.")
+    lines += [rel.git("log", "-1", "--format=%as  %h  %s", commit) for commit in commits]
+    log("\n".join(lines))
+    answer = rel.ask("Release to the App Store anyway? [y/N] ")
+    if answer is None:
+        raise asc.Failure("Stopped before releasing app changes testers don't have. Run bin/testflight first, or run "
+                          "bin/appstore in a terminal and answer y.")
+    if answer.strip().lower() not in ("y", "yes"):
+        raise asc.Failure("Stopped before releasing app changes testers don't have. Run bin/testflight first.")
+
+
+def start(found, args, client, app, group, tags):
+    """Choose a new release's version and notes, check that App Store Connect can take it, and return its receipt."""
+    current = rel.read_version(found)
+    version = args.release or rel.next_minor(current)
+    end = "HEAD"
+    if args.build:
+        end = f"{found.tag_prefix}{version}b{args.build}"
+        if not any(tag.name == end for tag in tags):
+            raise asc.Failure(f"No tag {end} for build {args.build}. Fetch the tags with git fetch --tags, then "
+                              "retry.")
+    elif rel.version_key(version) <= rel.version_key(current):
+        raise asc.Failure(f"The release version must be newer than the current version, {current}.")
+    report_untested(found, tags, client, app, group, end)
+    log(f"==> Checking that App Store {version} can be submitted")
+    plan = asc.plan_submission(client, app, version, args.build)
+    notes = args.notes
+    if notes is None and plan and plan.first:
+        # Only the tag and its GitHub release hold this; Apple takes no What's New text for a first version.
+        notes = FIRST_NOTES
+    elif notes is None:
+        live = asc.live_versions(asc.store_versions(client, app))
+        if not live or not live[-1].build.isdigit():
+            raise asc.Failure("No live App Store version with a build gives the notes a starting point. Pass --notes.")
+        base = rel.tag_for_build(found, tags, int(live[-1].build), "the live App Store build")
+        notes = rel.draft_notes(found, "appstore", app.name, base.name, end)
+    head = rel.git("rev-parse", "HEAD")
+    if args.build:
+        return Receipt(version, notes, head, int(args.build), "uploaded")
+    return Receipt(version, notes, head, None, "preparing")
+
+
+def resume(found, args, receipt, head):
+    """Return the receipt to resume, failing when the command or checkout differs from what it records, or None
+    to start a new release."""
+    if receipt is None:
+        return None
+    matches = receipt.version == args.release or (args.release is None and (
+        receipt.status != "submitted" or (head == receipt.commit and args.notes in (None, receipt.notes))))
+    if not matches:
+        if receipt.status != "submitted":
+            raise asc.Failure(f"App Store {receipt.version} is unfinished. Repeat bin/appstore without --release, "
+                              f"with its original --notes if any, to finish it first, or {abandon(receipt)}.")
+        return None
+    if args.notes is not None and args.notes != receipt.notes:
+        raise asc.Failure("Retry this release with its original --notes.")
+    if args.build is not None and int(args.build) != receipt.build:
+        raise asc.Failure("Retry this release with its original build; the selected build can't change.")
+    # A version change goes on top of origin/main, so once main moves past the commit it started from, only a fresh
+    # release, which checks the new commits against what testers have, can go on.
+    if receipt.status == "preparing" and rel.git("rev-parse", f"origin/{rel.BRANCH}") != receipt.commit:
+        raise asc.Failure(f"origin/{rel.BRANCH} moved before App Store {receipt.version}'s version change was pushed, "
+                          f"so the release can't resume; {abandon(receipt)}, then run bin/appstore again.")
+    if receipt.build is None and head != receipt.commit and not (
+            receipt.status == "preparing" and rel.pending_version_commit(found)
+            and rel.git("rev-parse", "HEAD^") == receipt.commit and rel.read_version(found) == receipt.version):
+        raise asc.Failure("The checkout changed before the upload finished. Return to the release's commit, "
+                          f"{receipt.commit[:12]}, to retry, or {abandon(receipt)}.")
+    log(f"==> Resuming App Store {receipt.version}, {receipt.status}")
+    return receipt
+
+
+def upload(found, credentials, receipt, tags):
+    """Archive, upload, and tag a fresh build of the version commit, or finish one already uploaded, and return its
+    tag."""
+    head = rel.git("rev-parse", "HEAD")
+    if head != receipt.commit:
+        raise asc.Failure(f"The checkout is not at the release's commit, {receipt.commit[:12]}. Return to it to "
+                          "retry.")
+    at_head = [tag for tag in rel.release_tags(found, rel.git("tag", "--points-at", "HEAD").split())
+               if tag.version == receipt.version]
+    tag = at_head[-1] if at_head else rel.resume_upload(found, tags, head)
+    if tag is None:
+        build = rel.next_build(tags)
+        tag = rel.Tag(f"{found.tag_prefix}{receipt.version}b{build}", receipt.version, build)
+        log(f"==> Building App Store {receipt.version} ({build}) from {head[:12]} as {tag.name}")
+        rel.run_gate(found)
+        rel.archive_and_upload(found, credentials, tag, head, receipt.notes)
+        rel.tag_upload(tag, head, receipt.notes)
+    tags = sorted({*tags, tag}, key=lambda each: each.build)
+    rel.list_commits(found, tag, tags, RETRY)
+    rel.publish(tag)
+    return tag
+
+
+def release(args):
+    found = rel.settings()
+    waiting = rel.waiting()
+    credentials = asc.credentials()
+    with rel.release_lock(f"bin/appstore in {rel.ROOT}"):
+        rel.require_clean()
+        rel.fetch()
+        client = asc.Client(credentials)
+        app = asc.find_app(client, found.bundle_id)
+        group = asc.find_group(client, app, found.group)
+        tags = rel.release_tags(found)
+        head = rel.git("rev-parse", "HEAD")
+        receipt = resume(found, args, load_receipt(), head)
+        if receipt and receipt.status == "submitted":
+            log(f"==> App Store {receipt.version} ({receipt.build}) was submitted; confirming it")
+        if receipt is None:
+            # A version change another command left unpushed isn't this release's, which would push it as its own.
+            if not args.build and rel.require_main(found):
+                pending = rel.read_version(found)
+                raise asc.Failure(f"The change to {pending} is still to be pushed; run bin/version {pending} first.")
+            receipt = start(found, args, client, app, group, tags)
+            save(receipt)
+        if receipt.build is None:
+            rel.require_github()
+            rel.require_sentry()
+            rel.build_secrets(found)  # Fails now, before anything changes, rather than at the archive.
+        if receipt.status == "preparing":
+            if rel.require_main(found):
+                rel.push_version(found)
             else:
-                release = None
-
-        if release is None:
-            current = subprocess.check_output([str(root / "bin/version")], text=True).strip()
-            if version is None:
-                parts = current.split(".")
-                version = f"{int(parts[0])}.{int(parts[1]) + 1 if len(parts) > 1 else 1}"
-            requested_parts = tuple(int(part) for part in version.split("."))
-            current_parts = tuple(int(part) for part in current.split("."))
-            if requested_parts + (0,) * (3 - len(requested_parts)) <= current_parts + (0,) * (3 - len(current_parts)):
-                raise ValueError(f"The release version must be greater than the current version {current}.")
-        for command in ("xcodebuild", "xcbeautify", "gh"):
-            if build is None and (release is None or release["build"] is None) and not shutil.which(command):
-                raise ValueError(f"{command} is required to build and upload the release.")
-        if build is None and (release is None or release["build"] is None):
-            subprocess.run([str(root / "bin/test-all"), "--preflight"], cwd=root, check=True)
-
-        end = "HEAD" if build is None else f"v{version}b{build}"
-        if build is not None and not git(root, "tag", "-l", end):
-            raise ValueError(f"No local tag {end} for build {build}. Fetch tags with git fetch --tags, then retry.")
-        if release is None:
-            if not shutil.which("llm"):
-                raise ValueError("llm is required to review the release and write its notes.")
-            print("==> Checking which app changes TestFlight testers have...", flush=True)
-            with tempfile.TemporaryDirectory(prefix="podhaven-testflight-base-") as directory:
-                tested_path = Path(directory) / "build.txt"
-                pending_path = Path(directory) / "pending.json"
-                subprocess.run(["fastlane", "distribute_testflight", "base:true"], cwd=root, check=True,
-                               env={**environment, "PODHAVEN_TESTFLIGHT_BASE_PATH": str(tested_path),
-                                    "PODHAVEN_TESTFLIGHT_PENDING_PATH": str(pending_path)})
-                tested_build = tested_path.read_text().strip()
-                if not tested_build:
-                    raise ValueError("No iOS build is in testing for Everyone, so testers have not tried this release. "
-                                     "Run testflight first.")
-                review = subprocess.run([str(root / "bin/release-notes"), "untested", "--since-build", tested_build,
-                                         "--to", end, "--pending", str(pending_path)], cwd=root)
-            if review.returncode != 0:
-                sys.exit(review.returncode)
-        if notes is None:
-            print("==> Finding the live App Store build to write release notes from...", flush=True)
-            with tempfile.TemporaryDirectory(prefix="podhaven-appstore-base-") as directory:
-                base_path = Path(directory) / "build.txt"
-                run_lane(root, {**environment, "PODHAVEN_APPSTORE_BASE_PATH": str(base_path)}, "base", version)
-                live_build = base_path.read_text().strip()
-            written = subprocess.run([str(root / "bin/release-notes"), "appstore", "--since-build", live_build, "--to", end],
-                                     cwd=root, stdout=subprocess.PIPE, text=True)
-            if written.returncode != 0:
-                sys.exit(written.returncode)
-            notes = written.stdout.strip()
-        environment = {**environment, "PODHAVEN_APPSTORE_NOTES": notes}
-        print(f"==> Checking App Store readiness for {version}...", flush=True)
-        run_lane(root, environment, "preflight", version, release["build"] if release else build)
-        if release is None:
-            release = {"version": version, "notes": notes, "commit": head,
-                       "build": build, "status": "preparing" if build is None else "uploaded"}
-            save_release(path, release)
-        if release["status"] == "preparing":
-            print(f"==> Setting, committing, and pushing version {version}...", flush=True)
-            subprocess.run([str(root / "bin/version"), version], cwd=root, check=True)
-            if git(root, "status", "--porcelain"):
-                raise ValueError("The working tree changed while preparing the release. Resolve it before retrying.")
-            release.update(commit=git(root, "rev-parse", "HEAD"), status="uploading")
-            save_release(path, release)
-
-        if release["build"] is None:
-            print(f"==> Building and uploading App Store {version}...", flush=True)
-            # The upload holds this command's release lock, which it inherits.
-            subprocess.run([str(root / "bin/deploy.sh"), "--appstore-release", version], cwd=root,
-                           env={**environment, INHERITED_FD: str(lock)}, pass_fds=(lock,), check=True)
-            upload_path = Path(git(root, "rev-parse", "--path-format=absolute", "--git-path", "podhaven-last-upload"))
-            tag = upload_path.read_text().strip()
-            match = re.fullmatch(r"v" + re.escape(version) + r"b([0-9]+)", tag)
-            if not match or git(root, "rev-parse", f"{tag}^{{commit}}") != release["commit"]:
-                raise ValueError("The upload receipt does not match this release's version and commit. Nothing was submitted.")
-            release.update(build=match[1], status="uploaded")
-            save_release(path, release)
-
-        print(f"==> Waiting for {version} ({release['build']}) and submitting for App Review...", flush=True)
-        run_lane(root, environment, "submit", version, release["build"])
-        release["status"] = "submitted"
-        save_release(path, release)
+                rel.change_version(found, receipt.version, f"bin/appstore moved to App Store version "
+                                                           f"{receipt.version}.")
+            receipt.commit, receipt.status = rel.git("rev-parse", "HEAD"), "uploading"
+            save(receipt)
+        if receipt.build is None:
+            tag = upload(found, credentials, receipt, tags)
+            receipt.build, receipt.status = tag.build, "uploaded"
+            save(receipt)
+        try:
+            build = asc.processed_build(client, app, receipt.version, receipt.build, waiting, retry="bin/appstore")
+        except asc.Failure as error:
+            # A build Apple rejected never finishes processing, so only abandoning the release ends its retries.
+            raise asc.Failure(f"{error} If App Store Connect rejected the build, {abandon(receipt)}.") from None
+        audience = build["attributes"].get("buildAudienceType")
+        if audience != "APP_STORE_ELIGIBLE":
+            raise asc.Failure(f"Build {receipt.build} isn't App Store eligible: {audience or 'unknown audience'}; "
+                              f"{abandon(receipt)}.")
+        state = asc.submit_version(client, app, receipt.version, build, receipt.notes, waiting)
+        receipt.status = "submitted"
+        save(receipt)
+    log(f"==> App Store {receipt.version} ({receipt.build}) is {state}; it releases automatically after approval.")
+    return 0
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Release the next minor version with generated notes, or show status with --status.",
-        epilog="A release first reports app commits that the newest build in testing for Everyone lacks and asks whether "
-               "to release anyway; without a terminal it stops. "
-               "A release requires clean main, commits and pushes the version change, tests, archives, uploads, waits for "
-               "processing, replaces an older pending App Store version, and submits for automatic release after approval. "
-               "Replacement cancels the older review after the new build is ready. Uploads publish the existing Git tags "
-               "and GitHub releases. Repeat the same command to resume the exact build. "
-               "Processing is checked every 30 seconds for up to two hours; PODHAVEN_TESTFLIGHT_TIMEOUT_SECONDS sets "
-               "another positive whole number of seconds, as for testflight. "
-               "Only one release command runs at a time in this clone; testflight holds the same lock. "
-               "Every App Store Connect request uses the API key, from the options below or ASC_KEY_PATH, "
-               "ASC_KEY_ID, and ASC_ISSUER_ID; there is no Apple ID login.",
-    )
-    parser.add_argument("--status", action="store_true", help="Show read-only App Store and TestFlight status; does not release.")
-    parser.add_argument("--release", metavar="VERSION", help="Override the next minor version. Must be greater than the current version, with zero or one dot.")
-    parser.add_argument("--notes", help="Public What's New text (maximum 4000 characters). Without it, llm summarizes app "
-                                        "changes since the live App Store build; in a terminal, you can use, edit, or decline them.")
-    parser.add_argument("--build", help="Submit this exact existing uploaded build; skips version changes and upload. Requires --release.")
-    parser.add_argument("--api-key", default=os.environ.get("ASC_KEY_PATH"), help="Path to an App Store Connect .p8 key.")
-    parser.add_argument("--api-key-id", default=os.environ.get("ASC_KEY_ID"), help="App Store Connect key ID.")
-    parser.add_argument("--api-issuer-id", default=os.environ.get("ASC_ISSUER_ID"), help="App Store Connect issuer ID.")
-    args = parser.parse_args()
-    if args.status and any(value is not None for value in (args.release, args.notes, args.build)):
-        parser.error("--status cannot be combined with --release, --notes, or --build.")
-    if args.release is not None and not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?", args.release):
-        parser.error("--release must have zero or one dot, such as 2 or 2.1; TestFlight versions such as 2.1.1 are not allowed.")
-    if args.notes is not None and (not args.notes.strip() or len(args.notes) > 4000):
-        parser.error("--notes must contain 1 to 4000 characters and must not be blank.")
-    if args.build is not None:
-        if args.release is None:
-            parser.error("--build requires --release.")
-        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", args.build):
-            parser.error("--build requires an exact numeric build number, such as 569.")
-    if not all((args.api_key, args.api_key_id, args.api_issuer_id)):
-        parser.error("App Store Connect requests need an API key: set ASC_KEY_PATH, ASC_KEY_ID, and ASC_ISSUER_ID, "
-                     "or pass --api-key, --api-key-id, and --api-issuer-id.")
-    if not Path(args.api_key).is_file():
-        parser.error("The App Store Connect API key file does not exist.")
-    if not shutil.which("fastlane"):
-        parser.error("Fastlane is required. Install with: brew install fastlane")
-    root = Path(__file__).resolve().parents[1]
-    try:
-        environment = dict(os.environ)
-        environment.pop("PODHAVEN_APPSTORE_NOTES", None)
-        environment.pop("PODHAVEN_TESTFLIGHT_NOTES", None)
-        if args.notes is not None:
-            environment["PODHAVEN_APPSTORE_NOTES"] = args.notes
-        environment.update({
-            "ASC_KEY_PATH": str(Path(args.api_key).resolve()), "ASC_KEY_ID": args.api_key_id,
-            "ASC_ISSUER_ID": args.api_issuer_id,
-            "FASTLANE_SKIP_UPDATE_CHECK": "1", "FASTLANE_SKIP_DOCS": "1",
-            "FASTLANE_HIDE_CHANGELOG": "1", "FASTLANE_OPT_OUT_USAGE": "1",
-        })
-        if args.status:
-            version = subprocess.check_output([str(root / "bin/version")], text=True).strip()
-            run_lane(root, environment, "status", version)
-        else:
-            release_app(root, environment, args.release, args.notes, args.build)
-        return 0
-    except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as error:
-        print(f"error: {error or 'Release interrupted.'}", file=sys.stderr)
-        if not args.status:
-            print("Retry the same command to resume the saved version, notes, and build. Keep any explicit overrides unchanged.", file=sys.stderr)
-        return error.returncode if isinstance(error, subprocess.CalledProcessError) else 1
+    args = arguments()
+    os.chdir(rel.ROOT)
+    return status() if args.status else release(args)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    rel.run(main)

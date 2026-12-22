@@ -4,7 +4,7 @@ import Foundation
 
 @testable import PodHaven
 
-// Tests open an in-memory queue, and bin/test-all runs the database suites again on the
+// Tests open an in-memory queue, and bin/check-application runs the database suites again on the
 // file-backed pool that production opens.
 enum TestDatabase {
   static func make() -> AppDB {

@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Usage: bin/pre-push-ios REMOTE URL < Git's pre-push input
+
+Refuse a push that changes the covered files, those a bin/check-ios pass covers, without a recorded pass for them. Run
+it from bin/pre-push-application, which Project Starter's pre-push hook runs, with Git's arguments and standard input.
+
+Git passes one line per ref on standard input: local ref, local commit, remote ref, remote commit. A pushed branch
+changes the covered files, those the ios-app bundle's checkedPaths setting names and the bundle's .swift-format and
+AppTelemetry Package.swift and sources, when they or the settings bin/check-ios reads differ from the remote branch's
+commit, or, for a new branch, from where it left the remote's default branch. The gate accepts them only with a
+bin/check-ios pass recorded for them with this Xcode and this checkout's check scripts, and otherwise refuses the push
+at once, saying how to record one. The check scripts, which bundle.json lists as checked files, aren't covered files: a
+push that changes only them changes none of those files or settings, so it passes, and the next bin/check-ios --reuse
+runs the check again. The gate never runs the check itself: Git connects to the remote before it runs the hook, and a
+host such as GitHub closes an idle SSH connection long before a full check finishes. Tag pushes, branch deletions, and
+hosts without xcodebuild, such as Linux and CI, pass.
+"""
+
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _ios_app as app  # noqa: E402
+
+ADVICE = "Never bypass this check with git push --no-verify."
+
+
+def say(message):
+    print(f"pre-push-ios: {message}", file=sys.stderr, flush=True)
+
+
+def absent(commit):
+    return set(commit) == {"0"}
+
+
+def exists(commit):
+    return subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=app.ROOT, env=app.environment(),
+                          capture_output=True).returncode == 0
+
+
+def base_key(found, remote_name, local, remote):
+    """The covered files the push replaces: the remote branch's, or the remote default branch's at the fork point."""
+    if not absent(remote) and exists(remote):
+        return app.files_key(found, remote)
+    try:
+        base = app.git("merge-base", local, f"refs/remotes/{remote_name}/HEAD").strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "no base"
+    return app.files_key(found, base)
+
+
+def changed_files(found, remote_name, lines):
+    """Map each new covered-files key to the branches that push it."""
+    pending = {}
+    for line in lines:
+        # Git passes the local ref as typed, such as ":/Fix the layout", so only it can hold spaces.
+        fields = line.rsplit(" ", 3)
+        if (len(fields) != 4 or not fields[0] or not fields[2]
+                or not all(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", fields[i]) for i in (1, 3))):
+            raise ValueError(f"cannot read the pushed refs from {line!r}")
+        _, local, remote_ref, remote = fields
+        if absent(local) or not remote_ref.startswith("refs/heads/"):
+            continue
+        key = app.files_key(found, local)
+        if key and key != base_key(found, remote_name, local, remote):
+            pending.setdefault(key, []).append(remote_ref.removeprefix("refs/heads/"))
+    return pending
+
+
+def main():
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    if len(sys.argv) != 3:
+        raise ValueError(__doc__.strip().splitlines()[0])
+    lines = sys.stdin.read().splitlines()
+    if not shutil.which("xcodebuild", path=app.environment().get("PATH")):
+        return 0
+    found = app.settings("checkedPaths", "destinations")
+    pending = changed_files(found, sys.argv[1], lines)
+    if not pending:
+        return 0
+    tools = app.toolchain(found)
+    uncovered = {}
+    for key, branches in pending.items():
+        found_pass = app.passed(key, tools)
+        if found_pass:
+            say(f"the covered files in {', '.join(branches)} passed bin/check-ios with {tools} at "
+                f"{found_pass['passedAt']}.")
+        else:
+            uncovered[key] = branches
+    if not uncovered:
+        return 0
+    names = ", ".join(name for branches in uncovered.values() for name in branches)
+    if list(uncovered) == [app.working_key(found)]:
+        steps = "Run bin/check-ios in this checkout, which records its pass, then push again."
+    else:
+        steps = ("This checkout's covered files differ from the pushed commit, so check out the commit you are "
+                 "pushing with no uncommitted changes to them, run bin/check-ios there, which records its pass, "
+                 "then push again.")
+    say(f"{names} changes the covered files (the ios-app bundle's checkedPaths, .swift-format, and AppTelemetry "
+        f"package), but no bin/check-ios pass with {tools or 'this Xcode'} in the last {app.LIFETIME.days} days "
+        "covers them, so the push stopped before sending anything. The gate doesn't run the check itself, since Git "
+        "has already connected to the remote, which may close an idle connection before a full check finishes. "
+        f"{steps} {ADVICE}")
+    return 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        detail = getattr(error, "stderr", None)
+        say("\n".join(str(part).strip() for part in (error, detail) if part) + "\n" + ADVICE)
+        sys.exit(1)

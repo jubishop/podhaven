@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import AVFoundation
+import AppTelemetry
 import FactoryKit
 import Intents
 import Logging
@@ -11,7 +12,6 @@ import UIKit
 
 protocol SentryScopeConfiguring: AnyObject {
   func setTag(value: String, key: String)
-  func setUser(_ user: Sentry.User?)
   func addAttachment(_ attachment: Sentry.Attachment)
 }
 
@@ -54,6 +54,8 @@ struct AppLauncher: Sendable {
   // MXMetricManager holds subscribers weakly, so this must outlive registration.
   private let metricKitMonitor = MetricKitMonitor()
 
+  private let telemetry = ThreadSafe<Telemetry?>(nil)
+
   fileprivate init() {}
 
   // MARK: - Bootstrap
@@ -92,7 +94,7 @@ struct AppLauncher: Sendable {
     // AsyncOnce when it runs.
     Task {
       await AppInfo.finalizeEnvironment()
-      Self.applySentryEnvironment()
+      telemetry()?.setEnvironment(AppInfo.environment.rawValue)
     }
 
     Task(priority: taskPriority(.background)) {
@@ -172,7 +174,7 @@ struct AppLauncher: Sendable {
       let operation = Log.Operation(Self.log, kind: "startup.foreground")
 
       await AppInfo.finalizeEnvironment()
-      await Self.applySentryEnvironment()
+      await self.telemetry()?.setEnvironment(AppInfo.environment.rawValue)
       guard AppInfo.environment != .testing else { return }
 
       let transcriptionAvailability = self.transcriptionAvailability
@@ -241,7 +243,7 @@ struct AppLauncher: Sendable {
       launchTimeline.record(.logsOpened)
       FileLogHandler.flush()
       launchTimeline.record(.logsFlushed)
-      Self.configureSentry()
+      startTelemetry()
       launchTimeline.record(.sentryStarted)
       Self.log.debug(
         """
@@ -310,67 +312,47 @@ struct AppLauncher: Sendable {
 
   // MARK: - Sentry
 
-  // Sentry's configureScope reads UIApplication.applicationState, which is
-  // main-thread only; prepareForForeground runs off the main actor.
-  @MainActor private static func applySentryEnvironment() {
-    SentrySDK.configureScope { scope in
-      scope.setEnvironment(AppInfo.environment.rawValue)
-    }
-  }
-
-  private static func sentryBeforeSendLog(_ log: SentryLog) -> SentryLog? {
-    log.setAttribute(
-      SentryLog.Attribute(string: AppInfo.environment.rawValue),
-      forKey: "sentry.environment"
-    )
-    return log
-  }
-
-  private static func configureSentry() {
-    SentrySDK.start { options in
-      configureSentryOptions(options)
-    }
+  private func startTelemetry() {
+    telemetry(Telemetry.start(Self.telemetryConfiguration, hooks: Self.telemetryHooks))
     Container.shared.appHangReportingGate().start()
     Task { await Container.shared.siriResolutionDiagnostics().captureExtensionFailures() }
   }
 
-  @diagnose(
-    DeprecatedDeclaration,
-    as: warning,
-    reason: "Sentry attachment hints await the next major SDK callback"
-  )
-  static func configureSentryOptions(_ options: Sentry.Options) {
-    let eventProcessor = Container.shared.sentryEventProcessor()
-    options.dsn =
-      "https://df2c739d3207c6cbc8d0e6f965238234@o4508469263663104.ingest.us.sentry.io/4508469264711681"
-    options.environment = AppInfo.environment.rawValue
-    options.sendDefaultPii = true
-    options.enableCaptureFailedRequests = false
-    options.enableAppHangTracking = true
-    options.enableLogs = true
-    options.enableMetricKit = true
-    options.enableMetricKitRawPayload = true
-    options.beforeSendLog = sentryBeforeSendLog
-    options.beforeSendWithHint = { event, hint in
-      guard let event = eventProcessor.process(event) else { return nil }
-      let attachments =
-        recentLogAttachments + Container.shared.siriResolutionDiagnostics().attachments()
-      for attachment in attachments
-      where !hint.attachments.contains(where: { $0.filename == attachment.filename }) {
-        hint.attachments.append(attachment)
-      }
-      return event
-    }
-    options.initialScope = { scope in
-      configureInitialSentryScope(scope)
-      return scope
-    }
+  static var telemetryConfiguration: TelemetryConfiguration {
+    TelemetryConfiguration(
+      dsn:
+        "https://df2c739d3207c6cbc8d0e6f965238234@o4508469263663104.ingest.us.sentry.io/4508469264711681",
+      bundleID: AppInfo.bundleIdentifier,
+      version: AppInfo.version,
+      build: AppInfo.buildNumber,
+      gitCommit: AppInfo.gitCommitHash,
+      environment: .release(AppInfo.environment.rawValue),
+      userID: AppInfo.deviceIdentifier,
+      hangReporting: .all
+    )
   }
 
+  static var telemetryHooks: TelemetryHooks {
+    let eventProcessor = Container.shared.sentryEventProcessor()
+    let siriResolutionDiagnostics = Container.shared.siriResolutionDiagnostics()
+    return TelemetryHooks(
+      attachments: { recentLogAttachments + siriResolutionDiagnostics.attachments() },
+      processEvent: { eventProcessor.process($0) },
+      configureOptions: { options in
+        // Sentry puts this option on every event, even a MetricKit crash of an earlier build. Without
+        // it, an event keeps the build it names, or else takes this one's.
+        options.dist = nil
+        options.initialScope = { scope in
+          configureInitialSentryScope(scope)
+          return scope
+        }
+      }
+    )
+  }
+
+  // Feedback carries only its own and the scope's attachments, so the scope holds the recent logs too.
   static func configureInitialSentryScope(_ scope: any SentryScopeConfiguring) {
-    scope.setTag(value: AppInfo.gitCommitHash, key: "git-commit-hash")
     scope.setTag(value: FileLogHandler.sessionID, key: "log-session-id")
-    scope.setUser(Sentry.User(userId: AppInfo.deviceIdentifier))
     for attachment in recentLogAttachments {
       scope.addAttachment(attachment)
     }

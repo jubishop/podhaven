@@ -21,7 +21,7 @@ class FakeCaffeinateTests(unittest.TestCase):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="podhaven fake caffeinate ")))
         log = folder / "log"
         fake_caffeinate.install(folder, log)
-        # As bin/_my_mac_lock.py starts caffeinate: by name, waiting on its own process.
+        # As bin/_ios_slots.py starts caffeinate: by name, waiting on its own process.
         stand_in = subprocess.Popen(["caffeinate", "-d", "-u", "-w", str(os.getpid())],
                                     env={**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"},
                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)

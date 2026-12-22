@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import AppTelemetry
 import FactoryKit
 import Foundation
 import GRDB
@@ -90,31 +91,25 @@ struct PublicationProbe: App {
     } catch {
       fatalError("Unable to prepare controlled widget directory: \(error)")
     }
-    let options = Sentry.Options()
-    AppLauncher.configureSentryOptions(options)
-    options.environment = "diagnostics-issue-737"
-    options.sendDefaultPii = false
-    options.enableAutoSessionTracking = false
-    options.enableMetricKit = false
-    options.enableAppHangTracking = false
-    let beforeSendLog = options.beforeSendLog
-    options.beforeSendLog = { log in
-      guard let log = beforeSendLog?(log) else { return nil }
-      log.setAttribute(
-        SentryLog.Attribute(string: "diagnostics-issue-737"),
-        forKey: "sentry.environment"
-      )
-      log.setAttribute(SentryLog.Attribute(string: run), forKey: "diagnostic-run")
-      return log
+    var configuration = AppLauncher.telemetryConfiguration
+    configuration.environment = .release("diagnostics-issue-737")
+    configuration.userID = nil
+    var hooks = AppLauncher.telemetryHooks
+    let configureOptions = hooks.configureOptions
+    hooks.configureOptions = { options in
+      configureOptions(options)
+      options.enableAutoSessionTracking = false
+      options.enableMetricKit = false
+      options.enableAppHangTracking = false
+      let initialScope = options.initialScope
+      options.initialScope = { scope in
+        let scope = initialScope(scope)
+        scope.setTag(value: run, key: "diagnostic-run")
+        scope.setAttribute(value: run, key: "diagnostic-run")
+        return scope
+      }
     }
-    let initialScope = options.initialScope
-    options.initialScope = { scope in
-      let scope = initialScope(scope)
-      scope.setTag(value: run, key: "diagnostic-run")
-      scope.setUser(nil)
-      return scope
-    }
-    SentrySDK.start(options: options)
+    _ = Telemetry.start(configuration, hooks: hooks)
     LoggingSystem.bootstrap { label in
       MultiplexLogHandler(
         AppLauncher.fileLogHandlers(label: label) + [SentryLogHandler(label: label)]

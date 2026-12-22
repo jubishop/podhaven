@@ -45,8 +45,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
-source "${SCRIPT_DIR}/lib.sh"
+SENTRY="${SENTRY_BIN:-$(command -v sentry || true)}"
 
 usage() {
   awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${BASH_SOURCE[0]}"
@@ -103,9 +102,18 @@ if [[ -d "$OUT" ]] && [[ -n "$(find "$OUT" -mindepth 1 -maxdepth 1 -print -quit)
   exit 1
 fi
 
-require_sentry_auth
+if [[ -z "$SENTRY" ]]; then
+  echo "Error: the sentry CLI is required on PATH." >&2
+  echo "  Install it from https://cli.sentry.dev, then run: sentry auth login" >&2
+  exit 127
+fi
+if ! "$SENTRY" auth status >/dev/null 2>&1; then
+  echo "Error: Sentry auth required. Run: sentry auth login" >&2
+  echo "  (or set SENTRY_AUTH_TOKEN / ~/.sentryclirc from a prior login)" >&2
+  exit 1
+fi
 mkdir -p "$OUT"
 
 python3 "${SCRIPT_DIR}/collect_sentry_logs.py" \
-  --sentry "$(sentry_bin)" --target "$SENTRY_TARGET" \
+  --sentry "$SENTRY" --target artisanal-software/podhaven \
   --period "$STATS_PERIOD" --out "$OUT" --query "$QUERY" ${INCLUDE_PROBES:+"$INCLUDE_PROBES"}

@@ -1,8 +1,5 @@
 ## macOS
 
-## User settings
-xcuserdata/
-
 ## Obj-C/Swift specific
 *.hmap
 
@@ -11,15 +8,11 @@ xcuserdata/
 *.dSYM.zip
 *.dSYM
 
-# Fastlane's latest local run report
-/fastlane/report.xml
-
 ## Playgrounds
 timeline.xctimeline
 playground.xcworkspace
 
 # Building
-.build/
 build/
 .derivedData/
 .spm-cache/
@@ -70,4 +63,10 @@ worktrees
 __pycache__/
 *.py[cod]
 worktrees/
+
+# ios-app bundle
+.build/
+.swiftpm/
+xcuserdata/
+/Packages/AppTelemetry/Package.resolved
 # project-starter:end

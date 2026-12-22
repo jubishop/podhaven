@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import AppTelemetry
 import FactoryKit
 import Foundation
 import Logging
@@ -78,21 +79,24 @@ struct MetricKitProbe: App {
     timeline.record(.loggingStarted)
     Self.log.debug("controlled session ready run=\(run) phase=\(phase)")
     timeline.record(.logsOpened)
-    let options = Sentry.Options()
-    AppLauncher.configureSentryOptions(options)
-    options.environment = "diagnostics-issue-740"
-    options.sendDefaultPii = false
-    options.enableAutoSessionTracking = false
-    options.enableMetricKit = false
-    let initialScope = options.initialScope
+    var configuration = AppLauncher.telemetryConfiguration
+    configuration.environment = .release("diagnostics-issue-740")
+    configuration.userID = nil
+    var hooks = AppLauncher.telemetryHooks
+    let configureOptions = hooks.configureOptions
     let run = run
-    options.initialScope = { scope in
-      let scope = initialScope(scope)
-      scope.setTag(value: run, key: "diagnostic-run")
-      scope.setUser(nil)
-      return scope
+    hooks.configureOptions = { options in
+      configureOptions(options)
+      options.enableAutoSessionTracking = false
+      options.enableMetricKit = false
+      let initialScope = options.initialScope
+      options.initialScope = { scope in
+        let scope = initialScope(scope)
+        scope.setTag(value: run, key: "diagnostic-run")
+        return scope
+      }
     }
-    SentrySDK.start(options: options)
+    _ = Telemetry.start(configuration, hooks: hooks)
     timeline.record(.sentryStarted)
   }
 

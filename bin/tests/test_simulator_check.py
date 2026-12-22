@@ -47,7 +47,7 @@ args = sys.argv[1:]
 base = pathlib.Path(os.environ["SIMULATOR_CHECK_FIXTURE"])
 with (base / "events").open("a") as stream:
     stream.write(json.dumps([name, args, {"SDKROOT": os.environ.get("SDKROOT"),
-                                          "slot": os.environ.get("PODHAVEN_VALIDATION_SLOT"),
+                                          "slot": os.environ.get("IOS_APP_VALIDATION_SLOT"),
                                           "recording": (base / "recording").exists()}]) + "\n")
 registry = base / "devices.json"
 devices = json.loads(registry.read_text())
@@ -182,7 +182,7 @@ class SimulatorCheckTests(unittest.TestCase):
         self.home = self.base / "home"
         self.home.mkdir()
         (self.repo / "bin").mkdir(parents=True)
-        for name in ("simulator-check", "_validation_slot.py", "_worktrees.py", "_knowledge.py"):
+        for name in ("simulator-check", "_ios_lane_host.py", "_ios_slots.py", "_worktrees.py", "_knowledge.py"):
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
         (self.repo / ".gitignore").write_text(".cache/\n")
         commands = self.base / "commands"
@@ -197,7 +197,7 @@ class SimulatorCheckTests(unittest.TestCase):
         self.driver.parent.mkdir()
         self.driver.write_text("import XCTest\n")
         self.env = {key: value for key, value in os.environ.items()
-                    if not key.startswith(("GIT_", "PODHAVEN_", "TEST_"))}
+                    if not key.startswith(("GIT_", "IOS_APP_", "TEST_"))}
         self.env.update(PATH=str(commands) + os.pathsep + os.environ["PATH"], HOME=str(self.home),
                         SIMULATOR_CHECK_FIXTURE=str(self.base), SDKROOT="iphoneos", GIT_CONFIG_NOSYSTEM="1",
                         GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1")
@@ -258,7 +258,7 @@ class SimulatorCheckTests(unittest.TestCase):
             self.assertEqual(args[args.index("-destination") + 1], "id=" + udid)
             self.assertTrue(args[args.index("-derivedDataPath") + 1].startswith(str(self.work_root()) + "/"))
             self.assertIsNone(environment["SDKROOT"])
-            self.assertTrue(environment["slot"].endswith("/.cache/podhaven/validation-slot-1.lock"))
+            self.assertTrue(environment["slot"].endswith("/.cache/ios-app/validation-slot-1.lock"))
         test = events["test-without-building"][0]
         self.assertEqual(test[test.index("-parallel-testing-enabled") + 1], "NO")
         created = next(args for name, args, _ in self.events() if args[:2] == ["simctl", "create"])

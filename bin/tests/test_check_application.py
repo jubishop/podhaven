@@ -11,11 +11,27 @@ import unittest
 
 import hang_guard
 import service_guard
-from test_validation_slot import DRIVER
 
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILL_SUITE = ".agents/skills/example/scripts/test_example.py"
+SCRIPTS = ("check-application", "_checks.py", "_ios_app.py", "_ios_build_slot.py", "_ios_lane_host.py",
+           "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py")
+# What the repository checks run. Without xcodebuild on PATH, bin/check-application skips the Swift checks, which
+# test_swift_phases.py covers.
+TOOLS = ("actionlint", "bash", "fish", "git", "shellcheck")
+# Holds a slot as HOLDER, then runs COMMAND the way managed bin/check starts bin/check-application, without passing
+# it any descriptor, or without a command waits for a line on standard input.
+DRIVER = r'''
+import subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from _ios_slots import validation_slot
+with validation_slot(sys.argv[2]):
+    print("held " + sys.argv[2], flush=True)
+    if sys.argv[3:]:
+        sys.exit(subprocess.run(sys.argv[3:]).returncode)
+    sys.stdin.readline()
+'''
 
 
 class CheckApplicationTests(unittest.TestCase):
@@ -24,12 +40,16 @@ class CheckApplicationTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name).resolve()
         (self.repo / "bin/tests").mkdir(parents=True)
-        for name in ("check-application", "_validation_slot.py"):
+        for name in SCRIPTS:
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
         (self.repo / "bin/tests/test_probe.py").write_text(
             "import unittest\n\n\nclass ProbeTests(unittest.TestCase):\n    def test_runs(self):\n        pass\n")
-        self.env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "PODHAVEN_"))}
-        self.env.update(HOME=str(self.repo / "home"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "IOS_APP_"))}
+        commands = self.enterContext(tempfile.TemporaryDirectory(prefix="podhaven check-application tools "))
+        for tool in TOOLS:
+            if found := shutil.which(tool):
+                (Path(commands) / tool).symlink_to(found)
+        self.env.update(HOME=str(self.repo / "home"), PATH=commands, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                         PYTHONDONTWRITEBYTECODE="1")
         subprocess.run(["git", "init", "--quiet"], cwd=self.repo, env=self.env, check=True)
 
@@ -45,10 +65,9 @@ class CheckApplicationTests(unittest.TestCase):
                 suite = self.repo / SKILL_SUITE
                 suite.parent.mkdir(parents=True, exist_ok=True)
                 suite.write_text(source)
-                result = hang_guard.run([str(self.repo / "bin/check-application")], cwd=self.repo, env=self.env,
-                                        text=True, capture_output=True)
+                result = self.run_checks()
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn("Tooling checks failed: " + SKILL_SUITE + "\n", result.stderr)
+                self.assertIn("Application checks failed: " + SKILL_SUITE + "\n", result.stderr)
 
     def run_checks(self, **env):
         return hang_guard.run([sys.executable, str(self.repo / "bin/check-application")], cwd=self.repo,
@@ -64,7 +83,6 @@ class CheckApplicationTests(unittest.TestCase):
                            "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n"),
             "fish syntax bin/example": ("bin/example", "#!/usr/bin/env fish\nif true\n    echo ok\nend\n",
                                         "#!/usr/bin/env fish\nif true\n"),
-            "Ruby syntax fastlane/Fastfile": ("fastlane/Fastfile", "lane :example do\nend\n", "lane :example do\n"),
         }
         (self.repo / ".agents/scripts/example").mkdir(parents=True)
         (self.repo / ".agents/scripts/example/lib.sh").write_text("#!/bin/bash\nexport name=example\n")
@@ -73,6 +91,7 @@ class CheckApplicationTests(unittest.TestCase):
             (self.repo / path).write_text(valid)
         result = self.run_checks()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Skipped the Swift checks, which need a Mac with Xcode.\n", result.stdout)
         for label, (path, valid, broken) in cases.items():
             with self.subTest(label):
                 self.assertIn("Running " + label + "\n", result.stdout)
@@ -82,7 +101,7 @@ class CheckApplicationTests(unittest.TestCase):
                 finally:
                     (self.repo / path).write_text(valid)
                 self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
-                self.assertIn("Tooling checks failed: " + label + "\n", failed.stderr)
+                self.assertIn("Application checks failed: " + label + "\n", failed.stderr)
                 self.assertIn("Running bin/tests\n", failed.stdout)
 
     def test_a_swift_file_of_the_line_limit_or_more_fails_naming_each(self):
@@ -96,7 +115,7 @@ class CheckApplicationTests(unittest.TestCase):
         result = self.run_checks()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("Swift files must stay under 1000 lines:\n  PodHaven/Tracked.swift: 1000 lines\n"
-                      "  PodHavenTests/Untracked.swift: 1001 lines\nTooling checks failed: Swift file length\n",
+                      "  PodHavenTests/Untracked.swift: 1001 lines\nApplication checks failed: Swift file length\n",
                       result.stderr)
         self.assertNotIn("Under.swift", result.stderr)
         self.assertNotIn("Ignored.swift", result.stderr)
@@ -119,33 +138,33 @@ class CheckApplicationTests(unittest.TestCase):
         (self.repo / "bin/tests/test_slot_record.py").write_text(
             "import pathlib, unittest\n\n\nclass SlotRecordTests(unittest.TestCase):\n"
             "    def test_prints_the_slot_record(self):\n"
-            "        print((pathlib.Path.home() / '.cache/podhaven/validation-slot-1.lock').read_text(), end='')\n")
+            "        print((pathlib.Path.home() / '.cache/ios-app/validation-slot-1.lock').read_text(), end='')\n")
         application = (sys.executable, str(self.repo / "bin/check-application"))
         holder = [sys.executable, "-B", "-c", DRIVER, str(self.repo / "bin"), "holder"]
         # Managed bin/check starts bin/check-application without passing it the slot's descriptor.
         result = hang_guard.run([*holder, *application], cwd=self.repo, text=True, capture_output=True,
-                                env={**self.env, "PODHAVEN_VALIDATION_SLOTS": "1"})
+                                env={**self.env, "IOS_APP_VALIDATION_SLOTS": "1"})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn("Waiting", result.stderr)
+        self.assertNotIn("Waiting", result.stdout)
         self.assertRegex(result.stdout, r"\npid \d+ since .+: holder\n")
-        held = self.start(holder, PODHAVEN_VALIDATION_SLOTS="1")
+        held = self.start(holder, IOS_APP_VALIDATION_SLOTS="1")
         self.assertEqual(held.stdout.readline(), "held holder\n")
-        checks = self.start(application, PODHAVEN_VALIDATION_SLOTS="1")
-        self.assertEqual(checks.stderr.readline(),
-                         "Waiting for a validation slot (PODHAVEN_VALIDATION_SLOTS=1), held by:\n")
-        self.assertRegex(checks.stderr.readline(), rf"^  slot 1: pid {held.pid} since .+: holder\n$")
+        checks = self.start(application, IOS_APP_VALIDATION_SLOTS="1")
+        self.assertEqual(checks.stdout.readline(),
+                         "Waiting for a validation slot (IOS_APP_VALIDATION_SLOTS=1), held by:\n")
+        self.assertRegex(checks.stdout.readline(), rf"^  slot 1: pid {held.pid} since .+: holder\n$")
         held.stdin.close()
         self.assertEqual(hang_guard.wait(held), 0)
         output, errors = hang_guard.finish(checks)
         self.assertEqual(checks.returncode, 0, output + errors)
-        self.assertIn("Took validation slot 1\n", errors)
+        self.assertIn("Took validation slot 1\n", output)
         self.assertIn(f"\npid {checks.pid} since ", output)
         self.assertIn(f": bin/check-application in {self.repo}\n", output)
 
     def test_an_invalid_validation_slot_count_fails_clearly(self):
-        result = self.run_checks(PODHAVEN_VALIDATION_SLOTS="0")
+        result = self.run_checks(IOS_APP_VALIDATION_SLOTS="0")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(result.stderr, "bin/check-application: PODHAVEN_VALIDATION_SLOTS must be a positive integer, "
+        self.assertEqual(result.stderr, "bin/check-application: IOS_APP_VALIDATION_SLOTS must be a positive integer, "
                                         "not '0'\n")
         self.assertNotIn("Running", result.stdout)
 
@@ -160,7 +179,7 @@ class CheckApplicationTests(unittest.TestCase):
         result = self.run_checks(PATH=str(commands))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("actionlint is required for bin/check --full", result.stderr)
-        self.assertIn("Tooling checks failed: actionlint\n", result.stderr)
+        self.assertIn("Application checks failed: actionlint\n", result.stderr)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Refuse a push until bin/check --full, which runs the tooling tests, passes on each pushed revision that changes tooling.
+"""Refuse a push that changes the app's covered files without a bin/check-ios pass, and one that changes tooling until
+bin/check --full passes on each pushed revision.
 
-The managed pre-push hook runs this after its document checks, with Git's arguments and standard input.
+The managed pre-push hook runs this after its document checks, with Git's arguments and standard input. bin/pre-push-ios
+first requires the recorded pass, which it never runs itself.
 Tooling is every path under bin/ and .agents/, whose tests read skill prose, and every other non-Markdown
 path outside the application targets except Project Starter's manifest, which every bin/check mode compares
 with the managed files. Each revision is checked in a disposable linked worktree, so uncommitted edits neither
@@ -26,7 +28,7 @@ from _checks import pass_record
 ROOT = Path(__file__).resolve().parents[1]
 TOOLING = ("bin/", ".agents/")
 MANIFEST = ".project-starter.json"
-APPLICATION = ("PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenMacros/", "PodHavenShare/",
+APPLICATION = ("Packages/", "PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenMacros/", "PodHavenShare/",
                "PodHavenTests/", "PodHavenWidget/")
 # Git exports repository selectors and -c settings to hooks; the checks must see a plain environment.
 ENVIRONMENT = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
@@ -161,9 +163,12 @@ def main():
         signal.signal(number, stop)
     if len(sys.argv) != 3:
         raise ValueError("Usage: bin/pre-push-application <remote> <url>")
+    pushed = sys.stdin.read()
+    if subprocess.run([str(ROOT / "bin/pre-push-ios"), *sys.argv[1:]], cwd=ROOT, input=pushed, text=True).returncode:
+        return 1
     idle = idles_over_ssh(sys.argv[2])
     revisions = {}
-    for line in sys.stdin.read().splitlines():
+    for line in pushed.splitlines():
         # Git passes the local ref as typed, such as ":/Fix the index", so only it can hold spaces.
         fields = line.rsplit(" ", 3)
         if (len(fields) != 4 or not fields[0] or not fields[2]

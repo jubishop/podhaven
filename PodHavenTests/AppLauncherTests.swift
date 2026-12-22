@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import AppTelemetry
 import FactoryKit
 import FactoryTesting
 import Foundation
@@ -13,14 +14,9 @@ struct AppLauncherTests {
   private final class FakeSentryScope: SentryScopeConfiguring {
     private(set) var attachments: [Sentry.Attachment] = []
     private(set) var tags: [String: String] = [:]
-    private(set) var user: Sentry.User?
 
     func setTag(value: String, key: String) {
       tags[key] = value
-    }
-
-    func setUser(_ user: Sentry.User?) {
-      self.user = user
     }
 
     func addAttachment(_ attachment: Sentry.Attachment) {
@@ -33,9 +29,7 @@ struct AppLauncherTests {
     let scope = FakeSentryScope()
     AppLauncher.configureInitialSentryScope(scope)
 
-    #expect(scope.tags["git-commit-hash"] == AppInfo.gitCommitHash)
-    #expect(scope.tags["log-session-id"] == FileLogHandler.sessionID)
-    #expect(scope.user?.userId == AppInfo.deviceIdentifier)
+    #expect(scope.tags == ["log-session-id": FileLogHandler.sessionID])
     #expect(scope.attachments.count == 2)
     #expect(
       scope.attachments.map(\.filename) == [
@@ -53,104 +47,46 @@ struct AppLauncherTests {
     #expect(scope.attachments.allSatisfy { $0.data == nil })
   }
 
-  @Test("Sentry does not capture failed requests automatically")
-  func sentryDoesNotCaptureFailedRequestsAutomatically() {
-    let options = Sentry.Options()
-    AppLauncher.configureSentryOptions(options)
+  @Test("telemetry identifies the build and keeps recovered hangs")
+  func telemetryConfiguration() {
+    let configuration = AppLauncher.telemetryConfiguration
 
-    #expect(!options.enableCaptureFailedRequests)
+    #expect(
+      configuration.release
+        == "\(AppInfo.bundleIdentifier)@\(AppInfo.version)+\(AppInfo.buildNumber)"
+    )
+    #expect(configuration.build == AppInfo.buildNumber)
+    #expect(configuration.gitCommit == AppInfo.gitCommitHash)
+    #expect(configuration.environment == .release(AppInfo.environment.rawValue))
+    #expect(configuration.userID == AppInfo.deviceIdentifier)
+    #expect(configuration.hangReporting == .all)
   }
 
-  @Test(
-    "empty recovered-hang scopes and ordinary scopes deliver recent tails once",
-    arguments: [false, true],
-    [false, true]
-  )
-  func outgoingRecentTails(initialScope: Bool, missingWidget: Bool) async throws {
-    let files = [AppInfo.recentLogFileURL, WidgetInfo.recentLogFileURL]
-    let content = Data(
-      "{\"sessionID\":\"controlled-session\",\"message\":\"operation started\"}\n".utf8
-    )
-    for (index, file) in files.enumerated() where index == 0 || !missingWidget {
-      try FileManager.default.createDirectory(
-        at: file.deletingLastPathComponent(),
-        withIntermediateDirectories: true
-      )
-      try content.write(to: file)
-    }
-    let options = Sentry.Options()
-    AppLauncher.configureSentryOptions(options)
-    let capture = try SentryEnvelopeCapture(options: options)
-    let scope = Sentry.Scope()
-    if initialScope { AppLauncher.configureInitialSentryScope(scope) }
-    let event = Sentry.Event(level: .error)
-    let exception = Exception(value: "controlled recovered hang", type: "App Hang Fully Blocked")
-    exception.mechanism = Mechanism(type: "AppHang")
-    event.exceptions = [exception]
-    if initialScope {
-      event.exceptions = nil
-    }
-    let eventID = capture.client.capture(event: event, scope: scope)
-    #expect(eventID == event.eventId)
-    let items = try await capture.items()
-    let attachments = items.filter { $0.header["type"] as? String == "attachment" }
-    let expected =
-      missingWidget
-      ? ["recent-log.ndjson"]
-      : ["recent-log.ndjson", "recent-widget-log.ndjson"]
+  @Test("telemetry hooks attach the recent logs and drop disk-write diagnostics")
+  func telemetryHooks() throws {
+    let hooks = AppLauncher.telemetryHooks
+    let attachments = hooks.attachments()
     #expect(
-      attachments.compactMap { $0.header["filename"] as? String }.sorted() == expected.sorted()
+      attachments.map(\.filename) == ["recent-log.ndjson", "recent-widget-log.ndjson"]
     )
     #expect(
-      attachments.allSatisfy { $0.header["content_type"] as? String == "application/x-ndjson" }
+      attachments.map(\.path) == [
+        AppInfo.recentLogFileURL.path, WidgetInfo.recentLogFileURL.path,
+      ]
     )
-    #expect(attachments.allSatisfy { $0.data == content })
-    let outgoing = try #require(items.first { $0.header["type"] as? String == "event" })
-    let json = try #require(JSONSerialization.jsonObject(with: outgoing.data) as? [String: Any])
-    let contexts = try #require(json["contexts"] as? [String: Any])
-    #expect(contexts["recent_log_files"] != nil)
-    #expect(contexts["chart_progress_file"] == nil)
-    #expect((contexts["podcast_detail_performance"] != nil) == !initialScope)
-    #expect(json["environment"] as? String == AppInfo.environment.rawValue)
-    if initialScope {
-      let tags = try #require(json["tags"] as? [String: String])
-      #expect(tags["git-commit-hash"] == AppInfo.gitCommitHash)
-      #expect(tags["log-session-id"] == FileLogHandler.sessionID)
-      let user = try #require(json["user"] as? [String: Any])
-      #expect(user["id"] as? String == AppInfo.deviceIdentifier)
-    }
-  }
 
-  @Test("hint callback preserves filtering and existing attachment identity")
-  func hintCallbackPreservesFilteringAndAttachments() throws {
-    let options = Sentry.Options()
-    AppLauncher.configureSentryOptions(options)
-    #expect(options.beforeSend == nil)
-    let callback = try #require(options.beforeSendWithHint)
-    let hint = Hint()
-    let tail = Attachment(path: AppInfo.recentLogFileURL.path, filename: "recent-log.ndjson")
-    let full = Attachment(data: Data("full log".utf8), filename: "log.ndjson")
-    let photo = Attachment(
-      data: Data([1, 2, 3]),
-      filename: "screenshot.jpg",
-      contentType: "image/jpeg"
-    )
-    hint.attachments = [tail, full, photo]
     let event = Event(level: .error)
-    #expect(callback(event, hint) === event)
-    #expect(hint.attachments.count == 4)
-    #expect(hint.attachments[0] === tail)
-    #expect(hint.attachments[1] === full)
-    #expect(hint.attachments[2] === photo)
-    #expect(hint.attachments[3].filename == "recent-widget-log.ndjson")
-    #expect(callback(event, hint) === event)
-    #expect(hint.attachments.count == 4)
-    let exception = Exception(value: "disk write", type: "MXDiskWriteException")
-    exception.mechanism = Mechanism(type: "mx_disk_write_exception")
-    event.exceptions = [exception]
-    let filteredHint = Hint()
-    #expect(callback(event, filteredHint) == nil)
-    #expect(filteredHint.attachments.isEmpty)
+    let hang = Exception(value: "controlled recovered hang", type: "App Hang Fully Blocked")
+    hang.mechanism = Mechanism(type: "AppHang")
+    event.exceptions = [hang]
+    #expect(hooks.processEvent(event) === event)
+    #expect(event.context?["recent_log_files"] != nil)
+    #expect(event.context?["podcast_detail_performance"] != nil)
+
+    let diskWrite = Exception(value: "disk write", type: "MXDiskWriteException")
+    diskWrite.mechanism = Mechanism(type: "mx_disk_write_exception")
+    event.exceptions = [diskWrite]
+    #expect(hooks.processEvent(event) == nil)
   }
 
   @Test("launch removes retired chart diagnostic storage and keeps recent logs")
@@ -172,6 +108,26 @@ struct AppLauncherTests {
     #expect(fileManager.fileExists(at: AppInfo.recentLogFileURL))
   }
 
+  @Test(
+    "an outgoing event keeps the build it names, and otherwise takes this app's",
+    arguments: ["earlier-build", nil]
+  )
+  func outgoingEventBuild(build: String?) async throws {
+    let options = Options()
+    options.dist = AppInfo.buildNumber
+    AppLauncher.telemetryHooks.configureOptions(options)
+    let capture = try SentryEnvelopeCapture(options: options)
+    let event = Event(level: .fatal)
+    event.dist = build
+    _ = capture.client.capture(event: event, scope: Scope())
+
+    let item = try #require(
+      try await capture.items().first { $0.header["type"] as? String == "event" }
+    )
+    let json = try #require(JSONSerialization.jsonObject(with: item.data) as? [String: Any])
+    #expect(json["dist"] as? String == build ?? AppInfo.buildNumber)
+  }
+
   @Test("outgoing feedback preserves full logs and photos alongside recent tails")
   func outgoingFeedbackAttachments() async throws {
     let files = [
@@ -187,10 +143,9 @@ struct AppLauncherTests {
       try content.write(to: file)
     }
     let options = Options()
-    AppLauncher.configureSentryOptions(options)
+    AppLauncher.telemetryHooks.configureOptions(options)
     let capture = try SentryEnvelopeCapture(options: options)
-    let scope = Scope()
-    AppLauncher.configureInitialSentryScope(scope)
+    let scope = options.initialScope(Scope())
     let photo = Data([1, 2, 3])
     capture.client.capture(
       feedback: SentryFeedback(

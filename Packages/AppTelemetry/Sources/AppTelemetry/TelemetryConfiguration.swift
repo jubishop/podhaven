@@ -1,0 +1,91 @@
+import Sentry
+
+/// Where a build runs. Only release builds start Sentry.
+public enum TelemetryEnvironment: Sendable, Equatable {
+  /// Debug builds, the Simulator, and tests: Sentry never starts, so nothing is sent.
+  case development
+  /// A build that people run, with its Sentry environment, such as "production" or "testflight".
+  case release(String)
+}
+
+/// Which of Sentry's App Hang tracker events go out.
+public enum HangReporting: Sendable, Equatable {
+  /// Only the tracker's fatal report, sent on the next launch when iOS or the person ended the app
+  /// during a hang. MetricKit's hang diagnostics, which iOS itself records, report the rest.
+  case fatalOnly
+  /// Every tracker event, including one for each hang the app recovered from.
+  case all
+}
+
+/// What identifies a build to Sentry and where it runs.
+public struct TelemetryConfiguration: Sendable {
+  /// The app's Sentry project DSN. It is public: every release build contains it.
+  public var dsn: String
+  public var bundleID: String
+  /// The marketing version, CFBundleShortVersionString.
+  public var version: String
+  /// The build number, CFBundleVersion.
+  public var build: String
+  /// The commit the build came from, sent as the git-commit-hash tag.
+  public var gitCommit: String
+  public var environment: TelemetryEnvironment
+  /// An opaque ID for the person or install, or nil for none until the app sets one.
+  public var userID: String?
+  public var hangReporting: HangReporting
+
+  public init(
+    dsn: String,
+    bundleID: String,
+    version: String,
+    build: String,
+    gitCommit: String,
+    environment: TelemetryEnvironment,
+    userID: String? = nil,
+    hangReporting: HangReporting = .fatalOnly
+  ) {
+    self.dsn = dsn
+    self.bundleID = bundleID
+    self.version = version
+    self.build = build
+    self.gitCommit = gitCommit
+    self.environment = environment
+    self.userID = userID
+    self.hangReporting = hangReporting
+  }
+
+  /// Sentry's release name for the build, in the form Sentry gives it by default.
+  public var release: String { "\(bundleID)@\(version)+\(build)" }
+}
+
+/// The app's own additions to what Telemetry sends.
+public struct TelemetryHooks: Sendable {
+  /// Attachments for every event but a transaction, such as recent log files. Telemetry asks for
+  /// them as each event goes out, crash reports sent on the next launch included, and adds each one
+  /// whose file name the event lacks. A path attachment is read as it is sent. Feedback takes only
+  /// the attachments `sendFeedback` gets.
+  public var attachments: @Sendable () -> [Attachment]
+  /// Changes or drops an event, as Sentry's beforeSend does: return nil to drop it. It runs after
+  /// the hang policy and before the privacy scrub, so the scrub sees what it adds.
+  public var processEvent: @Sendable (Event) -> Event?
+  /// Changes or drops each breadcrumb as it is added, as Sentry's beforeBreadcrumb does: return nil
+  /// to drop it. It runs before the privacy scrub, and events and feedback carry what it returns, so
+  /// it is where an app scrubs its content from breadcrumbs: feedback skips `processEvent`.
+  /// Breadcrumbs added straight to a scope skip it, as they skip beforeBreadcrumb.
+  public var processBreadcrumb: @Sendable (Breadcrumb) -> Breadcrumb?
+  /// Sets other Sentry options, such as tracing. Telemetry applies its privacy settings and
+  /// callbacks afterward, so this can't turn them off, and runs an `initialScope` set here after
+  /// its own, which sets the commit tag and user.
+  public var configureOptions: @Sendable (Options) -> Void
+
+  public init(
+    attachments: @escaping @Sendable () -> [Attachment] = { [] },
+    processEvent: @escaping @Sendable (Event) -> Event? = { $0 },
+    processBreadcrumb: @escaping @Sendable (Breadcrumb) -> Breadcrumb? = { $0 },
+    configureOptions: @escaping @Sendable (Options) -> Void = { _ in }
+  ) {
+    self.attachments = attachments
+    self.processEvent = processEvent
+    self.processBreadcrumb = processBreadcrumb
+    self.configureOptions = configureOptions
+  }
+}

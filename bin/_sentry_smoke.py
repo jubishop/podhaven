@@ -124,11 +124,9 @@ def source_state():
 
 def build(integration, bundle, evidence, commit, *settings):
     """Build the probe in bin/integration/<integration> with its log and result bundle in evidence, and return the
-    folder of its products. Fail on a build error or on a warning the Swift results gate doesn't approve.
+    folder of its products. Fail on a build error or on a warning bin/check-swift-results finds.
 
-    Each probe builds in one DerivedData folder of its own, inside the checkout's DerivedData rather than the checkout,
-    so its later builds stay incremental even in the second Mac's lane, which removes every ignored file before a
-    run."""
+    Each probe builds in one DerivedData folder of its own, so its later builds stay incremental."""
     project = prepare(ROOT / ".cache" / f"{integration}-smoke", bundle=bundle, integration=integration)
     checkout = derived_data(ROOT)
     derived = checkout / "SentryProbes" / integration
@@ -140,7 +138,7 @@ def build(integration, bundle, evidence, commit, *settings):
             "-derivedDataPath", str(derived), "-skipMacroValidation",
             "-resultBundlePath", str(evidence / "build.xcresult"),
             "-clonedSourcePackagesDirPath", str(package_folder(ROOT)),
-            "ARCHS=arm64", "LM_FORCE_LINK_GENERATION=YES", "CODE_SIGNING_ALLOWED=NO", "GIT_COMMIT_HASH=" + commit,
+            "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "GIT_COMMIT_HASH=" + commit,
             # The compilation cache that Xcode's builds of every checkout share, rather than one in each probe's
             # DerivedData, so Xcode's one size limit bounds the probes' cache too.
             "COMPILATION_CACHE_CAS_PATH=" + str(checkout.parent / "CompilationCache.noindex"), *settings,
@@ -150,15 +148,10 @@ def build(integration, bundle, evidence, commit, *settings):
     if status:
         errors = list(dict.fromkeys(line for line in lines if "error:" in line))[:SHOWN_ERRORS]
         raise RuntimeError("\n".join([f"The {integration} probe failed to build; see {log}", *errors]))
-    gate = load("swift_results", ROOT / "bin/check-swift-results")
-    results = json.loads(command("xcrun", "xcresulttool", "get", "build-results",
-                                 "--path", str(evidence / "build.xcresult")))
-    assert results["errorCount"] == 0 and results["analyzerWarningCount"] == 0
-    assert results["warningCount"] == len(results.get("warnings", []))
-    for warning in results.get("warnings", []):
-        assert gate.approved_sentry_warning(warning), warning
-    for line in lines:
-        assert not gate.BUILD_WARNING.search(line) or gate.approved_sentry_log_warning(line), line
+    checked = subprocess.run([str(ROOT / "bin/check-swift-results"), str(evidence / "build.xcresult"),
+                              "--build-log", str(log), "--build-only"], cwd=ROOT, text=True, capture_output=True)
+    if checked.returncode:
+        raise RuntimeError(f"The {integration} probe's build isn't clean; see {log}\n{checked.stderr.strip()}")
     return derived / "Build/Products/Debug-iphonesimulator"
 
 

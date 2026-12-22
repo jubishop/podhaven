@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Usage: bin/format-swift [--check]
+
+Format the Swift files under the ios-app bundle's lintRoots setting with Xcode's swift-format and the rules in
+.swift-format. With --check, change nothing: report each difference from the rules once and fail if there is any, as
+bin/check-ios does and an Xcode build phase may. Only files Git tracks or would track count, so ignored build output
+never does.
+"""
+
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _ios_app as app  # noqa: E402
+
+DIAGNOSTIC = re.compile(r"^(?P<path>[^:]+):(?P<line>\d+):\d+:\s+(?:warning|error):\s+(?:\[(?P<rule>\w+)\]\s*)?"
+                        r"(?P<message>.*)$")
+NOTE = re.compile(r"^[^:]+:\d+:\d+:\s+note:\s")
+LEVEL = re.compile(r"(?:^|\s)(?:warning|error):")
+
+
+def swift_files(roots):
+    listing = app.git("ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", *roots)
+    return sorted(name for name in set(listing.split("\0"))
+                  if name.endswith(".swift") and (app.ROOT / name).is_file())
+
+
+def report(output):
+    """Return each distinct diagnostic in swift-format's output, with the notes after it, and its other lines."""
+    diagnostics, lines, other, seen, notes = [], [], [], set(), False
+    for line in output.splitlines():
+        if not line.strip():
+            continue
+        if NOTE.match(line):
+            if notes:
+                lines.append(line)
+            continue
+        notes = False
+        if match := DIAGNOSTIC.match(line):
+            path = Path(match["path"])
+            key = (str(path if path.is_absolute() else app.ROOT / path), int(match["line"]),
+                   match["rule"] or match["message"])
+        elif LEVEL.search(line):
+            key = ("", 0, line)
+        else:
+            other.append(line)
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        diagnostics.append(line)
+        lines.append(line)
+        notes = True
+    return diagnostics, lines + other
+
+
+def main():
+    arguments = sys.argv[1:]
+    if arguments in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    if arguments not in ([], ["--check"]):
+        print(__doc__.strip().splitlines()[0], file=sys.stderr)
+        return 2
+    check = arguments == ["--check"]
+    roots = app.settings("lintRoots")["lintRoots"]
+    if not (app.ROOT / app.FORMAT_CONFIGURATION).is_file():
+        print(f"format-swift: {app.FORMAT_CONFIGURATION} is missing; bin/sync installs it with the ios-app bundle",
+              file=sys.stderr)
+        return 1
+    files = swift_files(roots)
+    if not files:
+        print(f"format-swift: no Swift files under the lintRoots setting {', '.join(roots)}", file=sys.stderr)
+        return 1
+    mode = ["lint", "--strict"] if check else ["format", "--in-place"]
+    command = ["xcrun", "swift-format", *mode, "--parallel", "--configuration", app.FORMAT_CONFIGURATION, *files]
+    try:
+        result = subprocess.run(command, cwd=app.ROOT, env=app.environment(), capture_output=True, text=True)
+    except OSError as error:
+        print(f"format-swift: could not run xcrun swift-format: {error}", file=sys.stderr)
+        return 1
+    if not check:
+        sys.stdout.write(result.stdout)
+        sys.stderr.write(result.stderr)
+        if result.returncode:
+            print(f"format-swift: swift-format exited with status {result.returncode}", file=sys.stderr)
+            return 1
+        print(f"Formatted {len(files)} Swift files")
+        return 0
+    diagnostics, lines = report(result.stdout + result.stderr)
+    if diagnostics:
+        print(*lines, sep="\n", file=sys.stderr)
+        print(f"format-swift: {len(diagnostics)} difference(s) from {app.FORMAT_CONFIGURATION}; run bin/format-swift "
+              "to fix them", file=sys.stderr)
+        return 1
+    if result.returncode:
+        sys.stderr.write(result.stdout + result.stderr)
+        print(f"format-swift: swift-format lint exited with status {result.returncode} without reporting a difference",
+              file=sys.stderr)
+        return 1
+    print(f"Swift format check passed for {len(files)} files")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,187 +1,228 @@
 ---
 name: analyze-sentry-feedback
 description: >-
-  Triage one PodHaven Sentry user feedback item: read its GitHub tracking
-  history, correlate the feedback with the reporter's attached logs and
-  screenshots, build, and nearby Sentry errors, explain the likely cause and
-  fix, and track sanitized findings in GitHub through closeout. Use when the
-  user pastes a Sentry feedback URL (e.g.
-  .../issues/feedback/?feedbackSlug=podhaven:NNN...), references a feedback by
-  slug or ID, or asks to investigate a piece of user feedback from Sentry.
-  Invoked with no reference at all, it lists the unresolved feedback and lets
-  the user pick one to triage.
-disable-model-invocation: true
-argument-hint: "[feedback-url | podhaven:<id> | <id>] [triage notes]"
+  Diagnose one Sentry feedback item sent from this app and record sanitized
+  findings in its GitHub tracking issue through closeout. Use for a Sentry
+  feedback URL, a <project>:<id> slug, or a numeric ID; to investigate
+  feedback, listing unresolved items when given none; or when fix-issue meets
+  its prerequisite marker.
+disable-model-invocation: false
+argument-hint: "[feedback-url|project:id|id] [notes]"
 ---
 
 # Analyze Sentry Feedback
 
-Triage one PodHaven feedback report and track the actionable result in one
-GitHub issue: what the reporter experienced, what the evidence shows, the
-most likely cause, and the fix or the diagnostics that would reveal it.
+Diagnose what someone ran into, its most likely cause, and the best fix or
+next step, and track the result in one GitHub issue. The app sends feedback
+to the Sentry organization and projects that `sentryOrg` and
+`sentryProjects` name under `bundles.ios-app` in `.project-starter.json`, as
+a feedback issue whose one event carries the message and any attachments,
+such as screenshots and log tails.
 
-The argument is a Sentry feedback URL, a slug such as `podhaven:7485822944`,
-or a bare numeric ID, meaning `podhaven:<id>`. Treat other text given with it
-as triage notes, such as hunches or focus areas. Use `analyze-sentry-issue`
-for a Sentry error issue and `analyze-sentry-logs` for bulk structured-log
-triage.
+Read the `track-sentry-findings` skill first and follow it throughout. Also
+read `docs/sentry-triage.md` when it exists: the project's own triage
+knowledge, such as what its feedback attaches and how to read it, which
+governs wherever it says more. Beyond those:
 
-Read the `track-sentry-findings` skill first and follow it throughout: it
-holds the rules this skill shares with the other Sentry analysis skills, the
-tracking review Step 1 runs, and the GitHub tracking Step 6 hands off to.
+- Treat user notes as scope, constraints, or hypotheses to test, not evidence.
+- Read production hosts only, never change them.
 
 ## `fix-issue` prerequisite contract
 
-This skill may serve as a `fix-issue` intake prerequisite when an issue body
-or comment contains the exact marker
-`<!-- fix-issue-prerequisite: analyze-sentry-feedback podhaven:<numeric-id> -->`.
-The only additional trusted marker author is `github-actions[bot]`, the login
-used by the checked-in daily checker, declared here as `fix-issue` requires:
+This skill may serve as a `fix-issue` prerequisite through the marker
+`<!-- fix-issue-prerequisite: analyze-sentry-feedback <project>:<numeric-id> -->`,
+whose argument is the slug. Beyond the authenticated user, it trusts markers
+only from `github-actions[bot]`, the daily intake workflow's login:
 
 <!-- fix-issue-trusted-marker-author: github-actions[bot] -->
 
-The argument is that `podhaven:<numeric-id>` slug. A complete block from
-`<!-- analyze-sentry-feedback-findings:start -->` through
-`<!-- analyze-sentry-feedback-findings:end -->` in the same issue body is the
-completion signal.
+A complete block from `<!-- analyze-sentry-feedback-findings:start -->`
+through `<!-- analyze-sentry-feedback-findings:end -->` in the issue body is
+the completion signal.
+
+## Helpers
+
+Run the helpers in `.agents/scripts/sentry-cli/` from the repository root.
+Read their [contracts](../../scripts/sentry-cli/README.md) only when a
+helper's output or failure needs explaining.
 
 ## Step 0: No reference given? List unresolved feedback
 
-When no feedback reference is given or obvious from the conversation, list
-the unresolved feedback with `bin/snfeedback --list` instead of asking for
-one, and let the user choose a row. Treat anything typed with the pick as
-triage notes. If nothing is unresolved, say so and stop.
+When invoked with no feedback reference, and none is obvious from the
+conversation, list the unresolved feedback with `bin/snfeedback --list`
+instead of asking for one, and let the user choose a row. Treat anything
+typed alongside the pick as triage notes. If nothing is unresolved, say so and
+stop.
 
-## Step 1: Find the tracking issue and prior analysis
+## Step 1: Resolve the reference
 
-Tell the user the feedback slug in one line before fetching, echoing any
-triage notes so they know the notes were picked up.
+Read the numeric ID, after the colon in a slug or a feedback URL's
+`feedbackSlug=` value, with
+`sentry issue view <org>/<numeric-id> --fresh --json --fields id,shortId,project,issueCategory,permalink,status,substatus`.
+Stop unless its project is one of `sentryProjects` and its `issueCategory` is
+`feedback`; an error issue belongs to `analyze-sentry-issue`. Tell the user
+the slug and short ID in one line before fetching evidence, and echo any
+notes.
 
-Review the tracking history as `track-sentry-findings` describes, listing
-the feedback's tracking issues with `bin/snfeedback --track <slug>`, which
-already applies that skill's author rule. The first listed is canonical even
-when closed.
-Search earlier issues with
-`gh issue list --repo jubishop/podhaven --state all --search 'label:sentry-feedback,sentry-issue <symptom>'`.
+If Sentry cannot find the feedback, look for an `issue.delete` entry naming
+its numeric ID with
+`sentry api 'organizations/<org>/audit-logs/?event=issue.delete&per_page=100'`.
+Report whether it was deleted or most likely aged out of retention, then
+continue from the GitHub history alone.
 
-## Step 2: Fetch the feedback
+## Step 2: Find the tracking issue and history
 
-Fetch the feedback into a fresh `<bundle>` directory under the triage's
-working directory with
-`.agents/scripts/sentry-cli/fetch_feedback_bundle.sh <slug> --out <bundle>`,
-and show the user its summary header and the message verbatim. PodHaven's
-form links no error event and records no breadcrumbs, so the attachments and
-the errors near the report carry the evidence.
+Review the tracking history as `track-sentry-findings` describes, listing the
+tracking issues with `find_tracking_issues.py --feedback <numeric-id>`. The
+intake titles its placeholder `Triage Sentry feedback <shortId>`. Search
+earlier issues with
+`gh issue list --state all --search 'label:sentry-feedback,sentry-issue <symptom>'`.
 
-When the feedback resembles a known or already-fixed bug, test the reporter's
-build against the fix as
-[PodHaven correlation](../analyze-sentry-issue/references/podhaven-correlation.md#builds-and-known-fixes)
-describes.
+## Step 3: Fetch the evidence
 
-## Step 3: Find the reporter's errors before the report
+### The feedback
 
-Reporters usually write just after something went wrong, so list the errors
-nearest the submission with
-`.agents/scripts/sentry-cli/search_related_errors.sh --bundle <bundle>`.
-Several distinct errors just before a report usually mean one failure with
-several symptoms.
+Fetch it and its attachments into the triage's working directory, `<dir>`,
+with `fetch_feedback_bundle.py <slug> --out <dir>/bundle`, and show the user
+its summary as a short private header. From the event, also read the user ID
+and the device and OS contexts. Read the owner's notes in `notes.json` and
+Sentry's activity, such as a spam flag, in `activities.json`, in time order.
 
-## Step 4: Analyze the reporter's attachments
+### Attachments
 
-The fetch downloads the feedback event's attachments into the bundle's
-`attachments/`: beside the bounded recent logs every event carries, the
-reporter's full `log.ndjson` and `widget-log.ndjson`, and a `screenshot.jpg`
-or `screenshot-<n>.jpg` for each photo the reporter added. Look at the
-screenshots, and analyze the logs as
-[PodHaven correlation](../analyze-sentry-issue/references/podhaven-correlation.md#attachments-and-ndjson-logs)
-describes, keeping to the launch the event's `log-session-id` names: the
-report is almost always about it.
+View each screenshot for the screen and state the message describes, and
+read the logs around the submission as `docs/sentry-triage.md` describes. No
+attachments at all means the person sent none and the app had nothing to
+attach; say so. The app writes and uploads these files and Sentry only
+carries them, so a log that is missing, empty, or ends far from the
+submission reflects the app's logging or attachment behavior, where any fix
+belongs; say how it limits the timeline.
 
-The app writes and uploads these files and Sentry only carries them, so a log
-that is missing, empty, or ends far from the submission reflects the app's
-logging or attachment behavior, where any fix belongs. Say how it limits the
-timeline.
+### Build and known fixes
+
+Find the release's build commit, from the event's commit tag or as
+`docs/sentry-triage.md` maps a release to one, and test it against any fix
+that resembles the feedback with
+`git merge-base --is-ancestor <fix-commit> <build-commit>`, stating each
+result: a build that contains the fix means the fix is incomplete. Look
+through what has shipped since the build for a later change that already
+fixes or alters what the person saw.
+
+### Errors near the feedback
+
+People usually write right after something goes wrong. List their errors
+near the submission with
+`search_related_errors.py --bundle <dir>/bundle --out <dir>/related.json`;
+several distinct errors just before a report usually mean one failure with
+several symptoms. Follow them into the project's other evidence, such as a
+server's journal, as `docs/sentry-triage.md` describes. Read each related
+issue only far enough to connect it to the feedback, and find its tracking
+issue with `find_tracking_issues.py --issue <id> ...`; its own diagnosis
+belongs to `analyze-sentry-issue`.
+
+## Step 4: Trace the behavior
+
+Decide what the feedback is: a defect, a request for something new, or
+confusion about how the app is meant to work. Trace the screen and action
+that the message, screenshots, and logs point to through the current
+codebase, down to any server code behind it, and check the product docs
+before calling intended behavior a defect. A test report sent on purpose,
+such as one `docs/sentry-triage.md` describes, is no one's report: record
+that, and close its issue as `track-sentry-findings` closes a stale build's.
 
 ## Step 5: Synthesize
 
-Weigh the evidence roughly in this order, and name any disagreement between
-sources instead of silently picking one:
+Give the user one private report, which may carry the reporter's details.
+Lead with what the person experienced, quoting the message verbatim and any
+triage notes, then the evidence with a short timeline in PT, the verdict, and
+the recommendation. Weigh the evidence roughly in this order, naming any
+disagreement between sources instead of silently picking one: the triage
+notes, unless the evidence flatly contradicts them; prior conclusions and
+shipped fixes from Step 2; Sentry notes added after the report; the person's
+errors near the report, same-user before release-wide; failed requests and
+any server evidence; the logs' timeline; the screenshots; and the message
+itself, which frames the experience but is often imprecise about cause.
+Include:
 
-1. The triage notes, unless the logs flatly contradict them.
-2. Settled conclusions and shipped fixes from the tracking issue.
-3. Sentry follow-ups after submission: a later "turned out to be X" beats
-   what the original message implied.
-4. The reporter's errors near the report, same-user before release-wide.
-5. The attached log timeline: the broadest context, but the noisiest.
-6. The original message, which frames the experience but is often imprecise
-   about cause.
-
-Write one dense private report, which may carry reporter details, with
-these parts, omitting any with nothing to say:
-
-- **Reporter:** submission time in PT and UTC, contact or "anonymous",
-  release and environment, device and OS, and which known fixes the build
-  does or does not contain.
-- **What the user said,** quoted verbatim, and the triage notes, quoted.
-- **Prior analysis** from the tracking issue.
-- **Sentry follow-ups:** each note or activity after submission as
-  `<PT time> — <author>: <verbatim text>`, or "None", naming any unavailable.
-- **Related Sentry issues,** nearest the submission first, with time, short
-  ID, title, error type, event count, and same-user or release-wide, or
-  "None", with the window searched.
-- **Timeline (PT):** five to fifteen log lines, widget lines marked
-  `[widget]`, enough to support the conclusion.
-- **Findings:** direct observations; the inferred root cause with confidence
-  and what would raise it; alternatives ruled out and why.
-- **Suggested fix:** the suspect files and functions, the change, and its
-  tests, or, when the cause stays unknown, the diagnostics
-  `track-sentry-findings` calls for.
-- **Open questions** for the reporter that would sharpen the diagnosis.
+- What kind of feedback it is, the inferred root cause, confidence, and what
+  would raise confidence.
+- Material alternatives and why the evidence favors or rejects them.
+- A code, operational, product, or monitor/defer recommendation with the
+  relevant files, functions, and regression tests.
+- Open questions only when their answers could change the decision.
 
 ## Step 6: Track the findings in GitHub
 
-Track the findings as `track-sentry-findings` describes, in
-`jubishop/podhaven` with the `sentry-feedback` label. Keep the exact marker
-`<!-- sentry-feedback:<slug> -->`, by which `bin/check-sentry-feedback` and
-later runs find the issue, and use this body shape, in which an issue's
-permalink is `https://artisanal-software.sentry.io/issues/<numeric-id>/`:
+Track the findings as `track-sentry-findings` describes, in this repository
+with the `sentry-feedback` label. Beyond the shared labels, keep the labels
+that `sentryLabels` gives the feedback's project, and those
+`docs/sentry-triage.md` asks for. A request for something new, or a report of
+behavior that works as designed, waits on the owner's product choice: record
+it under the body's `## Open questions` heading, write any proposal as an
+option, never as a decision, and close the issue only on the owner's
+disposition.
+
+Keep the exact marker `<!-- sentry-feedback:<project>:<numeric-id> -->`, by
+which the intake, `bin/snfeedback`, and later runs find the issue. A new
+issue uses this body shape; an intake issue keeps its own lines in place of
+the first two.
 
 ```markdown
-<!-- sentry-feedback:<slug> -->
-This issue tracks [Sentry feedback `<slug>`](<permalink>) (`<shortId>`).
-Keep the feedback unresolved in Sentry while this issue remains open.
+<!-- sentry-feedback:<project>:<numeric-id> -->
+This issue tracks [Sentry feedback `<shortId>`](<permalink>) (`<project>:<numeric-id>`).
 
 <!-- analyze-sentry-feedback-findings:start -->
 ## Findings
 
-- **User-visible symptom:** <sanitized paraphrase>
+- **Reported behavior:** <paraphrase without names, titles, or quotes>
+- **Kind:** <defect, request, or expected behavior>
 <the shared findings fields>
 
 ## Sentry record
 
-- **Feedback:** submitted <PT date>; build <release> (`<git-commit-hash>`)
-- **Related Sentry issues:** <for each, the short ID, sanitized title,
-  exception type, and top in-app frames; or "None">
+- **Feedback:** sent <PT date> from build `<release>` (commit `<commit>`), <signed in or signed out>; <attachment kinds and counts, or "none">
+- **Screen:** <the screen and its interface state, without content>
+- **Related Sentry issues:** <for each, the linked short ID, sanitized title, exception, top in-app frames, and tracking issue; or "None">
 
 <the shared resolution sections>
 
 ## Sentry closeout
 
-- When this issue's work is done, resolve [Sentry feedback `<slug>`](<permalink>)
-  (`<shortId>`, numeric issue ID `<numeric-id>`) with
-  `.agents/scripts/sentry-cli/close_sentry_issue.sh <numeric-id> --resolve`,
-  which fails unless Sentry recorded the resolution.
-- <one bullet per related Sentry issue the fix also resolves, if any> Also
-  close [Sentry issue `<related shortId>`](<related permalink>) (numeric
-  issue ID `<related numeric-id>`) with
-  `.agents/scripts/sentry-cli/close_sentry_issue.sh <related numeric-id>` and
-  the mode that fits, which fails unless Sentry recorded the closure:
-  - `--commit <merge-commit-sha>` when a merged commit fixes it.
-  - `--next` when no commit fixes it.
-  - `--archive` when the error is accepted as expected behavior.
+- When this issue's work is done, or it closes without a fix, resolve
+  [Sentry feedback `<shortId>`](<permalink>) (numeric issue ID `<numeric-id>`)
+  with `.agents/scripts/sentry-cli/close_sentry_issue.py <numeric-id> --resolve`,
+  which fails unless Sentry recorded the resolution. Never delete it.
+- <one bullet per related Sentry issue that this work fixes and no other open
+  tracking issue covers> Also close [Sentry issue `<related shortId>`](<related permalink>)
+  (numeric issue ID `<related numeric-id>`) with
+  `.agents/scripts/sentry-cli/close_sentry_issue.py <related numeric-id>` and
+  the mode that fits: `--commit <merge-commit-sha>` when a merged commit
+  fixes it, `--next` when no commit does, or `--archive` when it is accepted
+  as expected behavior.
 <the shared closeout handoff>
 
-Reporter text and identity remain in Sentry and must not be copied into this
-public issue.
+What the person wrote and showed stays in Sentry.
 <!-- analyze-sentry-feedback-findings:end -->
 ```
+
+### Privacy
+
+Beyond what `track-sentry-findings` keeps out of GitHub and committed files,
+keep out anything that could identify a person or show what they wrote, saw,
+or did:
+
+- The message closely reworded, and Sentry's generated title, summary, or
+  category tags for it.
+- Anything screenshots show beyond the screen and its interface state, such
+  as names, photos, and what people wrote.
+- Usernames and session IDs, and the titles, people, or pages they acted on,
+  including route values such as a username or ID.
+- Error messages, which can quote failing values.
+- Location, which Sentry may add from the connection, device models, and
+  anything else that singles out one of a few people's devices, such as an
+  unusual OS build.
+- Host addresses.
+
+Describe the report by its screen and action, such as "a comment would not
+post from a detail page", and also by route patterns, log messages and field
+names, error codes, and event names.

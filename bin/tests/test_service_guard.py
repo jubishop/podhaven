@@ -14,7 +14,7 @@ import service_guard
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = Path(__file__).resolve().parent
-LIVE_COMMANDS = ("caffeinate", "claude", "curl", "fastlane", "gh", "llm", "sentry", "sentry-cli", "ssh",
+LIVE_COMMANDS = ("caffeinate", "claude", "curl", "gh", "llm", "sentry", "sentry-cli", "ssh",
                  "xcodebuild", "xcrun")
 SUITE = r'''
 import os
@@ -45,7 +45,7 @@ class ServiceGuardTests(unittest.TestCase):
                            if not any(isinstance(node, ast.Import)
                                       and any(alias.name == "service_guard" for alias in node.names)
                                       for node in ast.parse(path.read_text()).body))
-        self.assertIn(ROOT / ".agents/scripts/sentry-cli/test_sentry_helpers.py", suites)
+        self.assertIn(ROOT / ".agents/skills/analyze-logs/scripts/test_unified_log.py", suites)
         self.assertEqual(unguarded, [])
 
     def test_a_forgotten_fake_fails_its_test_without_running_the_real_command(self):

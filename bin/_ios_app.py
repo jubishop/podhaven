@@ -1,0 +1,242 @@
+"""The ios-app bundle's settings, toolchain, and records of passing iOS checks, which its commands share.
+
+An adopter's .project-starter.json holds the bundle's settings under bundles.ios-app, which settings() reads and
+checks. bin/check-ios records a pass for the exact covered files it tested, the files checkedPaths names at a commit
+and the bundle's own .swift-format and AppTelemetry package, with the commit's CHECKED_SETTINGS and the toolchain,
+which names the CHECK_SCRIPTS' content too, in the clone's Git directory, so every worktree shares the records,
+one for each toolchain.
+bin/check-ios --reuse and --verify and the pre-push gate read them.
+"""
+
+from datetime import datetime, timedelta, timezone
+import functools
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from _checks import bundle_settings
+
+BUNDLE = "ios-app"
+ROOT = Path(__file__).resolve().parents[1]
+# Every command that runs xcodebuild or swift writes its output here, which the bundle's .build/ line ignores.
+XCODE_OUTPUT = ROOT / ".build/xcode"
+FORMAT_CONFIGURATION = ".swift-format"
+# The bundle's AppTelemetry package files that build into the app, its production files in bundle.json, so the app's
+# files include them whatever checkedPaths holds; the package's README doesn't build into it.
+PACKAGE_FILES = ("Packages/AppTelemetry/Package.swift", "Packages/AppTelemetry/Sources")
+# The bundle's scripts whose rules decide whether a check passes, which bundle.json lists as checked files beside
+# .swift-format. They aren't covered files: a pass depends on their content, as on the Xcode version, so a sync that
+# changes one makes the next check run again, while the push gate compares only files_key, which leaves them out, so
+# it lets that sync's commit through.
+CHECK_SCRIPTS = ("bin/check-ios", "bin/check-swift-results", "bin/format-swift", "bin/_ios_app.py")
+MANIFEST = ".project-starter.json"
+DESTINATIONS = {
+    "iPhone": "an iPhone Simulator the check creates and deletes",
+    "iPad": "an iPad Simulator the check creates and deletes",
+    "My Mac": "this Mac, running the iOS app as Designed for iPad",
+}
+MY_MAC = "My Mac"
+STORE = "ios-app-checks"
+LIFETIME = timedelta(days=7)
+# A build log's warning lines; the App Intents extractor prints the second for targets that don't link App Intents,
+# which is no build diagnostic, and result bundles don't count it.
+WARNING = re.compile(r"(?:^|\s)warning:", re.IGNORECASE)
+NOT_A_WARNING = re.compile(r"appintentsmetadataprocessor\[\d+:\d+\] warning: Metadata extraction skipped, "
+                           r"no AppIntents\.framework dependency found$")
+# swift test colors its diagnostics even when its output goes to a file.
+TERMINAL_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
+LANE_NAME = re.compile(r"[a-z][a-z0-9-]*")
+CONFIG_KEY = re.compile(r"[A-Za-z][A-Za-z0-9-]*(?:\.[^\s.]+)*\.[A-Za-z][A-Za-z0-9-]*")
+
+
+def _strings(value, empty):
+    return isinstance(value, list) and (empty or value) and all(isinstance(item, str) and item.strip()
+                                                                for item in value)
+
+
+# Each setting's check, and what it must hold when the check fails.
+CHECKS = {
+    "project": (lambda value: isinstance(value, str) and value.endswith(".xcodeproj")
+                and ".." not in Path(value).parts and not Path(value).is_absolute(),
+                "the Xcode project's path from the repository root, such as ios/App.xcodeproj"),
+    "scheme": (lambda value: isinstance(value, str) and bool(value.strip()), "the scheme's name"),
+    "testPlan": (lambda value: isinstance(value, str) and bool(value.strip()), "the scheme's test plan's name"),
+    "destinations": (lambda value: _strings(value, False) and set(value) <= set(DESTINATIONS)
+                     and len(set(value)) == len(value),
+                     "a list of " + ", ".join(DESTINATIONS) + ", each at most once"),
+    "packageTests": (lambda value: _strings(value, True), "a list of Swift package folders, or []"),
+    "lintRoots": (lambda value: _strings(value, False), "a list of folders that hold Swift files"),
+    "checkedPaths": (lambda value: _strings(value, False), "a list of Git pathspecs, such as [\"ios\"]"),
+    "testHostConfig": (lambda value: isinstance(value, str) and bool(CONFIG_KEY.fullmatch(value)),
+                       "a Git config key, such as app.testHost"),
+    "testLane": (lambda value: isinstance(value, str) and bool(LANE_NAME.fullmatch(value)),
+                 "a lane name of lowercase letters, digits, and hyphens, such as app"),
+}
+
+
+# The settings that decide what a check checks, so a pass covers them; the rest, such as the second Mac's lane and
+# the bundle's Sentry settings, don't change its result.
+CHECKED_SETTINGS = ("project", "scheme", "testPlan", "destinations", "packageTests", "lintRoots", "checkedPaths")
+
+
+def settings(*names):
+    """Return the bundle's settings, exiting with a message unless each named one is present and well formed."""
+    found = bundle_settings(BUNDLE, *names)
+    wrong = [f"{name} must be {CHECKS[name][1]}" for name in names if not CHECKS[name][0](found[name])]
+    if wrong:
+        raise SystemExit(f".project-starter.json's bundles.{BUNDLE} settings are wrong: " + "; ".join(wrong))
+    return found
+
+
+@functools.cache
+def repository_variables():
+    """Name the variables that tie Git to one repository, such as GIT_DIR, or none without Git."""
+    try:
+        listing = subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True,
+                                 text=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return frozenset()
+    return frozenset(listing.split())
+
+
+def environment():
+    """This process's environment for Xcode tools, without Git's repository variables and SDKROOT.
+
+    Git exports GIT_DIR to hooks in a linked worktree, which would send SwiftPM's package checkouts to this
+    repository, and a macOS SDKROOT from a shell profile makes clang warn while linking Simulator test bundles.
+    """
+    return {key: value for key, value in os.environ.items()
+            if key not in repository_variables() and key != "SDKROOT"}
+
+
+def git(*args, env=None, root=ROOT):
+    return subprocess.run(["git", *args], cwd=root, env=env or environment(), check=True, capture_output=True,
+                          text=True).stdout
+
+
+def run_text(*command):
+    """Return a command's output with its whitespace collapsed, or None when it can't run or fails."""
+    try:
+        result = subprocess.run(command, cwd=ROOT, env=environment(), capture_output=True, text=True)
+    except OSError:
+        return None
+    return " ".join(result.stdout.split()) or None if result.returncode == 0 else None
+
+
+def scripts_digest():
+    """Identify the content of this checkout's CHECK_SCRIPTS, the ones a check here runs, naming a missing one."""
+    parts = []
+    for name in CHECK_SCRIPTS:
+        try:
+            parts.append(hashlib.sha256((ROOT / name).read_bytes()).hexdigest())
+        except OSError:
+            parts.append(f"no {name}")
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:12]
+
+
+def toolchain(found):
+    """Name what a pass depends on besides its files: the selected Xcode, the macOS version when the check runs on My
+    Mac, and the check scripts' content; or None when a version can't be read."""
+    xcode = run_text("xcodebuild", "-version")
+    if xcode and MY_MAC in found["destinations"]:
+        macos = run_text("sw_vers", "-productVersion")
+        xcode = f"{xcode}; macOS {macos}" if macos else None
+    return f"{xcode}; check scripts {scripts_digest()}" if xcode else None
+
+
+def app_pathspecs(found):
+    """The app's files, which release notes read: checkedPaths and the bundle's package that builds into the app."""
+    return [*found["checkedPaths"], *PACKAGE_FILES]
+
+
+def pathspecs(found):
+    """The covered files, those a pass covers: the app's files and the bundle's swift-format rules."""
+    return [*app_pathspecs(found), FORMAT_CONFIGURATION]
+
+
+def _bundle_file(path):
+    return path == FORMAT_CONFIGURATION or any(path == name or path.startswith(name + "/") for name in PACKAGE_FILES)
+
+
+def files_key(found, commit):
+    """Identify a commit's covered files and the settings a check reads, or None without settings or a file that
+    checkedPaths names, since the bundle's own files alone hold no app to check.
+
+    git ls-tree takes no pathspec magic, such as an exclude, so the commit's tree is read into a temporary index.
+    """
+    with tempfile.TemporaryDirectory(prefix="ios-app-key-") as folder:
+        env = {**environment(), "GIT_INDEX_FILE": os.path.join(folder, "index")}
+        try:
+            git("read-tree", commit, env=env)
+            listing = git("ls-files", "--stage", "-z", "--", *pathspecs(found), env=env)
+            named = json.loads(git("show", f"{commit}:{MANIFEST}"))["bundles"][BUNDLE]
+            named = {name: named.get(name) for name in CHECKED_SETTINGS}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
+            return None
+    if all(_bundle_file(entry.partition("\t")[2]) for entry in listing.split("\0") if entry):
+        return None
+    return hashlib.sha256((json.dumps(named, sort_keys=True) + "\n" + listing).encode()).hexdigest()
+
+
+def working_key(found):
+    """Return HEAD's key when the checkout's covered files and settings match HEAD exactly, or None."""
+    try:
+        if git("status", "--porcelain", "--untracked-files=all", "--", *pathspecs(found), MANIFEST):
+            return None
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return files_key(found, "HEAD")
+
+
+def store():
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / STORE
+
+
+def record_name(key, tools):
+    """Name the record of a pass for these files and this toolchain, which a pass with another toolchain leaves alone,
+    so worktrees on different check scripts, such as one from before a sync, keep their own passes."""
+    return f"{key}-{hashlib.sha256(tools.encode()).hexdigest()[:16]}.json"
+
+
+def passed(key, tools, now=None):
+    """Return the recorded pass for these files and this toolchain within LIFETIME, or None."""
+    if not key or not tools:
+        return None
+    try:
+        found = json.loads((store() / record_name(key, tools)).read_text())
+        age = (now or datetime.now(timezone.utc)) - datetime.fromisoformat(found["passedAt"])
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        return None
+    if found.get("toolchain") != tools or not timedelta(0) <= age <= LIFETIME:
+        return None
+    return found
+
+
+def record(key, tools, evidence, host=None, now=None):
+    """Record a pass for these files, and remove records older than LIFETIME."""
+    now = now or datetime.now(timezone.utc)
+    directory = store()
+    directory.mkdir(parents=True, exist_ok=True)
+    for old in directory.glob("*.json"):
+        try:
+            if now - datetime.fromtimestamp(old.stat().st_mtime, timezone.utc) > LIFETIME:
+                old.unlink()
+        except OSError:
+            pass
+    entry = {"key": key, "toolchain": tools, "passedAt": now.isoformat(timespec="seconds"),
+             "commit": git("rev-parse", "HEAD").strip(), "checkout": str(ROOT), "evidence": str(evidence),
+             "host": host}
+    with tempfile.NamedTemporaryFile("w", dir=directory, suffix=".tmp", delete=False) as stream:
+        json.dump(entry, stream)
+        stream.write("\n")
+    os.replace(stream.name, directory / record_name(key, tools))
+
+
+def warning_lines(text):
+    """Return a log's warning lines, leaving out terminal escapes and the App Intents extractor's notice."""
+    lines = (TERMINAL_ESCAPE.sub("", line).rstrip() for line in text.splitlines())
+    return [line for line in lines if WARNING.search(line) and not NOT_A_WARNING.search(line)]
