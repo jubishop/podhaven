@@ -157,8 +157,7 @@ elif name == "check-ios":
         while True:
             signal.pause()
     host = "test-mac" if fault in ("second-mac", "leak:second-mac", "unreachable") and "--here" not in args else None
-    if not host:
-        print(f"Check evidence: {evidence}")
+    print(f"Check evidence: {evidence}")
     with (evidence / "tests-My-Mac.log").open("w") as log:
         log.write("Testing\n")
         if host:
@@ -170,7 +169,10 @@ elif name == "check-ios":
     (evidence / "Tests-My-Mac.validation/summary.json").write_text(json.dumps(
         {"startTime": (evidence / "tests-My-Mac.log").stat().st_birthtime,
          "finishTime": (evidence / "ended").stat().st_birthtime}))
-    print(f"iOS checks passed{f' on the second Mac, {host},' if host else ''} with no warnings. Evidence: {evidence}")
+    print(f"iOS checks passed with no warnings. Evidence: {evidence}")
+    if host:
+        # The lines above stream back from the second Mac's own bin/check-ios.
+        print(f"iOS checks passed on the second Mac, {host}, with no warnings. Evidence: {evidence}")
     if key:
         app.record(key, tools, evidence, host)
 elif name == "ssh":

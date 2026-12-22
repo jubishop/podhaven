@@ -199,8 +199,9 @@ def pass_check_ios():
 def left_by_check_ios(output):
     """Return what _test_host_files.py finds that the My Mac tests of the bin/check-ios pass with this output left, and
     the second Mac's name when they ran there."""
-    if new := NEW_PASS.search(output):
-        host, evidence = new.groups()
+    if passes := NEW_PASS.findall(output):
+        # A second Mac's own bin/check-ios, whose output comes first, also prints a pass, without its name.
+        host, evidence = passes[-1]
     else:
         found = app.settings(*app.CHECKS)
         reused = app.passed(app.working_key(found), app.toolchain(found))
