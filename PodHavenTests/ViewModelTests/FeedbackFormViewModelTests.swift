@@ -61,6 +61,19 @@ import UniformTypeIdentifiers
     #expect(fakeSentryFeedbackCapture.feedbacks.count == 1)
   }
 
+  @Test("feedback's app logs hold what was logged before it while the writers lag")
+  func feedbackAttachesQueuedLogRecords() throws {
+    let viewModel = FeedbackFormViewModel()
+    viewModel.message = "Playback stopped."
+    let backlog = try FileLogBacklog.queue()
+
+    #expect(viewModel.sendFeedback() == .queued)
+    let logs = try [AppInfo.logFileURL, AppInfo.recentLogFileURL]
+      .map { try String(contentsOf: $0, encoding: .utf8) }
+
+    #expect(logs.allSatisfy { $0.contains(backlog.oldest) && $0.contains(backlog.newest) })
+  }
+
   @Test("sendFeedback preserves the draft and presents retry error when unavailable")
   func sendFeedbackPreservesDraftAndPresentsRetryErrorWhenUnavailable() throws {
     fakeSentryFeedbackCapture.setSubmissionResult(.unavailable)

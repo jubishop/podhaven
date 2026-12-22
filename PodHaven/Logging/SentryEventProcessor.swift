@@ -22,6 +22,10 @@ struct SentryEventProcessor: Sendable {
   // string is the only API available to event processors.
   private static let metricKitDiskWriteMechanism = "mx_disk_write_exception"
 
+  // Shorter than the main-thread stall Sentry reports as a hang, since some events are captured
+  // on the main thread.
+  private static let logFlushTimeout = DispatchTimeInterval.seconds(1)
+
   fileprivate init() {}
 
   func process(_ event: Sentry.Event) -> Sentry.Event? {
@@ -34,11 +38,19 @@ struct SentryEventProcessor: Sendable {
     }
     guard !isDiskWriteDiagnostic else { return nil }
 
+    // Sentry reads the log files once this returns, so let the background writer catch up first.
+    let flushed = FileLogHandler.flush(
+      fileURL: AppInfo.recentLogFileURL,
+      timeout: Self.logFlushTimeout
+    )
+    var appLog = fileContext(AppInfo.recentLogFileURL, limit: AppInfo.recentLogMaxFileSizeBytes)
+    appLog["flushed"] = flushed
+
     var context = event.context ?? [:]
     context["recent_log_files"] = [
       "observation": "capture_time",
       "observationSessionID": FileLogHandler.sessionID,
-      "app": fileContext(AppInfo.recentLogFileURL, limit: AppInfo.recentLogMaxFileSizeBytes),
+      "app": appLog,
       "widget": fileContext(
         WidgetInfo.recentLogFileURL,
         limit: WidgetInfo.recentLogMaxFileSizeBytes

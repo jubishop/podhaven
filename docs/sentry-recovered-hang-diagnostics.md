@@ -24,6 +24,24 @@ bounds at 128 KiB for the app and 32 KiB for the widget. `AppLauncherTests`
 covers the hook and the scope, and AppTelemetry's tests in Project Starter cover
 the callback.
 
+The app's file-log writer runs at background priority, so on a busy device it
+can lag seconds behind the records, and Sentry reads the file as soon as the
+hooks return. `SentryEventProcessor` therefore first waits for the writer, up to
+`logFlushTimeout`. The wait lends the writer the capturing thread's priority, so
+it usually takes milliseconds even when background work gets no CPU time. The
+bound keeps a stuck writer from holding Sentry's queue, or the main thread that
+some events are captured on. When it runs out, the event goes anyway, and its
+`recent_log_files` context says `app.flushed: false`: the attached log may lack
+the newest records, or all of the process's. Feedback flushes both app logs
+before it's sent. The app can't wait for the widget's writer, which runs in the
+widget's process.
+
+Before the wait was added in
+[#1271](https://github.com/jubishop/podhaven/issues/1271), a recovered hang's
+event on December 22, 2026, at a 1-minute load above 400 on 18 cores, carried an
+empty app log: the writer had saved none of the process's records, some of them
+20 seconds old.
+
 AppTelemetry uses `beforeSendWithHint`, which sentry-cocoa 9 deprecates in favor
 of a hint on version 10's `beforeSend`. That call, its silenced warning, and its
 migration belong to Project Starter. PodHaven's own use of the callback, which
@@ -196,8 +214,10 @@ Deliberate delays exist only in this integration harness.
 The helper downloads attachments from that SDK-generated event and checks exact
 download sizes, valid NDJSON, individual/combined bounds, session/build fields,
 pre-hang navigation and detail work, the completed foreground write, and the
-pending background write. It also checks that the event's `process_activation`
-milestones and the recent log's activation markers are present and ordered.
+pending background write. When the event's context says the log writer didn't
+catch up, it fails before those checks and says so. It also checks that the
+event's `process_activation` milestones and the recent log's activation markers
+are present and ordered.
 Before the hang, the probe runs a bounded layout feedback loop around a
 `NavStack` root, and it starts the hang once the loop ends. The helper checks
 the loop's detection record, with its two alternating geometries, and its end

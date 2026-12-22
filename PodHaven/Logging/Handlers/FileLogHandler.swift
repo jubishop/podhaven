@@ -99,12 +99,7 @@ struct FileLogHandler: LogHandler {
     }
 
     deinit {
-      let result = queue.sync {
-        let pending = flushPendingSuppressions()
-        closeAppendHandle()
-        return pending
-      }
-      Self.emitOSLogOnly(result)
+      queue.sync(execute: finishPendingWork)
     }
 
     // Do not call swift-log or sync-log through FileLogHandler from `queue`;
@@ -187,11 +182,20 @@ struct FileLogHandler: LogHandler {
     }
 
     func flush() {
-      let result = queue.sync {
-        let pending = flushPendingSuppressions()
-        closeAppendHandle()
-        return pending
-      }
+      queue.sync(execute: finishPendingWork)
+    }
+
+    // Waiting raises the queued work to the caller's priority, so it runs even while the
+    // system gives background work no CPU time.
+    func flush(timeout: DispatchTimeInterval) -> Bool {
+      let work = DispatchWorkItem { self.finishPendingWork() }
+      queue.async(execute: work)
+      return work.wait(timeout: .now() + timeout) == .success
+    }
+
+    private func finishPendingWork() {
+      let result = flushPendingSuppressions()
+      closeAppendHandle()
       Self.emitOSLogOnly(result)
     }
 
@@ -722,6 +726,11 @@ struct FileLogHandler: LogHandler {
 
   static func flush(fileURL: URL) {
     writers()[fileURL]?.flush()
+  }
+
+  // Returns whether every record logged so far was handled within the timeout.
+  static func flush(fileURL: URL, timeout: DispatchTimeInterval) -> Bool {
+    writers()[fileURL]?.flush(timeout: timeout) ?? true
   }
 
   static func flush() {

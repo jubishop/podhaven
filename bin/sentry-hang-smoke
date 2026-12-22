@@ -89,6 +89,8 @@ def main():
                       for value in entry["data"]["values"]]
         assert any(value.get("mechanism", {}).get("type", "").lower() == "apphang"
                    and "Fatal" not in value.get("type", "") for value in exceptions), "Not a recovered SDK AppHang"
+        assert event["contexts"]["recent_log_files"]["app"]["flushed"], \
+            "The app's log writer didn't catch up before Sentry read its file"
         attachments = api(base + "attachments/")
         (evidence / "attachments.json").write_text(json.dumps(attachments, indent=2) + "\n")
         limits = {"recent-log.ndjson": 128 * 1024, "recent-widget-log.ndjson": 32 * 1024}

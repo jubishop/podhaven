@@ -89,6 +89,48 @@ struct AppLauncherTests {
     #expect(hooks.processEvent(event) == nil)
   }
 
+  @Test("an event's recent log holds what was logged before it while the writer lags")
+  func eventAttachesQueuedLogRecords() throws {
+    let hooks = AppLauncher.telemetryHooks
+    let backlog = try FileLogBacklog.queue()
+
+    let event = try #require(hooks.processEvent(Event(level: .error)))
+    let path = try #require(hooks.attachments().first?.path)
+    let log = try String(contentsOfFile: path, encoding: .utf8)
+
+    #expect(log.contains(backlog.oldest))
+    #expect(log.contains(backlog.newest))
+    #expect(Self.recentLogFlushed(event) == true)
+  }
+
+  @Test("a writer that can't catch up lets the event go, marked as missing records")
+  func stuckLogWriterReleasesEvent() throws {
+    let container = Container.shared
+    let hooks = AppLauncher.telemetryHooks
+    let flushed = ThreadSafe<Bool?>(nil)
+    var handler = try #require(
+      AppLauncher.fileLogHandlers(label: "PodHaven/StuckWriter").last as? FileLogHandler
+    )
+    // This runs on the writer's own queue, which can save nothing until it returns.
+    handler.metadataProvider = .init {
+      Container.$shared.withValue(container) {
+        if let event = hooks.processEvent(Event(level: .error)) {
+          flushed(Self.recentLogFlushed(event))
+        }
+      }
+      return [:]
+    }
+    handler.log(event: FileLogBacklog.event("occupies the writer"))
+    FileLogHandler.flush(fileURL: AppInfo.recentLogFileURL)
+
+    #expect(flushed() == false)
+  }
+
+  private static func recentLogFlushed(_ event: Event) -> Bool? {
+    let files = event.context?["recent_log_files"]
+    return (files?["app"] as? [String: Any])?["flushed"] as? Bool
+  }
+
   @Test("launch removes retired chart diagnostic storage and keeps recent logs")
   @MainActor func launchRemovesRetiredChartStorage() throws {
     let fileManager = try #require(Container.shared.fileManager() as? FakeFileManager)
