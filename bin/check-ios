@@ -23,9 +23,9 @@ files, so a change to them alone needs no pass to push, though it makes --reuse 
 
 One check at a time runs in a checkout; another waits. Then, where the Git config key that testHostConfig names
 holds a second Mac's SSH destination, a check of a commit whose covered files and scripts match HEAD runs there
-whenever one of that Mac's lanes is free, and otherwise here once a validation slot here is free, waiting for
-whichever frees first; its output streams back, its evidence comes back into .build/xcode/check/, and a pass there is
-recorded here. It stays here, saying why, when the second Mac is unreachable, has no one logged in at its desktop,
+whenever one of that Mac's lanes is free, and otherwise here once a validation slot and a build slot here are, waiting
+for whichever comes first; its output streams back, its evidence comes back into .build/xcode/check/, and a pass there
+is recorded here. It stays here, saying why, when the second Mac is unreachable, has no one logged in at its desktop,
 refuses commands there, runs another Xcode, or lacks home-infra's lane lock helper, and comes back here when the
 connection fails during the run or the run ends without a result. A failure there fails the check. On this Mac, the
 check holds one of the Mac-wide validation slots that every ios-app adopter shares while it works. Where xcodebuild on
@@ -418,12 +418,26 @@ def test_destination(found, name, output, minutes, report, simulators):
             raise CheckFailure(tail(log) + f"\nTests on {name} failed with status {status}; see {log}")
 
 
-def check_here(found, args, output, report, place):
-    """Run every phase on this Mac, failing unless each passes."""
+def check_here(found, args, output, report, place, there):
+    """Run every phase on this Mac, failing unless each passes, or, while it waits for a build slot, run in a lane on
+    the second Mac that frees first."""
     with phase(report, "swift format"):
         checked("Swift format check", [str(ROOT / "bin/format-swift"), "--check"], output / "format.log",
                 BUILD_MINUTES)
-    with build_slot.held(app.environment(), ROOT, place) as descriptor:
+    shown = None
+
+    def elsewhere(leave):
+        nonlocal shown
+        passed = there.attempt(leave, output)
+        if there.lane and there.lane.holder and there.lane.holder != shown:
+            shown = there.lane.holder
+            print(f"Waiting for a build slot here or a lane on the second Mac, busy with {shown}, whichever frees "
+                  "first.", flush=True)
+        return passed
+
+    with build_slot.held(app.environment(), ROOT, place, elsewhere) as descriptor:
+        if there.output:
+            return
         if descriptor is not None:
             held_descriptors.append(descriptor)
             print("Took a build slot for the rest of the check.", flush=True)
@@ -478,68 +492,91 @@ def second_mac(found, args, key, xcode, macos):
     return None
 
 
-def run_on_second_mac(found, args, lane, place, xcode):
-    """Take a lane on the second Mac or a validation slot here, whichever is free first, and run in a lane it took.
+class RunThere:
+    """The check's run on the second Mac, in the first lane it finds free while it waits for what it needs here.
 
-    Return the evidence folder and exit status of the run there once it ends, or None to run here, with place holding
-    a slot here once one was free."""
-    revision = app.git("rev-parse", "HEAD").strip()
-    holder = f"{found['testLane']} bin/check-ios from {socket.gethostname()} for {revision[:12]}"
-    arguments = ["--test-timeout", f"{args.test_timeout:g}"]
-    attempted = shown = None
-    while True:
-        if attempted is None or time.monotonic() - attempted >= REMOTE_POLL_SECONDS:
-            attempted = time.monotonic()
-            failure = lane.push(revision)
-            if failure:
-                print(f"Running on this Mac: the second Mac, {lane.host}, can't run it: {failure}.", flush=True)
-                return None
-            output = new_run()
-            # A run there leaves the queue here once it holds a lane, so it holds up no run here.
-            status = lane.attempt(revision, xcode, holder, arguments, output, started=place.leave)
-            if status is not None:
-                prune_runs(output)
-                return output, status
-            output.rmdir()
+    lane is None once the check can run only here. output is the folder with the evidence of a run there that ended with
+    a result, passed or failed."""
+
+    def __init__(self, found, args, lane, key, xcode, tools):
+        self.lane, self.key, self.xcode, self.tools = lane, key, xcode, tools
+        self.revision = app.git("rev-parse", "HEAD").strip()
+        self.holder = f"{found['testLane']} bin/check-ios from {socket.gethostname()} for {self.revision[:12]}"
+        self.arguments = ["--test-timeout", f"{args.test_timeout:g}"]
+        self.tried = self.output = None
+
+    def attempt(self, started, output=None):
+        """Try for a lane, unless the last try began under REMOTE_POLL_SECONDS ago, and run in one it gets, calling
+        started once it has it. Return whether the check passed there, and fail the check when it failed there.
+
+        The evidence goes in the folder output, when given, or else in one of its own. When the second Mac can't take
+        the check, or the run there ends without a result, say so and leave the check to this Mac."""
+        if not self.lane or self.tried is not None and time.monotonic() - self.tried < REMOTE_POLL_SECONDS:
+            return False
+        self.tried = time.monotonic()
+        failure = self.lane.push(self.revision)
+        if failure:
+            self.give_up(f"the second Mac, {self.lane.host}, can't run it: {failure}")
+            return False
+        evidence = output or new_run()
+        status = self.lane.attempt(self.revision, self.xcode, self.holder, self.arguments, evidence, started)
+        if status is None:
+            if not output:
+                evidence.rmdir()
+            return False
+        try:
+            remote = json.loads((evidence / "run.json").read_text())
+        except (OSError, ValueError):
+            remote = None
+        if status not in (0, 1) or not isinstance(remote, dict):
+            shutil.rmtree(evidence, ignore_errors=True)
+            if output:
+                output.mkdir(exist_ok=True)
+            self.give_up(self.no_result(status))
+            return False
+        self.output = evidence
+        prune_runs(evidence)
+        if remote.get("result") != "passed" or status:
+            raise CheckFailure(f"bin/check-ios failed on the second Mac, {self.lane.host}: {remote.get('error')}; its "
+                               f"evidence is in {evidence}")
+        if remote.get("key") != self.key or remote.get("toolchain") != self.tools:
+            raise CheckFailure("The second Mac's run checked other files or another toolchain than this checkout's; "
+                               f"its evidence is in {evidence}")
+        return True
+
+    def no_result(self, status):
+        host = self.lane.host
+        if status == lanes.UNREACHABLE:
+            return f"the connection to the second Mac, {host}, failed during its run"
+        if status == lanes.USAGE:
+            return (f"home-infra's lane lock helper on the second Mac, {host}, doesn't take {lanes.FOLDER_PER_LANE}; "
+                    "install the current one with home-infra's bin/deploy-mac-mini")
+        if status == lanes.host_side.STOPPED:
+            return f"the second Mac, {host}, stopped its check when this Mac's heartbeat ended"
+        return f"the second Mac, {host}, ended its run with exit status {status} and no result"
+
+    def give_up(self, reason):
+        print(f"Running on this Mac: {reason}.", flush=True)
+        self.lane = None
+
+
+def wait_for_lane_or_slot(there, place):
+    """Run in a lane on the second Mac, or have place take a validation slot here, whichever is free first. Return
+    without either once the check can run only here."""
+    shown = None
+    # A run there leaves the queue here once it holds a lane, so it holds up no run here.
+    while not there.attempt(place.leave) and there.lane:
+        busy = there.lane.holder
         if place.poll():
-            print(f"Running on this Mac: the second Mac is busy with {lane.holder}, and a validation slot here is "
-                  "free.", flush=True)
-            return None
-        holders = (lane.holder, *place.holders)
+            print(f"Running on this Mac: the second Mac is busy with {busy}, and a validation slot here is free.",
+                  flush=True)
+            return
+        holders = (busy, *place.holders)
         if holders != shown and "" not in place.holders:
-            print(f"Waiting for a lane on the second Mac, busy with {lane.holder}, or a validation slot here, held "
-                  "by: " + "; ".join(slots.held_by(held) for held in place.holders), flush=True)
+            print(f"Waiting for a lane on the second Mac, busy with {busy}, or a validation slot here, held by: "
+                  + "; ".join(slots.held_by(held) for held in place.holders), flush=True)
             shown = holders
         time.sleep(LANE_POLL_SECONDS)
-
-
-def remote_result(found, lane, output, status, key, tools):
-    """Return the second Mac's report once its run counts, failing the check when the run failed there, or None to
-    run here, saying why."""
-    try:
-        remote = json.loads((output / "run.json").read_text())
-    except (OSError, ValueError):
-        remote = None
-    if status in (0, 1) and isinstance(remote, dict):
-        if remote.get("result") != "passed" or status:
-            raise CheckFailure(f"bin/check-ios failed on the second Mac, {lane.host}: {remote.get('error')}; its "
-                               f"evidence is in {output}")
-        if remote.get("key") != key or remote.get("toolchain") != tools:
-            raise CheckFailure(f"The second Mac's run checked other files or another toolchain than this checkout's; "
-                               f"its evidence is in {output}")
-        return remote
-    if status == lanes.UNREACHABLE:
-        reason = f"the connection to the second Mac, {lane.host}, failed during its run"
-    elif status == lanes.USAGE:
-        reason = (f"home-infra's lane lock helper on the second Mac, {lane.host}, doesn't take "
-                  f"{lanes.FOLDER_PER_LANE}; install the current one with home-infra's bin/deploy-mac-mini")
-    elif status == lanes.host_side.STOPPED:
-        reason = f"the second Mac, {lane.host}, stopped its check when this Mac's heartbeat ended"
-    else:
-        reason = f"the second Mac, {lane.host}, ended its run with exit status {status} and no result"
-    shutil.rmtree(output, ignore_errors=True)
-    print(f"Running on this Mac: {reason}.", flush=True)
-    return None
 
 
 def arguments():
@@ -600,19 +637,14 @@ def main():
               "revision": app.git("rev-parse", "HEAD").strip(), "key": key, "toolchain": tools,
               "destinations": found["destinations"]}
     holder = f"bin/check-ios in {ROOT}"
-    host = output = None
     with ExitStack() as held:
         place = slots.Place(holder)
         held.callback(place.leave)
         macos = tools.partition("; macOS ")[2].partition(";")[0] if app.MY_MAC in found["destinations"] else None
-        lane = second_mac(found, args, key, xcode, macos)
-        finished = run_on_second_mac(found, args, lane, place, xcode) if lane else None
-        if finished:
-            output, status = finished
-            remote = remote_result(found, lane, output, status, key, tools)
-            if remote:
-                host = lane.host
-        if not host:
+        there = RunThere(found, args, second_mac(found, args, key, xcode, macos), key, xcode, tools)
+        wait_for_lane_or_slot(there, place)
+        output = there.output
+        if not output:
             descriptor = held.enter_context(slots.validation_slot(holder, place))
             if descriptor is not None:
                 held_descriptors.append(descriptor)
@@ -620,14 +652,17 @@ def main():
             print(f"Check evidence: {output}", flush=True)
             prune_runs(output)
             try:
-                check_here(found, args, output, report, place)
+                check_here(found, args, output, report, place, there)
                 report["result"] = "passed"
             except BaseException as error:
                 report["error"] = str(error).strip().splitlines()[-1] if str(error).strip() else type(error).__name__
                 raise
             finally:
-                report["finishedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                (output / "run.json").write_text(json.dumps(report, indent=2) + "\n")
+                # A run on the second Mac left its own report.
+                if not there.output:
+                    report["finishedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                    (output / "run.json").write_text(json.dumps(report, indent=2) + "\n")
+    host = there.lane.host if there.output else None
     where = f" on the second Mac, {host}," if host else ""
     print(f"iOS checks passed{where} with no warnings. Evidence: {output}", flush=True)
     if key and app.working_key(found) == key:

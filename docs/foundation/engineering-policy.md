@@ -168,10 +168,15 @@ allow direct pushes of production code.
 Put application typechecking, lint, tests, and builds in
 `bin/check-application`. Only `--full` runs it, after the foundation checks
 pass. Keep both routine modes free of application tools and package-manager
-startup; they should finish well under a second on a small repository. When
-Ctrl-C stops `bin/check --full`, it waits up to 5 minutes for
-`bin/check-application`, which the same Ctrl-C reaches, to clean up, such as
-to delete a Simulator.
+startup; they should finish well under a second on a small repository.
+
+When Ctrl-C, a SIGTERM, or a closed terminal stops `bin/check --full`, it
+waits up to 5 minutes for `bin/check-application` to clean up, such as to
+delete a Simulator. Ctrl-C reaches both. After the others, `bin/check` sends
+`bin/check-application` a SIGTERM, which by default ends a script at once,
+with no cleanup, and leaves the command it was running. So a script that has
+something to clean up handles SIGTERM, and a shell script starts its last or
+only command with `exec`, so that the command gets the signal.
 
 A project's `.shellcheckrc` configures ShellCheck, such as
 `external-sources=true` to follow the files its scripts source.

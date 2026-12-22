@@ -24,8 +24,8 @@ from _knowledge import git, git_environment, matches
 MARKERS = ("project-starter:begin", "project-starter:end")
 # A passing application run stands for its clean tree and environment this long.
 REUSE_WINDOW = timedelta(hours=12)
-# How long a stopped command gets to clean up before a SIGTERM, and then before SIGKILL. A check that deletes its iOS
-# Simulators can need minutes on a loaded Mac.
+# How long a stopped command gets to clean up, as run_with_cleanup() says. A check that deletes its iOS Simulators can
+# need minutes on a loaded Mac.
 CLEANUP_SECONDS = 5 * 60
 # A shebang naming a ShellCheck dialect, directly or through env, with or without flags.
 SHELL_SHEBANG = re.compile(rb"#![ \t]*(?:\S*/)?(?:env[ \t]+(?:-\S*[ \t]+)*)?(sh|bash|dash|ksh)(?=\s|$)")
@@ -731,33 +731,67 @@ def record_pass(root, tree, fingerprint):
 
 
 def run_with_cleanup(command, **options):
-    """Run a command, failing as subprocess.run(check=True) does, but give a stopped one time to clean up.
+    """Run a command, failing as subprocess.run(check=True) does, but when something stops this process, stop the
+    command too and give it time to clean up.
 
-    Ctrl-C reaches the command as well as this process, and subprocess.run kills the command a quarter of a second
-    later. This waits for it instead, through any further Ctrl-C. It sends the command no signal of its own until
-    CLEANUP_SECONDS pass, since a second one can cut a cleanup short, as SIGTERM does in a Python command that handles
-    only Ctrl-C. Any other exception, such as one a caller's SIGTERM handler raises, reaches only this process, so it
-    sends the command a SIGTERM at once. A signal that raises none ends this process without stopping the command.
+    The first SIGINT, SIGTERM, or SIGHUP is the stop. Later ones are ignored, since one stop can send several: a closing
+    terminal can send two, and a release that Ctrl-C stops then sends its gate a SIGTERM. The stop raises what the
+    caller's handler for it does, or else SystemExit with a shell's status for the signal. A signal that the caller
+    ignores, as nohup makes it ignore SIGHUP, stays ignored.
+
+    Ctrl-C reaches the command as well as this process, and another signal can cut a cleanup short, as SIGTERM does in
+    a Python command that handles only Ctrl-C. So the command gets CLEANUP_SECONDS before it is sent a SIGTERM, then as
+    long again before a SIGKILL. Any other stop may reach only this process, so the command is sent a SIGTERM at once,
+    and a SIGKILL after CLEANUP_SECONDS. So is one that a stop catches starting, which waits until it has started.
     """
-    with subprocess.Popen(command, **options) as process:
-        try:
-            status = process.wait()
-        except BaseException as stop:
-            handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    handlers = {number: handler for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+                if (handler := signal.getsignal(number)) not in (signal.SIG_IGN, None)}
+    # The stop's signal, whether it reached the command too, and whether the command has started.
+    stopped, reached, started = None, False, False
+
+    def stop(number, frame):
+        nonlocal stopped, reached
+        if stopped:
+            return
+        stopped, reached = number, started and number == signal.SIGINT
+        if started:
+            act(frame)
+
+    def act(frame):
+        nonlocal stopped
+        if not callable(handlers[stopped]):
+            raise SystemExit(128 + stopped)
+        handlers[stopped](stopped, frame)
+        # A handler that raised nothing stopped nothing.
+        stopped = None
+
+    try:
+        for number in handlers:
+            signal.signal(number, stop)
+        with subprocess.Popen(command, **options) as process:
             try:
-                if not isinstance(stop, KeyboardInterrupt):
-                    process.terminate()
+                started = True
+                if stopped:
+                    act(None)
+                status = process.wait()
+            except BaseException:
+                ends = [process.terminate, process.kill]
+                if not reached:
+                    # Something else may have ended the wait, and no later stop may end the cleanup.
+                    stopped = signal.SIGTERM
+                    ends.pop(0)()
                 with suppress(OSError):
                     print("Waiting for " + Path(command[0]).name + " to clean up.", file=sys.stderr, flush=True)
-                for end in (process.terminate, process.kill):
+                for end in ends:
                     try:
                         process.wait(CLEANUP_SECONDS)
                         break
                     except subprocess.TimeoutExpired:
                         end()
-            finally:
-                signal.signal(signal.SIGINT, handler)
-            raise
+                raise
+    finally:
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
     if status:
         raise subprocess.CalledProcessError(status, command)
 
