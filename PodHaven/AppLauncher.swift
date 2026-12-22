@@ -337,11 +337,16 @@ struct AppLauncher: Sendable {
     let siriResolutionDiagnostics = Container.shared.siriResolutionDiagnostics()
     return TelemetryHooks(
       attachments: { recentLogAttachments + siriResolutionDiagnostics.attachments() },
-      processEvent: { eventProcessor.process($0) },
+      processEvent: { event in
+        guard let event = eventProcessor.process(event) else { return nil }
+        // Sentry gives every event this build's dist, even one from an earlier build, such as a hang
+        // that ended the app before an update. Its release still names its own build.
+        if let release = event.releaseName, let plus = release.lastIndex(of: "+") {
+          event.dist = String(release[release.index(after: plus)...])
+        }
+        return event
+      },
       configureOptions: { options in
-        // Sentry puts this option on every event, even a MetricKit crash of an earlier build. Without
-        // it, an event keeps the build it names, or else takes this one's.
-        options.dist = nil
         options.initialScope = { scope in
           configureInitialSentryScope(scope)
           return scope

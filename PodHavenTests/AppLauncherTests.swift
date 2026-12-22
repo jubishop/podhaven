@@ -108,16 +108,19 @@ struct AppLauncherTests {
     #expect(fileManager.fileExists(at: AppInfo.recentLogFileURL))
   }
 
+  // Sentry stores a hang that ended a launch with its release but no build.
   @Test(
-    "an outgoing event keeps the build it names, and otherwise takes this app's",
-    arguments: ["earlier-build", nil]
+    "an outgoing event has the build its release names, and otherwise this app's",
+    arguments: [("com.example.app@1.0+7", "7"), ("com.example.app@1.0+7", nil), (nil, nil)]
   )
-  func outgoingEventBuild(build: String?) async throws {
+  func outgoingEventBuild(release: String?, build: String?) async throws {
     let options = Options()
     options.dist = AppInfo.buildNumber
     AppLauncher.telemetryHooks.configureOptions(options)
+    options.beforeSend = AppLauncher.telemetryHooks.processEvent
     let capture = try SentryEnvelopeCapture(options: options)
     let event = Event(level: .fatal)
+    event.releaseName = release
     event.dist = build
     _ = capture.client.capture(event: event, scope: Scope())
 
@@ -125,7 +128,7 @@ struct AppLauncherTests {
       try await capture.items().first { $0.header["type"] as? String == "event" }
     )
     let json = try #require(JSONSerialization.jsonObject(with: item.data) as? [String: Any])
-    #expect(json["dist"] as? String == build ?? AppInfo.buildNumber)
+    #expect(json["dist"] as? String == (release == nil ? AppInfo.buildNumber : "7"))
   }
 
   @Test("outgoing feedback preserves full logs and photos alongside recent tails")
