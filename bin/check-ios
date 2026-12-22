@@ -36,7 +36,7 @@ nothing for QUIET_MINUTES, or the check ends, however it ends.
 """
 
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime, timezone
 import json
 import os
@@ -44,7 +44,6 @@ from pathlib import Path
 import re
 import shlex
 import shutil
-import signal
 import socket
 import subprocess
 import sys
@@ -59,6 +58,7 @@ import _ios_build_slot as build_slot  # noqa: E402
 import _ios_lane as lanes  # noqa: E402
 import _ios_slots as slots  # noqa: E402
 import _ios_step as steps  # noqa: E402
+import _ios_stops as stops  # noqa: E402
 
 ROOT = app.ROOT
 RUNS = app.XCODE_OUTPUT / "check"
@@ -268,6 +268,12 @@ def check_simulators(device_set=()):
             if (match := SIMULATOR.fullmatch(device.get("name", "")))]
 
 
+def note(text, stream):
+    """Report on a cleanup, which goes on when the output has nowhere to go, as once a terminal has closed."""
+    with suppress(OSError):
+        print(text, file=stream, flush=True)
+
+
 def delete_simulator(udid, device_set=()):
     """Shut down and delete a Simulator, saying what simctl couldn't do; never raise, since it runs after every
     test run, and return whether it is gone."""
@@ -283,8 +289,8 @@ def delete_simulator(udid, device_set=()):
                 continue
             problem = f"{shlex.join(command)} failed with status {result.returncode}: " \
                       f"{(result.stdout + result.stderr).strip()}"
-        print(f"{problem}\nSimulator {udid} was not deleted. Delete it with: "
-              f"{shlex.join(['xcrun', 'simctl', *device_set, 'delete', udid])}", file=sys.stderr, flush=True)
+        note(f"{problem}\nSimulator {udid} was not deleted. Delete it with: "
+             f"{shlex.join(['xcrun', 'simctl', *device_set, 'delete', udid])}", sys.stderr)
         return False
     return True
 
@@ -304,9 +310,9 @@ def simulator_name():
     return f"ios-app-check-{ROOT.name}-{os.getpid()}"
 
 
-def create_simulator(family):
-    """Create a Simulator of this product family's newest model on the newest available iOS runtime, and return its
-    UDID. simctl lists a runtime's device types newest first."""
+def create_simulator(family, held):
+    """Create a Simulator of this product family's newest model on the newest available iOS runtime, have the stack held
+    delete it, and return its UDID. simctl lists a runtime's device types newest first."""
     delete_left_behind_simulators()
     listing = json.loads(capture("xcrun", "simctl", "list", "--json", "runtimes"))
     runtimes = [runtime for runtime in listing.get("runtimes", [])
@@ -321,8 +327,10 @@ def create_simulator(family):
     kinds = [kind for kind in runtime.get("supportedDeviceTypes", []) if kind.get("productFamily") == family]
     if not kinds:
         raise CheckFailure(f"{runtime['name']} supports no {family} Simulator.")
-    udid = capture("xcrun", "simctl", "create", simulator_name(), kinds[0]["identifier"],
-                   runtime["identifier"]).strip()
+    with stops.held():
+        udid = capture("xcrun", "simctl", "create", simulator_name(), kinds[0]["identifier"],
+                       runtime["identifier"]).strip()
+        held.callback(delete_own_simulators, udid)
     print(f"Created {kinds[0]['name']} Simulator {simulator_name()} ({udid}) on {runtime['name']}.", flush=True)
     return udid
 
@@ -333,11 +341,20 @@ def delete_clones():
     try:
         clones = [(match[0], udid) for match, udid in check_simulators(TESTING) if own.fullmatch(match[0])]
     except (CheckFailure, ValueError, KeyError) as error:
-        print(f"The check's Simulator clones could not be listed: {error}", file=sys.stderr, flush=True)
+        note(f"The check's Simulator clones could not be listed: {error}", sys.stderr)
         return
     for name, udid in clones:
         if delete_simulator(udid, TESTING):
-            print(f"Deleted {name} ({udid}), which xcodebuild left behind.", flush=True)
+            note(f"Deleted {name} ({udid}), which xcodebuild left behind.", sys.stdout)
+
+
+def delete_own_simulators(udid):
+    """Delete the check's Simulator and its clones, even when the check is stopped meanwhile."""
+    with stops.held():
+        try:
+            delete_clones()
+        finally:
+            delete_simulator(udid)
 
 
 def test_destination(found, name, output, minutes, report, simulators):
@@ -351,9 +368,7 @@ def test_destination(found, name, output, minutes, report, simulators):
             destination, workers = MY_MAC_DESTINATION, []
             environment = {slots.MY_MAC_VARIABLE: str(descriptor)}
         else:
-            udid = create_simulator(name)
-            held.callback(delete_simulator, udid)
-            held.callback(delete_clones)
+            udid = create_simulator(name, held)
             # A new Simulator keeps setting itself up after xcodebuild boots it, which can outlast a UI test's launch
             # timeout, and covers its keyboard once with an introduction to sliding across the letters.
             checked(f"{name} Simulator boot", ["xcrun", "simctl", "bootstatus", udid, "-b"],
@@ -443,7 +458,6 @@ def run_on_second_mac(found, args, lane, place, xcode):
     revision = app.git("rev-parse", "HEAD").strip()
     holder = f"{found['testLane']} bin/check-ios from {socket.gethostname()} for {revision[:12]}"
     arguments = ["--test-timeout", f"{args.test_timeout:g}"]
-    my_mac = app.MY_MAC in found["destinations"]
     attempted = shown = None
     while True:
         if attempted is None or time.monotonic() - attempted >= REMOTE_POLL_SECONDS:
@@ -459,7 +473,7 @@ def run_on_second_mac(found, args, lane, place, xcode):
                 prune_runs(output)
                 return output, status
             output.rmdir()
-        if place.poll(ready=lambda: not my_mac or slots.my_mac_holder() is None):
+        if place.poll():
             print(f"Running on this Mac: the second Mac is busy with {lane.holder}, and a validation slot here is "
                   "free.", flush=True)
             return None
@@ -597,13 +611,10 @@ def main():
               flush=True)
 
 
-def interrupt(signum, frame):
-    raise KeyboardInterrupt
-
-
 if __name__ == "__main__":
-    # A terminated check stops its running step and deletes its Simulator, as Control-C does.
-    signal.signal(signal.SIGTERM, interrupt)
+    # A terminated check, or one whose terminal closes, stops its running step and deletes its Simulator, as Control-C
+    # does.
+    stops.catch()
     try:
         main()
     except KeyboardInterrupt:

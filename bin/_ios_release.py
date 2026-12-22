@@ -10,7 +10,7 @@ two, such as 1.1.1. A version change commits the version file alone, runs the re
 main. Each archive and its logs go in .build/xcode/releases/<tag>/, which keeps the newest RELEASES_KEPT.
 """
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 import fcntl
@@ -32,6 +32,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _app_store_connect as asc  # noqa: E402
 import _ios_app as app  # noqa: E402
+import _ios_stops as stops  # noqa: E402
 import _sentry  # noqa: E402
 
 ROOT = app.ROOT
@@ -47,7 +48,9 @@ DEFAULT_TIMEOUT_SECONDS = 2 * 60 * 60
 # How often a release polls App Store Connect while it waits. Tests shorten it.
 POLL_SECONDS = float(os.environ.get("IOS_APP_RELEASE_POLL_SECONDS", 30))
 FAILURES = (asc.Failure, _sentry.Failure)
-STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+# How long a tool that a stop ends gets before SIGKILL. A gate that runs bin/check-ios first stops its step, then deletes
+# its Simulators, which can take minutes on a loaded Mac.
+TOOL_STOP_SECONDS = 5 * 60
 VERSION_SETTING = re.compile(r'(?m)^([ \t]*MARKETING_VERSION[ \t]*=[ \t]*)("?)([^";\s]*)("?)([ \t]*;?[ \t]*)$')
 VERSION = re.compile(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){0,2}")
 STORE_VERSION = re.compile(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*))?")
@@ -145,14 +148,21 @@ def common_dir():
 
 
 def run_tool(command, failure, env=None, output=None):
-    """Run a tool with its output in the terminal or a file, failing with failure's message."""
+    """Run a tool with its output in the terminal or a file, failing with failure's message. A stop ends the tool with
+    SIGTERM and waits for it, so a gate can clean up."""
     try:
-        if output is None:
-            status = subprocess.run(command, cwd=ROOT, env=env or app.environment()).returncode
-        else:
-            with open(output, "w") as stream:
-                status = subprocess.run(command, cwd=ROOT, env=env or app.environment(), stdout=stream,
-                                        stderr=subprocess.STDOUT).returncode
+        with open(output, "w") if output else nullcontext() as stream, subprocess.Popen(
+                command, cwd=ROOT, env=env or app.environment(), stdout=stream,
+                stderr=subprocess.STDOUT if output else None) as process:
+            try:
+                status = process.wait()
+            except BaseException:
+                process.terminate()
+                try:
+                    process.wait(TOOL_STOP_SECONDS)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                raise
     except OSError as error:
         raise asc.Failure(f"{failure}: {error}") from None
     if status:
@@ -530,17 +540,6 @@ def secret_filter(secrets):
     return lambda line: values.sub(lambda match: f"<{names[match.lastindex - 1]}>".encode(), line)
 
 
-@contextmanager
-def stops_held():
-    """Hold back a first stop until the block ends, so it doesn't cut short the removal of build secrets. After a first
-    stop, run ignores the rest."""
-    held = signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
-    try:
-        yield
-    finally:
-        signal.pthread_sigmask(signal.SIG_SETMASK, held)
-
-
 def xcodebuild(label, log_path, arguments, secrets, env=None):
     """Run xcodebuild with its output in a log that shows each secret's name in place of its value, since xcodebuild
     prints every setting an -xcconfig file holds."""
@@ -557,7 +556,7 @@ def xcodebuild(label, log_path, arguments, secrets, env=None):
                     stream.write(without_secrets(line))
             except BaseException:
                 # Interrupted rather than killed, xcodebuild first stops the compilers that write its derived data.
-                with stops_held():
+                with stops.held():
                     process.send_signal(signal.SIGINT)
                     try:
                         process.communicate(timeout=10)
@@ -670,7 +669,7 @@ def archive_and_upload(found, credentials, tag, commit, notes):
             f"CURRENT_PROJECT_VERSION={tag.build}"], secrets)
     finally:
         # The build system records every setting in its derived data, which nothing after the archive reads.
-        with stops_held():
+        with stops.held():
             xcconfig.unlink(missing_ok=True)
             shutil.rmtree(derived, ignore_errors=True)
     problems = [] if git("rev-parse", "HEAD") == commit else [f"HEAD moved from {commit[:12]}"]
@@ -787,19 +786,8 @@ def require_uploaded(tag):
 
 def run(main):
     """Run a release command's main, reporting a failure in its message and exiting 1. A SIGTERM or a closed terminal
-    stops it as Ctrl-C does, so the archive's secrets are removed either way. Only the first stop counts: a closed
-    terminal can send two at once, and a second KeyboardInterrupt would skip that removal."""
-    stopped = False
-
-    def stop(_number, _frame):
-        nonlocal stopped
-        if not stopped:
-            stopped = True
-            raise KeyboardInterrupt
-
-    for number in STOPS:
-        if signal.getsignal(number) != signal.SIG_IGN:  # As nohup sets SIGHUP.
-            signal.signal(number, stop)
+    stops it as Ctrl-C does, so either way the archive's secrets are removed and a gate deletes its Simulators."""
+    stops.catch()
     try:
         sys.exit(main())
     except KeyboardInterrupt:

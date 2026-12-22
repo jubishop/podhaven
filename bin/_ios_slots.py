@@ -144,7 +144,7 @@ class Place:
     """A run's place among the runs waiting for a validation slot, which it takes the first time it has to wait.
 
     A run inside the live holder of a slot reuses that slot, and one in a second Mac's lane needs none, so either
-    takes no place and polls only its readiness."""
+    takes no place."""
 
     def __init__(self, holder):
         self.paths = slot_paths()
@@ -157,20 +157,18 @@ class Place:
         self.ticket = self.number = self.slot = None
         self.holders, self.ahead = (), 0
 
-    def poll(self, ready=lambda: True):
-        """Return whether the run holds its slot, in self.slot, taking a free one only when no live run that began
-        waiting earlier still waits and ready() allows it. Otherwise hold a place in the queue, and record each slot's
-        holder in self.holders and the number of runs waiting ahead in self.ahead."""
-        if self.reused:
-            return ready()
-        if self.slot:
+    def poll(self):
+        """Return whether the run holds its slot, in self.slot, or needs none, taking a free one unless a live run that
+        began waiting earlier still waits. Otherwise hold a place in the queue, and record each slot's holder in
+        self.holders and the number of runs waiting ahead in self.ahead."""
+        if self.reused or self.slot:
             return True
         self.queue.mkdir(parents=True, exist_ok=True)
         with (directory() / f"{QUEUE_NAME}.lock").open("a") as gate:
             fcntl.flock(gate, fcntl.LOCK_EX)
             tickets = queued_tickets(self.queue)
             self.ahead = sum(self.number is None or number < self.number for number in tickets)
-            self.slot = None if self.ahead or not ready() else free_slot(self.paths)
+            self.slot = None if self.ahead else free_slot(self.paths)
             if self.slot:
                 self.leave()
                 return True

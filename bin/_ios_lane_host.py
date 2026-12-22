@@ -50,6 +50,9 @@ REF_DAYS = 7
 BUILD_OUTPUT = "/.build/"
 EVIDENCE_LINE = re.compile(rb"^Check evidence: (.+)$")
 HEARTBEAT_TIMEOUT_SECONDS = 120
+# How long a stopped check gets before SIGKILL, since it first stops its step, then deletes its Simulators, and how long
+# anything else that is ending gets.
+CHECK_STOP_SECONDS = 5 * 60
 STOP_GRACE_SECONDS = 20
 HOMEBREW = ("/opt/homebrew/bin", "/usr/local/bin")
 # Its owner is the user at the desktop.
@@ -216,11 +219,11 @@ def watch_heartbeat(beats):
 
 def stop(process):
     """Stop the check's process group, which sudo keeps and root's processes from sudo share, so root signals it."""
-    for name in ("TERM", "KILL"):
+    for name, seconds in (("TERM", CHECK_STOP_SECONDS), ("KILL", STOP_GRACE_SECONDS)):
         subprocess.run(["sudo", "-n", "kill", "-" + name, "--", "-" + str(process.pid)], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL)
         try:
-            process.wait(timeout=STOP_GRACE_SECONDS)
+            process.wait(timeout=seconds)
             return
         except subprocess.TimeoutExpired:
             pass
