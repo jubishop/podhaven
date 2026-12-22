@@ -20,7 +20,7 @@ variants never share a database.
 - **Debug / `.debug`** — the bundle ID used when the **Test** action runs (it hosts the `PodHavenTests` target). The app is not launched manually under this variant; in practice its `PodHavenDebug/` data dir stays empty.
 - **Release / production** — what ships to TestFlight and the App Store, and what runs on @jubishop's iPhone. Uses root `Documents/db.sqlite` with no subdirectory (the code comment: "preserve existing data"). Bundle ID has no suffix.
 
-`AppInfo.dataDirectoryName` keys off the bundle ID to pick the subdirectory; the production bundle ID returns `nil` → root `Documents`. Widget/share extensions follow the same suffixing (`<bundleID>.PodHavenWidget`, `.PodHavenShare`), with per-variant app groups `group.podhaven.shared[.dev|.debug]`.
+`AppInfo.dataDirectoryName` keys off the bundle ID to pick the subdirectory; the production bundle ID returns `nil` → root `Documents`. The widget, share, and intents extensions follow the same suffixing (`<bundleID>.PodHavenWidget`, `.PodHavenShare`, `.PodHavenIntents`), with per-variant app groups `group.podhaven.shared[.dev|.debug]`.
 
 ## Runtime environment is a separate axis
 
@@ -34,6 +34,6 @@ Environment — not the build config — drives logging (`AppLauncher.configureL
 ## Practical notes
 
 - Simulator container for the dev build: `xcrun simctl get_app_container booted com.artisanalsoftware.PodHaven.dev data` → DB at `<container>/Documents/PodHavenDev/db.sqlite`, logs at `<container>/Documents/PodHavenDev/log.ndjson` (share from Settings → Debug, or copy from that path).
-- To load the real device DB into the Simulator: export it on the phone via Settings → Debug → "Share Database" (GRDB backup into a self-contained `.sqlite` file), then drop it into the dev build's `PodHavenDev/` directory as `db.sqlite`. The path differs (production uses root `Documents`, dev uses the subdir) but the file is interchangeable. Delete any stale `db.sqlite-wal` / `db.sqlite-shm` in the destination before launching — the app recreates them.
+- To load the real device DB into the Simulator: export it on the phone via Settings → Debug → "Share Database", which a TestFlight build shows and an App Store build hides (GRDB backup into a self-contained `.sqlite` file), then drop it into the dev build's `PodHavenDev/` directory as `db.sqlite`. The path differs (production uses root `Documents`, dev uses the subdir) but the file is interchangeable. Delete any stale `db.sqlite-wal` / `db.sqlite-shm` in the destination before launching — the app recreates them.
 
 Related: [device-debug-builds-break-background-scheduling](device-debug-builds-break-background-scheduling.md)

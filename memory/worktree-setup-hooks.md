@@ -10,17 +10,16 @@ Use the [development workflow](../docs/development-workflow.md) for maintained s
 
 ## Stale SwiftPM artifact paths
 
-Since jubishop/podhaven#1012, each checkout holds a private clone of the seed, and preparation moves the clone's recorded paths into it, including paths through a deleted custom DerivedData such as a repro's (jubishop/podhaven#1017). This failure now reaches only a checkout that still links the seed; `bin/prep-worktree` gives it a clone. A checkout prepared by a branch from before jubishop/podhaven#1051 links the seed and keeps the link after it merges `main`, since the `post-merge` hook prepares nothing, so `bin/with-my-mac-lock`, `bin/simulator-check`, and the Sentry smokes now move it onto a clone before they build, and each cleanup sweep does once it is idle; only a raw `xcodebuild` or Xcode build in it before then can still fail (jubishop/podhaven#1077). Cleanup no longer repairs the seed's recorded paths, since a checkout with private packages never reads them (jubishop/podhaven#1052).
+The symptom is `error: There is no XCFramework found at '…/DerivedData/PodHaven-<hash>/SourcePackages/artifacts/…/Sentry.xcframework'`, though the artifacts still exist under the seed, `~/Library/Developer/SharedSourcePackages/PodHaven/artifacts/`: SwiftPM records absolute paths through whichever DerivedData resolved them, and they dangle once it is deleted. `xcodebuild -resolvePackageDependencies` does not fix it, since resolution succeeds without re-checking artifact paths.
 
-When cleanup deletes a removed worktree's DerivedData, the shared clone's `workspace-state.json` may still record Sentry xcframework paths through that deleted DerivedData. Every remaining worktree then fails with `error: There is no XCFramework found at '~/Library/Developer/Xcode/DerivedData/PodHaven-<hash>/SourcePackages/artifacts/sentry-cocoa/Sentry/Sentry.xcframework'` even though the artifacts still exist under `~/Library/Developer/SharedSourcePackages/PodHaven/artifacts/`.
-
-`xcodebuild -resolvePackageDependencies` does not fix it — resolution succeeds but never re-checks artifact paths. This can recur whenever SwiftPM re-resolves from a worktree that is later removed.
+Since jubishop/podhaven#1012, each checkout holds a private clone of the seed, and preparation moves the clone's recorded paths into it, including paths through a deleted custom DerivedData such as a repro's (jubishop/podhaven#1017). The failure now reaches only a checkout that still links the seed, such as one a branch from before jubishop/podhaven#1051 prepared, which keeps the link after it merges `main`, since the `post-merge` hook prepares nothing. `bin/prep-worktree` gives it a clone, as do the other commands the [development workflow](../docs/development-workflow.md#xcode-caches-and-automatic-cleanup) names; a raw `xcodebuild` or Xcode build before then can still fail (jubishop/podhaven#1077).
 
 To prove a fix without repeating release side effects, use a warning-free
 `xcodebuild build-for-testing` or archive-only run with
 `-hideShellScriptEnvironment`, and confirm that Xcode copies and signs the
-Sentry framework. Run the full deploy only when the release path itself must
-be exercised because it can create tag and upload side effects.
+Sentry framework. Run a [release command](../docs/releases.md#release-commands)
+only when the release path itself must be exercised, because it can create tag
+and upload side effects.
 
 Related symptom at the same time: "Provisioning profile … doesn't include signing certificate" — a stale iOS Team Provisioning Profile; one build with `xcodebuild -allowProvisioningUpdates` regenerates it.
 

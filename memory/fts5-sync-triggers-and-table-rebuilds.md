@@ -1,6 +1,6 @@
 ---
 name: "fts5-sync-triggers-and-table-rebuilds"
-description: "Rebuilding the episode/podcast tables silently breaks the FTS5 search index; the rebuild must recreate the *_fts virtual tables."
+description: "Rebuilding the episode/podcast tables silently drops their triggers, breaking search and the Siri catalog revision; the rebuild must recreate the *_fts virtual tables and those triggers."
 type: "reference"
 ---
 
@@ -30,6 +30,13 @@ try db.create(virtualTable: "episode_fts", using: FTS5()) { t in
 Same as how the rebuild migrations already re-create the dropped indexes — the FTS tables are one more thing in that list. `Migration_v49` does this for `podcast_fts` after dropping and rebuilding `podcast` (`PodHaven/Database/Migrations/Migration_v49.swift`).
 
 **Also re-create the v68 update triggers.** v68 replaced the UPDATE sync trigger on each table with a column-restricted one, `__episode_fts_au` / `__podcast_fts_au`, which fire `AFTER UPDATE OF title, description` (`PodHaven/Database/Migrations/Migration_v68.swift`). The restriction keeps the timestamp-only updates from the `episode_content_updated` / `podcast_content_updated` triggers (same file) out of FTS sync. A rebuild drops those source-table triggers along with the table. `synchronize` installs GRDB's default update trigger for the same path, which v68 replaced. After `synchronize`, re-run v68's `DROP TRIGGER IF EXISTS` + `CREATE TRIGGER` pairs for the FTS update triggers, and recreate the two content triggers.
+
+**Also re-create the later triggers**, which a rebuild drops just as silently:
+
+- v77's `episode_transcript_fts_*` triggers, which keep transcript search in step with `episode.transcript`. That FTS5 table isn't synchronized to `episode`, so only its triggers need restoring.
+- The Siri catalog revision triggers on both tables (`*_siri_catalog_*`), from v84 with the `episode` ones as v85 left them.
+
+Before writing a rebuild, list every trigger on the table from a migrated database's `sqlite_master`; later migrations may have added more.
 
 ## Related
 
