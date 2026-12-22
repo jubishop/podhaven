@@ -54,7 +54,7 @@ without cancelling an accepted shared-player load.
 
 For the final tree, retain a signed Debug Simulator build and a Release iOS
 archive exported locally with the App Store Connect method and
-`destination = export`. Do not use `bin/deploy.sh` for this validation because
+`destination = export`. Do not use `bin/testflight` for this validation because
 that command uploads. Inspect the exported app's code signature and embedded
 provisioning profile, including the widget/share extensions. Verify CarPlay
 Audio, app groups, associated domains, background audio, and the scene manifest.
@@ -74,17 +74,14 @@ bin/with-my-mac-lock env -u SDKROOT xcodebuild test -hideShellScriptEnvironment 
   -destination 'platform=macOS,name=My Mac' -skipMacroValidation \
   -only-testing:PodHavenTests/CarPlayIntegrationTests \
   -resultBundlePath .cache/carplay-validation/integration.xcresult \
-  LM_FORCE_LINK_GENERATION=YES \
   > .cache/carplay-validation/integration.log 2>&1
 bin/check-swift-results .cache/carplay-validation/integration.xcresult \
   --build-log .cache/carplay-validation/integration.log
 ```
 
 Use a new result-bundle path for each attempt. After committing the complete
-change, run fresh `bin/test-all --ensure --revision <full-sha>` from a clean
-checkout. Verify its revision, before/after checkout fingerprint, zero skipped
-tests, raw warnings, result-bundle diagnostics, and `run.json` outcome. Retain
-the `.cache/test-all/` evidence with the operation. Follow the
+change, run `bin/check --full` from a clean checkout and retain the evidence
+folders its output names with the operation. Follow the
 [Swift validation workflow](development-workflow.md#current-revision-swift-validation).
 
 Native/device limitations above remain informational. They neither establish

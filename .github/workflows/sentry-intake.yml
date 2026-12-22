@@ -1,57 +1,39 @@
-name: Sentry Intake
+name: Sentry intake
+
+# Managed by Project Starter's ios-app bundle. Tracks each unresolved Sentry
+# feedback item and error issue of the projects that .project-starter.json
+# lists in a GitHub issue, with a comment that has agents analyze it first.
+# Issues hold only Sentry IDs and links, and a feedback item's date and build;
+# see .agents/scripts/sentry-cli/README.md.
 
 on:
   schedule:
-    # 14:00 UTC is 7am PDT / 6am PST. GitHub cron is UTC-only.
+    # 14:00 UTC is 07:00 PDT or 06:00 PST; GitHub cron uses UTC only.
     - cron: "0 14 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
 
 concurrency:
   group: sentry-intake
   cancel-in-progress: false
 
 jobs:
-  check:
-    name: Check unresolved feedback and issues
+  intake:
+    name: Track unresolved feedback and errors
+    # Its secret lives in this environment, which accepts only the default branch.
+    environment: sentry
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write
-
     steps:
       - uses: actions/checkout@v7
-
-      # setup-node's lts/* can lag nodejs.org when a new major turns LTS; see
-      # docs/foundation/engineering-policy.md#runtime-and-toolchain-versions.
-      - name: Find the newest Node LTS on nodejs.org
-        id: node
-        shell: bash
-        run: |
-          index="$RUNNER_TEMP/node-index.json"
-          curl -fsSL --retry 6 --retry-all-errors --retry-max-time 60 --max-time 20 \
-            -o "$index" https://nodejs.org/dist/index.json
-          version=$(jq -er '[.[] | select(.lts) | .version | ltrimstr("v")] |
-            max_by(split(".") | map(tonumber))' "$index")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ steps.node.outputs.version }}
-
-      - name: Install Sentry CLI
-        run: npm install --global sentry@latest
-
-      - name: Create issues for new feedback
+          persist-credentials: false
+      - name: File, label, and comment on tracking issues
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-        run: bin/check-sentry-feedback
-
-      - name: Create issues for new or recurring errors
-        if: ${{ !cancelled() }}
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-        run: bin/check-sentry-issues
+        run: bin/sentry-intake

@@ -33,6 +33,9 @@ take precedence over this block and the foundation pages wherever they differ.
 ## Xcode Project
 - All five target folders (`PodHaven`, `PodHavenShare`, `PodHavenWidget`, `PodHavenIntents`, `PodHavenTests`) are synchronized folder groups (`PBXFileSystemSynchronizedRootGroup`): files added on disk join the target automatically; never edit `project.pbxproj` to register files. `PodHavenMacros` is a local SPM package.
 
+## Shared iOS Tooling
+- Project Starter's [ios-app bundle](docs/ios-app/README.md) provides the Swift checks, release commands, Sentry intake and triage, and Sentry start-up; improve them in Project Starter, not here. PodHaven's own [Swift phases](docs/development-workflow.md#podhavens-own-swift-phases) and [Sentry facts](docs/sentry-triage.md) stay here.
+
 ## Release Versions
 - App Store versions have zero or one dot (`2`, `2.1`); TestFlight versions have exactly two (`2.1.1`). Preserve this deliberate convention so the version identifies the intended release channel at a glance. See [Versioning and releases](docs/releases.md).
 - Nonfunctional changes need no version bump or upload; see the [release policy](docs/releases.md#nonfunctional-changes).
@@ -40,9 +43,9 @@ take precedence over this block and the foundation pages wherever they differ.
 ## Repo Guardrails
 - Public repo: no secrets, API keys, tokens, or credentials.
 - No commits or pushes unless explicitly asked; preserve user edits and never reset/revert unknown changes.
-- Build/test must end with zero compiler, linker, or framework runtime warnings, including deprecation, unused-result, and Sendable diagnostics. The only approved exceptions are the deprecation warnings for Sentry's `beforeSendWithHint` setter in `PodHaven/AppLauncher.swift`, until the SDK offers a replacement, and for `SentrySDK.pauseAppHangTracking()` and `resumeAppHangTracking()` in `PodHaven/Logging/AppHangReportingGate.swift`, until Sentry v10 removes legacy App Hang tracking; see [recovered-hang diagnostics](docs/sentry-recovered-hang-diagnostics.md). Intentional application warning/error logs from error-path tests are allowed; keep diagnostic reporting and App Intents extraction enabled.
+- Build/test must end with zero compiler, linker, or framework runtime warnings, including deprecation, unused-result, and Sendable diagnostics. Fix a warning rather than silence it. Only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). Intentional application warning/error logs from error-path tests are allowed; keep diagnostic reporting and App Intents extraction enabled.
 - Never install or run an Xcode-direct/debug build on @jubishop's physical iPhone. See the [device restriction](memory/device-debug-builds-break-background-scheduling.md) for context.
-- Format every Swift file you touch with `xcrun swift-format format --in-place --configuration .swift-format <files>` and check with `bin/lint-swift-format`. The Lint Swift build phase fails before `SwiftCompile`, so a lint-only failure says nothing about whether the code compiles; rebuild after fixing it.
+- Format the Swift files you touch with `bin/format-swift`; `bin/format-swift --check` only checks. The Lint Swift build phase fails before `SwiftCompile`, so a lint-only failure says nothing about whether the code compiles; rebuild after fixing it.
 
 ## Compatibility
 - Use modern APIs and avoid unnecessary compatibility layers. Change deployment targets or dependency versions when the requested work requires it, or when an upgrade is explicitly requested.
@@ -77,7 +80,7 @@ take precedence over this block and the foundation pages wherever they differ.
 
 ## Testing
 - Choose checks with the [validation table](docs/development-workflow.md#checks-and-project-extensions), and read the [current-revision workflow](docs/development-workflow.md#current-revision-swift-validation) before Swift validation.
-- Before pushing, merging, or releasing functionally material changes, run `bin/test-all --ensure --revision <sha>` on the final clean revision; it must pass with zero skipped tests and the warning requirements above. Comments and formatting-only changes use relevant focused checks.
+- Before pushing, merging, or releasing functionally material changes, run `bin/check --full` on the final clean revision; it must pass with zero skipped tests and the warning requirements above. Comments and formatting-only changes use relevant focused checks.
 - Never substitute a historical revision or copy selected current files onto old source for acceptance. Label historical reproductions as diagnostic experiments.
 - Swift Testing: follow existing fixtures (`@Suite("...", .container)`, `#expect`, `AppDB.inMemory()`, `Create`, `PodHavenTests/Fakes`). `.container` isolates Factory state per test so suites run fully concurrently; never use `.serialized`.
 - Use `FactoryKit` with `scope(.cached)` and then override with `context(.test)` in `PodHavenTests/Extensions/Container.swift` for test injection.

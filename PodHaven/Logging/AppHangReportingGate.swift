@@ -16,14 +16,14 @@ struct SentryAppHangTracking: AppHangTracking {
 
   @diagnose(
     DeprecatedDeclaration,
-    as: warning,
+    as: ignored,
     reason: "Sentry keeps legacy App Hang tracking until its next major SDK version"
   )
   func pause() { SentrySDK.pauseAppHangTracking() }
 
   @diagnose(
     DeprecatedDeclaration,
-    as: warning,
+    as: ignored,
     reason: "Sentry keeps legacy App Hang tracking until its next major SDK version"
   )
   func resume() { SentrySDK.resumeAppHangTracking() }

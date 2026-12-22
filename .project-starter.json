@@ -3,11 +3,43 @@
   "source": "https://github.com/jubishop/project-starter",
   "ref": "v4.27.0",
   "managed": {
+    ".agents/scripts/sentry-cli/README.md": "50c762dd11e1a5b46da31b78b5a5d78ea3339b58c34c076a0c69de8c3bbe67b8",
+    ".agents/scripts/sentry-cli/close_sentry_issue.py": "2d85d9090a9c215c2dc458a011b25d536658d4cc6bd36330d93f7dbc066d080b",
+    ".agents/scripts/sentry-cli/download_event_attachments.py": "0dab41b075e65b7031e26dc0c311259649756a66a68718d59405c62e44ae1f20",
+    ".agents/scripts/sentry-cli/fetch_feedback_bundle.py": "2134622d9d8b2199c6f0082b23c183a2ca0a65786bd5ea771f8fa03bab997c99",
+    ".agents/scripts/sentry-cli/fetch_issue_bundle.py": "bbb6010ef13a368cdc6b933bb42ff68dca094d674dcb44fc658303349c64d133",
+    ".agents/scripts/sentry-cli/find_tracking_issues.py": "a767ef665faa780b66c76e1e02636360b6f533479f0f07231b62ea91ea374c01",
+    ".agents/scripts/sentry-cli/search_related_errors.py": "1c4c1ea5125aea6b0ffd9ef9c1eefa0e228002d23a379c1c57f6c6246700490f",
+    ".agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py": "f23f45be4a3ab745e3f41d911798cd1cd017676d37817978461016e68fd8d75a",
+    ".agents/skills/analyze-sentry-feedback/SKILL.md": "86d75233accdf97b2e119636300a6c1adb5199c5517620f3fe47995f52f80e45",
+    ".agents/skills/analyze-sentry-issue/SKILL.md": "0ff24e0518a12273feb50ebd79f464c2890f4bac32fd265f7ab38c27133db69c",
+    ".github/workflows/sentry-intake.yml": "8b224ee57a6f4577b1e07d621e792b1d063d008c9f820f3a8e0a85d6d0a46ba1",
+    ".swift-format": "87af6929a7a63f9415600b8fe2c9bde4e74eaf52d3ef1bb74abd9aad804d48dc",
     "LICENSE.project-starter": "93d5102cea84447b5ce6254e9f4a917d232cc101af0fc8c4bd31171d0740e71b",
+    "Packages/AppTelemetry/Package.swift": "b3cb4656fb565048aa86debb10fe820d9c58f5d6a5dd096b5fe7c86a764dc097",
+    "Packages/AppTelemetry/README.md": "c8ee029a6c820291f8c119f92e257203b8280d636ced6540311206268c61891d",
+    "Packages/AppTelemetry/Sources/AppTelemetry/Telemetry.swift": "f4f4e8fa9fe8aa152ff77c4a6987a12cff110194931c0e695ea67b91780e3646",
+    "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryConfiguration.swift": "7bf0a11fd8ce80ba6b5771af56bc68b1f5f674a7d163d0092ad51b2c9498293c",
+    "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryPrivacy.swift": "c13a130487cd505de7715e27e9a9df345f8f04cee0cae92b9062e085c2a7c3be",
+    "bin/_app_store_connect.py": "322cc3a3e544651f00e1a202c44677ede36c10ec87a908da4d68095d5cad5cdf",
     "bin/_checks.py": "260f7ba61f1fa41196cb0193cada51a147f497c8aa2c52eb284bf9ccd360be4b",
+    "bin/_ios_app.py": "066c76f66b8993af44f3ade24bbf7ed0d9c6f1da6742f89f273b80bf51ff1301",
+    "bin/_ios_build_slot.py": "0f718ee966759240378c172a22fdcf3354a128a4d7e8c02c1a83a0b7c1241fad",
+    "bin/_ios_lane.py": "498bb12df496dc2eda3694954bc3368d729fb13486452d4182283f9255ebe7b3",
+    "bin/_ios_lane_host.py": "20347e937aac2f655e18b52da6743461764634536e4ec5ed0f149c3762bc15cb",
+    "bin/_ios_release.py": "a058fbc2c7c52cb7e0d03253a0b2328051c3deee2338e33c4c301cc70f186c94",
+    "bin/_ios_slots.py": "7b1444527df7f178f53986cdb0a8fa874396a93c4eb69e8fff7316fbff2a74a6",
+    "bin/_ios_step.py": "b14e8eae8e4d8dcca61dde45b776e776b270011002474af0b82c5ec6e17f8993",
+    "bin/_ios_stops.py": "e5c17e94650a46e843cb84410da5668ced13440b4506efe76d3cf1932576710f",
+    "bin/_ios_testflight.py": "6868438c6a496d7c5d78b1a1d6383fe95b599d6d5159e9df38b6855b0a52466a",
     "bin/_knowledge.py": "2a03bf61e8d5a0fbd2ac815de38697bf753c19b7e6ce0371573939ebc6674f98",
+    "bin/_sentry.py": "9418420c581617f2d187532578d18ec018da57d54ed17617e867dad9ad5a10c4",
+    "bin/appstore": "c917beca596ef03340dc4c931761ed2a8393141966ed47b2ff998135789cf689",
     "bin/check": "1eb794b0695f4840553f89d5be40060c58a749e9b3a261ac6992b5617c3ab57f",
+    "bin/check-ios": "e92af49a5ee0eff556881fd0bc7bb35cac1662916fd1d501e76af9b0f4beafe7",
+    "bin/check-swift-results": "1f337cc0a1546cfb2029a01851639e5f151e75ff8bc72d8981b5ce2fe31125ec",
     "bin/doctor": "bafccb584f6e9fb9fe161d3021f9d3832dc1e51ccabb9bee5794b0222894b79f",
+    "bin/format-swift": "ff5c37604ca144514a832511957cbba22a22b08b41cc232173326585e7b3233b",
     "bin/hooks/post-checkout": "521c755dea87b8f54d29aa4cad151d636f3bea6803720a05af137f11f35fe795",
     "bin/hooks/post-commit": "9b317a5dcafec087edbaa5a3dc50b4d4e0901fbfa9a2d8afce4d7d45e4b424d5",
     "bin/hooks/post-merge": "777bc46c3fd6649cd7f8c271af069f1089b7ddc819f2b7381cb9fbac0ac102f8",
@@ -15,16 +47,88 @@
     "bin/hooks/pre-push": "80d8dbeacb59d339d12f9d00cd79087dc0c08057674347699f4fcd4dafcbe80b",
     "bin/knowledge": "15fb18f13967a2f9e87cda954a3f8f23636fb6104587a64797eea35cece95d93",
     "bin/knowledge-hook": "c91ebb3dd7f4096d0e08945dee8b3acda2b555756a8678af89b6ebd257215a95",
+    "bin/pre-push-ios": "f0fe7c30f6b432e5d72cbd9b7a6d2c5e604171287c28b4d7f121b4855af65212",
     "bin/prep-worktree": "b95e77ebc0ef3bae7d868f5e5bcdb35a05e94aa2695dfc5fd44117edc72f9294",
     "bin/qmd-index": "8e7de8dcc353a768878f52c9fa5b4b9bbfab6db00a0d229f55b7af3a6f008fc5",
+    "bin/sentry-intake": "7e032f2dd76ddd55733a5f8cec39ffb090d6034c4f935b04a2f0777f855ca89d",
     "bin/setup": "22a1ba1d1cf981957dad1fce20da692d276b864e5e1bf0aa9d70fcc336c6332b",
+    "bin/shipit": "d7e695aedf2e92468a3a169abaa7208fcd3903fe516df24996fec01f52db3b2c",
+    "bin/snfeedback": "ac164be56aebf43ee8e4ded3335feba61e33aef2d01390ae157ea6b6a16c112e",
+    "bin/snissue": "bc385ae03bdfb7fe724159c39b5e7fd0c3fdfd9f768769b3c69540c2fd076520",
+    "bin/testflight": "0cb432e1c3e220eae5e6c835cdf0517f173e8479052b78bd6953e5ecc82c0aaa",
+    "bin/version": "b9ba638b4d0314d51ea90fce6a50264879c5b1824d0b463143b65c5cf83ce39f",
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
     "docs/foundation/engineering-policy.md": "26a78746357b908b20f273b1b5d2faeaa8c196c7e4efa55e74c770956b964a85",
-    "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3"
+    "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
+    "docs/ios-app/README.md": "0af0dc462f70082249499f76f1bdb0a448a816619a193a092320ef4bfd494812"
   },
   "blocks": {
     "AGENTS.md": "3251f8ec9a9e97af8e26ea983163a49d35e748f2b95290b360887ee21bd90adb",
-    ".gitignore": "25eeca4e619f1c731bc245b73427fcd0d85b5264265beb758010f6eda123242d"
+    ".gitignore": "bac597e540eb98c6190b1853171e0ba3f4307832950858734087adde1dd99c19"
   },
-  "overrides": {}
+  "overrides": {},
+  "bundles": {
+    "ios-app": {
+      "project": "PodHaven.xcodeproj",
+      "scheme": "PodHaven",
+      "testPlan": "PodHaven",
+      "destinations": [
+        "My Mac"
+      ],
+      "packageTests": [
+        "PodHavenMacros"
+      ],
+      "lintRoots": [
+        "PodHaven",
+        "PodHavenIntents",
+        "PodHavenMacros/Sources",
+        "PodHavenShare",
+        "PodHavenWidget"
+      ],
+      "checkedPaths": [
+        "PodHaven",
+        "PodHaven.xcodeproj",
+        "PodHaven.xctestplan",
+        "PodHavenTiming.xctestplan",
+        "PodHavenIntents",
+        "PodHavenMacros",
+        "PodHavenShare",
+        "PodHavenTests",
+        "PodHavenWidget",
+        ":(exclude,glob)**/*.md"
+      ],
+      "testHostConfig": "podhaven.testHost",
+      "testLane": "podhaven",
+      "bundleId": "com.artisanalsoftware.PodHaven",
+      "appBinary": "PodHaven",
+      "versionFile": "PodHaven.xcodeproj/project.pbxproj",
+      "releaseGate": [
+        "bin/check",
+        "--full"
+      ],
+      "tagPrefix": "v",
+      "testflightGroup": "Everyone",
+      "buildSecrets": "",
+      "versionTrailers": {},
+      "sentryOrg": "artisanal-software",
+      "sentryProjects": [
+        "podhaven"
+      ],
+      "sentryLabels": {},
+      "sentryIntakePriority": "p2"
+    }
+  },
+  "production": [
+    "Packages/AppTelemetry/Package.swift",
+    "Packages/AppTelemetry/Sources/AppTelemetry/Telemetry.swift",
+    "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryConfiguration.swift",
+    "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryPrivacy.swift"
+  ],
+  "checked": [
+    ".swift-format",
+    "bin/_ios_app.py",
+    "bin/check-ios",
+    "bin/check-swift-results",
+    "bin/format-swift"
+  ]
 }

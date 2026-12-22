@@ -1,29 +1,42 @@
 #!/usr/bin/env python3
-"""Run podhaven's repository lint checks and tooling tests; bin/check --full calls this after foundation checks.
+"""Run PodHaven's application checks; bin/check --full calls this after the foundation checks.
 
 ShellCheck lints the shell scripts the foundation checks skip, following their sources; actionlint lints the GitHub
-workflows; and fish and Ruby check their scripts' syntax. The suites in bin/tests then run together, and unittest
-runs each skill and helper suite under .agents on its own, so a suite without a main block still runs its tests.
-Every check and suite runs even after one fails, all while holding a validation slot, or the one held by the
-bin/test-all or other run this runs inside. Last, it fails on each Swift file of SWIFT_LINE_LIMIT lines or more,
-counted as wc -l does, since AGENTS.md keeps every Swift file under that limit. Swift application validation stays
-separate; see docs/development-workflow.md."""
+workflows; and fish checks its scripts' syntax. The suites in bin/tests then run together, and each skill and helper
+suite under .agents runs on its own, so a suite without a main block still runs its tests. A suite fails when it runs
+no test or, on a Mac, skips one. Those run while holding a validation slot, or the one held by the run this runs
+inside. Next, it fails on each Swift file of SWIFT_LINE_LIMIT lines or more, counted as wc -l does, since AGENTS.md
+keeps every Swift file under that limit.
+
+Last, on a Mac with Xcode, _swift_phases.py runs bin/check-ios --reuse and PodHaven's own Swift phases. Every check
+runs even after one fails; see docs/development-workflow.md."""
 from contextlib import ExitStack
 import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from _validation_slot import validation_slot
+import _ios_app as app
+import _ios_build_slot as build_slot
+from _ios_slots import validation_slot
+import _swift_phases
 
 ROOT = Path(__file__).resolve().parents[1]
 # The interpreter a shebang names, directly or through env, with or without flags.
 SHEBANG = re.compile(rb"#![ \t]*(?:\S*/)?(?:env[ \t]+(?:-\S*[ \t]+)*)?([\w.+-]+)")
 SHELLS = {"sh", "bash", "dash", "ksh"}
 SWIFT_LINE_LIMIT = 1000
+# Runs unittest with the arguments it gets, since unittest's own command passes a suite that skips tests.
+RUN_SUITE = """import sys, unittest
+result = unittest.main(module=None, exit=False).result
+skipped = len(result.skipped) if sys.platform == "darwin" else 0
+if skipped:
+    print(f"The suite skipped {skipped} test(s), and every test must run on a Mac.", file=sys.stderr)
+sys.exit(not result.wasSuccessful() or not result.testsRun or skipped > 0)"""
 
 
 def listed(*paths):
@@ -39,6 +52,10 @@ def interpreter(path):
     return match[1].decode() if match else None
 
 
+def suite(folder, pattern):
+    return [sys.executable, "-B", "-c", RUN_SUITE, "discover", "-s", folder, "-p", pattern, "-v"]
+
+
 files = [(path, interpreter(path)) for path in listed()]
 # The foundation checks lint .envrc and each bin/ script whose shebang names a shell.
 shell = [path for path, name in files
@@ -52,14 +69,9 @@ if workflows:
     checks.append(("actionlint", ["actionlint", *workflows]))
 checks += [("fish syntax " + str(path), ["fish", "--no-config", "--no-execute", path])
            for path, name in files if path.suffix == ".fish" or name == "fish"]
-checks += [("Ruby syntax " + str(path), ["ruby", "-c", path])
-           for path, name in files if path.suffix == ".rb" or path.name == "Fastfile" or name == "ruby"]
 
-suites = [("bin/tests", [sys.executable, "-B", "-m", "unittest", "discover", "-s", "bin/tests", "-p", "test_*.py", "-v"])]
-for path in listed(".agents"):
-    if path.match("test_*.py"):
-        suites.append((str(path), [sys.executable, "-B", "-m", "unittest", "discover", "-s", str(path.parent),
-                                   "-p", path.name, "-v"]))
+suites = [("bin/tests", suite("bin/tests", "test_*.py"))]
+suites += [(str(path), suite(str(path.parent), path.name)) for path in listed(".agents") if path.match("test_*.py")]
 failed = []
 with ExitStack() as held:
     try:
@@ -81,6 +93,18 @@ for path, _ in files:
 if long_swift:
     print(f"Swift files must stay under {SWIFT_LINE_LIMIT} lines:", *long_swift, sep="\n", file=sys.stderr)
     failed.append("Swift file length")
+if shutil.which("xcodebuild", path=app.environment().get("PATH")):
+    # Stopped with SIGTERM, the checks still stop their steps.
+    signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(128 + number))
+    print("Running Swift checks", flush=True)
+    try:
+        _swift_phases.check()
+    except (_swift_phases.CheckFailure, build_slot.NoBuildSlot, OSError, ValueError, KeyError,
+            subprocess.SubprocessError) as error:
+        print(error, file=sys.stderr)
+        failed.append("Swift checks")
+else:
+    print("Skipped the Swift checks, which need a Mac with Xcode.", flush=True)
 if failed:
-    print("Tooling checks failed: " + ", ".join(failed), file=sys.stderr)
+    print("Application checks failed: " + ", ".join(failed), file=sys.stderr)
 sys.exit(1 if failed else 0)

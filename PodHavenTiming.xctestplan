@@ -1,0 +1,45 @@
+{
+  "configurations" : [
+    {
+      "id" : "6B0E2C7A-93D4-4C1B-8E57-1264A0F3D2B9",
+      "name" : "Test Scheme Action",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "defaultTestExecutionTimeAllowance" : 600,
+    "environmentVariableEntries" : [
+
+    ],
+    "maximumTestExecutionTimeAllowance" : 600,
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:PodHaven.xcodeproj",
+      "identifier" : "8BD7F91F2CF2A49000CEDAA7",
+      "name" : "PodHaven"
+    },
+    "testTimeoutsEnabled" : true
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : true,
+      "selectedTests" : {
+        "suites" : [
+          {
+            "name" : "OPMLLargeImportTests"
+          },
+          {
+            "name" : "SiriLargeCatalogTests"
+          }
+        ]
+      },
+      "target" : {
+        "containerPath" : "container:PodHaven.xcodeproj",
+        "identifier" : "8BD7F92F2CF2A49100CEDAA7",
+        "name" : "PodHavenTests"
+      }
+    }
+  ],
+  "version" : 2
+}

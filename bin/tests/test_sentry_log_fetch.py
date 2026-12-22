@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+import unittest.mock
 
 import hang_guard
 import service_guard
@@ -36,7 +38,7 @@ args = sys.argv[1:]
 with open(os.environ["FETCH_TEST_CALLS"], "a") as stream:
     stream.write(json.dumps(args) + "\\n")
 if args == ["auth", "status"]:
-    sys.exit(0)
+    sys.exit(int(os.environ.get("FETCH_TEST_AUTH", 0)))
 fixture = json.loads(Path(os.environ["FETCH_TEST_FIXTURE"]).read_text())
 assert args[0] == "explore" or args[:2] == ["log", "list"], args
 query = args[args.index("--query") + 1].split()
@@ -317,6 +319,34 @@ print(json.dumps(payload))
         coverage = self.read("coverage.json")
         self.assertEqual(coverage["summary"], "complete")
         self.assertEqual(coverage["detail"], "unavailable")
+
+    def test_missing_authentication_stops_before_any_request(self):
+        with unittest.mock.patch.dict(os.environ, FETCH_TEST_AUTH="1"):
+            result = self.fetch()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("auth required", result.stderr)
+        self.assertEqual(self.requests(), [])
+        self.assertFalse(self.output.exists())
+
+    def test_missing_cli_stops_with_how_to_install_it(self):
+        environment = {key: value for key, value in os.environ.items() if key != "SENTRY_BIN"}
+        result = hang_guard.run(["bash", str(SCRIPT), "6h", "--out", str(self.output)], capture_output=True,
+                                text=True, check=False, env={**environment, "PATH": "/usr/bin:/bin"})
+        self.assertEqual(result.returncode, 127)
+        self.assertIn("sentry CLI is required", result.stderr)
+
+    def test_missing_output_folder_fails_before_any_request(self):
+        result = hang_guard.run(["bash", str(SCRIPT), "6h"], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("--out DIR", result.stderr)
+
+    def test_a_filter_window_is_a_total_duration(self):
+        spec = importlib.util.spec_from_file_location("filter_sentry_logs", SCRIPT.with_name("filter_sentry_logs.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        center = 1_000_000
+        rows = [{"timestamp_precise": str((center + offset) * 1_000_000)} for offset in (-600_000, 600_000, 600_001)]
+        self.assertEqual(module.filter_rows(rows, center, 1_200_000), rows[:2])
 
 
 if __name__ == "__main__":

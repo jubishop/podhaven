@@ -10,56 +10,26 @@ The event still needs the same bounded app and widget history as other errors.
 See [foreground termination diagnostics](sentry-termination-diagnostics.md)
 for record attribution, retention, file-status context, and payload limits.
 
-## Temporary hint callback
+## Attachments on every event
 
-Use `Options.beforeSendWithHint` to run the existing event filter and enrichment,
-then add each missing recent-tail attachment to the outgoing hint. Keep the
-initial-scope attachments for ordinary events. Since 9.29.2, the SDK sends no
-scope attachments with native crashes and other fatal events from a previous
-run, such as fatal App Hangs, so those events get the tails only from this
-callback. Deduplicate automatic attachments by their stable filename. Preserve
-feedback's full logs and photos. A missing file must not prevent the remaining
-envelope from being sent.
+The [ios-app bundle](ios-app/README.md)'s
+[AppTelemetry](../Packages/AppTelemetry/README.md) starts Sentry and adds the
+files that its `attachments` hook returns to every outgoing event, a fatal event
+from a previous run included, unless the event already holds a file of that
+name. PodHaven's hook in `PodHaven/AppLauncher.swift` returns the recent app and
+widget tails and the Siri diagnostics, and `SentryEventProcessor` filters and
+enriches each event through the `processEvent` hook. The initial scope holds the
+tails too, because Sentry sends feedback without that path. Keep the tails'
+bounds at 128 KiB for the app and 32 KiB for the widget. `AppLauncherTests`
+covers the hook and the scope, and AppTelemetry's tests in Project Starter cover
+the callback.
 
-Sentry introduced this callback in 9.28.0 as a transitional API and marked its
-setter deprecated immediately. Both 9.28.0 and 9.29.0 retain that declaration.
-The callback takes precedence over `beforeSend`, so installing both callbacks
-does not preserve the old filter automatically.
-
-On September 21, 2026, the user approved this specific deprecation exception
-for [#644](https://github.com/jubishop/podhaven/issues/644). Compiler diagnostics
-remain enabled. The validation gate accepts only the exact setter diagnostic
-at the production callback configuration; all other build and runtime warnings
-remain failures. This exception does not authorize private SDK APIs, runtime
-workarounds, or broad warning suppression.
-
-## Migration to beforeSend
-
-The SDK's deprecation message says its next major version, v10, passes the
-hint to `beforeSend` and removes this callback. Since November 30, 2026,
-sentry-cocoa's `main` holds only v10, and 9.x releases, which keep the
-deprecated setter, come from its `v9.x` branch. PodHaven tracks `v9.x` until a
-final 10.x release ships, as the
-[package policy](development-workflow.md#package-dependencies) describes, so
-this migration comes with the v10 migration.
-[#1249](https://github.com/jubishop/podhaven/issues/1249) checks monthly for
-that release, and its pull request does
-[#1006](https://github.com/jubishop/podhaven/issues/1006)'s work and closes it.
-Check the actual API then: adopt v10's public, non-deprecated way for the
-event callback to add attachments to SDK-captured events, most likely
-`beforeSend` receiving the hint, and remove `beforeSendWithHint`.
-
-Last checked December 9, 2026: neither the 9.37.0 release nor `main` at
-[`c9e2b294`](https://github.com/getsentry/sentry-cocoa/blob/c9e2b29439b644eae49ac16fe3d3048fd954fa8a/Sources/Swift/Options.swift#L137-L150)
-offers it. `beforeSend` still takes only the event, and the
-`beforeSendWithHint` setter is still deprecated.
-
-At migration, remove the function's `@diagnose` annotation, the matching validation
-exception, its tests, and the exception's mentions in `AGENTS.md` and the
-[development workflow](development-workflow.md). Retain
-coverage of the final outgoing envelope, filtering and enrichment, duplicate
-prevention, feedback photos/full logs, missing widget files, and the actual iOS
-recovered-hang path. Keep the app and widget tail bounds at 128 KiB and 32 KiB.
+AppTelemetry uses `beforeSendWithHint`, which sentry-cocoa 9 deprecates in favor
+of a hint on version 10's `beforeSend`. That call, its silenced warning, and its
+migration belong to Project Starter. PodHaven's own use of the callback, which
+the owner approved on September 21, 2026
+([#644](https://github.com/jubishop/podhaven/issues/644)), ended on December 21,
+2026 ([#1264](https://github.com/jubishop/podhaven/issues/1264)).
 
 ## App Hang tracking deprecation
 
@@ -68,25 +38,30 @@ Sentry 9.29 deprecates its legacy hang detector in favor of MetricKit, with
 removes the detector. The
 [phone-scene gate](carplay-lifecycle.md#sentry-app-hang-reporting) calls both.
 
-On November 24, 2026, the user approved a second deprecation exception for
-those two calls in `PodHaven/Logging/AppHangReportingGate.swift`, for
-[#1065](https://github.com/jubishop/podhaven/issues/1065), on the same terms as
-the hint callback's: `@diagnose` on each calling function only, and a
-validation gate that accepts only those exact diagnostics at those calls. It
-lasts until Sentry v10 removes legacy App Hang tracking. Moving to MetricKit hang
-reports alone was rejected because it needs its own diagnostics review and
-loses recovered-hang context, and staying on 9.28.0 was rejected because it
-keeps a transport race that delays envelopes.
+**Decision — December 21, 2026:** The owner chose, in
+[#1264](https://github.com/jubishop/podhaven/issues/1264), to silence that
+warning in the source, with
+`@diagnose(DeprecatedDeclaration, as: ignored, reason:)` on only the two
+functions in `PodHaven/Logging/AppHangReportingGate.swift` that make those calls,
+until Sentry v10. It replaces the November 24, 2026 terms of
+[#1065](https://github.com/jubishop/podhaven/issues/1065), which kept the
+warnings and had the validation gate accept those two alone: the bundle's
+checks accept no warning. A list of approved warnings in the bundle was
+rejected, as was dropping the pause while only CarPlay is in the foreground,
+which would bring back the false hang reports of
+[#738](https://github.com/jubishop/podhaven/issues/738). The decision doesn't
+cover private SDK APIs, runtime workarounds, or silencing any other warning.
 
-PodHaven already enables MetricKit. sentry-cocoa's v10-only `main` has already
-removed the detector, so replacing it comes with the v10 migration in
-[#1249](https://github.com/jubishop/podhaven/issues/1249), once a final 10.x
-release ships. That migration must explicitly review diagnostic timing,
-operation-history retention, and coverage, apart from the event callback's
-migration, though both land in one pull request. At that migration, remove
-both `@diagnose` annotations, their validation exceptions and tests, and the
-exception's mentions in `AGENTS.md` and the
-[development workflow](development-workflow.md).
+#1065 also rejected moving to MetricKit hang reports alone, because that needs
+its own diagnostics review and loses recovered-hang context. So PodHaven sets
+AppTelemetry's `hangReporting` to `.all`, which keeps the detector's recovered
+hangs beside MetricKit's.
+
+sentry-cocoa's v10-only `main` has already removed the detector.
+[#1249](https://github.com/jubishop/podhaven/issues/1249) replaces PodHaven's two
+calls once a final 10.x release ships and AppTelemetry adopts it. That migration
+must explicitly review diagnostic timing, operation-history retention, and
+coverage, and remove both `@diagnose` annotations.
 
 ## Operation history
 
@@ -236,7 +211,7 @@ A new run keeps only the newest run directories, up to `RETAINED_RUNS` in
 leaves the generated probe project alone, and the `build` directory, where a
 `--build-only` run's log and result bundle replace the previous one's. The
 probe's reused DerivedData lives outside the checkout, as
-[the probe phase](development-workflow.md#current-revision-swift-validation)
+[the probe phase](development-workflow.md#podhavens-own-swift-phases)
 describes. The other Sentry smoke helpers share this bound.
 The probe starts with hang reporting paused and resumes it through the
 [phone-scene gate](carplay-lifecycle.md#sentry-app-hang-reporting), so a passing
@@ -244,10 +219,10 @@ run also covers the phone-foreground path.
 The probe uses its own app container, omits the app's configured device identity, and
 tags the diagnostic run. It never installs onto a physical device.
 A probe that runs the app's Sentry options must also override `siriCatalogFile`,
-as the other probes do. `beforeSendWithHint` resolves
+as the other probes do. `AppLauncher.telemetryHooks` resolves
 `SiriResolutionDiagnostics`, which reads the catalog location when first created.
 Without the override, the default factory asserts when the app-group container is
-unavailable, and the probe fails on the first event (`PodHaven/AppLauncher.swift`,
+unavailable, and the probe fails before Sentry starts (`PodHaven/AppLauncher.swift`,
 `PodHaven/Siri/SiriCatalogPublisher.swift`).
 
 Controlled Simulator readback verified the completed foreground persistence
@@ -264,5 +239,4 @@ from nearby detail/navigation or background activity. This change makes that
 evidence available; it does not claim to fix an identified hang cause.
 
 References: [9.28 release](https://github.com/getsentry/sentry-cocoa/releases/tag/9.28.0),
-[9.29 callback declaration](https://github.com/getsentry/sentry-cocoa/blob/9.29.0/Sources/Swift/Options.swift#L168-L181),
 [9.29 detector deprecation](https://github.com/getsentry/sentry-cocoa/releases/tag/9.29.0).

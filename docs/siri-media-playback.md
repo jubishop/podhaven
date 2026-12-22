@@ -183,7 +183,7 @@ Automated matching, catalog, delegate, playback, callback, and template tests
 cover the app-owned behavior. The accepted delivery evidence consists of these
 tests and signed artifact checks for extension embedding, bundle identities,
 app groups, and Siri capability. The exact final revision must pass
-`bin/test-all`, including the existing CarPlay suites.
+`bin/check --full`, including the existing CarPlay suites.
 
 Real Siri-driven handoff across the extension and app processes is deferred
 and remains unverified. The Simulator media request did not launch the main
@@ -244,11 +244,10 @@ and deterministic ambiguity. Each synthetic resolution has a five-second
 completion budget; the callback regression proves that the main actor regains
 control while catalog work is pending without using sleep-based assertions.
 This synthetic budget is a regression gate, not a claim about every device or
-pathological metadata distribution. `bin/test-all` runs this suite in a separate,
-required phase after the other app tests. This keeps unrelated test scheduling
-out of the timing measurement while retaining the same budgets. The
-`SiriPerformance.xcresult` bundle and `siri-performance.log` are retained beside
-the other full-run evidence and receive the same diagnostic checks.
+pathological metadata distribution. `bin/check --full` runs this suite in a
+[phase of its own](development-workflow.md#podhavens-own-swift-phases), which
+keeps unrelated test scheduling out of the timing measurement while retaining
+the same budgets.
 
 An optimized local diagnostic benchmark used a 16,564,058-byte schema 1
 catalog. Before the change, read/decode took about 2/420 ms and broad matching

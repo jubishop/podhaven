@@ -29,7 +29,7 @@ repositories. Each time a process opened the cache to stream, CoreMedia:
 The cache grows only while something streams, and each new stream trims it
 back under the limit. Inspect it with
 `plutil -p <container>/Data/tmp/MediaCache/diskcacherepository.plist`.
-`bin/test-all` compares only the top-level entries of that `tmp`, so it does
-not report new files inside an existing `MediaCache`.
+`bin/check-application` compares only the top-level entries of that `tmp`, so it
+does not report new files inside an existing `MediaCache`.
 
 Evidence: [jubishop/podhaven#808](https://github.com/jubishop/podhaven/issues/808).

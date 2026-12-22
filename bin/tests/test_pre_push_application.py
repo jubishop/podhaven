@@ -1,5 +1,6 @@
 """Push through the managed pre-push hook into a disposable remote and check bin/pre-push-application."""
 
+import json
 import os
 from pathlib import Path
 import shlex
@@ -13,6 +14,7 @@ import unittest
 
 import hang_guard
 import service_guard
+from test_check_application import SCRIPTS
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +29,15 @@ if pathlib.Path("bin/hold").exists():
     with open(os.environ["CHECK_HOLD"]) as hold:
         hold.read()
 sys.exit(1 if pathlib.Path("bin/broken").exists() else 0)
+"""
+# Stands in for bin/pre-push-ios: it records its arguments and input, and refuses a push while its checkout holds
+# app-unchecked.
+PRE_PUSH_IOS = f"""#!{sys.executable}
+import json, os, pathlib, sys
+with open(os.environ["CHECK_CALLS"] + " of pre-push-ios", "a") as calls:
+    calls.write(json.dumps([sys.argv[1:], sys.stdin.read()]) + "\\n")
+if pathlib.Path("app-unchecked").exists():
+    sys.exit("no bin/check-ios pass covers the pushed files")
 """
 # A skill script's test suite, run by the real bin/check-application; it records each run.
 SKILL_TEST = """import os, unittest
@@ -63,7 +74,7 @@ class PrePushApplicationTests(unittest.TestCase):
         self.holding = None
         # Gates put their checkouts in the temporary folder, which the test then removes even after a failure.
         (self.base / "tmp").mkdir()
-        self.env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "PODHAVEN_"))}
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "IOS_APP_"))}
         self.env.update(HOME=str(self.base / "home"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                         GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.com",
                         GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.com",
@@ -75,8 +86,9 @@ class PrePushApplicationTests(unittest.TestCase):
         for name in ("hooks/pre-push", "knowledge-hook", "_knowledge.py", "check", "_checks.py",
                      "pre-push-application"):
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
-        (self.repo / "bin/check-application").write_text(APPLICATION)
-        (self.repo / "bin/check-application").chmod(0o755)
+        for name, source in (("check-application", APPLICATION), ("pre-push-ios", PRE_PUSH_IOS)):
+            (self.repo / "bin" / name).write_text(source)
+            (self.repo / "bin" / name).chmod(0o755)
         (self.repo / ".config").mkdir()
         shutil.copy2(ROOT / ".config/knowledge.json", self.repo / ".config/knowledge.json")
         for area in ("docs", "memory"):
@@ -223,8 +235,15 @@ class PrePushApplicationTests(unittest.TestCase):
         self.assertCountEqual(self.worktrees(), [self.repo, unlocked])
 
     def test_refuses_a_push_that_leaves_a_skill_script_failing_its_tests(self):
-        for name in ("check-application", "_validation_slot.py"):
+        for name in SCRIPTS:
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
+        # Without xcodebuild on PATH, bin/check-application skips the Swift checks.
+        tools = self.base / "tools"
+        tools.mkdir()
+        for tool in ("bash", "git", "node", "python3", "shellcheck"):
+            if found := shutil.which(tool):
+                (tools / tool).symlink_to(found)
+        self.env["PATH"] = f"{tools}:/bin"
         (self.repo / "bin/tests").mkdir()
         (self.repo / "bin/tests/test_probe.py").write_text(
             "import unittest\n\n\nclass ProbeTests(unittest.TestCase):\n"
@@ -246,10 +265,24 @@ class PrePushApplicationTests(unittest.TestCase):
         # Each gate ran the skill suite exactly once.
         self.assertEqual(len(self.check_calls()), 2)
 
+    def test_refuses_app_changes_without_a_check_ios_pass_before_any_tooling_check(self):
+        (self.repo / "app-unchecked").write_text("")
+        pushed = self.commit("Change the app without checking it")
+        result = self.push("main")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("no bin/check-ios pass covers the pushed files", result.stderr)
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote), "")
+        self.assertEqual(self.check_calls(), [])
+        call, = Path(str(self.calls) + " of pre-push-ios").read_text().splitlines()
+        self.assertEqual(json.loads(call), [["origin", str(self.remote)],
+                                            f"refs/heads/main {pushed} refs/heads/main {'0' * 40}\n"])
+
     def test_skips_pushes_that_change_only_application_code_or_pages(self):
         self.assertEqual(self.push("main").returncode, 0)
         (self.repo / "PodHaven").mkdir()
         (self.repo / "PodHaven/App.swift").write_text("struct App {}\n")
+        (self.repo / "Packages/AppTelemetry").mkdir(parents=True)
+        (self.repo / "Packages/AppTelemetry/Package.swift").write_text("// swift-tools-version: 6.4\n")
         (self.repo / "README.md").write_text("# Notes\n\nApplication notes.\n")
         self.commit("Change the application and a page")
         result = self.push("main")

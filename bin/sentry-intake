@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""Track every unresolved Sentry feedback item and error issue of the app's Sentry projects in a GitHub issue.
+
+It files one issue per unresolved feedback item and per unresolved error issue in the projects that
+.project-starter.json's bundles.ios-app lists, and an error that comes back after every issue that tracked it closed
+gets a recurrence issue. Each issue it files carries sentry-feedback or sentry-issue, the project's sentryLabels, and
+sentryIntakePriority, and an open one with no findings yet gets one comment that makes its analysis skill a
+fix-issue prerequisite. It reads every list before it acts, so a failed read acts on no partial list.
+
+An unresolved error whose events since the resolution that a regression reversed all carry the diagnostic-run tag,
+which marks a controlled probe, is no field failure: it gets that resolution back, and no issue.
+
+Sentry's AI spam detection archives feedback it judges spam on arrival, so the intake would never see it. A project
+that has it on fails the run, once everything found is tracked, until it is off as the README's setup describes.
+
+The repository may be public, so an issue holds only Sentry IDs and links, and a feedback item's date and app build.
+What people write, who they are, what they attach, and what errors say stay in Sentry. It reads SENTRY_AUTH_TOKEN,
+SENTRY_API_URL (default https://us.sentry.io/api/0), and GH_REPO, or else the GitHub repository origin names, and
+writes through gh. With no projects listed, it has nothing to do. See .agents/scripts/sentry-cli/README.md.
+"""
+
+import argparse
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from zoneinfo import ZoneInfo
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _sentry  # noqa: E402
+from _sentry import LABELS, NUMERIC_ID, PROBE_TAG, QUERIES, SKILLS, Failure, Tracking  # noqa: E402
+
+SENTRY_API = "https://us.sentry.io/api/0"
+SPAM_DETECTION = "sentry:feedback_ai_spam_detection"
+PACIFIC = ZoneInfo("America/Los_Angeles")
+COMMANDS = {"feedback": "bin/snfeedback", "issue": "bin/snissue"}
+COMMENT_MARKERS = {"feedback": "sfeedback", "issue": "snissue"}
+DETAILS = {"feedback": "Protected feedback details", "issue": "Event details"}
+
+# Sentry values are copied into an issue only when they match these patterns, which no sentence of a person's text
+# can.
+SHORT_ID = re.compile(r"[A-Z0-9-]+")
+RELEASE = re.compile(r"[A-Za-z0-9._@+-]{1,200}")
+DIST = re.compile(r"[A-Za-z0-9._-]{1,64}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+STATUS_CHANGE = re.compile(r"set_(?:resolved|unresolved|regression|ignored|escalating)")
+
+NEXT_PAGE = re.compile(r'<([^>]+)>;\s*rel="next";\s*results="true"')
+ISSUE_URL = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/issues/([0-9]+)")
+COMMENTS_QUERY = """query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      comments(first: 100, after: $endCursor) {
+        nodes { body author { __typename login } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}"""
+
+
+def unexpected(what):
+    return Failure(f"Sentry returned an unexpected {what}.")
+
+
+@dataclass(frozen=True)
+class Item:
+    kind: str
+    org: str
+    project: str
+    project_id: str
+    id: str
+    short_id: str
+    date: str = None  # A feedback item's Pacific date.
+
+    @property
+    def argument(self):
+        """The reference that the analysis skill and its triage command take."""
+        return f"{self.project}:{self.id}" if self.kind == "feedback" else self.id
+
+    @property
+    def link(self):
+        if self.kind == "feedback":
+            return (f"https://{self.org}.sentry.io/feedback/"
+                    f"?feedbackSlug={self.project}%3A{self.id}&project={self.project_id}")
+        return f"https://{self.org}.sentry.io/issues/{self.id}/"
+
+    @property
+    def link_text(self):
+        return self.argument if self.kind == "feedback" else self.short_id
+
+
+class Sentry:
+    """Sentry's REST API for one organization, over HTTP with a token."""
+
+    def __init__(self, api, token, org):
+        self.api, self.token, self.org = api.rstrip("/"), token, org
+
+    def request(self, url, method="GET", body=None):
+        """Return a response's JSON and the URL of its next page, if any."""
+        data = None if body is None else json.dumps(body).encode()
+        headers = {"Authorization": f"Bearer {self.token}"}
+        headers.update({} if data is None else {"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data, headers, method=method),
+                                        timeout=30) as response:
+                payload = json.load(response)
+                link = response.headers.get("Link") or ""
+        except urllib.error.HTTPError as error:
+            # The response body is not reported; it could echo feedback or an error.
+            raise Failure(f"Sentry returned HTTP {error.code} for {method} "
+                          f"{urllib.parse.urlsplit(url).path}.") from None
+        except (OSError, ValueError):
+            raise Failure(f"Sentry gave no readable response for {method} {urllib.parse.urlsplit(url).path}.") from None
+        following = NEXT_PAGE.search(link)
+        if following is None:
+            return payload, None
+        if urllib.parse.urlsplit(following[1]).netloc != urllib.parse.urlsplit(self.api).netloc:
+            raise unexpected("next page")
+        return payload, following[1]
+
+    def url(self, path, params):
+        return f"{self.api}/{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
+
+    def get(self, path, **params):
+        return self.request(self.url(path, params))[0]
+
+    def every(self, path, what, **params):
+        """Return every row of a list, reading each page or failing."""
+        url, rows = self.url(path, params), []
+        while url:
+            page, url = self.request(url)
+            if not isinstance(page, list) or any(not isinstance(row, dict) for row in page):
+                raise unexpected(what)
+            rows += page
+        return rows
+
+    def put(self, path, body):
+        return self.request(self.url(path, {}), "PUT", body)[0]
+
+    def project_ids(self, slugs):
+        """Return each project's numeric ID, which the issue search and feedback links take."""
+        found = {row.get("slug"): row.get("id") for row in self.every(f"organizations/{self.org}/projects/",
+                                                                     "project list")}
+        missing = [slug for slug in slugs if slug not in found]
+        if missing:
+            raise Failure(f"Sentry organization {self.org} has no project {', '.join(missing)}.")
+        if not all(isinstance(found[slug], str) and NUMERIC_ID.fullmatch(found[slug]) for slug in slugs):
+            raise unexpected("project list")
+        return {slug: found[slug] for slug in slugs}
+
+    def unresolved(self, kind, project, project_id):
+        """Return every unresolved item of one kind in one project."""
+        what = "feedback item" if kind == "feedback" else "error issue"
+        items = []
+        for raw in self.every(f"organizations/{self.org}/issues/", what + " list", project=project_id,
+                              query=QUERIES[kind], statsPeriod=_sentry.LOOKBACK, limit=100):
+            issue_id, short_id, seen = raw.get("id"), raw.get("shortId"), None
+            if kind == "feedback":
+                try:
+                    seen = datetime.fromisoformat(raw["firstSeen"])
+                except (TypeError, KeyError, ValueError):
+                    raise unexpected(what) from None
+            if (not isinstance(issue_id, str) or not NUMERIC_ID.fullmatch(issue_id) or not isinstance(short_id, str)
+                    or not SHORT_ID.fullmatch(short_id) or (seen is not None and seen.tzinfo is None)):
+                raise unexpected(what)
+            date = seen.astimezone(PACIFIC).date().isoformat() if seen else None
+            items.append(Item(kind, self.org, project, project_id, issue_id, short_id, date))
+        return items
+
+    def spam_detection(self, project):
+        """Say whether Sentry archives a project's feedback that it judges spam."""
+        details = self.get(f"projects/{self.org}/{project}/")
+        options = details.get("options") if isinstance(details, dict) else None
+        enabled = options.get(SPAM_DETECTION) if isinstance(options, dict) else None
+        if not isinstance(enabled, bool):
+            raise Failure(f"Sentry didn't say whether spam detection is on for {project}.")
+        return enabled
+
+    def build(self, issue_id):
+        """Describe the app build from a feedback event's release and dist tags."""
+        event = self.get(f"organizations/{self.org}/issues/{issue_id}/events/latest/")
+        tags = event.get("tags") if isinstance(event, dict) else None
+        values = {tag.get("key"): tag.get("value") for tag in tags
+                  if isinstance(tag, dict)} if isinstance(tags, list) else {}
+        release, dist = values.get("release"), values.get("dist")
+        if not isinstance(release, str) or not RELEASE.fullmatch(release):
+            return "unknown"
+        if isinstance(dist, str) and DIST.fullmatch(dist):
+            return f"`{release}` (dist `{dist}`)"
+        return f"`{release}`"
+
+    def probe_only_resolution(self, issue_id):
+        """Return the resolution a regression reversed when every event since it is a probe's, else None.
+
+        A probe's event joins any issue that shares its fingerprint, so it can regress a resolved issue that holds
+        real events.
+        """
+        activity = self.get(f"organizations/{self.org}/issues/{issue_id}/activities/")
+        rows = activity.get("activity") if isinstance(activity, dict) else None
+        if not isinstance(rows, list):
+            raise unexpected("activity list")
+        changes = [row for row in rows if isinstance(row, dict) and STATUS_CHANGE.match(str(row.get("type") or ""))]
+        if len(changes) < 2 or changes[0]["type"] != "set_regression" or not changes[1]["type"].startswith(
+                "set_resolved"):
+            return None
+        try:
+            resolved_at = datetime.fromisoformat(changes[1]["dateCreated"])
+        except (TypeError, KeyError, ValueError):
+            raise unexpected("activity list") from None
+        if resolved_at.tzinfo is None:
+            raise unexpected("activity list")
+        field_events = self.get(f"organizations/{self.org}/issues/{issue_id}/events/", query=f"!has:{PROBE_TAG}",
+                                start=resolved_at.astimezone(timezone.utc).isoformat(),
+                                end=datetime.now(timezone.utc).isoformat())
+        if not isinstance(field_events, list):
+            raise unexpected("event list")
+        return None if field_events else changes[1]
+
+
+def resolution_details(resolution, repository):
+    """Return the statusDetails that restore a resolution as Sentry's activity recorded it, and their description."""
+    kind, data = resolution["type"], resolution.get("data") or {}
+    if kind == "set_resolved_in_commit":
+        commit = (data.get("commit") or {}).get("id") if isinstance(data, dict) else None
+        if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+            raise Failure("its commit resolution names no commit")
+        return {"inCommit": {"commit": commit, "repository": repository}}, f"in commit {commit}"
+    if kind == "set_resolved_in_release":
+        version = (data.get("version") if isinstance(data, dict) else None) or ""
+        if not version:
+            return {"inNextRelease": True}, "in the next release"
+        if not isinstance(version, str) or not RELEASE.fullmatch(version):
+            raise Failure("its release resolution names no readable release")
+        return {"inRelease": version}, f"in release {version}"
+    if kind in ("set_resolved", "set_resolved_by_age"):
+        return {}, "plainly"
+    raise Failure(f"Sentry recorded a {kind} resolution, which it can't restore")
+
+
+def feedback_body(entry, app_build):
+    return (f"<!-- sentry-feedback:{entry.argument} -->\n"
+            f"- **Feedback:** [{entry.short_id}]({entry.link})\n"
+            f"- **Date:** {entry.date} (Pacific)\n"
+            f"- **Build:** {app_build}\n"
+            "\n"
+            "Read the feedback in Sentry, and describe it here only in paraphrase without names, since this "
+            "repository may be public.\n")
+
+
+def error_body(entry, earlier=()):
+    """Describe an error issue by its linked short ID alone, and name any earlier tracking issues."""
+    lines = [f"<!-- sentry-issue:{entry.id} -->"]
+    if earlier:
+        lines += ["An unresolved Sentry issue needs triage again after its tracking issues closed.", "",
+                  f"- **Sentry issue:** [{entry.short_id}]({entry.link})",
+                  f"- **Earlier tracking issues:** {', '.join(f'#{number}' for number in earlier)}"]
+    else:
+        lines += ["An unresolved Sentry issue needs triage.", "",
+                  f"- **Sentry issue:** [{entry.short_id}]({entry.link})"]
+    lines += ["", "Event details remain in Sentry, since this repository may be public."]
+    return "\n".join(lines) + "\n"
+
+
+def comment_marker(entry):
+    return f"<!-- {COMMENT_MARKERS[entry.kind]}:{entry.argument} -->"
+
+
+def instructions(entry):
+    """Return the comment that tells agents to analyze an item before implementing anything."""
+    return (f"{comment_marker(entry)}\n"
+            f"<!-- fix-issue-prerequisite: {SKILLS[entry.kind]} {entry.argument} -->\n"
+            "This issue is intake only and must be analyzed before implementation.\n"
+            "\n"
+            f"- Run `{COMMANDS[entry.kind]} {entry.argument}` from a checkout of this repository to analyze it "
+            "directly.\n"
+            "- If passed to `fix-issue`, it will run the same analysis prerequisite, refresh this issue, "
+            "and then continue from the findings.\n"
+            "\n"
+            f"{DETAILS[entry.kind]} remain in Sentry: [{entry.link_text}]({entry.link}).\n")
+
+
+def labels(issue):
+    try:
+        return {node["name"] for node in issue["labels"]["nodes"]}
+    except (TypeError, KeyError):
+        raise Failure("gh returned an unexpected issue list.") from None
+
+
+class Intake:
+    def __init__(self, config, sentry, repository, dry_run):
+        self.config, self.sentry, self.repository, self.dry_run = config, sentry, repository, dry_run
+        self.filed = {"feedback": 0, "error": 0, "recurrence": 0}
+        self.tracked = self.labeled = self.commented = self.probes = self.restored = self.unrestored = 0
+
+    def run(self, items):
+        tracking = Tracking(self.config, self.repository, _sentry.github_issues(self.repository) if items else [])
+        for entry in items:
+            matches, _ = tracking.matches(entry.kind, entry.id)
+            open_matches = [match for match in matches if match[0]["state"] == "OPEN"]
+            if entry.kind == "feedback" and matches:
+                # One report: its issue, open or closed, stays its record.
+                self.track(entry, tracking, *tracking.canonical(matches))
+            elif entry.kind == "feedback":
+                body = feedback_body(entry, self.sentry.build(entry.id))
+                self.file(entry, "feedback", f"Triage Sentry feedback {entry.short_id}", body)
+            elif open_matches:
+                self.track(entry, tracking, *tracking.canonical(open_matches))
+            elif self.probe_only(entry):
+                continue
+            elif matches:
+                # Never reopen a closed issue: its PR and closeout record what shipped.
+                earlier = sorted(issue["number"] for issue, _ in matches)
+                self.file(entry, "recurrence", f"Triage recurrence of Sentry issue {entry.short_id}",
+                          error_body(entry, earlier))
+            else:
+                self.file(entry, "error", f"Triage Sentry issue {entry.short_id}", error_body(entry))
+
+    def probe_only(self, entry):
+        """Skip an error that only probes regressed, restoring the resolution they reversed."""
+        resolution = self.sentry.probe_only_resolution(entry.id)
+        if resolution is None:
+            return False
+        self.probes += 1
+        print(f"Skipped probe-only regression: {entry.short_id} since its resolution at {resolution['dateCreated']}")
+        try:
+            details, described = resolution_details(resolution, self.repository)
+            if not self.dry_run:
+                path = f"organizations/{self.config.org}/issues/{entry.id}/"
+                self.sentry.put(path, {"status": "resolved", "statusDetails": details})
+                issue = self.sentry.get(path)
+                if not isinstance(issue, dict) or issue.get("status") != "resolved":
+                    raise Failure("Sentry did not record the resolution")
+        except Failure as error:
+            self.unrestored += 1
+            print(f"Error: could not restore {entry.short_id}'s resolution: {error}", file=sys.stderr)
+            return True
+        self.restored += 1
+        print(f"{'Would resolve' if self.dry_run else 'Resolved'} {entry.short_id} again {described}")
+        return True
+
+    def file(self, entry, counter, title, body):
+        self.filed[counter] += 1
+        names = (LABELS[entry.kind], *self.config.labels.get(entry.project, ()), self.config.priority)
+        if self.dry_run:
+            print(f"Would file: {title}, labeled {', '.join(names)}")
+            self.comment(None, entry)
+            return
+        url = _sentry.gh("issue", "create", "--repo", self.repository, "--title", title, "--body-file", "-",
+                         *[argument for name in names for argument in ("--label", name)], body=body).strip()
+        number = ISSUE_URL.fullmatch(url)
+        if number is None:
+            raise Failure("gh returned an unexpected issue URL.")
+        print(f"Filed {url} for {entry.short_id}")
+        self.comment(int(number[1]), entry)
+
+    def track(self, entry, tracking, issue, marked):
+        """Label an item's tracking issue, and leave instructions on it until it is analyzed."""
+        self.tracked += 1
+        number = issue["number"]
+        if LABELS[entry.kind] not in labels(issue):
+            self.labeled += 1
+            if self.dry_run:
+                print(f"Would add the {LABELS[entry.kind]} label to #{number}")
+            else:
+                _sentry.gh("issue", "edit", str(number), "--repo", self.repository, "--add-label", LABELS[entry.kind])
+                print(f"Added the {LABELS[entry.kind]} label to #{number}")
+        if (issue["state"] == "OPEN"
+                and tracking.analysis(entry.kind, entry.id, issue.get("body") or "", marked) == "not analyzed"
+                and not self.instructed(tracking, number, comment_marker(entry))):
+            self.comment(number, entry)
+        print(f"Already tracked: {entry.short_id} in #{number}")
+
+    def instructed(self, tracking, number, marker):
+        """Say whether the intake's bot or the owner already left an item's instructions on an issue."""
+        comments = _sentry.graphql_nodes(self.repository, COMMENTS_QUERY, ("issue", "comments"), number=number)
+        return any(marker in (comment.get("body") or "") and tracking.trusted(comment.get("author"))
+                   for comment in comments if isinstance(comment, dict))
+
+    def comment(self, number, entry):
+        self.commented += 1
+        if self.dry_run:
+            target = f"#{number}" if number else f"the new issue for {entry.short_id}"
+            print(f"Would add the instruction comment to {target}")
+            return
+        _sentry.gh("issue", "comment", str(number), "--repo", self.repository, "--body-file", "-",
+                   body=instructions(entry))
+        print(f"Added the instruction comment to #{number}")
+
+    def summary(self, feedback, errors):
+        filed, added, restored = (("Would file", "would add", "would restore") if self.dry_run
+                                  else ("Filed", "added", "restored"))
+        text = (f"Found {feedback} unresolved feedback item(s) and {errors} unresolved error issue(s); "
+                f"{self.tracked} already tracked.\n"
+                f"{filed} {self.filed['feedback']} feedback issue(s), {self.filed['error']} error issue(s), "
+                f"and {self.filed['recurrence']} recurrence issue(s); "
+                f"{added} {self.labeled} label(s) and {self.commented} instruction comment(s).\n")
+        if self.probes:
+            text += f"Skipped {self.probes} probe-only regression(s); {restored} {self.restored} resolution(s).\n"
+        if self.unrestored:
+            text += (f"{self.unrestored} probe-only regression(s) stay unresolved without the resolution they "
+                     "reversed.\n")
+        return text
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="bin/sentry-intake", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print what it would file, label, comment on, and resolve, and change nothing")
+    args = parser.parse_args()
+    config = _sentry.settings(intake=True, allow_empty=True)
+    if not config.projects:
+        print("bundles.ios-app in .project-starter.json lists no Sentry projects, so there is nothing to track.")
+        return 0
+    token = os.environ.get("SENTRY_AUTH_TOKEN")
+    if not token:
+        raise Failure("SENTRY_AUTH_TOKEN is required.")
+    repository = _sentry.repository()
+    sentry = Sentry(os.environ.get("SENTRY_API_URL") or SENTRY_API, token, config.org)
+
+    # Read every list before acting, so a failure acts on no partial list.
+    ids = sentry.project_ids(config.projects)
+    filtered = [project for project in config.projects if sentry.spam_detection(project)]
+    found = {kind: sorted((item for project in config.projects for item in sentry.unresolved(kind, project,
+                                                                                            ids[project])),
+                          key=lambda item: int(item.id)) for kind in ("feedback", "issue")}
+    intake = Intake(config, sentry, repository, args.dry_run)
+    intake.run(found["feedback"] + found["issue"])
+
+    summary = intake.summary(len(found["feedback"]), len(found["issue"]))
+    print(summary, end="")
+    if filtered:
+        problem = (f"Sentry's AI feedback spam detection is on for {', '.join(filtered)}, so feedback it judges spam "
+                   "goes untracked; turn it off as .agents/scripts/sentry-cli/README.md's setup describes.")
+        print(f"Error: {problem}", file=sys.stderr)
+        summary += f"\n{problem}\n"
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+            output.write(f"## Sentry intake\n\n{summary}")
+    return 1 if intake.unrestored or filtered else 0
+
+
+if __name__ == "__main__":
+    _sentry.run(main)

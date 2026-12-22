@@ -9,7 +9,7 @@ import Testing
 
 @testable import PodHaven
 
-// Timing suite: bin/test-all runs it in its own test host so other tests'
+// Timing suite: bin/check-application runs it in its own test host so other tests'
 // main-thread work cannot count against its budgets.
 @Suite("of large OPML imports", .container, .timeLimit(.minutes(5)))
 @MainActor struct OPMLLargeImportTests {

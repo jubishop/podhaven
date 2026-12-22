@@ -27,7 +27,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from _validation_slot import locked, validation_slot
+from _ios_slots import locked, validation_slot
 from _worktrees import package_folder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -192,8 +192,10 @@ def xcodebuild(log, *args):
     print(f"  log: {log}", flush=True)
     environment = {key: value for key, value in os.environ.items() if key != "SDKROOT"}
     with log.open("w") as stream:
+        # Keeps a build slot its caller holds open for xcodebuild, which would otherwise wait for another.
         return subprocess.run(["xcodebuild", *args[:1], "-hideShellScriptEnvironment", *map(str, args[1:])],
-                              cwd=ROOT, env=environment, stdout=stream, stderr=subprocess.STDOUT).returncode
+                              cwd=ROOT, env=environment, stdout=stream, stderr=subprocess.STDOUT,
+                              close_fds=False).returncode
 
 
 def error_lines(log, limit=20):
@@ -270,8 +272,7 @@ def check(driver, packages, runtime, device_type, run, work, evidence, options):
         # Default Simulator signing embeds the entitlements, such as the app group the app needs at launch.
         if xcodebuild(log, "build", "-project", ROOT / "PodHaven.xcodeproj", "-scheme", "PodHaven",
                       "-configuration", "Development", "-destination", destination, "-derivedDataPath", derived,
-                      "-clonedSourcePackagesDirPath", packages, "-skipMacroValidation",
-                      "LM_FORCE_LINK_GENERATION=YES"):
+                      "-clonedSourcePackagesDirPath", packages, "-skipMacroValidation"):
             return {"result": "app build failed", "log": str(log), "errors": error_lines(log)}
         print("Booting the Simulator", flush=True)
         simctl("boot", udid)

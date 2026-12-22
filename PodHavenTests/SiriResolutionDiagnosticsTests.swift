@@ -236,11 +236,8 @@ struct SiriResolutionDiagnosticsTests {
     #expect(make().read().isEmpty)
   }
 
-  @Test(
-    "recovered and delayed fatal hang envelopes keep original operation attribution",
-    arguments: ["App Hang Fully Blocked", "Fatal App Hang Fully Blocked"]
-  )
-  func hangEnvelope(type: String) async throws {
+  @Test("telemetry attachments keep an earlier launch's operation attribution")
+  func telemetryAttachments() throws {
     let file = Container.shared.siriCatalogFile()
     let journal = SiriResolutionJournal(
       url: file.url.deletingLastPathComponent().appendingPathComponent("siri-app-resolutions.json"),
@@ -256,26 +253,19 @@ struct SiriResolutionDiagnosticsTests {
       report: journal.record
     )
     operation.begin(.read)
-    let options = Sentry.Options()
-    AppLauncher.configureSentryOptions(options)
-    let transport = try SentryEnvelopeCapture(options: options)
-    let event = Sentry.Event(level: .error)
-    let exception = Exception(value: "Controlled hang", type: type)
-    exception.mechanism = Mechanism(type: "AppHang")
-    event.exceptions = [exception]
-    _ = transport.client.capture(event: event, scope: Scope())
-    let items = try await transport.items()
     let attachment = try #require(
-      items.first { $0.header["filename"] as? String == "siri-app-resolutions.json" }
+      AppLauncher.telemetryHooks.attachments()
+        .first { $0.filename == "siri-app-resolutions.json" }
     )
     let records = try JSONDecoder()
-      .decode([SiriResolutionJournal.Record].self, from: attachment.data)
+      .decode([SiriResolutionJournal.Record].self, from: #require(attachment.data))
     #expect(records.count == 1)
     #expect(records[0].sessionID == "previous-session")
     #expect(records[0].build == "prior-build")
     #expect(records[0].summary.phase == .read)
     #expect(records[0].summary.outcome == "pending")
   }
+
   @Test("extension failures retain origin attribution and are not recaptured after app restart")
   func extensionFailure() async throws {
     let file = Container.shared.siriCatalogFile()

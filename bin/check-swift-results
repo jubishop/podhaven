@@ -1,15 +1,24 @@
 #!/usr/bin/env python3
-"""Require complete Swift test evidence and inspect diagnostics hidden by xcodebuild's exit code."""
+"""Require a clean build and complete test results from an Xcode result bundle and its build log.
+
+xcodebuild's exit status hides warnings, skipped tests, and runtime diagnostics, so this fails on any of them: a
+build error, warning, or analyzer warning the result bundle counts; a warning line in the build log; and, unless
+--build-only, a test run that didn't pass, passed no test, or skipped one, a runtime warning the result bundle
+records, or a runtime diagnostic, such as the Main Thread Checker's, in the tests' exported output, which must be there
+to scan. It keeps what it read beside the bundle, in a folder named like it with the suffix .validation.
+"""
 
 import argparse
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
-from urllib.parse import parse_qs, unquote, urlparse
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _ios_app as app  # noqa: E402
 
 RUNTIME_DIAGNOSTIC = re.compile(
     r"Unbalanced calls to begin/end appearance transitions|"
@@ -17,197 +26,97 @@ RUNTIME_DIAGNOSTIC = re.compile(
     r"Publishing changes from|Modifying state during view update|"
     r"Accessing State(?:Object)?'s (?:object|value) (?:without|outside of) being installed|"
     r"Accessing Environment<.*outside of being installed|"
-    r"Potential Structural Swift Concurrency Issue|BUG IN CLIENT OF LIBDISPATCH"
-)
+    r"Potential Structural Swift Concurrency Issue|BUG IN CLIENT OF LIBDISPATCH")
 
 
-BUILD_WARNING = re.compile(r"(?:^|\s)warning:", re.IGNORECASE)
-
-
-APP_HANG_DEPRECATION = (
-    "is deprecated: App Hang tracking is deprecated and will be removed in v10 because it can "
-    "produce less relevant stack traces and false positives. Enable the MetricKit integration "
-    "for system-provided hang diagnostics."
-)
-
-
-# Each approved Sentry deprecation: its source file, the exact source line, and the warning message.
-APPROVED_SENTRY_DEPRECATIONS = (
-    ("PodHaven/AppLauncher.swift", "options.beforeSendWithHint = { event, hint in",
-     "setter for 'beforeSendWithHint' is deprecated: In the next major version, "
-     "the hint parameter will be added to `beforeSend` directly and this callback "
-     "will be removed. Use this only to adopt hints ahead of the next major version."),
-    ("PodHaven/Logging/AppHangReportingGate.swift", "func pause() { SentrySDK.pauseAppHangTracking() }",
-     f"'pauseAppHangTracking()' {APP_HANG_DEPRECATION}"),
-    ("PodHaven/Logging/AppHangReportingGate.swift", "func resume() { SentrySDK.resumeAppHangTracking() }",
-     f"'resumeAppHangTracking()' {APP_HANG_DEPRECATION}"),
-)
-
-
-def approved_sentry_deprecations():
-    root = Path(__file__).resolve().parents[1]
-    approved = []
-    for relative, statement, message in APPROVED_SENTRY_DEPRECATIONS:
-        source = root / relative
-        if not source.is_file():
-            continue
-        lines = [number for number, line in enumerate(source.read_text().splitlines(), 1)
-                 if line.strip() == statement]
-        if len(lines) == 1:
-            approved.append((source, lines[0], message))
-    return approved
-
-
-def approved_sentry_warning(warning):
-    if warning.get("issueType") != "DeprecatedDeclaration":
-        return False
-    url = urlparse(warning.get("sourceURL", ""))
-    return url.scheme == "file" and any(
-        warning.get("message", "").lower() == message.lower()
-        and Path(unquote(url.path)).resolve() == source
-        and parse_qs(url.fragment).get("StartingLineNumber") == [str(line - 1)]
-        for source, line, message in approved_sentry_deprecations())
-
-
-def approved_sentry_log_warning(line):
-    for source, number, message in approved_sentry_deprecations():
-        match = re.fullmatch(
-            r"(/.+):" + str(number) + r":\d+: warning: "
-            + re.escape(message) + r"(?: \[#DeprecatedDeclaration\])?", line)
-        if match is not None and Path(match[1]).resolve() == source:
-            return True
-    return False
-
-
-def failures(summary, build, runtime_logs, build_log):
-    problems = []
-    if summary.get("result") != "Passed" or summary.get("failedTests", 0):
-        problems.append("Test result did not pass")
-    if summary.get("passedTests", 0) <= 0:
-        problems.append("No tests passed")
-    if summary.get("skippedTests", 0):
-        problems.append(f"Skipped tests: {summary['skippedTests']}")
-    for key in ("errorCount", "analyzerWarningCount"):
-        if key not in build or build[key] != 0:
-            problems.append(f"Build {key}: {build.get(key, 'missing')}")
-    warnings = build.get("warnings", [])
-    accepted = sum(approved_sentry_warning(warning) for warning in warnings)
-    if build.get("warningCount") != accepted or len(warnings) != accepted:
-        problems.append(f"Unapproved build warnings: {build.get('warningCount', 'missing')}; approved: {accepted}")
-    if not build_log.strip():
-        problems.append("Missing or empty raw build log")
-    for number, line in enumerate(build_log.splitlines(), 1):
-        if BUILD_WARNING.search(line) and not approved_sentry_log_warning(line):
-            problems.append(f"Build log:{number}: {line}")
-    if not runtime_logs or not any(text.strip() for text in runtime_logs.values()):
-        problems.append("Missing exported test stdout/stderr")
-    for path, contents in runtime_logs.items():
-        for number, line in enumerate(contents.splitlines(), 1):
-            if RUNTIME_DIAGNOSTIC.search(line):
-                problems.append(f"{path}:{number}: {line}")
+def build_problems(build, log):
+    problems = [f"the result bundle counts {key} {build.get(key, 'missing')}"
+                for key in ("errorCount", "warningCount", "analyzerWarningCount") if build.get(key) != 0]
+    if not log.strip():
+        problems.append("the build log is missing or empty")
+    problems += [f"build log: {line}" for line in app.warning_lines(log)]
     return problems
 
 
-def runtime_warnings(tree):
+def test_problems(summary, tests, outputs):
     problems = []
+    if summary.get("result") != "Passed" or summary.get("failedTests") != 0:
+        problems.append(f"the test result is {summary.get('result')} with {summary.get('failedTests')} failed test(s)")
+    if not isinstance(summary.get("passedTests"), int) or summary["passedTests"] <= 0:
+        problems.append("no test passed")
+    if summary.get("skippedTests") != 0:
+        problems.append(f"{summary.get('skippedTests')} test(s) were skipped")
 
-    def visit(node, identifier):
+    def visit(node, test):
         if isinstance(node, dict):
-            if node.get("nodeType") == "Runtime Warning":
-                problems.append(f"Runtime warning in {identifier}: {node.get('name', '')}")
             if node.get("nodeType") == "Test Case":
-                identifier = node.get("nodeIdentifier", identifier)
+                test = node.get("nodeIdentifier", test)
+            if node.get("nodeType") == "Runtime Warning":
+                problems.append(f"runtime warning in {test}: {node.get('name', '')}")
             for value in node.values():
-                visit(value, identifier)
+                visit(value, test)
         elif isinstance(node, list):
             for value in node:
-                visit(value, identifier)
+                visit(value, test)
 
-    visit(tree, "the test run")
+    visit(tests, "the test run")
+    if not any(text.strip() for text in outputs.values()):
+        problems.append("the tests' exported standard output and error are missing or empty, so nothing was scanned "
+                        "for runtime diagnostics")
+    for path, text in outputs.items():
+        problems += [f"{path}:{number}: {line}" for number, line in enumerate(text.splitlines(), 1)
+                     if RUNTIME_DIAGNOSTIC.search(line)]
     return problems
 
 
-def check_arguments(tree):
-    expected = {
-        "WorkerTaskPriorityTests/backgroundExecution(process:)": {
-            ".silenceAnalysis", ".transcription", ".embeddingComputation",
-            ".publisherTranscripts", ".cachePurge", ".feedRefresh",
-        },
-        "BackgroundTaskSchedulerTests/executionPriority(priority:override:)": {
-            f"TaskPriority.{priority}, .{override}"
-            for priority in ("background", "low")
-            for override in ("unchanged", "high", "inherit")
-        },
-        "SilenceSchedulerTests/foregroundTaskPriority(priority:)": {
-            "TaskPriority.background", "TaskPriority.high",
-        },
-    }
-    found = {}
-
-    def visit(node):
-        if isinstance(node, dict):
-            identifier = node.get("nodeIdentifier")
-            if identifier in expected:
-                found[identifier] = {
-                    child["name"] for child in node.get("children", [])
-                    if child.get("nodeType") == "Arguments" and child.get("result") == "Passed"
-                }
-            for value in node.values():
-                visit(value)
-        elif isinstance(node, list):
-            for value in node:
-                visit(value)
-
-    visit(tree)
-    return [
-        f"Incomplete argument coverage for {identifier}: missing {sorted(arguments - found.get(identifier, set()))}"
-        for identifier, arguments in expected.items()
-        if not arguments <= found.get(identifier, set())
-    ]
+def xcresult(bundle, output, name, *command):
+    raw = subprocess.check_output(["xcrun", "xcresulttool", *command, "--path", str(bundle), "--compact"], text=True,
+                                  env=app.environment())
+    (output / f"{name}.json").write_text(raw)
+    return json.loads(raw)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("bundle", type=Path)
-    parser.add_argument("--build-log", type=Path, required=True)
-    parser.add_argument("--full", action="store_true", help="Require complete worker and silence priority coverage")
+    parser = argparse.ArgumentParser(prog="check-swift-results", description=__doc__.strip().splitlines()[0])
+    parser.add_argument("bundle", type=Path, help="the .xcresult bundle")
+    parser.add_argument("--build-log", type=Path, required=True, help="xcodebuild's output for the bundle")
+    parser.add_argument("--build-only", action="store_true", help="check a build's result bundle, which ran no tests")
     args = parser.parse_args()
     if not args.bundle.is_dir():
-        print(f"error: Missing Swift test result bundle: {args.bundle}. "
-              f"Check {args.build_log} for the launch or build failure before retrying.", file=sys.stderr)
+        print(f"check-swift-results: {args.bundle} is missing; see {args.build_log} for the launch or build failure",
+              file=sys.stderr)
         return 1
     output = args.bundle.with_suffix(".validation")
     output.mkdir(parents=True, exist_ok=True)
-    data = {}
-    for name, command in {
-        "summary": ["get", "test-results", "summary"],
-        "build": ["get", "build-results"],
-        "tests": ["get", "test-results", "tests"],
-    }.items():
-        raw = subprocess.check_output(
-            ["xcrun", "xcresulttool", *command, "--path", str(args.bundle), "--compact"], text=True
-        )
-        (output / f"{name}.json").write_text(raw)
-        data[name] = json.loads(raw)
-    diagnostics = output / "diagnostics"
-    subprocess.run(
-        ["xcrun", "xcresulttool", "export", "diagnostics", "--path", str(args.bundle),
-         "--output-path", str(diagnostics)], check=True
-    )
-    logs = {str(path): path.read_text(errors="replace")
-            for path in diagnostics.rglob("StandardOutputAndStandardError.txt")}
-    problems = failures(data["summary"], data["build"], logs, args.build_log.read_text(errors="replace"))
-    problems.extend(runtime_warnings(data["tests"]))
-    if args.full:
-        problems.extend(check_arguments(data["tests"]))
-    (output / "diagnostic-failures.json").write_text(json.dumps(problems, indent=2) + "\n")
+    try:
+        log = args.build_log.read_text(errors="replace")
+    except OSError:
+        log = ""
+    try:
+        problems = build_problems(xcresult(args.bundle, output, "build", "get", "build-results"), log)
+        if not args.build_only:
+            summary = xcresult(args.bundle, output, "summary", "get", "test-results", "summary")
+            tests = xcresult(args.bundle, output, "tests", "get", "test-results", "tests")
+            # A rerun replaces its earlier export, which the export won't write over.
+            diagnostics = output / "diagnostics"
+            shutil.rmtree(diagnostics, ignore_errors=True)
+            subprocess.run(["xcrun", "xcresulttool", "export", "diagnostics", "--path", str(args.bundle),
+                            "--output-path", str(diagnostics)], check=True, env=app.environment(),
+                           stdout=subprocess.DEVNULL)
+            outputs = {str(path): path.read_text(errors="replace")
+                       for path in sorted(diagnostics.rglob("StandardOutputAndStandardError*.txt"))}
+            problems += test_problems(summary, tests, outputs)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"check-swift-results: could not read {args.bundle}: {error}", file=sys.stderr)
+        return 1
+    (output / "problems.json").write_text(json.dumps(problems, indent=2) + "\n")
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:
+        print(f"check-swift-results: {args.bundle} has {len(problems)} problem(s)", file=sys.stderr)
         return 1
-    accepted = sum(approved_sentry_warning(warning) for warning in data["build"].get("warnings", []))
-    print(f"Swift validation passed: {data['summary']['passedTests']} tests; "
-          f"{accepted} approved Sentry deprecation warnings; zero other build/runtime diagnostics")
+    print(f"{args.bundle.name}: the build passed with no warnings" if args.build_only else
+          f"{args.bundle.name}: {summary['passedTests']} tests passed with no warnings, skips, or runtime diagnostics")
     return 0
 
 

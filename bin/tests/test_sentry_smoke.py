@@ -23,6 +23,12 @@ SMOKES = sorted((ROOT / "bin").glob("sentry-*-smoke"))
 RUN = subprocess.run
 ERROR = "/checkout/bin/integration/sentry-siri-publication/PublicationProbe.swift:34:14: error: " \
         "type 'Schema' has no member 'migrate'"
+# Succeeds only when the build slot that BUILD_SLOT_FD names, the file in its argument, reached it open.
+HOLDS_SLOT = """
+import os, sys
+held, slot = os.fstat(int(os.environ["BUILD_SLOT_FD"])), os.stat(sys.argv[1])
+sys.exit((held.st_dev, held.st_ino) != (slot.st_dev, slot.st_ino))
+"""
 
 
 class SentrySmokeTests(unittest.TestCase):
@@ -33,13 +39,20 @@ class SentrySmokeTests(unittest.TestCase):
         self.root = self.base / "checkout"
         for name in ("PodHaven.xcodeproj/project.pbxproj",
                      "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
-                     "bin/check-swift-results"):
+                     "bin/check-swift-results", "bin/_checks.py", "bin/_ios_app.py", "bin/_knowledge.py"):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, self.root / name)
+        # bin/check-swift-results reads each build's result bundle through xcresulttool.
+        self.tools = self.base / "tools"
+        self.tools.mkdir()
+        (self.tools / "xcrun").write_text(
+            '#!/bin/sh\necho \'{"errorCount": 0, "warningCount": 0, "analyzerWarningCount": 0}\'\n')
+        (self.tools / "xcrun").chmod(0o755)
         self.derived = self.base / "DerivedData/PodHaven-checkout"
         self.calls = []
         self.build_log = ["SwiftCompile normal arm64 Compiling Probe.swift"]
         self.build_status = 0
+        self.link_warning = self.slot = None
 
     def command(self, *args, **kwargs):
         self.calls.append(args)
@@ -47,16 +60,26 @@ class SentrySmokeTests(unittest.TestCase):
             return RUN(args, cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
         if args == ("git", "rev-parse", "--short", "HEAD"):
             return "abc1234"
-        if args[:4] == ("xcrun", "xcresulttool", "get", "build-results"):
-            return json.dumps({"errorCount": 0, "analyzerWarningCount": 0, "warningCount": 0})
         raise AssertionError(f"Unexpected command: {args}")
 
     def run_command(self, args, **kwargs):
         self.calls.append(tuple(args))
+        if args[0] == str(self.root / "bin/check-swift-results"):
+            path = str(self.tools) + os.pathsep + os.environ["PATH"]
+            return RUN(args, **{**kwargs, "env": {**os.environ, "PATH": path, "PYTHONDONTWRITEBYTECODE": "1"}})
         if args[0] != "xcodebuild":
             raise AssertionError(f"Unexpected command: {args}")
         Path(args[args.index("-resultBundlePath") + 1]).mkdir()
-        kwargs["stdout"].write("\n".join(self.build_log) + "\n")
+        if self.slot:
+            held = RUN([sys.executable, "-c", HOLDS_SLOT, str(self.slot)], **{**kwargs, "stdout": subprocess.PIPE})
+            self.assertEqual(held.returncode, 0, held.stdout)
+        lines, linked = self.build_log, Path(args[args.index("-derivedDataPath") + 1]) / "linked"
+        if self.link_warning and not linked.exists():
+            # A later build that keeps this one's output doesn't link again.
+            linked.parent.mkdir(parents=True, exist_ok=True)
+            linked.touch()
+            lines = [*lines, self.link_warning]
+        kwargs["stdout"].write("\n".join(lines) + "\n")
         return subprocess.CompletedProcess(args, self.build_status)
 
     def build_only(self, smoke):
@@ -122,10 +145,20 @@ class SentrySmokeTests(unittest.TestCase):
                 self.assertIn(module.BUNDLE, project)
                 # A checkout has no Generated.xcconfig until Xcode first builds the app's scheme.
                 self.assertNotIn("baseConfigurationReference", project)
-                self.assertEqual({call[0] for call in self.calls}, {"plutil", "git", "xcrun", "xcodebuild"})
+                self.assertEqual({Path(call[0]).name for call in self.calls},
+                                 {"plutil", "git", "check-swift-results", "xcodebuild"})
                 self.assertEqual((output / "build/build.log").read_text(), self.build_log[0] + "\n")
                 self.assertEqual(self.output,
                                  f"Built the {module.INTEGRATION} probe; log: {output / 'build/build.log'}\n")
+
+    def test_a_probes_build_inherits_the_build_slot_its_check_holds(self):
+        self.slot = self.base / "slot-1.lock"
+        with self.slot.open("w") as slot:
+            os.set_inheritable(slot.fileno(), True)
+            with patch.dict(os.environ, BUILD_SLOT_FD=str(slot.fileno())):
+                for smoke in SMOKES:
+                    with self.subTest(smoke=smoke.name):
+                        self.build_only(smoke)
 
     def test_build_only_runs_never_prune_a_smoke_runs_evidence(self):
         smoke = ROOT / "bin/sentry-siri-publication-smoke"
@@ -143,13 +176,40 @@ class SentrySmokeTests(unittest.TestCase):
         log = self.root / ".cache" / smoke.name / "build/build.log"
         self.assertEqual(str(raised.exception),
                          f"The sentry-siri-publication probe failed to build; see {log}\n{ERROR}")
-        self.assertFalse(any(call[:2] == ("xcrun", "xcresulttool") for call in self.calls))
+        self.assertFalse(any(call[0].endswith("check-swift-results") for call in self.calls))
 
-    def test_a_build_warning_the_gate_does_not_approve_fails(self):
+    def test_a_build_warning_fails(self):
         self.build_log = ["/checkout/bin/integration/sentry-hang/HangProbe.swift:3:7: warning: variable 'value' "
                           "was never mutated"]
-        with self.assertRaisesRegex(AssertionError, "was never mutated"):
+        with self.assertRaisesRegex(RuntimeError, "was never mutated"):
             self.build_only(ROOT / "bin/sentry-hang-smoke")
+
+    def test_a_warning_that_only_a_new_build_prints_fails_every_build_until_it_is_fixed(self):
+        self.link_warning = "ld: warning: search path not found"
+        for status in (0, 65, 0):
+            self.build_status = status
+            with self.assertRaises(RuntimeError) as raised:
+                self.build_only(ROOT / "bin/sentry-hang-smoke")
+            if not status:
+                self.assertIn(self.link_warning, str(raised.exception))
+        self.link_warning = None
+        self.build_only(ROOT / "bin/sentry-hang-smoke")
+        self.assertFalse((self.derived / "SentryProbes/sentry-hang/linked").exists())
+
+    def test_every_sentry_probe_marks_its_events_and_logs_with_its_diagnostic_run(self):
+        probes = {path: path.read_text() for path in sorted((ROOT / "bin/integration").glob("*/*.swift"))
+                  if "Telemetry.start" in path.read_text()}
+        logging = [path for path, source in probes.items()
+                   if "SentryLogHandler" in source or "SentrySDK.logger" in source]
+        self.assertTrue(probes)
+        self.assertTrue(logging)
+        for probe, source in probes.items():
+            with self.subTest(probe=probe.relative_to(ROOT)):
+                self.assertIn('scope.setTag(value: run, key: "diagnostic-run")', source,
+                              "Sentry intake skips probe events only by their diagnostic-run tag")
+                if probe in logging:
+                    self.assertIn('scope.setAttribute(value: run, key: "diagnostic-run")', source,
+                                  "Sentry log triage leaves probe logs out only by their diagnostic-run attribute")
 
 
 if __name__ == "__main__":

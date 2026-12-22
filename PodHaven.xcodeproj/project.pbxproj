@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		32B14B29161A416CB7584CB2 /* ConcurrencyExtras in Frameworks */ = {isa = PBXBuildFile; productRef = 3704547296824EB8A0D5670D /* ConcurrencyExtras */; };
 		61039D8E4688754CA0FEE505 /* FactoryKit in Frameworks */ = {isa = PBXBuildFile; productRef = 21B605E34CECF44A86187ECD /* FactoryKit */; };
-		78467F52904B4485ACAE3505 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = 49CAAA44B9304A9F8C8FEEC8 /* Sentry */; };
+		78467F52904B4485ACAE3505 /* AppTelemetry in Frameworks */ = {isa = PBXBuildFile; productRef = 49CAAA44B9304A9F8C8FEEC8 /* AppTelemetry */; };
 		8B032F102F5FD9BD00F14168 /* Tagged in Frameworks */ = {isa = PBXBuildFile; productRef = 8B032F0F2F5FD9BD00F14168 /* Tagged */; };
 		8B05D8FC2CF51C0B003AA19D /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 8B05D8FB2CF51C0B003AA19D /* GRDB */; };
 		8B14BBE32D0CB37A0007E89B /* IdentifiedCollections in Frameworks */ = {isa = PBXBuildFile; productRef = 8B14BBE22D0CB37A0007E89B /* IdentifiedCollections */; };
@@ -100,6 +100,7 @@
 		8BA4F4502F3E7DF1000AC336 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		8BBD968E2E2701F400BE32DD /* PodHavenShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PodHavenShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		8BC2DC8F2EC0FF0E00D323CF /* libswiftRegexBuilder.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libswiftRegexBuilder.tbd; path = usr/lib/swift/libswiftRegexBuilder.tbd; sourceTree = SDKROOT; };
+		A64400000000000000001265 /* PodHavenTiming.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = PodHavenTiming.xctestplan; sourceTree = "<group>"; };
 		8BD0C2362CF638C700B7DC07 /* PodHaven.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = PodHaven.xctestplan; sourceTree = "<group>"; };
 		8BD7F9202CF2A49000CEDAA7 /* PodHaven.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PodHaven.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8BD7F9302CF2A49100CEDAA7 /* PodHavenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PodHavenTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -292,7 +293,7 @@
 				8BE319E92D0E22D8009F48C9 /* Semaphore in Frameworks */,
 				8B80C7C62E2186EB007A7D1B /* SwiftNavigation in Frameworks */,
 				8B9E8DEF2D01722E00742C6C /* Nuke in Frameworks */,
-				78467F52904B4485ACAE3505 /* Sentry in Frameworks */,
+				78467F52904B4485ACAE3505 /* AppTelemetry in Frameworks */,
 				32B14B29161A416CB7584CB2 /* ConcurrencyExtras in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -332,6 +333,7 @@
 			children = (
 				8B1A2B3C2F4D5E6F00AABB11 /* Generated.xcconfig */,
 				8BD0C2362CF638C700B7DC07 /* PodHaven.xctestplan */,
+				A64400000000000000001265 /* PodHavenTiming.xctestplan */,
 				8BD7F9222CF2A49000CEDAA7 /* PodHaven */,
 				8BD7F9332CF2A49100CEDAA7 /* PodHavenTests */,
 				8BBD968F2E2701F500BE32DD /* PodHavenShare */,
@@ -433,7 +435,7 @@
 				8B9E8DF02D01722E00742C6C /* NukeUI */,
 				8B14BBE22D0CB37A0007E89B /* IdentifiedCollections */,
 				8BE319E82D0E22D8009F48C9 /* Semaphore */,
-				49CAAA44B9304A9F8C8FEEC8 /* Sentry */,
+				49CAAA44B9304A9F8C8FEEC8 /* AppTelemetry */,
 				8B2AC03C2D25D2F700DB7FE5 /* XMLCoder */,
 				8B7DAA1D2D3F1294000E9153 /* Tagged */,
 				8B89D16A2DD57A3500E6B96E /* FactoryKit */,
@@ -525,11 +527,11 @@
 				8B950BDB2D01720500E1D1AF /* XCRemoteSwiftPackageReference "Nuke" */,
 				8B14BBE12D0CB37A0007E89B /* XCRemoteSwiftPackageReference "swift-identified-collections" */,
 				8BE319E72D0E22D8009F48C9 /* XCRemoteSwiftPackageReference "Semaphore" */,
-				5712A9FBAD044D6D9F8BAEBD /* XCRemoteSwiftPackageReference "sentry-cocoa" */,
 				8B2AC03B2D25D2F700DB7FE5 /* XCRemoteSwiftPackageReference "XMLCoder" */,
 				8B2510D92D3317840033A510 /* XCRemoteSwiftPackageReference "Factory" */,
 				8B7DAA1C2D3F1294000E9153 /* XCRemoteSwiftPackageReference "swift-tagged" */,
 				8B4866C32DD57215004D78DC /* XCLocalSwiftPackageReference "PodHavenMacros" */,
+				A64400000000000000001264 /* XCLocalSwiftPackageReference "Packages/AppTelemetry" */,
 				8BAE003A2DDE79A4008E40B2 /* XCRemoteSwiftPackageReference "swift-log" */,
 				8B80C7C42E2186EB007A7D1B /* XCRemoteSwiftPackageReference "swift-navigation" */,
 				8BD2B1CE2E8C8D0E007FD606 /* XCRemoteSwiftPackageReference "swift-algorithms" */,
@@ -600,7 +602,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"${SRCROOT}/bin/lint-swift-format\"\n";
+			shellScript = "\"${SRCROOT}/bin/format-swift\" --check\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -737,6 +739,7 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_STRICT_MEMORY_SAFETY = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_UPCOMING_FEATURE_INFER_ISOLATED_CONFORMANCES = YES;
 				SWIFT_VERSION = 6.0;
 				URL_SCHEME = "podhaven-dev";
@@ -784,7 +787,6 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_STRICT_MEMORY_SAFETY = YES;
-				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
 				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -1103,6 +1105,7 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_STRICT_MEMORY_SAFETY = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_UPCOMING_FEATURE_INFER_ISOLATED_CONFORMANCES = YES;
 				SWIFT_VERSION = 6.0;
 				URL_SCHEME = "podhaven-debug";
@@ -1171,6 +1174,7 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_STRICT_MEMORY_SAFETY = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_UPCOMING_FEATURE_INFER_ISOLATED_CONFORMANCES = YES;
 				SWIFT_VERSION = 6.0;
 				URL_SCHEME = podhaven;
@@ -1219,7 +1223,6 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_STRICT_MEMORY_SAFETY = YES;
-				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
 				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -1269,7 +1272,6 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_STRICT_MEMORY_SAFETY = YES;
-				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
 				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -1513,6 +1515,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = PodHavenMacros;
 		};
+		A64400000000000000001264 /* XCLocalSwiftPackageReference "Packages/AppTelemetry" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/AppTelemetry;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -1521,14 +1527,6 @@
 			repositoryURL = "https://github.com/pointfreeco/swift-concurrency-extras";
 			requirement = {
 				branch = main;
-				kind = branch;
-			};
-		};
-		5712A9FBAD044D6D9F8BAEBD /* XCRemoteSwiftPackageReference "sentry-cocoa" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/getsentry/sentry-cocoa/";
-			requirement = {
-				branch = v9.x;
 				kind = branch;
 			};
 		};
@@ -1633,10 +1631,9 @@
 			package = 3FF13D7BA58548549C7F6CB7 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */;
 			productName = ConcurrencyExtras;
 		};
-		49CAAA44B9304A9F8C8FEEC8 /* Sentry */ = {
+		49CAAA44B9304A9F8C8FEEC8 /* AppTelemetry */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 5712A9FBAD044D6D9F8BAEBD /* XCRemoteSwiftPackageReference "sentry-cocoa" */;
-			productName = Sentry;
+			productName = AppTelemetry;
 		};
 		8B032F0F2F5FD9BD00F14168 /* Tagged */ = {
 			isa = XCSwiftPackageProductDependency;
