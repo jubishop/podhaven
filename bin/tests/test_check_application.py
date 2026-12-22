@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -75,6 +76,18 @@ class CheckApplicationTests(unittest.TestCase):
                 result = self.run_checks()
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn("Application checks failed: " + SKILL_SUITE + "\n", result.stderr)
+
+    def test_a_stop_during_a_suite_ends_the_suite_too(self):
+        (self.repo / "bin/tests/test_probe.py").write_text(
+            "import os, pathlib, signal, time, unittest\n\n\nclass ProbeTests(unittest.TestCase):\n"
+            "    def test_stops_the_checks(self):\n"
+            "        pathlib.Path('suite.pid').write_text(str(os.getpid()))\n"
+            "        os.kill(os.getppid(), signal.SIGTERM)\n"
+            "        time.sleep(20)\n")
+        result = self.run_checks()
+        self.assertEqual(result.returncode, 128 + signal.SIGTERM, result.stdout + result.stderr)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.repo / "suite.pid").read_text()), 0)
 
     def run_checks(self, **env):
         return hang_guard.run([sys.executable, str(self.repo / "bin/check-application")], cwd=self.repo,

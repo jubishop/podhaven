@@ -145,6 +145,17 @@ elif name == "check-ios":
                  f"evidence is in {evidence}")
     if fault == "check-ios":
         sys.exit("Swift format check failed")
+    if fault.startswith("stop:"):
+        def clean_up(number, frame):
+            # Longer than the quarter of a second that Popen waits after Ctrl-C.
+            time.sleep(1)
+            (base / "cleaned-up").touch()
+            sys.exit(128 + number)
+
+        signal.signal(signal.SIGTERM, clean_up)
+        os.kill(os.getppid(), signal.Signals[fault.removeprefix("stop:")])
+        while True:
+            signal.pause()
     host = "test-mac" if fault in ("second-mac", "leak:second-mac", "unreachable") and "--here" not in args else None
     if not host:
         print(f"Check evidence: {evidence}")
@@ -332,6 +343,17 @@ class SwiftPhasesTests(unittest.TestCase):
             result, calls = self.check()
             self.assert_passed(result)
             self.assertEqual(tuple(self.phases_run(calls)), PHASES)
+
+    def test_a_stop_waits_for_check_ios_to_clean_up(self):
+        # A command that a shell runs in the background ignores SIGINT, and so does what it starts.
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
+        for name in ("SIGINT", "SIGTERM"):
+            with self.subTest(signal=name):
+                result, calls = self.check("stop:" + name)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual((len(self.check_ios_runs(calls)), self.phases_run(calls)), (1, {}))
+                self.assertTrue((self.base / "cleaned-up").exists(), result.stdout + result.stderr)
+                (self.base / "cleaned-up").unlink()
 
     def test_a_failed_phase_stops_the_rest_and_records_no_pass(self):
         cases = {"check-ios": ("bin/check-ios failed with status 1", ()),

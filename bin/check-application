@@ -73,6 +73,8 @@ checks += [("fish syntax " + str(path), ["fish", "--no-config", "--no-execute", 
 suites = [("bin/tests", suite("bin/tests", "test_*.py"))]
 suites += [(str(path), suite(str(path.parent), path.name)) for path in listed(".agents") if path.match("test_*.py")]
 failed = []
+# Stopped with SIGTERM, the checks still stop the suite or the Swift step that is running.
+signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(128 + number))
 with ExitStack() as held:
     try:
         held.enter_context(validation_slot(f"bin/check-application in {ROOT}"))
@@ -94,8 +96,6 @@ if long_swift:
     print(f"Swift files must stay under {SWIFT_LINE_LIMIT} lines:", *long_swift, sep="\n", file=sys.stderr)
     failed.append("Swift file length")
 if shutil.which("xcodebuild", path=app.environment().get("PATH")):
-    # Stopped with SIGTERM, the checks still stop their steps.
-    signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(128 + number))
     print("Running Swift checks", flush=True)
     try:
         _swift_phases.check()

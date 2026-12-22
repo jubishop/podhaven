@@ -158,8 +158,9 @@ def check_ios(*arguments):
                 print(line, end="", flush=True)
                 lines.append(line)
         except BaseException:
-            # It stops its own running step.
+            # It stops its own running step and deletes its Simulators. After Ctrl-C, Popen waits only a moment for it.
             process.terminate()
+            process.wait()
             raise
     return process.returncode, "".join(lines)
 
