@@ -143,7 +143,8 @@ def build(integration, bundle, evidence, commit, *settings):
             # DerivedData, so Xcode's one size limit bounds the probes' cache too.
             "COMPILATION_CACHE_CAS_PATH=" + str(checkout.parent / "CompilationCache.noindex"), *settings,
         ], cwd=ROOT, env={key: value for key, value in os.environ.items() if key != "SDKROOT"},
-            stdout=stream, stderr=subprocess.STDOUT).returncode
+            # Keeps the build slot its check holds open for xcodebuild, which would otherwise wait for another.
+            stdout=stream, stderr=subprocess.STDOUT, close_fds=False).returncode
     lines = log.read_text(errors="replace").splitlines()
     if status:
         errors = list(dict.fromkeys(line for line in lines if "error:" in line))[:SHOWN_ERRORS]

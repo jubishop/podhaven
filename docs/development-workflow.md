@@ -455,7 +455,10 @@ The local run is the test gate; GitHub does not run test CI.
 The test phases build in `bin/check-ios`'s DerivedData,
 `.build/xcode/DerivedData`. Every phase runs under a [validation slot](#validation-slots-and-the-my-mac-test-lock)
 and one of the Mac's build slots, and the test phases under the My Mac test
-lock too.
+lock too. A script that a phase runs must start `xcodebuild` with the
+descriptors it inherited, as `bin/_sentry_smoke.py` does with
+`close_fds=False`. Without the build slot's, an unattended check waits for a
+second slot while it holds the first.
 
 #### Warnings
 

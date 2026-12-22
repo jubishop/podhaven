@@ -23,6 +23,12 @@ SMOKES = sorted((ROOT / "bin").glob("sentry-*-smoke"))
 RUN = subprocess.run
 ERROR = "/checkout/bin/integration/sentry-siri-publication/PublicationProbe.swift:34:14: error: " \
         "type 'Schema' has no member 'migrate'"
+# Succeeds only when the build slot that BUILD_SLOT_FD names, the file in its argument, reached it open.
+HOLDS_SLOT = """
+import os, sys
+held, slot = os.fstat(int(os.environ["BUILD_SLOT_FD"])), os.stat(sys.argv[1])
+sys.exit((held.st_dev, held.st_ino) != (slot.st_dev, slot.st_ino))
+"""
 
 
 class SentrySmokeTests(unittest.TestCase):
@@ -46,6 +52,7 @@ class SentrySmokeTests(unittest.TestCase):
         self.calls = []
         self.build_log = ["SwiftCompile normal arm64 Compiling Probe.swift"]
         self.build_status = 0
+        self.slot = None
 
     def command(self, *args, **kwargs):
         self.calls.append(args)
@@ -63,6 +70,9 @@ class SentrySmokeTests(unittest.TestCase):
         if args[0] != "xcodebuild":
             raise AssertionError(f"Unexpected command: {args}")
         Path(args[args.index("-resultBundlePath") + 1]).mkdir()
+        if self.slot:
+            held = RUN([sys.executable, "-c", HOLDS_SLOT, str(self.slot)], **{**kwargs, "stdout": subprocess.PIPE})
+            self.assertEqual(held.returncode, 0, held.stdout)
         kwargs["stdout"].write("\n".join(self.build_log) + "\n")
         return subprocess.CompletedProcess(args, self.build_status)
 
@@ -134,6 +144,15 @@ class SentrySmokeTests(unittest.TestCase):
                 self.assertEqual((output / "build/build.log").read_text(), self.build_log[0] + "\n")
                 self.assertEqual(self.output,
                                  f"Built the {module.INTEGRATION} probe; log: {output / 'build/build.log'}\n")
+
+    def test_a_probes_build_inherits_the_build_slot_its_check_holds(self):
+        self.slot = self.base / "slot-1.lock"
+        with self.slot.open("w") as slot:
+            os.set_inheritable(slot.fileno(), True)
+            with patch.dict(os.environ, BUILD_SLOT_FD=str(slot.fileno())):
+                for smoke in SMOKES:
+                    with self.subTest(smoke=smoke.name):
+                        self.build_only(smoke)
 
     def test_build_only_runs_never_prune_a_smoke_runs_evidence(self):
         smoke = ROOT / "bin/sentry-siri-publication-smoke"

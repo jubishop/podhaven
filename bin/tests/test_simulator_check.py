@@ -45,9 +45,19 @@ import json, os, pathlib, plistlib, signal, sys, uuid
 name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 base = pathlib.Path(os.environ["SIMULATOR_CHECK_FIXTURE"])
+
+
+def build_slot():
+    try:
+        return os.fstat(int(os.environ["BUILD_SLOT_FD"])).st_ino
+    except (KeyError, OSError):
+        return None
+
+
 with (base / "events").open("a") as stream:
     stream.write(json.dumps([name, args, {"SDKROOT": os.environ.get("SDKROOT"),
                                           "slot": os.environ.get("IOS_APP_VALIDATION_SLOT"),
+                                          "buildSlot": build_slot(),
                                           "recording": (base / "recording").exists()}]) + "\n")
 registry = base / "devices.json"
 devices = json.loads(registry.read_text())
@@ -197,7 +207,7 @@ class SimulatorCheckTests(unittest.TestCase):
         self.driver.parent.mkdir()
         self.driver.write_text("import XCTest\n")
         self.env = {key: value for key, value in os.environ.items()
-                    if not key.startswith(("GIT_", "IOS_APP_", "TEST_"))}
+                    if not key.startswith(("GIT_", "IOS_APP_", "TEST_", "BUILD_SLOT"))}
         self.env.update(PATH=str(commands) + os.pathsep + os.environ["PATH"], HOME=str(self.home),
                         SIMULATOR_CHECK_FIXTURE=str(self.base), SDKROOT="iphoneos", GIT_CONFIG_NOSYSTEM="1",
                         GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1")
@@ -281,6 +291,17 @@ class SimulatorCheckTests(unittest.TestCase):
                           "revision": self.git("rev-parse", "HEAD"), "cleanCheckout": True, "reduceMotion": False,
                           "contentSize": None})
         self.assertEqual([attachment["path"] for attachment in report["attachments"]], [str(shot) for shot in shots])
+
+    def test_every_xcodebuild_call_inherits_a_build_slot_its_caller_holds(self):
+        with (self.base / "slot-1.lock").open("w") as slot:
+            descriptor = slot.fileno()
+            result = hang_guard.run(self.command(self.driver), cwd=self.base, pass_fds=(descriptor,),
+                                    env={**self.env, "BUILD_SLOT_FD": str(descriptor)}, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            inherited = {args[0]: environment["buildSlot"] for name, args, environment in self.events()
+                         if name == "xcodebuild"}
+            self.assertEqual(inherited, dict.fromkeys(("build-for-testing", "build", "test-without-building"),
+                                                      os.fstat(descriptor).st_ino))
 
     def test_failing_driver_prints_its_failures_and_still_exports_screenshots(self):
         result = self.check(TEST_OUTCOME="failed")
