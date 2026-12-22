@@ -179,6 +179,7 @@ extension Container {
       )
     }
 
+    FileLogHandler.flush()
     let result = submitSentryFeedback(
       SentryFeedback(
         message: message,
