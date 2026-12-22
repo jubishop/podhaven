@@ -93,6 +93,12 @@ elif name == "xcodebuild":
     leave(coverage_directory())
     if fault == "warning:" + bundle.stem:
         print("PodHavenTests/ProbeTests.swift:2:7: warning: variable 'value' was never mutated")
+    built = pathlib.Path(args[args.index("-derivedDataPath") + 1]) / "linked"
+    if fault == "link-warning" and not built.exists():
+        # A later build that keeps this one's output doesn't link again.
+        print("ld: warning: search path not found")
+        built.parent.mkdir(parents=True, exist_ok=True)
+        built.touch()
     if fault != "no-bundle:" + bundle.stem:
         bundle.mkdir()
     if fault == "fails:" + bundle.stem:
@@ -157,6 +163,30 @@ elif name == "ssh":
     os.execv("/bin/sh", ["sh", "-c", args[-1]])
 else:
     sys.exit(f"Unexpected command: {name} {args}")
+'''
+
+
+# Limits builds as this Mac's own wrapper does, with a slot that frees only once no run holds the validation slot.
+WRAPPER = r'''
+import fcntl, os, pathlib, sys, time
+if "bin/check-ios" in sys.argv:
+    deadline = time.monotonic() + 60
+    with (pathlib.Path.home() / ".cache/ios-app/validation-slot-1.lock").open() as probe:
+        while True:
+            try:
+                fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() > deadline:
+                    sys.exit(75)
+                time.sleep(0.05)
+    lock = os.open(os.environ["PHASES_FIXTURE"] + "/slot-1.lock", os.O_RDWR | os.O_CREAT)
+    os.set_inheritable(lock, True)
+    os.environ["BUILD_SLOT_FD"] = str(lock)
+tool = next(path for folder in os.environ["PATH"].split(os.pathsep)
+            if (path := os.path.join(folder, "xcodebuild")) and os.path.exists(path)
+            and os.path.basename(os.path.realpath(path)) != "build-slots")
+os.execv(tool, [tool, *sys.argv[1:]])
 '''
 
 
@@ -271,6 +301,20 @@ class SwiftPhasesTests(unittest.TestCase):
             self.assertIn("PodHaven's own Swift phases already passed for these files", result.stdout)
             self.assertEqual(self.phases_run(calls), {})
 
+    def test_a_wait_for_a_build_slot_lends_the_validation_slot_and_the_phases_hold_one_again(self):
+        limits = self.base / "limits"
+        limits.mkdir()
+        (limits / "build-slots").write_text(f"#!{sys.executable}\n{WRAPPER}")
+        (limits / "build-slots").chmod(0o755)
+        (limits / "xcodebuild").symlink_to("build-slots")
+        self.env.update(PATH=str(limits) + os.pathsep + self.env["PATH"], IOS_APP_CHECK_LEND_SECONDS="0")
+        result, calls = self.check()
+        self.assert_passed(result)
+        self.assertEqual(tuple(self.phases_run(calls)), PHASES)
+        for call in calls:
+            if call["name"] == "sentry-probe-smoke" or call in self.phases_run(calls).values():
+                self.assertTrue(call["slot"], call)
+
     def test_a_changed_probe_or_app_file_runs_the_phases_again(self):
         self.assert_passed(self.check()[0])
         (self.repo / "bin/integration/sentry-probe/Probe.swift").write_text("struct Changed {}\n")
@@ -297,6 +341,14 @@ class SwiftPhasesTests(unittest.TestCase):
                 self.assert_failed(result, message)
                 self.assertEqual(tuple(self.phases_run(calls)), phases)
         self.assertEqual(tuple(self.phases_run(self.check()[1])), PHASES)
+
+    def test_a_warning_that_only_a_new_build_prints_fails_every_run_until_it_is_fixed(self):
+        for _ in range(2):
+            result, calls = self.check("link-warning")
+            self.assert_failed(result, "ld: warning: search path not found")
+            self.assertEqual(tuple(self.phases_run(calls)), PHASES[:1])
+        self.assert_passed(self.check()[0])
+        self.assertFalse((self.repo / ".build/xcode/DerivedData/linked").exists())
 
     def test_macro_pins_that_differ_from_the_apps_stop_before_check_ios(self):
         path = self.repo / "PodHavenMacros/Package.resolved"

@@ -486,8 +486,9 @@ filters can report success while running zero tests. The timing suites need
 
 Run focused tests with the README's
 [suite command](../README.md#run-a-specific-test-suite). Its
-`bin/with-my-mac-lock env -u SDKROOT` prefix takes a validation slot and the
-My Mac test lock, and lets Xcode select the SDK for the requested destination.
+`bin/with-my-mac-lock env -u SDKROOT` prefix takes a validation slot, a build
+slot, and the My Mac test lock, and lets Xcode select the SDK for the requested
+destination.
 It also passes these flags:
 
 - `-hideShellScriptEnvironment` keeps inherited environment values out of the
@@ -534,7 +535,12 @@ count. Besides `bin/check-ios`, these take a slot:
   only when it runs here.
 - [Simulator checks](#simulator-checks) with `bin/simulator-check`.
 - Focused runs under `bin/with-my-mac-lock COMMAND [ARG...]`, which then takes
-  the My Mac test lock and keeps the display awake until the command exits.
+  one of the Mac's build slots and the My Mac test lock, and keeps the display
+  awake until the command exits.
+
+A run that needs the My Mac test lock takes its build slot first. If it waited
+for one while it held the lock, it could deadlock with a run that holds the
+last build slot and waits for the lock.
 
 The fast `bin/check`, `bin/format-swift`, and the macro `swift test` take no
 slot when run on their own. Xcode's own test action takes neither. If a holder

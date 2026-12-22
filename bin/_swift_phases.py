@@ -38,6 +38,8 @@ RUN_NAME = re.compile(r"\d{8}-\d{6}-\w+")
 RETAINED_RUNS = 3
 # bin/check-ios's own folder, so these phases' builds compile only what its builds didn't.
 DERIVED_DATA = app.XCODE_OUTPUT / "DerivedData"
+# bin/check-ios's mark that a build there printed a warning, which a later build that keeps its output wouldn't print.
+WARNED = DERIVED_DATA.with_name("DerivedData.warned")
 DESTINATION = "platform=macOS,name=My Mac"
 STEP_MINUTES = 60
 # The files besides the app's that decide whether these phases pass.
@@ -269,10 +271,15 @@ def tail(log):
 def test_phase(name, plan, selection, output, passed, environment):
     """Run the selected suites on My Mac, and return the result bundle once bin/check-swift-results finds it clean."""
     bundle, log, report = output / f"{name}.xcresult", output / f"{name}.log", output / f"{name}-results.log"
+    if WARNED.exists():
+        shutil.rmtree(DERIVED_DATA, ignore_errors=True)
+        WARNED.unlink()
     status = run(name, ["xcodebuild", "-hideShellScriptEnvironment", "-project", "PodHaven.xcodeproj", "-scheme",
                         "PodHaven", "-derivedDataPath", DERIVED_DATA, "-skipMacroValidation", "-testPlan", plan,
                         "-destination", DESTINATION, "-collect-test-diagnostics", "never", "-resultBundlePath", bundle,
                         *selection, "test"], log, passed, environment)
+    if app.warning_lines(log.read_text(errors="replace")):
+        WARNED.touch()
     if not bundle.is_dir():
         raise CheckFailure(f"{tail(log)}\n{name} made no result bundle (status {status}); see {log}")
     if run(f"{name} results", [ROOT / "bin/check-swift-results", bundle, "--build-log", log], report) or status:
@@ -316,10 +323,11 @@ def new_run():
 
 def run_phases(output):
     """Run each of PodHaven's own phases, taking a validation slot, then a build slot, then the My Mac test lock, as
-    bin/check-ios does."""
+    bin/check-ios does, which also gives the validation slot back while it waits for the build slot."""
     pool = database_pool_selection()
     holder = f"bin/check-application in {ROOT}"
-    with slots.validation_slot(holder) as slot, build_slot.held(app.environment(), ROOT) as build:
+    place = slots.Place(holder)
+    with slots.validation_slot(holder, place) as slot, build_slot.held(app.environment(), ROOT, place) as build:
         held = tuple(descriptor for descriptor in (slot, build) if descriptor is not None)
         for smoke in sentry_smokes():
             log = output / f"{smoke.name}-build.log"
