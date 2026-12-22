@@ -1,7 +1,7 @@
 {
-  "version": "4.26.1",
+  "version": "4.26.2",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.26.1",
+  "ref": "v4.26.2",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "50c762dd11e1a5b46da31b78b5a5d78ea3339b58c34c076a0c69de8c3bbe67b8",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "2d85d9090a9c215c2dc458a011b25d536658d4cc6bd36330d93f7dbc066d080b",
@@ -22,7 +22,7 @@
     "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryConfiguration.swift": "7bf0a11fd8ce80ba6b5771af56bc68b1f5f674a7d163d0092ad51b2c9498293c",
     "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryPrivacy.swift": "c13a130487cd505de7715e27e9a9df345f8f04cee0cae92b9062e085c2a7c3be",
     "bin/_app_store_connect.py": "322cc3a3e544651f00e1a202c44677ede36c10ec87a908da4d68095d5cad5cdf",
-    "bin/_checks.py": "fa816a6a2aec5dfd5782a63ee7ebd4b5a76c3f9cc9f3c3305e541ef125c5066c",
+    "bin/_checks.py": "260f7ba61f1fa41196cb0193cada51a147f497c8aa2c52eb284bf9ccd360be4b",
     "bin/_ios_app.py": "066c76f66b8993af44f3ade24bbf7ed0d9c6f1da6742f89f273b80bf51ff1301",
     "bin/_ios_build_slot.py": "e18f53d5c52144cbcd511ddcd52d1906d8cef822033e0611b0671f4839abd5d1",
     "bin/_ios_lane.py": "498bb12df496dc2eda3694954bc3368d729fb13486452d4182283f9255ebe7b3",
@@ -58,7 +58,7 @@
     "bin/testflight": "0cb432e1c3e220eae5e6c835cdf0517f173e8479052b78bd6953e5ecc82c0aaa",
     "bin/version": "b9ba638b4d0314d51ea90fce6a50264879c5b1824d0b463143b65c5cf83ce39f",
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
-    "docs/foundation/engineering-policy.md": "9d77568c7f701bba4dcceaa1c704399b09a1aed6c67ce7597a3fe2f4f51c8247",
+    "docs/foundation/engineering-policy.md": "26a78746357b908b20f273b1b5d2faeaa8c196c7e4efa55e74c770956b964a85",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
     "docs/ios-app/README.md": "6162f5529df687dfb34dbae63d405dbf6ffbf767fd65c14f52c455202c5f3d64"
   },

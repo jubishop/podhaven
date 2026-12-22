@@ -168,7 +168,10 @@ allow direct pushes of production code.
 Put application typechecking, lint, tests, and builds in
 `bin/check-application`. Only `--full` runs it, after the foundation checks
 pass. Keep both routine modes free of application tools and package-manager
-startup; they should finish well under a second on a small repository.
+startup; they should finish well under a second on a small repository. When
+Ctrl-C stops `bin/check --full`, it waits up to 5 minutes for
+`bin/check-application`, which the same Ctrl-C reaches, to clean up, such as
+to delete a Simulator.
 
 A project's `.shellcheckrc` configures ShellCheck, such as
 `external-sources=true` to follow the files its scripts source.
