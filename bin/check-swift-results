@@ -4,8 +4,8 @@
 xcodebuild's exit status hides warnings, skipped tests, and runtime diagnostics, so this fails on any of them: a
 build error, warning, or analyzer warning the result bundle counts; a warning line in the build log; and, unless
 --build-only, a test run that didn't pass, passed no test, or skipped one, a runtime warning the result bundle
-records, or a runtime diagnostic, such as the Main Thread Checker's, in the tests' exported output. It keeps what it
-read beside the bundle, in a folder named like it with the suffix .validation.
+records, or a runtime diagnostic, such as the Main Thread Checker's, in the tests' exported output, which must be there
+to scan. It keeps what it read beside the bundle, in a folder named like it with the suffix .validation.
 """
 
 import argparse
@@ -60,6 +60,9 @@ def test_problems(summary, tests, outputs):
                 visit(value, test)
 
     visit(tests, "the test run")
+    if not any(text.strip() for text in outputs.values()):
+        problems.append("the tests' exported standard output and error are missing or empty, so nothing was scanned "
+                        "for runtime diagnostics")
     for path, text in outputs.items():
         problems += [f"{path}:{number}: {line}" for number, line in enumerate(text.splitlines(), 1)
                      if RUNTIME_DIAGNOSTIC.search(line)]

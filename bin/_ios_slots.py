@@ -7,10 +7,14 @@ numbered ticket in the queue the same way, so a waiter that exits or is killed l
 a slot's live holder, as one command another starts, reuses its slot, and one in a lane of a second Mac takes none.
 The slots also tell a check whether another shares the Mac, which decides how many Simulators it may run at once.
 
+A run that waits for a build slot, through _ios_build_slot.held() with its Place, gives its slot back meanwhile, since
+it does no work. Once it has the build slot, it takes a validation slot again without waiting, adding one when it finds
+none to take: other runs may hold theirs while they wait for the build slot it has, so waiting could deadlock.
+
 The My Mac test lock serializes tests on My Mac, with the display kept awake: a second xcodebuild test that installs
 a test host kills the host of a run already in progress, and UIKit on the Mac sends every scene to the background
-while the displays sleep, which fails hosted tests. Take a slot before the lock, never while holding it, so runs that
-need both can't deadlock.
+while the displays sleep, which fails hosted tests. Take a validation slot, and the build slot for whatever the run
+builds or tests, before the lock, never while holding it, so runs that need them can't deadlock.
 
 The checkout lock keeps two checks in one checkout from sharing its derived data. It lives in the checkout's own Git
 directory, so checks in other worktrees don't wait for it.
@@ -19,6 +23,7 @@ directory, so checks in other worktrees don't wait for it.
 from contextlib import contextmanager
 from datetime import datetime
 import fcntl
+import itertools
 import os
 from pathlib import Path
 import re
@@ -58,9 +63,8 @@ def setting(variable, default):
     return int(value)
 
 
-def slot_paths():
-    return [directory() / f"validation-slot-{number}.lock"
-            for number in range(1, setting(COUNT_VARIABLE, DEFAULT_COUNT) + 1)]
+def slot_path(number):
+    return directory() / f"validation-slot-{number}.lock"
 
 
 def locked(path):
@@ -127,10 +131,11 @@ def queued_tickets(queue):
     return numbers
 
 
-def free_slot(paths):
-    """Return the number and open file of the first slot this process could lock, or None while every slot is held."""
-    for number, path in enumerate(paths, 1):
-        lock = path.open("a+")
+def free_slot(numbers):
+    """Return the number and open file of the first of these slots this process could lock, or None while each is
+    held."""
+    for number in numbers:
+        lock = slot_path(number).open("a+")
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -147,14 +152,14 @@ class Place:
     takes no place."""
 
     def __init__(self, holder):
-        self.paths = slot_paths()
+        self.count = setting(COUNT_VARIABLE, DEFAULT_COUNT)
         # Read before any step runs, so a wrong value fails the check at once.
         self.alone, self.beside = setting(ALONE_VARIABLE, DEFAULT_ALONE), setting(BESIDE_VARIABLE, DEFAULT_BESIDE)
         self.holder = holder
         self.queue = directory() / QUEUE_NAME
         # The lanes already limit the checks on that Mac, however many it has.
         self.reused = LANE_NUMBER in os.environ or inherited_slot()
-        self.ticket = self.number = self.slot = None
+        self.ticket = self.number = self.slot = self.lent = None
         self.holders, self.ahead = (), 0
 
     def poll(self):
@@ -168,11 +173,11 @@ class Place:
             fcntl.flock(gate, fcntl.LOCK_EX)
             tickets = queued_tickets(self.queue)
             self.ahead = sum(self.number is None or number < self.number for number in tickets)
-            self.slot = None if self.ahead else free_slot(self.paths)
+            self.slot = None if self.ahead else free_slot(range(1, self.count + 1))
             if self.slot:
                 self.leave()
                 return True
-            self.holders = tuple(holder_of(path) for path in self.paths)
+            self.holders = tuple(holder_of(slot_path(number)) for number in range(1, self.count + 1))
             if not self.ticket:
                 self.number = 1 + max(tickets, default=0)
                 self.ticket = (self.queue / f"{self.number}.lock").open("w")
@@ -186,7 +191,44 @@ class Place:
         which depends on whether a run besides this one, or the holder whose slot it reuses, holds a slot now."""
         if SIMULATOR_LIMIT in os.environ:
             return int(os.environ[SIMULATOR_LIMIT])
-        return self.beside if sum(map(locked, self.paths)) > 1 else self.alone
+        return self.beside if sum(map(locked, directory().glob("validation-slot-*.lock"))) > 1 else self.alone
+
+    def hold(self):
+        """Record this run as its slot's holder, for waiting runs and for nested ones, which reuse the slot."""
+        number, lock = self.slot
+        lock.truncate(0)
+        lock.write(record(self.holder))
+        lock.flush()
+        os.environ[HOLDER_VARIABLE] = f"{os.getpid()}:{slot_path(number)}"
+
+    def release(self):
+        """Clear the record that hold() made, if the run still has its slot."""
+        if self.slot:
+            self.slot[1].truncate(0)
+            os.environ.pop(HOLDER_VARIABLE, None)
+
+    def lend(self):
+        """Give the slot back, if the run took one, until retake()."""
+        if self.slot:
+            self.release()
+            (number, self.lent), self.slot = self.slot, None
+            fcntl.flock(self.lent, fcntl.LOCK_UN)
+            print(f"Gave back validation slot {number} while waiting for a build slot", flush=True)
+
+    def retake(self):
+        """Take a slot again after lend(), without waiting: the first free one, or one more than the count when none is
+        free or another run waits for one."""
+        if not self.lent:
+            return
+        with (directory() / f"{QUEUE_NAME}.lock").open("a") as gate:
+            fcntl.flock(gate, fcntl.LOCK_EX)
+            number, lock = free_slot(itertools.count(self.count + 1 if queued_tickets(self.queue) else 1))
+        # The run's steps inherit the slot by its descriptor, so the new slot takes over the old one's.
+        os.dup2(lock.fileno(), self.lent.fileno(), inheritable=False)
+        lock.close()
+        self.slot, self.lent = (number, self.lent), None
+        self.hold()
+        print(f"Took validation slot {number}", flush=True)
 
     def leave(self):
         if not self.ticket:
@@ -230,22 +272,19 @@ def take(place):
 def validation_slot(holder, place=None):
     """Hold a validation slot and yield its descriptor, or None for a run that needs none, as Place says.
 
-    Takes the slot through place, when given, so a run that already waits keeps its place and a slot it took.
-    Exports HOLDER_VARIABLE so that nested runs reuse the slot instead of waiting on it."""
+    Takes the slot through place, when given, so a run that already waits keeps its place and a slot it took, and one
+    that waits for a build slot can lend its own. Exports HOLDER_VARIABLE so that nested runs reuse the slot instead of
+    waiting on it."""
     place = place or Place(holder)
     if place.reused:
         yield None
         return
     with take(place) as lock:
-        lock.truncate(0)
-        lock.write(record(holder))
-        lock.flush()
-        os.environ[HOLDER_VARIABLE] = f"{os.getpid()}:{lock.name}"
+        place.hold()
         try:
             yield lock.fileno()
         finally:
-            lock.truncate(0)
-            os.environ.pop(HOLDER_VARIABLE, None)
+            place.release()
 
 
 def my_mac_path():

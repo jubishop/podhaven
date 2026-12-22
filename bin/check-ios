@@ -16,10 +16,10 @@ a build prints any other warning, such as the linker's, the next run builds ther
 A pass on a checkout whose covered files, those the checkedPaths setting names and the bundle's .swift-format and
 AppTelemetry Package.swift and sources, match HEAD is recorded in the clone's Git directory for those files, the
 CHECKED_SETTINGS and the content of the CHECK_SCRIPTS that _ios_app.py names, this script among them, and this Xcode,
-with this macOS for My Mac. With --reuse, the check skips itself when such a pass is under 7 days old, and --verify
-only reports whether one exists. bin/pre-push-ios refuses a push that changes the covered files without one. The
-CHECK_SCRIPTS aren't covered files, so a change to them alone needs no pass to push, though it makes --reuse run the
-check again.
+with this macOS for My Mac. On any other checkout, the check says before its first step that its pass won't count.
+With --reuse, the check skips itself when such a pass is under 7 days old, and --verify only reports whether one
+exists. bin/pre-push-ios refuses a push that changes the covered files without one. The CHECK_SCRIPTS aren't covered
+files, so a change to them alone needs no pass to push, though it makes --reuse run the check again.
 
 One check at a time runs in a checkout; another waits. Then, where the Git config key that testHostConfig names
 holds a second Mac's SSH destination, a check of a commit whose covered files and scripts match HEAD runs there
@@ -28,12 +28,12 @@ whichever frees first; its output streams back, its evidence comes back into .bu
 recorded here. It stays here, saying why, when the second Mac is unreachable, has no one logged in at its desktop,
 refuses commands there, runs another Xcode, or lacks home-infra's lane lock helper, and comes back here when the
 connection fails during the run or the run ends without a result. A failure there fails the check. On this Mac, the
-check holds one of the Mac-wide validation slots that every ios-app adopter shares for its whole run. Where xcodebuild
-on PATH is a wrapper that limits builds Mac-wide, it then takes one build slot through the wrapper after the format
-check and holds it to the end, so no step waits for one within its time limit (bin/_ios_build_slot.py). It runs at most
-its lane's limit of Simulators at once, or here IOS_APP_SIMULATORS_ALONE, 3 by default, or while another check holds a
-validation slot, IOS_APP_SIMULATORS_BESIDE_ANOTHER, 2 by default; a test plan whose tests can run in parallel uses that
-many.
+check holds one of the Mac-wide validation slots that every ios-app adopter shares while it works. Where xcodebuild on
+PATH is a wrapper that limits builds Mac-wide, it then takes one build slot through the wrapper after the format check
+and holds it to the end, so no step waits for one within its time limit (bin/_ios_build_slot.py), and while it waits
+for that slot, it gives its validation slot back. It runs at most its lane's limit of Simulators at once, or here
+IOS_APP_SIMULATORS_ALONE, 3 by default, or while another check holds a validation slot,
+IOS_APP_SIMULATORS_BESIDE_ANOTHER, 2 by default; a test plan whose tests can run in parallel uses that many.
 
 Each step runs under a supervisor that stops every process it started when the step outlasts its time limit, prints
 nothing for QUIET_MINUTES, or the check ends, however it ends.
@@ -423,7 +423,7 @@ def check_here(found, args, output, report, place):
     with phase(report, "swift format"):
         checked("Swift format check", [str(ROOT / "bin/format-swift"), "--check"], output / "format.log",
                 BUILD_MINUTES)
-    with build_slot.held(app.environment(), ROOT) as descriptor:
+    with build_slot.held(app.environment(), ROOT, place) as descriptor:
         if descriptor is not None:
             held_descriptors.append(descriptor)
             print("Took a build slot for the rest of the check.", flush=True)
@@ -592,6 +592,10 @@ def main():
         raise CheckFailure(f"Xcode's first-launch install is pending (xcodebuild -checkFirstLaunchStatus exited with "
                            f"status {status}), and Simulator tools would wait for an administrator's password to "
                            "run it. Run: sudo xcodebuild -runFirstLaunch")
+    if not key:
+        print("This check's pass won't be recorded, since the covered files or .project-starter.json differ from HEAD "
+              "or are missing there, so bin/pre-push-ios won't accept a push of them. Committing them before starting "
+              "the check avoids a second run.", flush=True)
     report = {"schema": 1, "result": "failed", "startedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "revision": app.git("rev-parse", "HEAD").strip(), "key": key, "toolchain": tools,
               "destinations": found["destinations"]}
