@@ -1,6 +1,6 @@
 ---
 name: "fts5-sync-triggers-and-table-rebuilds"
-description: "Rebuilding the episode/podcast tables silently drops their triggers, breaking search and the Siri catalog revision; the rebuild must recreate the *_fts virtual tables and those triggers."
+description: "Rebuilding the episode/podcast tables silently drops their triggers, breaking search and the Siri catalog revision; the rebuild must recreate the synchronized *_fts tables and those triggers."
 type: "reference"
 ---
 
