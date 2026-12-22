@@ -17,8 +17,8 @@
     ".swift-format": "87af6929a7a63f9415600b8fe2c9bde4e74eaf52d3ef1bb74abd9aad804d48dc",
     "LICENSE.project-starter": "93d5102cea84447b5ce6254e9f4a917d232cc101af0fc8c4bd31171d0740e71b",
     "Packages/AppTelemetry/Package.swift": "b3cb4656fb565048aa86debb10fe820d9c58f5d6a5dd096b5fe7c86a764dc097",
-    "Packages/AppTelemetry/README.md": "60ee9e192c8d3d984d50b015b3361ac648c4040411a78f91ac4c0529a7d02d30",
-    "Packages/AppTelemetry/Sources/AppTelemetry/Telemetry.swift": "101ecf323b9bc39e05cd478d69b7b02bb8b2b675a7f5468c4b1ded120215799a",
+    "Packages/AppTelemetry/README.md": "c8ee029a6c820291f8c119f92e257203b8280d636ced6540311206268c61891d",
+    "Packages/AppTelemetry/Sources/AppTelemetry/Telemetry.swift": "f4f4e8fa9fe8aa152ff77c4a6987a12cff110194931c0e695ea67b91780e3646",
     "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryConfiguration.swift": "7bf0a11fd8ce80ba6b5771af56bc68b1f5f674a7d163d0092ad51b2c9498293c",
     "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryPrivacy.swift": "c13a130487cd505de7715e27e9a9df345f8f04cee0cae92b9062e085c2a7c3be",
     "bin/_app_store_connect.py": "322cc3a3e544651f00e1a202c44677ede36c10ec87a908da4d68095d5cad5cdf",
@@ -36,7 +36,7 @@
     "bin/_sentry.py": "9418420c581617f2d187532578d18ec018da57d54ed17617e867dad9ad5a10c4",
     "bin/appstore": "c917beca596ef03340dc4c931761ed2a8393141966ed47b2ff998135789cf689",
     "bin/check": "1eb794b0695f4840553f89d5be40060c58a749e9b3a261ac6992b5617c3ab57f",
-    "bin/check-ios": "5070246f11102c0e134f296316d52773c9ede51ba8715d5218c94891dc1d7108",
+    "bin/check-ios": "256cd5527a116ba2e9c214846c7b3e54145a114f41959cf538e5b192fdbc584e",
     "bin/check-swift-results": "b0723302f91672df79b70ef33e20c275b440b9952816cc81fd725ae096ab4f03",
     "bin/doctor": "bafccb584f6e9fb9fe161d3021f9d3832dc1e51ccabb9bee5794b0222894b79f",
     "bin/format-swift": "ff5c37604ca144514a832511957cbba22a22b08b41cc232173326585e7b3233b",
@@ -60,7 +60,7 @@
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
     "docs/foundation/engineering-policy.md": "26a78746357b908b20f273b1b5d2faeaa8c196c7e4efa55e74c770956b964a85",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
-    "docs/ios-app/README.md": "6162f5529df687dfb34dbae63d405dbf6ffbf767fd65c14f52c455202c5f3d64"
+    "docs/ios-app/README.md": "0af0dc462f70082249499f76f1bdb0a448a816619a193a092320ef4bfd494812"
   },
   "blocks": {
     "AGENTS.md": "3251f8ec9a9e97af8e26ea983163a49d35e748f2b95290b360887ee21bd90adb",

@@ -60,7 +60,8 @@ existed. Each choice, and what it changes for each app:
   and tests, never starts Sentry, so nothing is sent, as in both apps.
 - **Release and dist.** The release is `bundleID@version+build` and the dist
   the build number, from the configuration, as Screenr set them. That is
-  Sentry's default form, which PodHaven relied on.
+  Sentry's default form, which PodHaven relied on. An event that names
+  another build, such as a crash or hang from before an update, keeps both.
 - **Environment.** The app names it. `setEnvironment(_:)` serves PodHaven,
   which learns after launch whether it runs from TestFlight or the App Store,
   and Telemetry stamps the current one on logs too, as PodHaven did, since

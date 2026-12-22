@@ -9,6 +9,10 @@ My Mac test lock with the display awake. bin/check-swift-results reads each resu
 .build/xcode/; each run's logs, result bundles, and run.json report go in a folder of .build/xcode/check/, which it
 names in a "Check evidence: " line, and it keeps the newest RETAINED_RUNS of those folders.
 
+A warning fails every run until it is fixed, though a build that keeps an earlier one's output prints none of its
+warnings: the builds make Swift warnings errors, except in the remote packages whose warnings Xcode turns off, and once
+a build prints any other warning, such as the linker's, the next run builds there from scratch.
+
 A pass on a checkout whose covered files, those the checkedPaths setting names and the bundle's .swift-format and
 AppTelemetry Package.swift and sources, match HEAD is recorded in the clone's Git directory for those files, the
 CHECKED_SETTINGS and the content of the CHECK_SCRIPTS that _ios_app.py names, this script among them, and this Xcode,
@@ -64,6 +68,11 @@ ROOT = app.ROOT
 RUNS = app.XCODE_OUTPUT / "check"
 DERIVED_DATA = app.XCODE_OUTPUT / "DerivedData"
 PACKAGE_BUILDS = app.XCODE_OUTPUT / "packages"
+# Xcode turns off a remote package's warnings with SWIFT_SUPPRESS_WARNINGS, which the Swift driver refuses to combine
+# with warnings as errors, so each target gets the opposite of its own value.
+WARNINGS_AS_ERRORS = ("SWIFT_TREAT_WARNINGS_AS_ERRORS=$(IOS_APP_ERRORS_WHEN_SILENCED_"
+                      "$(SWIFT_SUPPRESS_WARNINGS:default=NO))",
+                      "IOS_APP_ERRORS_WHEN_SILENCED_NO=YES", "IOS_APP_ERRORS_WHEN_SILENCED_YES=NO")
 RUN_NAME = re.compile(r"\d{8}-\d{6}-\w+")
 RETAINED_RUNS = 3
 # A step that outlasts its limit, or prints nothing for QUIET_MINUTES, is stuck. Tests shorten them.
@@ -128,9 +137,22 @@ def capture(*command):
     return result.stdout
 
 
-def run(label, command, log, minutes, environment=None):
+def warned(builds):
+    """Name the file that marks a folder of builds as one whose build printed a warning."""
+    return builds.with_name(builds.name + ".warned")
+
+
+def run(label, command, log, minutes, environment=None, builds=None):
     """Run a step with its output in log, failing when it outlasts minutes or prints nothing for QUIET_MINUTES, and
-    return its exit status."""
+    return its exit status.
+
+    A step that builds in the folder builds starts it over when an earlier build there printed a warning, however that
+    run ended, since a build that keeps its output wouldn't print the warning again."""
+    if builds and warned(builds).exists():
+        print(f"Building {builds.relative_to(ROOT)} from scratch, since a build there printed a warning.", flush=True)
+        if builds.exists():
+            shutil.rmtree(builds)
+        warned(builds).unlink()
     print(f"==> {label}; log: {log}", flush=True)
     expired, silent, stopping, stop_lock = threading.Event(), threading.Event(), threading.Event(), threading.Lock()
     last_line = time.monotonic()
@@ -168,6 +190,9 @@ def run(label, command, log, minutes, environment=None):
         try:
             for line in process.stdout:
                 last_line = time.monotonic()
+                if builds and app.warning_lines(line):
+                    builds.parent.mkdir(parents=True, exist_ok=True)
+                    warned(builds).touch()
                 stream.write(line)
             status = process.wait()
         except BaseException:
@@ -191,9 +216,9 @@ def tail(log, lines=40):
     return "\n".join(log.read_text(errors="replace").splitlines()[-lines:])
 
 
-def checked(label, command, log, minutes, environment=None):
+def checked(label, command, log, minutes, builds=None):
     """Run a step, failing on an error status or a warning line."""
-    status = run(label, command, log, minutes, environment)
+    status = run(label, command, log, minutes, builds=builds)
     if status:
         raise CheckFailure(tail(log) + f"\n{label} failed with status {status}; see {log}")
     warnings = app.warning_lines(log.read_text(errors="replace"))
@@ -219,7 +244,7 @@ def slug(text):
 
 def xcodebuild(found, *arguments):
     return ["xcodebuild", "-hideShellScriptEnvironment", "-project", found["project"], "-scheme", found["scheme"],
-            "-derivedDataPath", str(DERIVED_DATA), "-skipMacroValidation", *arguments]
+            "-derivedDataPath", str(DERIVED_DATA), "-skipMacroValidation", *WARNINGS_AS_ERRORS, *arguments]
 
 
 def check_results(label, bundle, log, build_only=False):
@@ -234,9 +259,11 @@ def check_results(label, bundle, log, build_only=False):
 def package_tests(found, output, report):
     for package in found["packageTests"]:
         with phase(report, f"package tests {package}"):
-            log = output / f"package-{slug(package)}.log"
+            log, builds = output / f"package-{slug(package)}.log", PACKAGE_BUILDS / slug(package)
+            # swift test leaves this flag out of the remote packages it builds, whose warnings it turns off.
             checked(f"Package tests in {package}", ["swift", "test", "--package-path", package, "--scratch-path",
-                                                    str(PACKAGE_BUILDS / slug(package))], log, BUILD_MINUTES)
+                                                    str(builds), "-Xswiftc", "-warnings-as-errors"],
+                    log, BUILD_MINUTES, builds)
             text = app.TERMINAL_ESCAPE.sub("", log.read_text(errors="replace"))
             if not (XCTEST_RAN.search(text) or SWIFT_TESTING_RAN.search(text)):
                 raise CheckFailure(f"Package tests in {package}: no test ran; see {log}")
@@ -383,7 +410,7 @@ def test_destination(found, name, output, minutes, report, simulators):
         status = run(f"Tests on {name}", xcodebuild(found, "-testPlan", found["testPlan"], "-destination", destination,
                                                     *workers, "-collect-test-diagnostics", "never",
                                                     "-resultBundlePath", str(bundle), "test"),
-                     log, minutes, environment)
+                     log, minutes, environment, DERIVED_DATA)
         if not bundle.is_dir():
             raise CheckFailure(tail(log) + f"\nTests on {name} made no result bundle (status {status}); see {log}")
         check_results(f"Tests on {name}", bundle, log)
@@ -405,7 +432,8 @@ def check_here(found, args, output, report, place):
             bundle, log = output / "Release.xcresult", output / "release-build.log"
             status = run("Release build", xcodebuild(found, "-configuration", "Release", "-destination",
                                                      "generic/platform=iOS Simulator", "-resultBundlePath",
-                                                     str(bundle), "build"), log, BUILD_MINUTES)
+                                                     str(bundle), "build"), log, BUILD_MINUTES,
+                         builds=DERIVED_DATA)
             if status:
                 raise CheckFailure(tail(log) + f"\nRelease build failed with status {status}; see {log}")
             check_results("Release build", bundle, log, build_only=True)

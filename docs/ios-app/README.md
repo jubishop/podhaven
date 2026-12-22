@@ -95,6 +95,10 @@ the [release commands](#releases) share `project`, `scheme`, and
 | `testHostConfig` | The Git config key that holds the second Mac's SSH destination, such as `app.testHost` |
 | `testLane` | The name the adopter's checks go by in the second Mac's lanes, such as `app`, which no other app there uses |
 
+A warning fails `bin/check-ios` until it is fixed, whatever the project's
+settings: its builds make Swift warnings errors, except in the remote
+packages whose warnings Xcode turns off.
+
 A test plan whose tests can run in parallel runs them on as many Simulators
 as `bin/check-ios` allows: its lane's limit on the second Mac, and on this one
 3, or 2 while another check holds a validation slot. The environment variables

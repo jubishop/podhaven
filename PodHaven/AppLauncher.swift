@@ -339,8 +339,8 @@ struct AppLauncher: Sendable {
       attachments: { recentLogAttachments + siriResolutionDiagnostics.attachments() },
       processEvent: { event in
         guard let event = eventProcessor.process(event) else { return nil }
-        // Sentry gives every event this build's dist, even one from an earlier build, such as a hang
-        // that ended the app before an update. Its release still names its own build.
+        // Sentry gives an event without a dist this build's, even one from an earlier build, such
+        // as a hang stored by a version that didn't use Telemetry. Its release still names its own.
         if let release = event.releaseName, let plus = release.lastIndex(of: "+") {
           event.dist = String(release[release.index(after: plus)...])
         }

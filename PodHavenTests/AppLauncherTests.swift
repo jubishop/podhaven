@@ -108,14 +108,13 @@ struct AppLauncherTests {
     #expect(fileManager.fileExists(at: AppInfo.recentLogFileURL))
   }
 
-  // Sentry stores a hang that ended a launch with its release but no build.
+  // A hang stored by a version that didn't use Telemetry has its release but no build.
   @Test(
     "an outgoing event has the build its release names, and otherwise this app's",
     arguments: [("com.example.app@1.0+7", "7"), ("com.example.app@1.0+7", nil), (nil, nil)]
   )
   func outgoingEventBuild(release: String?, build: String?) async throws {
     let options = Options()
-    options.dist = AppInfo.buildNumber
     AppLauncher.telemetryHooks.configureOptions(options)
     options.beforeSend = AppLauncher.telemetryHooks.processEvent
     let capture = try SentryEnvelopeCapture(options: options)

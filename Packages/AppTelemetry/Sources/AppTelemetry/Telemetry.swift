@@ -82,7 +82,6 @@ public final class Telemetry: Sendable {
     let options = Options()
     options.dsn = configuration.dsn
     options.releaseName = configuration.release
-    options.dist = configuration.build
     options.environment = environment
     options.enableMetricKit = true
     // Sentry keeps 250 frames of a stack trace, and the one it flattens from a MetricKit hang's
@@ -96,11 +95,15 @@ public final class Telemetry: Sendable {
     hooks.configureOptions(options)
 
     // An initial scope the app sets runs after Telemetry's, so it adds to the commit tag and empty
-    // user rather than replacing them.
+    // user rather than replacing them. The dist goes on the scope because Sentry would put
+    // `options.dist` on every event, even one that names an earlier build, such as a crash report
+    // sent after an update. Sentry saves the scope's with a hang, for the next launch to report.
+    let build = configuration.build
     let gitCommit = configuration.gitCommit
     let userID = configuration.userID
     let appScope = options.initialScope
     options.initialScope = { scope in
+      scope.setDist(build)
       scope.setTag(value: gitCommit, key: "git-commit-hash")
       scope.setUser(Self.user(userID))
       return appScope(scope)
