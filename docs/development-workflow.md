@@ -441,12 +441,16 @@ The local run is the test gate; GitHub does not run test CI.
 - **Test files:** tests write under `TestFiles.uniqueURL()`, which keeps one
   root per test process. The process removes its root when it exits, and the
   next test process removes any root that a crashed one left. The check fails
-  when its tests on this Mac, `bin/check-ios`'s included, left another entry
-  in the test host's temporary directory, `Data/tmp` in the
-  `com.artisanalsoftware.PodHaven.debug` container; only the system's
-  `TemporaryItems` and saved-state folders are exempt. Reading it needs access
-  to PodHaven's data: in System Settings → Privacy & Security → Files &
-  Folders, expand the terminal or app running tests and enable PodHaven.
+  when its tests left another entry in the test host's temporary directory,
+  `Data/tmp` in the `com.artisanalsoftware.PodHaven.debug` container; only the
+  system's `TemporaryItems` and saved-state folders are exempt. For
+  `bin/check-ios`'s tests, a reused pass's included, it reads that directory
+  on the Mac that ran them, over SSH for the second Mac, before the phases
+  above, and runs `bin/check-ios` again here when it can't. Reading it here
+  needs access to PodHaven's data: in System Settings → Privacy & Security →
+  Files & Folders, expand the terminal or app running tests and enable
+  PodHaven. On each Mac, `bin/_test_host_files.py` also removes the
+  coverage folder that each ended test host left in that container.
 
 The test phases build in `bin/check-ios`'s DerivedData,
 `.build/xcode/DerivedData`. Every phase runs under a [validation slot](#validation-slots-and-the-my-mac-test-lock)

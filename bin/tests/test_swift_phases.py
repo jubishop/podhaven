@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "bin"))
 import _swift_phases
 
 SCRIPTS = ("check-application", "check-swift-results", "_checks.py", "_ios_app.py", "_ios_build_slot.py",
-           "_ios_lane_host.py", "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py")
+           "_ios_lane_host.py", "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py", "_test_host_files.py")
 PHASES = ("database-pool", "priority-arguments", "siri-performance", "opml-performance")
 APP_PINS = "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 PINS = {"pins": [{"identity": "swift-syntax", "state": {"branch": "main", "revision": "a" * 40}}]}
@@ -44,9 +44,10 @@ SUITE_FILES = {
 }
 POOL_SUITES = ["EmbeddingRepoTests", "MetadataTests", "ObservatoryQueueTests", "QueueTests",
                "RepoFreshnessCadenceTests", "SmartListRepoTests", "TagsTests"]
-# Stands in for each Apple tool, ssh, bin/check-ios, and a Sentry smoke, recording each call.
+# Stands in for each Apple tool, bin/check-ios, a Sentry smoke, and ssh to a second Mac with a home folder of its own,
+# recording each call.
 FAKE = r'''
-import fcntl, json, os, pathlib, subprocess, sys, time, uuid
+import fcntl, json, os, pathlib, sys, tempfile, time, uuid
 name, args = pathlib.Path(sys.argv[0]).name, sys.argv[1:]
 base = pathlib.Path(os.environ["PHASES_FIXTURE"])
 home = pathlib.Path.home()
@@ -70,8 +71,12 @@ with (base / "calls").open("a") as stream:
     stream.write(json.dumps(call) + "\n")
 
 
-def leave(entry):
+def leave(entry, home=home):
     (home / "Library/Containers/test-host/Data" / entry).mkdir(parents=True)
+
+
+def coverage_directory():
+    return f"{str(uuid.uuid4()).upper()}-{os.getpid()}-{time.monotonic_ns():016X}"
 
 
 if name == "sw_vers":
@@ -86,7 +91,7 @@ elif name == "xcodebuild":
     if fault == "leak:" + bundle.stem:
         leave("tmp/Left by " + bundle.stem)
     leave("tmp/TemporaryItems") if not (home / "Library/Containers/test-host/Data/tmp/TemporaryItems").exists() else 0
-    leave(f"{str(uuid.uuid4()).upper()}-{os.getpid()}-{time.monotonic_ns():016X}")
+    leave(coverage_directory())
     if fault == "warning:" + bundle.stem:
         print("PodHavenTests/ProbeTests.swift:2:7: warning: variable 'value' was never mutated")
     if fault != "no-bundle:" + bundle.stem:
@@ -112,24 +117,46 @@ elif name == "sentry-probe-smoke":
     if fault == "probe":
         sys.exit("Probe.swift:34:14: error: type 'Schema' has no member 'migrate'")
 elif name == "check-ios":
-    evidence = pathlib.Path.cwd() / ".build/xcode/check/run"
+    sys.path.insert(0, "bin")
+    import _ios_app as app
+    found = app.settings(*app.CHECKS)
+    key, tools = app.working_key(found), app.toolchain(found)
+    if "--reuse" in args and (earlier := app.passed(key, tools)):
+        print(f"bin/check-ios already passed for these covered files; evidence: {earlier['evidence']}.")
+        sys.exit()
+    runs = pathlib.Path.cwd() / ".build/xcode/check"
+    runs.mkdir(parents=True, exist_ok=True)
+    evidence = pathlib.Path(tempfile.mkdtemp(dir=runs))
     if fault in ("signing", "remote") and "--here" not in args:
-        evidence.mkdir(parents=True)
         reason = "error: No profiles for 'PodHaven' were found" if fault == "signing" else "error: a test failed"
         (evidence / "tests-My-Mac.log").write_text(reason + "\n")
         sys.exit("The tests failed\nbin/check-ios failed on the second Mac, test-mac: Tests on My Mac failed; its "
                  f"evidence is in {evidence}")
     if fault == "check-ios":
         sys.exit("Swift format check failed")
-    if fault == "leak:check-ios":
-        evidence.mkdir(parents=True)
+    host = "test-mac" if fault in ("second-mac", "leak:second-mac", "unreachable") and "--here" not in args else None
+    if not host:
         print(f"Check evidence: {evidence}")
-        with (evidence / "tests-My-Mac.log").open("w") as log:
-            log.write("Testing\n")
-            leave("tmp/Left by check-ios")
-            log.write("Tested\n")
-    print("iOS checks passed")
-elif name != "ssh":
+    with (evidence / "tests-My-Mac.log").open("w") as log:
+        log.write("Testing\n")
+        if host:
+            leave(coverage_directory(), base / host)
+        if fault == ("leak:second-mac" if host else "leak:check-ios"):
+            leave("tmp/Left by " + fault.removeprefix("leak:"), base / host if host else home)
+    (evidence / "ended").touch()
+    (evidence / "Tests-My-Mac.validation").mkdir()
+    (evidence / "Tests-My-Mac.validation/summary.json").write_text(json.dumps(
+        {"startTime": (evidence / "tests-My-Mac.log").stat().st_birthtime,
+         "finishTime": (evidence / "ended").stat().st_birthtime}))
+    print(f"iOS checks passed{f' on the second Mac, {host},' if host else ''} with no warnings. Evidence: {evidence}")
+    if key:
+        app.record(key, tools, evidence, host)
+elif name == "ssh":
+    if fault == "unreachable":
+        sys.exit("ssh: connect to host test-mac port 22: Operation timed out")
+    os.environ["HOME"] = str(base / args[-2])
+    os.execv("/bin/sh", ["sh", "-c", args[-1]])
+else:
     sys.exit(f"Unexpected command: {name} {args}")
 '''
 
@@ -139,11 +166,14 @@ class SwiftPhasesTests(unittest.TestCase):
     def setUp(self):
         self.base = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="podhaven swift phases "))).resolve()
         self.repo, self.home, commands = self.base / "checkout", self.base / "home", self.base / "commands"
-        self.data = self.home / "Library/Containers/test-host/Data"
-        for folder in (self.repo / "bin/tests", self.data / "tmp", commands):
+        self.second_mac = self.base / "test-mac"
+        self.data, self.second_data = (home / "Library/Containers/test-host/Data"
+                                       for home in (self.home, self.second_mac))
+        for folder in (self.repo / "bin/tests", self.data / "tmp", self.second_data / "tmp", commands):
             folder.mkdir(parents=True)
-        (self.data.parent / ".com.apple.containermanagerd.metadata.plist").write_bytes(
-            plistlib.dumps({"MCMMetadataIdentifier": TEST_HOST}))
+        for data in (self.data, self.second_data):
+            (data.parent / ".com.apple.containermanagerd.metadata.plist").write_bytes(
+                plistlib.dumps({"MCMMetadataIdentifier": TEST_HOST}))
         for name in SCRIPTS:
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
         for path in (*(commands / name for name in ("xcodebuild", "xcrun", "sw_vers", "ssh")),
@@ -201,6 +231,10 @@ class SwiftPhasesTests(unittest.TestCase):
         """Return each xcodebuild test call by the name of its phase, in the order they ran."""
         return {Path(call["args"][call["args"].index("-resultBundlePath") + 1]).stem: call for call in calls
                 if call["name"] == "xcodebuild" and "test" in call["args"]}
+
+    @staticmethod
+    def check_ios_runs(calls):
+        return [call["args"] for call in calls if call["name"] == "check-ios"]
 
     def test_every_phase_runs_after_check_ios_and_a_later_run_in_any_worktree_reuses_the_pass(self):
         result, calls = self.check()
@@ -275,28 +309,38 @@ class SwiftPhasesTests(unittest.TestCase):
         self.assertNotIn("check-ios", [call["name"] for call in calls])
 
     def test_only_a_build_the_second_mac_cannot_sign_renews_its_signing_and_checks_here(self):
+        request = self.second_mac / "Library/Application Support/home-infra/mac-mini/signing-renewal-requested"
+        request.parent.mkdir(parents=True)
         result, calls = self.check("signing")
         self.assert_passed(result)
-        self.assertEqual([call["args"] for call in calls if call["name"] == "check-ios"],
-                         [["--reuse"], ["--reuse", "--here"]])
-        request, = (call["args"] for call in calls if call["name"] == "ssh")
-        self.assertEqual(request[-2:], ["test-mac", 'touch "$HOME"/' + "'Library/Application Support/home-infra/"
-                                                    "mac-mini/signing-renewal-requested'"])
-        shutil.rmtree(self.repo / ".build")
+        self.assertEqual(self.check_ios_runs(calls), [["--reuse"], ["--reuse", "--here"]])
+        self.assertTrue(request.is_file())
+        (self.repo / "PodHavenTests/OtherTests.swift").write_text("struct Changed {}\n")
         result, calls = self.check("remote")
         self.assert_failed(result, "bin/check-ios failed with status 1")
         self.assertEqual([call["name"] for call in calls if call["name"] in ("check-ios", "ssh")], ["check-ios"])
 
-    def test_files_this_checks_tests_leave_in_the_test_hosts_temporary_directory_fail_it(self):
+    def assert_left(self, result, name, data, where=""):
+        self.assert_failed(result, f"Tests left 1 new entries in {data / 'tmp'}{where}: {name}; put test files under "
+                                   "TestFiles.uniqueURL()")
+
+    def test_files_a_phases_tests_leave_in_the_test_hosts_temporary_directory_fail_it(self):
         # Another run's tests left this one.
         (self.data / "tmp/Earlier").mkdir()
-        for source in ("check-ios", "siri-performance"):
-            with self.subTest(source=source):
-                result, _ = self.check("leak:" + source)
-                self.assert_failed(result, f"Tests left 1 new entries in {self.data / 'tmp'}: Left by {source}; "
-                                           "put test files under TestFiles.uniqueURL()")
-                (self.data / f"tmp/Left by {source}").rmdir()
+        self.assert_left(self.check("leak:siri-performance")[0], "Left by siri-performance", self.data)
         self.assert_passed(self.check()[0])
+
+    def test_files_check_ios_tests_leave_fail_every_run_that_reuses_its_pass(self):
+        for source, data, where in (("check-ios", self.data, ""), ("second-mac", self.second_data, " on test-mac")):
+            with self.subTest(source=source):
+                (data / "tmp/Earlier").mkdir()
+                (self.repo / "PodHavenTests/OtherTests.swift").write_text(f"// {source}\n")
+                self.commit("Change the app")
+                for fault in ("leak:" + source, ""):
+                    result, calls = self.check(fault)
+                    self.assert_left(result, "Left by " + source, data, where)
+                    self.assertEqual(self.phases_run(calls), {})
+                self.assertIn("bin/check-ios already passed", result.stdout)
 
     def test_coverage_directories_of_ended_test_hosts_are_removed(self):
         with subprocess.Popen(["/bin/cat"], stdin=subprocess.PIPE) as running:
@@ -306,6 +350,24 @@ class SwiftPhasesTests(unittest.TestCase):
             left = [path.name for path in self.data.iterdir()]
             self.assertCountEqual(left, ["tmp", kept.name])
             running.stdin.close()
+
+    def test_coverage_directories_on_the_second_mac_are_removed(self):
+        self.assert_passed(self.check("second-mac")[0])
+        self.assertEqual([path.name for path in self.second_data.iterdir()], ["tmp"])
+
+    def test_check_ios_runs_again_here_when_what_its_tests_left_cannot_be_read(self):
+        result, calls = self.check("unreachable")
+        self.assert_passed(result)
+        self.assertEqual(self.check_ios_runs(calls), [["--reuse"], ["--here"]])
+        self.assertIn("Operation timed out", result.stdout)
+        # Its phases have yet to pass for these files, but the evidence of their bin/check-ios pass is gone.
+        (self.repo / "PodHavenTests/OtherTests.swift").write_text("struct Changed {}\n")
+        self.commit("Change the app")
+        self.assert_failed(self.check("fails:database-pool")[0], "database-pool failed")
+        shutil.rmtree(self.repo / ".build/xcode/check")
+        result, calls = self.check()
+        self.assert_passed(result)
+        self.assertEqual(self.check_ios_runs(calls), [["--reuse"], ["--here"]])
 
     def test_a_missing_test_host_container_fails(self):
         shutil.rmtree(self.data.parent)

@@ -2,10 +2,11 @@
 """Run PodHaven's application checks; bin/check --full calls this after the foundation checks.
 
 ShellCheck lints the shell scripts the foundation checks skip, following their sources; actionlint lints the GitHub
-workflows; and fish checks its scripts' syntax. The suites in bin/tests then run together, and unittest runs each
-skill and helper suite under .agents on its own, so a suite without a main block still runs its tests. Those run
-while holding a validation slot, or the one held by the run this runs inside. Next, it fails on each Swift file of
-SWIFT_LINE_LIMIT lines or more, counted as wc -l does, since AGENTS.md keeps every Swift file under that limit.
+workflows; and fish checks its scripts' syntax. The suites in bin/tests then run together, and each skill and helper
+suite under .agents runs on its own, so a suite without a main block still runs its tests. A suite fails when it runs
+no test or, on a Mac, skips one. Those run while holding a validation slot, or the one held by the run this runs
+inside. Next, it fails on each Swift file of SWIFT_LINE_LIMIT lines or more, counted as wc -l does, since AGENTS.md
+keeps every Swift file under that limit.
 
 Last, on a Mac with Xcode, _swift_phases.py runs bin/check-ios --reuse and PodHaven's own Swift phases. Every check
 runs even after one fails; see docs/development-workflow.md."""
@@ -29,6 +30,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SHEBANG = re.compile(rb"#![ \t]*(?:\S*/)?(?:env[ \t]+(?:-\S*[ \t]+)*)?([\w.+-]+)")
 SHELLS = {"sh", "bash", "dash", "ksh"}
 SWIFT_LINE_LIMIT = 1000
+# Runs unittest with the arguments it gets, since unittest's own command passes a suite that skips tests.
+RUN_SUITE = """import sys, unittest
+result = unittest.main(module=None, exit=False).result
+skipped = len(result.skipped) if sys.platform == "darwin" else 0
+if skipped:
+    print(f"The suite skipped {skipped} test(s), and every test must run on a Mac.", file=sys.stderr)
+sys.exit(not result.wasSuccessful() or not result.testsRun or skipped > 0)"""
 
 
 def listed(*paths):
@@ -42,6 +50,10 @@ def interpreter(path):
     with (ROOT / path).open("rb") as stream:
         match = SHEBANG.match(stream.read(256))
     return match[1].decode() if match else None
+
+
+def suite(folder, pattern):
+    return [sys.executable, "-B", "-c", RUN_SUITE, "discover", "-s", folder, "-p", pattern, "-v"]
 
 
 files = [(path, interpreter(path)) for path in listed()]
@@ -58,11 +70,8 @@ if workflows:
 checks += [("fish syntax " + str(path), ["fish", "--no-config", "--no-execute", path])
            for path, name in files if path.suffix == ".fish" or name == "fish"]
 
-suites = [("bin/tests", [sys.executable, "-B", "-m", "unittest", "discover", "-s", "bin/tests", "-p", "test_*.py", "-v"])]
-for path in listed(".agents"):
-    if path.match("test_*.py"):
-        suites.append((str(path), [sys.executable, "-B", "-m", "unittest", "discover", "-s", str(path.parent),
-                                   "-p", path.name, "-v"]))
+suites = [("bin/tests", suite("bin/tests", "test_*.py"))]
+suites += [(str(path), suite(str(path.parent), path.name)) for path in listed(".agents") if path.match("test_*.py")]
 failed = []
 with ExitStack() as held:
     try:

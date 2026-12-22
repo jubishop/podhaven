@@ -16,7 +16,7 @@ import service_guard
 ROOT = Path(__file__).resolve().parents[2]
 SKILL_SUITE = ".agents/skills/example/scripts/test_example.py"
 SCRIPTS = ("check-application", "_checks.py", "_ios_app.py", "_ios_build_slot.py", "_ios_lane_host.py",
-           "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py")
+           "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py", "_test_host_files.py")
 # What the repository checks run. Without xcodebuild on PATH, bin/check-application skips the Swift checks, which
 # test_swift_phases.py covers.
 TOOLS = ("actionlint", "bash", "fish", "git", "shellcheck")
@@ -53,13 +53,18 @@ class CheckApplicationTests(unittest.TestCase):
                         PYTHONDONTWRITEBYTECODE="1")
         subprocess.run(["git", "init", "--quiet"], cwd=self.repo, env=self.env, check=True)
 
-    def test_a_skill_suite_fails_unless_it_runs_tests(self):
+    def test_a_skill_suite_fails_unless_it_runs_every_test(self):
         suites = {
             # Run as a script, this suite would exit cleanly without running its failing test.
             "without a main block": "import unittest\n\n\nclass ExampleTests(unittest.TestCase):\n"
                                     "    def test_answer(self):\n        self.fail('the suite ran')\n",
             "without tests": "import unittest\n\nif __name__ == '__main__':\n    unittest.main()\n",
         }
+        if sys.platform == "darwin":
+            # Suites that need a Mac skip their tests elsewhere.
+            suites["with a skipped test"] = ("import unittest\n\n\nclass ExampleTests(unittest.TestCase):\n"
+                                             "    def test_runs(self):\n        pass\n\n"
+                                             "    @unittest.skip('later')\n    def test_skips(self):\n        pass\n")
         for case, source in suites.items():
             with self.subTest(case):
                 suite = self.repo / SKILL_SUITE

@@ -3,24 +3,22 @@
 check() first requires the macro package's pins to match the app's, then runs the ios-app bundle's bin/check-ios
 --reuse, which checks the formatting, tests the macro package, builds the Release variant, and runs the PodHaven test
 plan. When the second Mac can't sign its build, check() asks that Mac to renew its signing and checks here instead.
+Then it fails when that plan's tests left files in the test host's temporary directory, on whichever Mac ran them.
 
 It then runs what only PodHaven checks, on this Mac: each Sentry smoke's probe build, and on My Mac, the database suites
 on the file-backed DatabasePool that production opens, the priority suites with every argument they must cover, and each
 timing suite alone in its own test host, so no other test's work counts against its budget. PodHavenTiming.xctestplan
-holds the timing suites, which PodHaven.xctestplan skips. Last, it fails when tests left files in the test host's
-temporary directory.
+holds the timing suites, which PodHaven.xctestplan skips. Last, it fails when these tests left files there.
 
 A pass of these phases is recorded with bin/check-ios's, for the same covered files, toolchain, and 7 days, and for the
 content of the files PHASE_FILES names, so a later run in any worktree skips them. Their logs and result bundles are in
 .build/xcode/podhaven/, which keeps the newest RETAINED_RUNS runs."""
 
-import calendar
 from datetime import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
-import plistlib
 import re
 import shlex
 import shutil
@@ -32,6 +30,7 @@ import _ios_app as app
 import _ios_build_slot as build_slot
 import _ios_slots as slots
 import _ios_step as steps
+import _test_host_files as test_host_files
 
 ROOT = app.ROOT
 RUNS = app.XCODE_OUTPUT / "podhaven"
@@ -42,7 +41,8 @@ DERIVED_DATA = app.XCODE_OUTPUT / "DerivedData"
 DESTINATION = "platform=macOS,name=My Mac"
 STEP_MINUTES = 60
 # The files besides the app's that decide whether these phases pass.
-PHASE_FILES = ("bin/_swift_phases.py", "bin/_sentry_smoke.py", "bin/sentry-*-smoke", "bin/integration/sentry-*/**/*")
+PHASE_FILES = ("bin/_swift_phases.py", "bin/_test_host_files.py", "bin/_sentry_smoke.py", "bin/sentry-*-smoke",
+               "bin/integration/sentry-*/**/*")
 # Xcode builds the macros from the app's pins; swift test uses the macro package's own.
 APP_PINS = ROOT / "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 MACRO_PINS = ROOT / "PodHavenMacros/Package.resolved"
@@ -67,8 +67,8 @@ ARGUMENTS = {
     "SilenceSchedulerTests/foregroundTaskPriority(priority:)": {"TaskPriority.background", "TaskPriority.high"},
 }
 
-# How bin/check-ios names the folder of a run on this Mac, and a failed run on the second Mac.
-LOCAL_RUN = re.compile(r"^Check evidence: (.+)$", re.M)
+# How bin/check-ios names the evidence of a run that passed, and of one that failed on the second Mac.
+NEW_PASS = re.compile(r"^iOS checks passed(?: on the second Mac, (\S+),)? with no warnings\. Evidence: (.+)$", re.M)
 REMOTE_FAILURE = re.compile(r"^bin/check-ios failed on the second Mac, (\S+): .*; its evidence is in (.+)$", re.M)
 # xcodebuild's signing errors that a renewal on the second Mac fixes, such as a profile a new extension needs.
 SIGNING_FAILURE = re.compile(r"No profiles for|doesn't include signing certificate|requires a provisioning profile"
@@ -77,13 +77,6 @@ SIGNING_FAILURE = re.compile(r"No profiles for|doesn't include signing certifica
 SIGNING_REQUEST = "Library/Application Support/home-infra/mac-mini/signing-renewal-requested"
 SSH = ("ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10")
 SSH_SECONDS = 120
-
-TEST_HOST = "com.artisanalsoftware.PodHaven.debug"
-# The system, not the tests, keeps these in the test host's temporary directory.
-TEST_HOST_SYSTEM_ENTRIES = {"TemporaryItems", f"{TEST_HOST}.savedState"}
-# Xcode names the directory where each run's test host writes coverage profiles with
-# ProcessInfo.globallyUniqueString, which holds the pid of the process that made it.
-COVERAGE_DIRECTORY = re.compile(r"[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}-(\d+)-[0-9A-F]{16}")
 
 
 class CheckFailure(Exception):
@@ -192,14 +185,62 @@ def renew_signing(output):
 
 
 def pass_check_ios():
-    """Require a bin/check-ios pass, and return the folder of its run when it ran on this Mac now, or None."""
+    """Require a bin/check-ios pass, and return the command's output."""
     status, output = check_ios("--reuse")
     if status and renew_signing(output):
         status, output = check_ios("--reuse", "--here")
     if status:
         raise CheckFailure(f"bin/check-ios failed with status {status}")
-    local = LOCAL_RUN.search(output)
-    return Path(local[1]) if local else None
+    return output
+
+
+def left_by_check_ios(output):
+    """Return what _test_host_files.py finds that the My Mac tests of the bin/check-ios pass with this output left, and
+    the second Mac's name when they ran there."""
+    if new := NEW_PASS.search(output):
+        host, evidence = new.groups()
+    else:
+        found = app.settings(*app.CHECKS)
+        reused = app.passed(app.working_key(found), app.toolchain(found))
+        if not reused:
+            raise ValueError("bin/check-ios named no evidence of its pass")
+        host, evidence = reused["host"], reused["evidence"]
+    # bin/check-swift-results keeps the summary it read here. Its times are the clock's of the Mac that ran the tests.
+    summary = json.loads((Path(evidence) / "Tests-My-Mac.validation/summary.json").read_text())
+    window = summary["startTime"], summary["finishTime"]
+    if not host:
+        return test_host_files.left(*window), None
+    script = Path(test_host_files.__file__).read_text()
+    found = subprocess.run([*SSH, host, shlex.join(["/usr/bin/python3", "-c", script, *map(str, window)])], cwd=ROOT,
+                           env=app.environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=SSH_SECONDS)
+    if found.returncode:
+        raise OSError(f"ssh to {host} failed with status {found.returncode}: {found.stderr.strip()}")
+    return json.loads(found.stdout), host
+
+
+def check_files_check_ios_left(output):
+    """Fail on files that the tests of the bin/check-ios pass with this output left, running that check again here when
+    its evidence is gone or the second Mac can't say."""
+    try:
+        left, host = left_by_check_ios(output)
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+        print(f"Running bin/check-ios again here, since what its tests left can't be read: {error}", flush=True)
+        status, output = check_ios("--here")
+        if status:
+            raise CheckFailure(f"bin/check-ios failed with status {status}") from None
+        left, host = left_by_check_ios(output)
+    check_left_files(left, host)
+
+
+def check_left_files(left, host=None):
+    where = f" on {host}" if host else ""
+    if left is None:
+        raise CheckFailure(f"Could not find the {test_host_files.TEST_HOST} container that ran the tests{where}")
+    folder, names = left
+    if names:
+        raise CheckFailure(f"Tests left {len(names)} new entries in {folder}{where}: {', '.join(names[:10])}; put "
+                           "test files under TestFiles.uniqueURL()")
 
 
 def run(label, command, log, passed=(), environment=None):
@@ -263,58 +304,6 @@ def check_arguments(bundle):
         raise CheckFailure("Tests didn't pass with every argument they must cover: " + "; ".join(missing))
 
 
-def test_host_data():
-    for metadata in (Path.home() / "Library/Containers").glob("*/.com.apple.containermanagerd.metadata.plist"):
-        try:
-            with metadata.open("rb") as stream:
-                identity = plistlib.load(stream)
-        except (OSError, ValueError):
-            continue
-        if isinstance(identity, dict) and identity.get("MCMMetadataIdentifier") == TEST_HOST:
-            return metadata.parent / "Data"
-    return None
-
-
-def remove_finished_coverage_directories(data):
-    """Remove each coverage directory in the test host's container once the process that made it ends."""
-    if data is None or not data.is_dir():
-        return
-    directories = [(entry, int(match[1])) for entry in os.scandir(data)
-                   if (match := COVERAGE_DIRECTORY.fullmatch(entry.name)) and entry.is_dir(follow_symlinks=False)]
-    if not directories:
-        return
-    # List processes after the directories, so every maker that is still alive appears.
-    started = {}
-    for line in subprocess.check_output(["ps", "-A", "-o", "pid=,lstart="], text=True,
-                                        env={**app.environment(), "TZ": "UTC0", "LC_ALL": "C"}).splitlines():
-        pid, start = line.split(None, 1)
-        started[int(pid)] = calendar.timegm(time.strptime(" ".join(start.split()), "%a %b %d %H:%M:%S %Y"))
-    for entry, pid in directories:
-        # A process that started after the directory reuses the pid of the one that made it.
-        if pid not in started or started[pid] > entry.stat(follow_symlinks=False).st_birthtime:
-            shutil.rmtree(entry.path)
-
-
-def check_temporary_files(data, windows):
-    """Fail on each entry that this check's tests left in the test host's temporary directory, one made in a window, a
-    start and end time, while the check held the My Mac test lock, so no other checkout's tests made it."""
-    if data is None:
-        raise CheckFailure(f"Could not find the {TEST_HOST} container that ran the tests")
-    folder = data / "tmp"
-    left = sorted(entry.name for entry in (os.scandir(folder) if folder.is_dir() else ())
-                  if entry.name not in TEST_HOST_SYSTEM_ENTRIES
-                  and any(start <= entry.stat(follow_symlinks=False).st_birthtime <= end for start, end in windows))
-    if left:
-        raise CheckFailure(f"Tests left {len(left)} new entries in {folder}: {', '.join(left[:10])}; put test files "
-                           "under TestFiles.uniqueURL()")
-
-
-def test_window(local_run):
-    """Return when bin/check-ios's My Mac tests started and last wrote output, which it logs while it holds the lock."""
-    log = (local_run / "tests-My-Mac.log").stat()
-    return log.st_birthtime, log.st_mtime
-
-
 def new_run():
     RUNS.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix=datetime.now().strftime("%Y%m%d-%H%M%S-"), dir=RUNS))
@@ -325,7 +314,7 @@ def new_run():
     return output
 
 
-def run_phases(output, local_run):
+def run_phases(output):
     """Run each of PodHaven's own phases, taking a validation slot, then a build slot, then the My Mac test lock, as
     bin/check-ios does."""
     pool = database_pool_selection()
@@ -350,22 +339,21 @@ def run_phases(output, local_run):
                 for name, suite in TIMING_SUITES:
                     test_phase(name, "PodHavenTiming", only_testing([suite]), output, (*held, lock), environment)
             finally:
-                remove_finished_coverage_directories(test_host_data())
-            windows = [(started, time.time())]
-            if local_run:
-                windows.append(test_window(local_run))
-            check_temporary_files(test_host_data(), windows)
+                test_host_files.remove_finished_coverage_directories()
+            check_left_files(test_host_files.left(started, time.time()))
 
 
 def check():
     """Run every Swift check, or raise CheckFailure at the first that fails."""
     check_macro_pins()
-    local_run = pass_check_ios()
+    output = pass_check_ios()
     found = app.settings(*app.CHECKS)
     tools = app.toolchain(found)
     tools = tools and f"{tools}; PodHaven phases {phases_digest()}"
     key = app.working_key(found)
     recorded = app.passed(key, tools)
+    if not recorded:
+        check_files_check_ios_left(output)
     # The phases share bin/check-ios's build folder. A check they waited for may have recorded their pass.
     if not recorded and slots.hold_checkout(app.git("rev-parse", "--path-format=absolute", "--git-dir").strip(),
                                             str(app.XCODE_OUTPUT.relative_to(ROOT))):
@@ -375,7 +363,7 @@ def check():
               f"{recorded['evidence']}.", flush=True)
         return
     output = new_run()
-    run_phases(output, local_run)
+    run_phases(output)
     print(f"PodHaven's own Swift phases passed. Evidence: {output}", flush=True)
     if key and tools and app.working_key(found) == key:
         app.record(key, tools, output)
