@@ -16,8 +16,9 @@ import service_guard
 ROOT = Path(__file__).resolve().parents[2]
 SKILL_SUITE = ".agents/skills/example/scripts/test_example.py"
 # bin/check-application and each script it loads. The other suites that run it in a fixture checkout copy these too.
-SCRIPTS = ("check-application", "_checks.py", "_ios_app.py", "_ios_build_slot.py", "_ios_lane_host.py",
-           "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py", "_test_host_files.py")
+SCRIPTS = ("check-application", "_build_warnings.py", "_checks.py", "_ios_app.py", "_ios_build_slot.py",
+           "_ios_lane_host.py", "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py",
+           "_test_host_files.py")
 # What the repository checks run. Without xcodebuild on PATH, bin/check-application skips the Swift checks, which
 # test_swift_phases.py covers.
 TOOLS = ("actionlint", "bash", "fish", "git", "shellcheck")

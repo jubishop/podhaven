@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import uuid
 
+from _build_warnings import start_over_after_a_warning
 from _worktrees import derived_data, package_folder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,12 +127,13 @@ def build(integration, bundle, evidence, commit, *settings):
     """Build the probe in bin/integration/<integration> with its log and result bundle in evidence, and return the
     folder of its products. Fail on a build error or on a warning bin/check-swift-results finds.
 
-    Each probe builds in one DerivedData folder of its own, so its later builds stay incremental."""
+    Each probe builds in one DerivedData folder of its own, so its later builds stay incremental, until one prints a
+    warning."""
     project = prepare(ROOT / ".cache" / f"{integration}-smoke", bundle=bundle, integration=integration)
     checkout = derived_data(ROOT)
     derived = checkout / "SentryProbes" / integration
     log = evidence / "build.log"
-    with log.open("w") as stream:
+    with start_over_after_a_warning(derived, log), log.open("w") as stream:
         status = subprocess.run([
             "xcodebuild", "build", "-hideShellScriptEnvironment", "-project", str(project),
             "-scheme", "PodHaven", "-configuration", "Debug", "-destination", DESTINATION,

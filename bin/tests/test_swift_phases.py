@@ -6,6 +6,7 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -46,7 +47,7 @@ POOL_SUITES = ["EmbeddingRepoTests", "MetadataTests", "ObservatoryQueueTests", "
 # Stands in for each Apple tool, bin/check-ios, a Sentry smoke, and ssh to a second Mac with a home folder of its own,
 # recording each call.
 FAKE = r'''
-import fcntl, json, os, pathlib, sys, tempfile, time, uuid
+import fcntl, json, os, pathlib, signal, subprocess, sys, tempfile, time, uuid
 name, args = pathlib.Path(sys.argv[0]).name, sys.argv[1:]
 base = pathlib.Path(os.environ["PHASES_FIXTURE"])
 home = pathlib.Path.home()
@@ -94,11 +95,16 @@ elif name == "xcodebuild":
     if fault == "warning:" + bundle.stem:
         print("PodHavenTests/ProbeTests.swift:2:7: warning: variable 'value' was never mutated")
     built = pathlib.Path(args[args.index("-derivedDataPath") + 1]) / "linked"
-    if fault == "link-warning" and not built.exists():
+    if fault.startswith("link-warning") and not built.exists():
         # A later build that keeps this one's output doesn't link again.
-        print("ld: warning: search path not found")
+        print("ld: warning: search path not found", flush=True)
         built.parent.mkdir(parents=True, exist_ok=True)
         built.touch()
+        if fault.endswith("then-stop"):
+            # Its parent is the step's supervisor, whose parent is the check. The supervisor then ends this process.
+            check = subprocess.check_output(["ps", "-o", "ppid=", "-p", str(os.getppid())])
+            os.kill(int(check), signal.SIGTERM)
+            signal.pause()
     if fault != "no-bundle:" + bundle.stem:
         bundle.mkdir()
     if fault == "fails:" + bundle.stem:
@@ -343,6 +349,7 @@ class SwiftPhasesTests(unittest.TestCase):
         self.assertEqual(tuple(self.phases_run(self.check()[1])), PHASES)
 
     def test_a_warning_that_only_a_new_build_prints_fails_every_run_until_it_is_fixed(self):
+        self.assertEqual(self.check("link-warning-then-stop")[0].returncode, 128 + signal.SIGTERM)
         for _ in range(2):
             result, calls = self.check("link-warning")
             self.assert_failed(result, "ld: warning: search path not found")

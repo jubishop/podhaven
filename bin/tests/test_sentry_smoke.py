@@ -52,7 +52,7 @@ class SentrySmokeTests(unittest.TestCase):
         self.calls = []
         self.build_log = ["SwiftCompile normal arm64 Compiling Probe.swift"]
         self.build_status = 0
-        self.slot = None
+        self.link_warning = self.slot = None
 
     def command(self, *args, **kwargs):
         self.calls.append(args)
@@ -73,7 +73,13 @@ class SentrySmokeTests(unittest.TestCase):
         if self.slot:
             held = RUN([sys.executable, "-c", HOLDS_SLOT, str(self.slot)], **{**kwargs, "stdout": subprocess.PIPE})
             self.assertEqual(held.returncode, 0, held.stdout)
-        kwargs["stdout"].write("\n".join(self.build_log) + "\n")
+        lines, linked = self.build_log, Path(args[args.index("-derivedDataPath") + 1]) / "linked"
+        if self.link_warning and not linked.exists():
+            # A later build that keeps this one's output doesn't link again.
+            linked.parent.mkdir(parents=True, exist_ok=True)
+            linked.touch()
+            lines = [*lines, self.link_warning]
+        kwargs["stdout"].write("\n".join(lines) + "\n")
         return subprocess.CompletedProcess(args, self.build_status)
 
     def build_only(self, smoke):
@@ -177,6 +183,18 @@ class SentrySmokeTests(unittest.TestCase):
                           "was never mutated"]
         with self.assertRaisesRegex(RuntimeError, "was never mutated"):
             self.build_only(ROOT / "bin/sentry-hang-smoke")
+
+    def test_a_warning_that_only_a_new_build_prints_fails_every_build_until_it_is_fixed(self):
+        self.link_warning = "ld: warning: search path not found"
+        for status in (0, 65, 0):
+            self.build_status = status
+            with self.assertRaises(RuntimeError) as raised:
+                self.build_only(ROOT / "bin/sentry-hang-smoke")
+            if not status:
+                self.assertIn(self.link_warning, str(raised.exception))
+        self.link_warning = None
+        self.build_only(ROOT / "bin/sentry-hang-smoke")
+        self.assertFalse((self.derived / "SentryProbes/sentry-hang/linked").exists())
 
     def test_every_sentry_probe_marks_its_events_and_logs_with_its_diagnostic_run(self):
         probes = {path: path.read_text() for path in sorted((ROOT / "bin/integration").glob("*/*.swift"))

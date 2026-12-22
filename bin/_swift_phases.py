@@ -26,6 +26,7 @@ import subprocess
 import tempfile
 import time
 
+from _build_warnings import start_over_after_a_warning
 import _ios_app as app
 import _ios_build_slot as build_slot
 import _ios_slots as slots
@@ -38,13 +39,11 @@ RUN_NAME = re.compile(r"\d{8}-\d{6}-\w+")
 RETAINED_RUNS = 3
 # bin/check-ios's own folder, so these phases' builds compile only what its builds didn't.
 DERIVED_DATA = app.XCODE_OUTPUT / "DerivedData"
-# bin/check-ios's mark that a build there printed a warning, which a later build that keeps its output wouldn't print.
-WARNED = DERIVED_DATA.with_name("DerivedData.warned")
 DESTINATION = "platform=macOS,name=My Mac"
 STEP_MINUTES = 60
 # The files besides the app's that decide whether these phases pass.
-PHASE_FILES = ("bin/_swift_phases.py", "bin/_test_host_files.py", "bin/_sentry_smoke.py", "bin/sentry-*-smoke",
-               "bin/integration/sentry-*/**/*")
+PHASE_FILES = ("bin/_swift_phases.py", "bin/_build_warnings.py", "bin/_test_host_files.py", "bin/_sentry_smoke.py",
+               "bin/sentry-*-smoke", "bin/integration/sentry-*/**/*")
 # Xcode builds the macros from the app's pins; swift test uses the macro package's own.
 APP_PINS = ROOT / "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 MACRO_PINS = ROOT / "PodHavenMacros/Package.resolved"
@@ -271,15 +270,11 @@ def tail(log):
 def test_phase(name, plan, selection, output, passed, environment):
     """Run the selected suites on My Mac, and return the result bundle once bin/check-swift-results finds it clean."""
     bundle, log, report = output / f"{name}.xcresult", output / f"{name}.log", output / f"{name}-results.log"
-    if WARNED.exists():
-        shutil.rmtree(DERIVED_DATA, ignore_errors=True)
-        WARNED.unlink()
-    status = run(name, ["xcodebuild", "-hideShellScriptEnvironment", "-project", "PodHaven.xcodeproj", "-scheme",
-                        "PodHaven", "-derivedDataPath", DERIVED_DATA, "-skipMacroValidation", "-testPlan", plan,
-                        "-destination", DESTINATION, "-collect-test-diagnostics", "never", "-resultBundlePath", bundle,
-                        *selection, "test"], log, passed, environment)
-    if app.warning_lines(log.read_text(errors="replace")):
-        WARNED.touch()
+    with start_over_after_a_warning(DERIVED_DATA, log):
+        status = run(name, ["xcodebuild", "-hideShellScriptEnvironment", "-project", "PodHaven.xcodeproj", "-scheme",
+                            "PodHaven", "-derivedDataPath", DERIVED_DATA, "-skipMacroValidation", "-testPlan", plan,
+                            "-destination", DESTINATION, "-collect-test-diagnostics", "never", "-resultBundlePath",
+                            bundle, *selection, "test"], log, passed, environment)
     if not bundle.is_dir():
         raise CheckFailure(f"{tail(log)}\n{name} made no result bundle (status {status}); see {log}")
     if run(f"{name} results", [ROOT / "bin/check-swift-results", bundle, "--build-log", log], report) or status:
