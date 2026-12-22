@@ -448,9 +448,10 @@ The local run is the test gate; GitHub does not run test CI.
   to PodHaven's data: in System Settings → Privacy & Security → Files &
   Folders, expand the terminal or app running tests and enable PodHaven.
 
-The phases build in `bin/check-ios`'s DerivedData, `.build/xcode/DerivedData`,
-under a [validation slot](#validation-slots-and-the-my-mac-test-lock), one of
-the Mac's build slots, and then the My Mac test lock.
+The test phases build in `bin/check-ios`'s DerivedData,
+`.build/xcode/DerivedData`. Every phase runs under a [validation slot](#validation-slots-and-the-my-mac-test-lock)
+and one of the Mac's build slots, and the test phases under the My Mac test
+lock too.
 
 #### Warnings
 

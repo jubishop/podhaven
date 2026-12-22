@@ -82,8 +82,8 @@ of filing a recurrence.
 
 - Give each analyzed issue the priority its findings support, from `p1` to
   `p3`; the intake files every issue at `p2` and never changes one.
-- Before 2026-12-21, PodHaven's own checkers filed the intake, with the same
-  markers and labels. Closeout lines written then name
+- Until jubishop/podhaven#1264, PodHaven's own checkers filed the intake, with
+  the same markers and labels. Closeout lines written then name
   `close_sentry_issue.sh`, which `close_sentry_issue.py` replaced with the
   same modes.
 

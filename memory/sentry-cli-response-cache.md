@@ -24,7 +24,7 @@ cache:
 - Commands that take `--fresh`, such as `sentry issue list`, `sentry issue
   view`, and `sentry explore`, pass it.
 - `sentry api` reads, and scripts with several Sentry calls, run with
-  `SENTRY_NO_CACHE=1`. `bin/deploy.sh` exports it before its first Sentry
+  `SENTRY_NO_CACHE=1`. `bin/testflight` sets it before its first Sentry
   call.
 
 Still true on CLI 4.8.0 on December 17, 2026, UTC: a repeated `sentry api`
