@@ -1,7 +1,7 @@
 {
-  "version": "4.26.0",
+  "version": "4.26.1",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.26.0",
+  "ref": "v4.26.1",
   "managed": {
     "LICENSE.project-starter": "93d5102cea84447b5ce6254e9f4a917d232cc101af0fc8c4bd31171d0740e71b",
     "bin/_checks.py": "fa816a6a2aec5dfd5782a63ee7ebd4b5a76c3f9cc9f3c3305e541ef125c5066c",
