@@ -18,10 +18,12 @@ packages resolve to other versions than the last build's, whose modules then fai
 
 When xcodebuild finished a test run whose every failure came from outside its tests, the check names what failed so and
 runs only that once more, and passes if it passes: each test whose runner SIGTERM or SIGKILL ended, as when something
-shuts its Simulator down, one at a time on the check's own Simulator once that has booted; and each test bundle whose
-runner a Simulator didn't install or launch, whole, with any such tests, on as many Simulators as before. A bundle that
-fails to launch again runs a last time on the check's own Simulator. The report and the recorded pass list what ran
-again.
+shuts its Simulator down, and each UI test whose app answered a query past XCTest's 30-second limit, as a starved Mac
+can make one, one at a time on the check's own Simulator once that has booted; and each test bundle whose runner a
+Simulator didn't install or launch, whole, with any such tests, on as many Simulators as before. A bundle that fails to
+launch again runs a last time on the check's own Simulator. The report and the recorded pass list what ran again. A UI
+test whose app's log doesn't show it at work on the query all along fails the check instead, with the end of that log,
+since the app may have hung.
 
 A pass on a checkout whose covered files, those the checkedPaths setting names and the bundle's .swift-format and
 AppTelemetry Package.swift and sources, match HEAD is recorded in the clone's Git directory for those files, the
@@ -251,9 +253,9 @@ def rerun(name, failures, report, run_tests, workers, start_simulator):
     """Run what failed from outside the tests once more, and a bundle whose runner failed to launch again a last time,
     failing the check on any other failure.
 
-    run_tests runs these tests with these options and returns their failures from outside, if any. A last run, and
-    stopped tests alone, go one at a time on the check's own Simulator, once start_simulator has booted it. On My Mac,
-    which has none, each runs as before, with no last time."""
+    run_tests runs these tests with these options and returns their failures from outside, if any. A last run, and a
+    run of tests without a bundle, go one at a time on the check's own Simulator, once start_simulator has booted it. On
+    My Mac, which has none, each runs as before, with no last time."""
     names = [*failures["bundles"], *failures["tests"]]
     for kind in ("Rerun", "Last rerun"):
         failed = failed_outside(failures)
@@ -298,8 +300,9 @@ def test_destination(found, name, output, minutes, report, limit):
                 start_simulator(f"{name} Simulator boot")
 
         def run_tests(kind, options, names=()):
-            """Run the test plan, or of the last build, only these tests and bundles, each of which must then pass a
-            test. Return the failures from outside the tests when it has no others, or None for a clean run."""
+            """Run the test plan, or of the last build, only these tests and bundles, each of which must then have a
+            test that passed or failed as expected. Return the failures from outside the tests when it has no others,
+            or None for a clean run."""
             label, stem = f"{kind} on {name}", slug(kind)
             bundle = output / f"{stem}-{slug(name)}.xcresult"
             log = output / f"{stem.lower()}-{slug(name)}.log"
