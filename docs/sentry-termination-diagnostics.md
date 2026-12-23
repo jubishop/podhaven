@@ -368,7 +368,8 @@ caller-to-callee order, an issue title naming the crashing in-app function,
 diagnostic attribution, the exact bounded attachment, the context fields, and
 the absence of user identity. It also checks that `launch_timeline` matched the
 killed launch's pid, session, and own build, and that its milestones survived
-the kill in order. It then symbolicates the downloaded attachment offline. The
+the kill in order. It then checks that `summarize_metrickit_diagnostic.py`
+names the same functions, outermost first, from the downloaded attachment. The
 killed launch also holds a `BackgroundTask` when it dies, and the second launch
 sends a background exit summary with an assertion timeout; the helper checks
 that its `background_executions` context names that launch's session and build
