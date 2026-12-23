@@ -13,8 +13,9 @@ describe the events themselves.
 ## Exit summaries
 
 An event tagged `metrickit-exit` counts about a day's exits. It has no
-exception or raw diagnostic, and its timestamp, release, tags, and stack are
-the sending launch's. Read its `metrickit_exit` context instead:
+exception or raw diagnostic, and its timestamp, release, tags, stack, and
+breadcrumbs are the sending launch's. Read its `metrickit_exit` context
+instead:
 
 - The exits fell between `metricKit.periodStart` and `metricKit.periodEnd`, in
   build `metricKit.payloadBuild`, or in other versions too when
@@ -28,18 +29,19 @@ the sending launch's. Read its `metrickit_exit` context instead:
 ## Crashes
 
 An `MXCrashDiagnostic` event's timestamp, release, and dist are the failing
-launch's, but its `git-commit-hash` and `log-session-id` are the sending
-launch's. A `launch_timeline` context with `attribution` `pid_match` names the
-failing launch's `gitCommitHash` and `sessionID`.
+launch's, but its `git-commit-hash`, `log-session-id`, and breadcrumbs are the
+sending launch's. A `launch_timeline` context with `attribution` `pid_match`
+names the failing launch's `gitCommitHash` and `sessionID`.
 
 ## Hangs and CPU exceptions
 
 Sentry's own `mx_hang_diagnostic` and `mx_cpu_exception` events take their
 timestamp and release from the diagnostic. One with a `log-session-id` was
 recorded by the launch that sent it, so its tags are right; one without came
-from an earlier launch. Builds up to 595 always sent their own release and
-tags, so for an event with such a release, take the build from its raw
-diagnostic.
+from an earlier launch, and its `user.id`, if any, is Sentry's installation ID,
+not the device's, so find its structured logs by `logSessionID`. Builds up to
+595 always sent their own release and tags, so for an event with such a
+release, take the build from its raw diagnostic.
 
 ## Logs
 
