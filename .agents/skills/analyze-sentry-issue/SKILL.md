@@ -115,6 +115,14 @@ path ends at the frame that was running. When the summary shows offsets
 alone, record the reason it gives, and never guess a function from an offset;
 when the event has no raw diagnostic, record that.
 
+In an app that sets AppTelemetry's `crashText: .drop`, a crash has no exception
+reason, user info, or bad address, and MetricKit's report of one no raw
+diagnostic, by design. A stack address of zero, a hang's included, then shows
+only that no loaded code was at the real address, not that code called a null
+pointer. The package's
+[crash text decision](../../../Packages/AppTelemetry/README.md#decisions) gives
+the rest.
+
 Follow the failure into the project's other evidence, such as its logs,
 attachments, or a server's journal, as `docs/sentry-triage.md` describes.
 
