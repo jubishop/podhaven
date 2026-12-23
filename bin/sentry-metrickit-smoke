@@ -29,6 +29,8 @@ FUNCTIONS = (
     ("MetricKitCrashReport.init", "PodHaven.MetricKitCrashReport.init("),
 )
 SYSTEM_UUID = "7D8E9F0A-1B2C-3D4E-8F5A-6B7C8D9E0F1A"
+# A path's frame as summarize_metrickit_diagnostic.py prints it: depth, binary, offset, samples, and any function.
+SUMMARY_FRAME = re.compile(r" +\d+  (\S+)  0x[0-9a-f]+  \d+(?:  (.+))?")
 METADATA = {
     "appVersion": VERSION, "appBuildVersion": BUILD, "bundleIdentifier": BUNDLE,
     "osVersion": "iPhone OS 27.0 (24A430)", "platformArchitecture": "arm64", "deviceType": "iPhone18,1",
@@ -140,7 +142,26 @@ def verify_executions(event, run, killed):
             "heldExecution": execution}
 
 
-def verify(event, data, remote_size, sent, offline, uploader_release, run, killed):
+def verify_summary(summary):
+    """Check the summarizer's reading of the crash's only path, outermost first, and return the app's functions."""
+    lines = summary.splitlines()
+    headings = [index for index, line in enumerate(lines) if "Heaviest path, outermost first" in line]
+    assert len(headings) == 1, f"Expected one summarized path, found {len(headings)}"
+    path = []
+    for line in lines[headings[0] + 1:]:
+        frame = SUMMARY_FRAME.fullmatch(line)
+        if frame is None:
+            break
+        path.append(frame.groups())
+    binaries = [binary for binary, _ in path]
+    assert binaries == ["PodHaven"] * len(FUNCTIONS) + ["libsystem_kernel.dylib"], f"Summarized path is {binaries}"
+    functions = [function for binary, function in path if binary == "PodHaven"]
+    for function, (name, _) in zip(functions, FUNCTIONS):
+        assert name in (function or ""), f"The summary expected {name}, got {function}"
+    return functions
+
+
+def verify(event, data, remote_size, sent, summary, uploader_release, run, killed):
     assert 0 < len(data) <= ATTACHMENT_LIMIT and len(data) == remote_size, "Invalid attachment bounds"
     assert data == sent, "Attachment is not the forwarded raw diagnostic"
     payload = json.loads(data)
@@ -175,16 +196,11 @@ def verify(event, data, remote_size, sent, offline, uploader_release, run, kille
     assert FUNCTIONS[-1][0] in (event.get("title") or ""), "Issue title is not the crashing in-app function"
     user = event.get("user") or {}
     assert not any(user.get(key) for key in ("email", "username", "ip_address", "name")), "User identity attached"
-    entry, = offline["entries"]
-    offline_frames = [frame for stack in entry["callStacks"] for frame in stack["frames"]
-                      if frame["binaryName"] == "PodHaven"]
-    assert len(offline_frames) == len(FUNCTIONS)
-    for frame, (name, _) in zip(reversed(offline_frames), FUNCTIONS):
-        assert name in (frame["symbol"] or ""), f"Offline symbolication expected {name}, got {frame['symbol']}"
+    summarized = verify_summary(summary)
     launch = verify_launch(event["contexts"]["launch_timeline"], killed)
     return {"attachmentBytes": len(data), "release": release, "uploaderRelease": uploader_release,
             "inAppFunctions": [frame["function"] for frame in in_app],
-            "offlineSymbols": [frame["symbol"] for frame in offline_frames],
+            "summarizedFunctions": summarized,
             "title": event.get("title"), "groupID": event.get("groupID"), "launchTimeline": launch}
 
 
@@ -294,12 +310,10 @@ def main():
         downloaded = evidence / "downloads"
         downloaded.mkdir()
         (downloaded / ATTACHMENT).write_bytes(data)
-        offline = json.loads(subprocess.check_output([
-            sys.executable, "-B", str(ROOT / ".agents/skills/analyze-logs/scripts/symbolicate_metrickit.py"),
-            str(downloaded / ATTACHMENT), "--json", "--cache-dir", str(evidence / "dsym-cache"),
-        ], cwd=ROOT, text=True))
-        (evidence / "offline-symbolication.json").write_text(json.dumps(offline, indent=2) + "\n")
-        result = verify(event, data, item["size"], sent, offline, uploader_release, run, killed)
+        summary = command(sys.executable, ".agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py",
+                          str(downloaded / ATTACHMENT))
+        (evidence / "diagnostic-summary.txt").write_text(summary + "\n")
+        result = verify(event, data, item["size"], sent, summary, uploader_release, run, killed)
         result["backgroundExecutions"] = verify_executions(exit_event, run, killed)
         assert source_state() == source, "Sources changed during the smoke run"
         result.update(eventID=event_id, exitEventID=exit_id, run=run, source=source,

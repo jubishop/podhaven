@@ -32,6 +32,6 @@ Each line is a standalone JSON object with these fields:
 
 ## MetricKit Diagnostic Entries
 
-Each MetricKit diagnostic is a `notice` entry in category `MetricKit` with the message `MetricKit <category> diagnostic received` and the raw `MXDiagnosticPayload.jsonRepresentation()`, as a string, in `metadata.metricKitDiagnostic`. Its frames carry only binary UUIDs and offsets, which `scripts/symbolicate_metrickit.py` resolves.
+Each MetricKit diagnostic is a `notice` entry in category `MetricKit` with the message `MetricKit <category> diagnostic received` and the diagnostic's raw `jsonRepresentation()`, as a string, in `metadata.metricKitDiagnostic`. Its frames carry only binary UUIDs and offsets, which `scripts/metrickit_entries.py` has the Sentry helper `summarize_metrickit_diagnostic.py` resolve; that helper reads a downloaded diagnostic file itself.
 
 The foreground- and background-exit metrics entries, in the same category, carry flat per-reason counts in metadata, such as `normalAppExit` and `memoryResourceLimit`, instead of a diagnostic payload.

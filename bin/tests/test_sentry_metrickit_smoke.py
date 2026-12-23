@@ -1,13 +1,17 @@
 """Check the MetricKit crash smoke fixture and its Sentry readback verification, including the killed launch's timeline
 and the background task it held."""
 
+import functools
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
+import hang_guard
 import service_guard
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,6 +52,29 @@ def exit_event():
                          "background_executions": context}}
 
 
+@functools.cache
+def bundle_summary():
+    """Return the bundle's own summary of the fixture's diagnostic, with Sentry's debug file and atos faked."""
+    record = {"id": "1", "objectName": "PodHaven", "data": {"type": "dbg", "features": ["debug"]}}
+    listing = json.dumps({"status": 200, "body": [record]})
+    placed = "\n".join(f"{offset:#x}) echo '{name}() (in PodHaven) (PodHaven.swift:1)';;"
+                       for offset, name in zip(OFFSETS, NAMES))
+    fakes = {"sentry": f"case $2 in *debug_id=*) echo '{listing}';; *) printf '\\317\\372\\355\\376';; esac",
+             "atos": f"while read -r offset; do case $offset in {placed} esac; done"}
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder)
+        for name, script in fakes.items():
+            (base / name).write_text(f"#!/bin/sh\n{script}\n")
+            (base / name).chmod(0o755)
+        attachment = base / smoke.ATTACHMENT
+        attachment.write_text(json.dumps(smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"])))
+        return hang_guard.run(
+            [sys.executable, str(ROOT / ".agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py"), str(attachment)],
+            capture_output=True, text=True, check=True,
+            env={**os.environ, "SENTRY_BIN": str(base / "sentry"), "PATH": folder + os.pathsep + os.environ["PATH"]},
+        ).stdout
+
+
 def fixture():
     sent = json.dumps(smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"]), separators=(",", ":")).encode()
     frames = [{"package": "PodHaven", "inApp": True, "symbolicatorStatus": "symbolicated", "function": name}
@@ -69,9 +96,7 @@ def fixture():
         "user": {"id": "sdk-installation", "geo": {"city": "Seattle"}},
         "title": NAMES[-1],
     }
-    offline = {"entries": [{"callStacks": [{"frames": [{"binaryName": "libsystem_kernel.dylib", "symbol": None}] + [
-        {"binaryName": "PodHaven", "symbol": f"{name}() (in PodHaven)"} for name in reversed(NAMES)]}]}]}
-    return event, sent, offline
+    return event, sent, bundle_summary()
 
 
 class MetricKitSmokeTests(unittest.TestCase):
@@ -84,17 +109,18 @@ class MetricKitSmokeTests(unittest.TestCase):
         self.assertEqual(chain, [("libsystem_kernel.dylib", 0x1234)] + [("PodHaven", offset) for offset in reversed(OFFSETS)])
 
     def test_verify_accepts_symbolicated_frames_with_diagnostic_attribution(self):
-        event, sent, offline = fixture()
-        result = smoke.verify(event, sent, len(sent), sent, offline, UPLOADER, RUN, KILLED)
+        event, sent, summary = fixture()
+        result = smoke.verify(event, sent, len(sent), sent, summary, UPLOADER, RUN, KILLED)
         self.assertEqual(result["release"], f"{smoke.BUNDLE}@{smoke.VERSION}+{smoke.BUILD}")
         self.assertEqual(result["inAppFunctions"], NAMES)
+        self.assertEqual(result["summarizedFunctions"], [f"{name}() (PodHaven.swift:1)" for name in NAMES])
         self.assertEqual(result["launchTimeline"]["millisecondsAfterOrigin"],
                          {name: 250 + index for index, name in enumerate(smoke.LAUNCH_MILESTONES)})
 
     def test_verify_accepts_unreadable_launches_left_by_earlier_runs(self):
-        event, sent, offline = fixture()
+        event, sent, summary = fixture()
         event["contexts"]["launch_timeline"].update(retainedLaunches=7, unreadableLaunches=6)
-        result = smoke.verify(event, sent, len(sent), sent, offline, UPLOADER, RUN, KILLED)
+        result = smoke.verify(event, sent, len(sent), sent, summary, UPLOADER, RUN, KILLED)
         self.assertEqual(result["launchTimeline"]["retainedLaunches"], 7)
 
     def test_in_app_offsets_match_each_function_whatever_its_parameters(self):
@@ -151,10 +177,10 @@ class MetricKitSmokeTests(unittest.TestCase):
         for mutate in (unmatched, other_session, diagnostic_build, missing_milestone, unordered, stringified,
                        fractional, first_milestone_origin, prewarmed, extra_field):
             with self.subTest(mutate.__name__):
-                event, sent, offline = fixture()
+                event, sent, summary = fixture()
                 mutate(event["contexts"]["launch_timeline"])
                 with self.assertRaises(AssertionError):
-                    smoke.verify(event, sent, len(sent), sent, offline, UPLOADER, RUN, KILLED)
+                    smoke.verify(event, sent, len(sent), sent, summary, UPLOADER, RUN, KILLED)
 
     def test_verify_executions_accepts_the_killed_launch_holding_its_task(self):
         result = smoke.verify_executions(exit_event(), RUN, KILLED)
@@ -195,33 +221,58 @@ class MetricKitSmokeTests(unittest.TestCase):
                     smoke.verify_executions(event, RUN, KILLED)
 
     def test_verify_rejects_misattribution_unsymbolicated_frames_and_private_data(self):
-        def uploader_release(event, sent, offline):
-            return event, sent, offline, f"{smoke.BUNDLE}@{smoke.VERSION}+{smoke.BUILD}"
+        def uploader_release(event, sent, summary):
+            return event, sent, summary, f"{smoke.BUNDLE}@{smoke.VERSION}+{smoke.BUILD}"
 
-        def unsymbolicated(event, sent, offline):
+        def unsymbolicated(event, sent, summary):
             event["entries"][0]["data"]["values"][0]["stacktrace"]["frames"][0]["symbolicatorStatus"] = "missing"
-            return event, sent, offline, UPLOADER
+            return event, sent, summary, UPLOADER
 
-        def outermost_title(event, sent, offline):
+        def outermost_title(event, sent, summary):
             event["title"] = NAMES[0]
-            return event, sent, offline, UPLOADER
+            return event, sent, summary, UPLOADER
 
-        def email(event, sent, offline):
+        def email(event, sent, summary):
             event["user"]["email"] = "listener@example.com"
-            return event, sent, offline, UPLOADER
+            return event, sent, summary, UPLOADER
 
-        def extra_context(event, sent, offline):
+        def extra_context(event, sent, summary):
             event["contexts"]["metrickit_crash"]["composedMessage"] = "runtime value"
-            return event, sent, offline, UPLOADER
+            return event, sent, summary, UPLOADER
 
-        def altered_attachment(event, sent, offline):
-            return event, sent.replace(b"0x8badf00d", b"0x0badf00d"), offline, UPLOADER
+        def altered_attachment(event, sent, summary):
+            return event, sent.replace(b"0x8badf00d", b"0x0badf00d"), summary, UPLOADER
 
         for mutate in (uploader_release, unsymbolicated, outermost_title, email, extra_context, altered_attachment):
             with self.subTest(mutate.__name__):
-                event, sent, offline, uploader = mutate(*fixture())
+                event, sent, summary, uploader = mutate(*fixture())
                 with self.assertRaises(AssertionError):
-                    smoke.verify(event, sent, len(sent), fixture()[1], offline, uploader, RUN, KILLED)
+                    smoke.verify(event, sent, len(sent), fixture()[1], summary, uploader, RUN, KILLED)
+
+    def test_verify_rejects_a_summary_without_the_functions_outermost_first(self):
+        def innermost_first(lines, path):
+            lines[path] = reversed(lines[path])
+
+        def offsets_only(lines, path):
+            lines[path] = [line.partition("  " + name)[0] for line, name in zip(lines[path], [*NAMES, "none"])]
+
+        def missing_frame(lines, path):
+            del lines[path.start]
+
+        def no_path(lines, path):
+            del lines[path.start - 1:path.stop]
+
+        def another_thread(lines, path):
+            lines += lines[path.start - 1:path.stop]
+
+        for mutate in (innermost_first, offsets_only, missing_frame, no_path, another_thread):
+            with self.subTest(mutate.__name__):
+                event, sent, summary = fixture()
+                lines = summary.splitlines()
+                start = next(index for index, line in enumerate(lines) if "Heaviest path" in line) + 1
+                mutate(lines, slice(start, start + len(NAMES) + 1))
+                with self.assertRaisesRegex(AssertionError, "[Ss]ummar"):
+                    smoke.verify(event, sent, len(sent), sent, "\n".join(lines), UPLOADER, RUN, KILLED)
 
 
 if __name__ == "__main__":

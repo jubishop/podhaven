@@ -22,7 +22,7 @@ Analyze with `scripts/log_summary.py "$LOG_PATH"`, guided by its `--help`, rathe
 2. Prioritize `error` and `critical`, with relevant warnings; `--call-sites` finds storms that never reach warning level.
 3. Build the timeline with `--around` or `--after`/`--before`; prefer structural filters, such as `--subsystem`, `--category`, `--file`, and `--function`, to `--match`, and use `rg` on the raw file for line-level detail.
 4. Analyze app and widget logs separately, then compare them with `--compare-other`.
-5. Resolve a MetricKit diagnostic's call stack with `scripts/symbolicate_metrickit.py`.
+5. Print the log's MetricKit diagnostics and their symbolicated call stacks with `scripts/metrickit_entries.py`.
 
 [The log format](references/podhaven-log-format.md) gives the entry fields, how each file is truncated and rate-limited, and MetricKit entries.
 
