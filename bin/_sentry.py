@@ -3,9 +3,10 @@
 Its settings live under bundles.ios-app in .project-starter.json:
 
 - sentryOrg: the Sentry organization's slug.
-- sentryProjects: the slugs of the Sentry projects the app and its services report to, the app's first; an empty
-  list until the project has one, which needs no other Sentry setting and leaves the intake nothing to do and the
-  triage commands nothing to list.
+- sentryProjects: the slugs of the Sentry projects the app and its services report to. The first must be the app's own,
+  whatever its name: releases upload their debug files to it, and close_sentry_issue.py closes an issue in any other
+  as a service's. An empty list, until the project has one, needs no other Sentry setting and leaves the intake
+  nothing to do and the triage commands nothing to list.
 - sentryLabels: for each of those projects, the labels its intake issues get beyond sentry-issue or
   sentry-feedback and the priority, such as {"app-ios": ["area: ios"]}; {} gives none.
 - sentryIntakePriority: the priority label every intake issue starts at, such as p2.

@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -32,7 +33,8 @@ PACKAGE_FILES = ("Packages/AppTelemetry/Package.swift", "Packages/AppTelemetry/S
 # .swift-format. They aren't covered files: a pass depends on their content, as on the Xcode version, so a sync that
 # changes one makes the next check run again, while the push gate compares only files_key, which leaves them out, so
 # it lets that sync's commit through.
-CHECK_SCRIPTS = ("bin/check-ios", "bin/check-swift-results", "bin/format-swift", "bin/_ios_app.py")
+CHECK_SCRIPTS = ("bin/check-ios", "bin/check-swift-results", "bin/format-swift", "bin/_ios_app.py",
+                 "bin/_ios_simulators.py")
 MANIFEST = ".project-starter.json"
 DESTINATIONS = {
     "iPhone": "an iPhone Simulator the check creates and deletes",
@@ -49,6 +51,8 @@ NOT_A_WARNING = re.compile(r"appintentsmetadataprocessor\[\d+:\d+\] warning: Met
                            r"no AppIntents\.framework dependency found$")
 # swift test colors its diagnostics even when its output goes to a file.
 TERMINAL_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
+# bin/check-swift-results's exit status for a test run whose only failures came from outside its tests.
+OUTSIDE = 3
 LANE_NAME = re.compile(r"[a-z][a-z0-9-]*")
 CONFIG_KEY = re.compile(r"[A-Za-z][A-Za-z0-9-]*(?:\.[^\s.]+)*\.[A-Za-z][A-Za-z0-9-]*")
 
@@ -116,6 +120,48 @@ def environment():
 def git(*args, env=None, root=ROOT):
     return subprocess.run(["git", *args], cwd=root, env=env or environment(), check=True, capture_output=True,
                           text=True).stdout
+
+
+def warned(builds):
+    """Name the file that marks a folder of builds as one whose build printed a warning."""
+    return builds.with_name(builds.name + ".warned")
+
+
+def package_versions(found):
+    """Identify the versions of the packages the builds use, by the content of the tracked files that set them: each
+    packageTests package's Package.resolved, the project's, and AppTelemetry's Package.swift, whose exact pin a project
+    that tracks no Package.resolved still builds with."""
+    names = [*(str(Path(package) / "Package.resolved") for package in found["packageTests"]),
+             f"{found['project']}/project.xcworkspace/xcshareddata/swiftpm/Package.resolved", PACKAGE_FILES[0]]
+    digest = hashlib.sha256()
+    for name in git("--literal-pathspecs", "ls-files", "-z", "--", *names).split("\0"):
+        path = ROOT / name
+        digest.update(f"{name}\0".encode() + (path.read_bytes() if path.is_file() else b"") + b"\0")
+    return digest.hexdigest()
+
+
+def prepare_builds(builds, found):
+    """Start the folder builds over unless the next build can build on what it holds, and record the package versions
+    that build uses. bin/check-ios calls this before each build. A script of the adopter's own that builds in one of the
+    check's folders must too, or the check deletes what it built.
+
+    It can't once a build there printed a warning, however that run ended, since a build that keeps its output wouldn't
+    print the warning again. Nor can it when the last build used other package versions, or recorded none: its modules
+    fail to load against the headers that a package update replaces."""
+    versions, record = package_versions(found), builds.with_name(builds.name + ".packages")
+    if warned(builds).exists():
+        reason = "a build there printed a warning"
+    elif builds.exists() and (not record.exists() or record.read_text() != versions):
+        reason = "nothing shows that its last build used these package versions"
+    else:
+        reason = None
+    if reason:
+        print(f"Building {builds.relative_to(ROOT)} from scratch, since {reason}.", flush=True)
+        if builds.exists():
+            shutil.rmtree(builds)
+        warned(builds).unlink(missing_ok=True)
+    builds.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(versions)
 
 
 def run_text(*command):
@@ -216,8 +262,9 @@ def passed(key, tools, now=None):
     return found
 
 
-def record(key, tools, evidence, host=None, now=None):
-    """Record a pass for these files, and remove records older than LIFETIME."""
+def record(key, tools, evidence, host=None, reruns=(), now=None):
+    """Record a pass for these files, with what it ran again, as the run's report lists it, and remove records older
+    than LIFETIME."""
     now = now or datetime.now(timezone.utc)
     directory = store()
     directory.mkdir(parents=True, exist_ok=True)
@@ -229,7 +276,7 @@ def record(key, tools, evidence, host=None, now=None):
             pass
     entry = {"key": key, "toolchain": tools, "passedAt": now.isoformat(timespec="seconds"),
              "commit": git("rev-parse", "HEAD").strip(), "checkout": str(ROOT), "evidence": str(evidence),
-             "host": host}
+             "host": host, "reruns": list(reruns)}
     with tempfile.NamedTemporaryFile("w", dir=directory, suffix=".tmp", delete=False) as stream:
         json.dump(entry, stream)
         stream.write("\n")

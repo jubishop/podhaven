@@ -444,13 +444,22 @@ class Knowledge:
         return status
 
     def pre_push_application(self, arguments, updates):
-        """Run the project-owned pre-push hook as Git would run it; return its exit status."""
+        """Run the project-owned pre-push hook as Git would run it; return its exit status. A stop gives it time
+        to clean up, more than the engineering policy has it give a bin/check --full."""
         application = self.root / "bin/pre-push-application"
         if not application.exists():
             return 0
         if not os.access(application, os.X_OK):
             raise RuntimeError("bin/pre-push-application must be executable")
-        return subprocess.run([str(application), *arguments], cwd=self.root, input=updates, text=True).returncode
+        from _checks import CLEANUP_SECONDS, run_with_cleanup  # Not at the top, since it imports this module.
+        with tempfile.TemporaryFile("w+") as stream:
+            stream.write(updates)
+            stream.seek(0)
+            try:
+                run_with_cleanup([str(application), *arguments], CLEANUP_SECONDS + 120, cwd=self.root, stdin=stream)
+            except subprocess.CalledProcessError as error:
+                return error.returncode
+        return 0
 
     def worker_active(self):
         path = self.cache / "worker.lock"

@@ -6,6 +6,12 @@ build error, warning, or analyzer warning the result bundle counts; a warning li
 --build-only, a test run that didn't pass, passed no test, or skipped one, a runtime warning the result bundle
 records, or a runtime diagnostic, such as the Main Thread Checker's, in the tests' exported output, which must be there
 to scan. It keeps what it read beside the bundle, in a folder named like it with the suffix .validation.
+
+With --outside FILE, a run whose every problem is a failure from outside its tests exits with status 3 instead, once
+FILE holds each such failure's text, as JSON, by the name that xcodebuild's -only-testing takes: under "tests", a test
+whose runner something stopped, and under "bundles", a test bundle whose runner a Simulator didn't install or launch,
+so that not all of its tests ran. With --ran NAME, the run also fails unless that test, or a test of that bundle,
+passed or is one of those failures.
 """
 
 import argparse
@@ -15,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+from urllib.parse import unquote, urlsplit
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,22 +34,86 @@ RUNTIME_DIAGNOSTIC = re.compile(
     r"Accessing State(?:Object)?'s (?:object|value) (?:without|outside of) being installed|"
     r"Accessing Environment<.*outside of being installed|"
     r"Potential Structural Swift Concurrency Issue|BUG IN CLIENT OF LIBDISPATCH")
+# xcresulttool's whole failure text for a test whose runner ended from SIGTERM or SIGKILL. A test's own crash ends with
+# another signal, such as SIGABRT. Something outside sent these: when Device Hub, Xcode's Simulator app, quits, it shuts
+# down every booted Simulator, and launchd stops each one's processes with SIGTERM (jubishop/screenr#714).
+STOPPED = re.compile(r"Test crashed with signal (?:term|kill)\.")
+# How the failure text begins for a test bundle whose test host app or UI test runner a Simulator didn't install or
+# launch, as one that has only just booted may not (jubishop/screenr#769).
+UNLAUNCHED = re.compile(r"Failed to install or launch the test runner\b")
+# The build error for one launch that failed. Beside a stopped test it is no failure of its own: once a clone had been
+# shut down, xcodebuild restarted the test runner on it, and an app that failed to launch there once then ran.
+LAUNCH_ERROR = re.compile(r"Simulator device failed to launch [\w.-]+\.")
+# The build warning of a run that collects code coverage, as a test plan does unless it says not to, when no test runner
+# ended by itself, as when none launched, so none wrote its coverage.
+NO_COVERAGE = re.compile(r"Failed to merge raw profiles in directory .+: No profile data files were written to .+")
 
 
-def build_problems(build, log):
-    problems = [f"the result bundle counts {key} {build.get(key, 'missing')}"
-                for key in ("errorCount", "warningCount", "analyzerWarningCount") if build.get(key) != 0]
+def test_name(url):
+    """Return the -only-testing name of a test or bundle from its URL, such as
+    test://com.apple.xcode/App/AppUITests/ListTests/testList, whose path begins with the project."""
+    return "/".join(unquote(part) for part in urlsplit(url).path.split("/")[2:])
+
+
+def outside_failures(summary):
+    """Return the texts of the failures that came from outside the tests, by name, under tests and bundles, or None
+    unless that is what every failed test is.
+
+    An unlaunched bundle counts as one failed test without a URL on each Simulator that didn't launch it."""
+    tests, bundles, unlaunched = {}, {}, 0
+    for failure in summary.get("testFailures") or []:
+        url, text = failure.get("testIdentifierURL"), failure.get("failureText") or ""
+        if url and STOPPED.fullmatch(text):
+            tests[test_name(url)] = text
+        elif not url and failure.get("targetName") and UNLAUNCHED.match(text):
+            bundles.setdefault(failure["targetName"], []).append(text)
+            unlaunched += 1
+        else:
+            return None
+    if not tests and not bundles or summary.get("failedTests") != len(tests) + unlaunched:
+        return None
+    # A stopped test runs again with its whole bundle.
+    return {"tests": {name: text for name, text in tests.items() if name.partition("/")[0] not in bundles},
+            "bundles": bundles, "failedTests": len(tests) + unlaunched}
+
+
+def launch_errors(build, bundles):
+    """Report whether the result bundle's build errors are only those that failures from outside the tests leave: a
+    launch that failed, and an unlaunched test bundle's failure, or an error under it, which the failure quotes."""
+    errors = [error.get("message") or "" for error in build.get("errors") or []]
+    texts = [text for found in bundles.values() for text in found]
+    return build.get("errorCount") == len(errors) and all(
+        LAUNCH_ERROR.fullmatch(error) or error and any(error in text or text in error for text in texts)
+        for error in errors)
+
+
+def only_missing_coverage(build):
+    """Report whether the result bundle's build warnings are only the one for a run that wrote no coverage."""
+    warnings = [warning.get("message") or "" for warning in build.get("warnings") or []]
+    return build.get("warningCount") == len(warnings) and all(NO_COVERAGE.fullmatch(text) for text in warnings)
+
+
+def build_problems(build, log, outside=None):
+    counts = {key: build.get(key, "missing") for key in ("errorCount", "warningCount", "analyzerWarningCount")}
+    if outside and launch_errors(build, outside["bundles"]):
+        counts["errorCount"] = 0
+    if outside and only_missing_coverage(build):
+        counts["warningCount"] = 0
+    problems = [f"the result bundle counts {key} {count}" for key, count in counts.items() if count != 0]
     if not log.strip():
         problems.append("the build log is missing or empty")
     problems += [f"build log: {line}" for line in app.warning_lines(log)]
     return problems
 
 
-def test_problems(summary, tests, outputs):
-    problems = []
-    if summary.get("result") != "Passed" or summary.get("failedTests") != 0:
+def test_problems(summary, tests, outputs, outside=None, ran=()):
+    """Return the problems of a test run, other than the failures in outside. Those run again, so a run with them may
+    have passed no test, and then has no output to scan."""
+    problems, passed = [], set()
+    if not outside and (summary.get("result") != "Passed" or summary.get("failedTests") != 0):
         problems.append(f"the test result is {summary.get('result')} with {summary.get('failedTests')} failed test(s)")
-    if not isinstance(summary.get("passedTests"), int) or summary["passedTests"] <= 0:
+    some_passed = isinstance(summary.get("passedTests"), int) and summary["passedTests"] > 0
+    if not some_passed and not outside:
         problems.append("no test passed")
     if summary.get("skippedTests") != 0:
         problems.append(f"{summary.get('skippedTests')} test(s) were skipped")
@@ -51,6 +122,16 @@ def test_problems(summary, tests, outputs):
         if isinstance(node, dict):
             if node.get("nodeType") == "Test Case":
                 test = node.get("nodeIdentifier", test)
+                if node.get("result") == "Passed":
+                    passed.add(test_name(node.get("nodeIdentifierURL", "")))
+                elif outside and node.get("result") not in ("Failed", "Skipped", "Expected Failure"):
+                    # The summary counts those, but not a test that never ended, which wouldn't run again.
+                    problems.append(f"{test} ended as {node.get('result')}")
+            if outside and node.get("nodeType") == "Failure Message":
+                # The summary lists only a test's first failure, and a plan can run a test more than once.
+                text = node.get("name", "")
+                if not STOPPED.fullmatch(text) and not UNLAUNCHED.match(text):
+                    problems.append(f"{test} failed: {text}")
             if node.get("nodeType") == "Runtime Warning":
                 problems.append(f"runtime warning in {test}: {node.get('name', '')}")
             for value in node.values():
@@ -60,7 +141,11 @@ def test_problems(summary, tests, outputs):
                 visit(value, test)
 
     visit(tests, "the test run")
-    if not any(text.strip() for text in outputs.values()):
+    failed = {**outside["tests"], **outside["bundles"]} if outside else {}
+    problems += [f"{name} did not pass" for name in ran
+                 if not any(test == name or test.startswith(name + "/") for test in passed)
+                 and name not in failed and name.partition("/")[0] not in failed]
+    if not any(text.strip() for text in outputs.values()) and (some_passed or not outside):
         problems.append("the tests' exported standard output and error are missing or empty, so nothing was scanned "
                         "for runtime diagnostics")
     for path, text in outputs.items():
@@ -81,6 +166,11 @@ def main():
     parser.add_argument("bundle", type=Path, help="the .xcresult bundle")
     parser.add_argument("--build-log", type=Path, required=True, help="xcodebuild's output for the bundle")
     parser.add_argument("--build-only", action="store_true", help="check a build's result bundle, which ran no tests")
+    parser.add_argument("--outside", type=Path, metavar="FILE",
+                        help=f"exit with status {app.OUTSIDE} when every problem is a failure from outside the tests, "
+                             "naming them in this file")
+    parser.add_argument("--ran", action="append", default=[], metavar="NAME",
+                        help="also fail unless this test, or a test in this test bundle, passed; may repeat")
     args = parser.parse_args()
     if not args.bundle.is_dir():
         print(f"check-swift-results: {args.bundle} is missing; see {args.build_log} for the launch or build failure",
@@ -93,9 +183,12 @@ def main():
     except OSError:
         log = ""
     try:
-        problems = build_problems(xcresult(args.bundle, output, "build", "get", "build-results"), log)
+        build, outside = xcresult(args.bundle, output, "build", "get", "build-results"), None
         if not args.build_only:
             summary = xcresult(args.bundle, output, "summary", "get", "test-results", "summary")
+            outside = outside_failures(summary) if args.outside else None
+        problems = build_problems(build, log, outside)
+        if not args.build_only:
             tests = xcresult(args.bundle, output, "tests", "get", "test-results", "tests")
             # A rerun replaces its earlier export, which the export won't write over.
             diagnostics = output / "diagnostics"
@@ -105,7 +198,7 @@ def main():
                            stdout=subprocess.DEVNULL)
             outputs = {str(path): path.read_text(errors="replace")
                        for path in sorted(diagnostics.rglob("StandardOutputAndStandardError*.txt"))}
-            problems += test_problems(summary, tests, outputs)
+            problems += test_problems(summary, tests, outputs, outside, args.ran)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"check-swift-results: could not read {args.bundle}: {error}", file=sys.stderr)
         return 1
@@ -115,6 +208,11 @@ def main():
     if problems:
         print(f"check-swift-results: {args.bundle} has {len(problems)} problem(s)", file=sys.stderr)
         return 1
+    if outside:
+        args.outside.write_text(json.dumps(outside, indent=2) + "\n")
+        print(f"{args.bundle.name}: {summary['passedTests']} tests passed, and {outside['failedTests']} failed only "
+              "from outside the tests")
+        return app.OUTSIDE
     print(f"{args.bundle.name}: the build passed with no warnings" if args.build_only else
           f"{args.bundle.name}: {summary['passedTests']} tests passed with no warnings, skips, or runtime diagnostics")
     return 0

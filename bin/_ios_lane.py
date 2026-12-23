@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 import _ios_lane_host as host_side
+import _ios_stops as stops
 
 # ServerAlive ends the client when the host stops answering, and the host ends the check when the heartbeat stops.
 SSH_OPTIONS = ("-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
@@ -157,7 +158,7 @@ class SecondMac:
 
         threads = [threading.Thread(target=heartbeat, daemon=True), threading.Thread(target=extract, daemon=True)]
         for thread in threads:
-            thread.start()
+            stops.start(thread)
         running, remote = False, None
         self.holder = None
         try:

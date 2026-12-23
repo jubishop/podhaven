@@ -32,11 +32,13 @@ Each command's and helper's `--help` gives its contract.
    "sentryIntakePriority": "p2"
    ```
 
-   Until the app has a Sentry project, `"sentryProjects": []` is the only
-   Sentry setting it needs: the intake has nothing to do, the triage commands
-   have nothing to list, and the helpers that read a Sentry item stop, naming
-   the setting. `summarize_metrickit_diagnostic.py` also reads `appBinary`,
-   the app's executable name, which the release commands share.
+   The first of `sentryProjects` must be the app's own project, whatever its
+   name, and every other counts as a service's. Until the app has a Sentry
+   project, `"sentryProjects": []` is the only Sentry setting it needs: the
+   intake has nothing to do, the triage commands have nothing to list, and the
+   helpers that read a Sentry item stop, naming the setting.
+   `summarize_metrickit_diagnostic.py` also reads `appBinary`, the app's
+   executable name, which the release commands share.
 2. Create the labels `sentry-issue`, `sentry-feedback`, the priority, and
    every label in `sentryLabels`, since `gh issue create` refuses a missing
    label.

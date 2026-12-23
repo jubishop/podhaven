@@ -56,8 +56,9 @@ the pick as triage notes. If nothing is unresolved, say so and stop.
 
 ## Step 1: Resolve the reference
 
-Resolve the URL or ID to the numeric ID, short ID, project, permalink, status,
-and substatus with
+Resolve the reference, the short ID or numeric ID given or the numeric ID in a
+URL's path, to the numeric ID, short ID, project, permalink, status, and
+substatus with
 `sentry issue view <org>/<reference> --fresh --json --fields id,shortId,project,issueCategory,permalink,status,substatus`.
 Stop unless the project is one of `sentryProjects`. Tell the user the short ID
 and numeric ID in one line before fetching evidence, and echo any notes.
@@ -183,9 +184,12 @@ This issue tracks [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<nu
   [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<numeric-id>`)
   with `.agents/scripts/sentry-cli/close_sentry_issue.py <numeric-id>` and the
   mode that fits, which fails unless Sentry recorded the closure:
-  - `--commit <merge-commit-sha>` when a merged commit fixes it.
-  - `--next` when it closes without a fix commit, such as a stale-build
-    recurrence.
+  - <only in the app's project, the first of `sentryProjects`>
+    `--commit <merge-commit-sha>` when a merged commit fixes it.
+  - <only in the app's project> `--next` when it closes without a fix commit,
+    such as a stale-build recurrence.
+  - <in a service's project, instead of those two> `--resolve` once any fix is
+    deployed, so its next failure reopens it.
   - `--archive` when the error is accepted as expected behavior.
 <the shared closeout handoff>
 <!-- analyze-sentry-issue-findings:end -->

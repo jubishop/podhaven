@@ -49,10 +49,8 @@ DEFAULT_TIMEOUT_SECONDS = 2 * 60 * 60
 # How often a release polls App Store Connect while it waits. Tests shorten it.
 POLL_SECONDS = float(os.environ.get("IOS_APP_RELEASE_POLL_SECONDS", 30))
 FAILURES = (asc.Failure, _sentry.Failure)
-# How long a tool that a stop ends gets before SIGKILL. A gate that runs bin/check-ios first stops its step, then deletes
-# its Simulators, which can take minutes on a loaded Mac. bin/check --full gives bin/check-application CLEANUP_SECONDS
-# for that, twice after Ctrl-C, and a SIGKILL before it has ended bin/check-application would leave that running.
-TOOL_STOP_SECONDS = 2 * _checks.CLEANUP_SECONDS + 60
+# How long a stopped tool gets to clean up: more than a gate of bin/check --full gives its bin/check-application.
+TOOL_STOP_SECONDS = _checks.CLEANUP_SECONDS + 60
 VERSION_SETTING = re.compile(r'(?m)^([ \t]*MARKETING_VERSION[ \t]*=[ \t]*)("?)([^";\s]*)("?)([ \t]*;?[ \t]*)$')
 VERSION = re.compile(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){0,2}")
 STORE_VERSION = re.compile(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*))?")
@@ -150,30 +148,16 @@ def common_dir():
 
 
 def run_tool(command, failure, env=None, output=None):
-    """Run a tool with its output in the terminal or a file, failing with failure's message. A stop ends the tool with
-    SIGTERM and waits for it, so a gate can clean up."""
-    process = None
+    """Run a tool with its output in the terminal or a file, failing with failure's message. A stop ends the tool too,
+    and waits for it, so a gate can clean up."""
     try:
         with open(output, "w") if output else nullcontext() as stream:
-            try:
-                # A stop while the tool starts waits until there is a process to end.
-                with stops.held():
-                    process = subprocess.Popen(command, cwd=ROOT, env=env or app.environment(), stdout=stream,
-                                               stderr=subprocess.STDOUT if output else None)
-                status = process.wait()
-            except BaseException:
-                if process:
-                    process.terminate()
-                    try:
-                        process.wait(TOOL_STOP_SECONDS)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait()
-                raise
+            _checks.run_with_cleanup(command, TOOL_STOP_SECONDS, cwd=ROOT, env=env or app.environment(), stdout=stream,
+                                     stderr=subprocess.STDOUT if output else None)
     except OSError as error:
         raise asc.Failure(f"{failure}: {error}") from None
-    if status:
-        raise asc.Failure(f"{failure} (status {status})" + (f"; see {output}" if output else "."))
+    except subprocess.CalledProcessError as error:
+        raise asc.Failure(f"{failure} (status {error.returncode})" + (f"; see {output}" if output else ".")) from None
 
 
 def signed_in(*command):

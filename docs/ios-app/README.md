@@ -99,11 +99,26 @@ A warning fails `bin/check-ios` until it is fixed, whatever the project's
 settings: its builds make Swift warnings errors, except in the remote
 packages whose warnings Xcode turns off.
 
+A script of your own that builds in one of the check's folders, such as
+`.build/xcode/packages/server`, first calls `prepare_builds()` in
+`bin/_ios_app.py`, or the check deletes what it built.
+
 A test plan whose tests can run in parallel runs them on as many Simulators
 as `bin/check-ios` allows: its lane's limit on the second Mac, and on this one
 3, or 2 while another check holds a validation slot. The environment variables
 `IOS_APP_SIMULATORS_ALONE` and `IOS_APP_SIMULATORS_BESIDE_ANOTHER` change
-those two.
+those two. When every target of the plan has `"parallelizable": true`, the
+check also boots no Simulator of its own.
+
+Each check clones its Simulator from a template, a shut-down Simulator whose
+name starts with `ios-app-template`, which the first check after an Xcode or
+iOS runtime update makes in about two minutes. Leave templates alone: a check
+replaces one that has been booted, and deletes those it no longer clones.
+
+When tests fail only because something stopped their runner, as quitting
+Xcode's Simulator app does, or because a Simulator didn't launch it, the check
+runs those once more, says so, and passes if they pass. Any other failure
+fails the check.
 
 ### Releases
 
