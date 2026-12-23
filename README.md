@@ -64,8 +64,8 @@ Before pushing, merging, or releasing functionally material changes, run
 macro, tooling, and skill suites to pass without skipped tests or Swift
 warnings. Documentation, comments, and formatting-only changes
 use relevant focused checks. GitHub does not run test CI. Follow the
-[validation policy](docs/foundation/engineering-policy.md#checks)
-and [test workflow](docs/foundation/engineering-policy.md#test-driven-development).
+[validation policy](docs/development-workflow.md#checks-and-project-extensions)
+and [test workflow](docs/development-workflow.md#test-driven-development).
 
 <details>
 <summary>Click to expand Build & Test Commands</summary>
