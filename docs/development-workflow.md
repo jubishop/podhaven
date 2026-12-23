@@ -408,12 +408,12 @@ The local run is the test gate; GitHub does not run test CI.
   probe (jubishop/podhaven#1229). The mode builds the probe as a full smoke
   run does, for any iOS Simulator, installing and launching nothing and
   contacting no Sentry service, into `SentryProbes/<probe>` in the checkout's
-  DerivedData, which the cache sweep removes with its checkout. On this Mac on
-  2026-12-03, at 1-minute loads of 13–17 on 18 cores, a checkout's first
-  builds of the four probes took about two minutes and left 5.4 GB of
-  DerivedData, and builds with nothing to compile took 5–8 seconds each.
-  Building them only in the Mac mini's nightly runs, or not at all, was
-  rejected.
+  DerivedData, which the cache sweep removes with its checkout. A package
+  update starts a probe's folder over. On this Mac on 2026-12-03, at 1-minute
+  loads of 13–17 on 18 cores, a checkout's first builds of the four probes
+  took about two minutes and left 5.4 GB of DerivedData, and builds with
+  nothing to compile took 5–8 seconds each. Building them only in the Mac
+  mini's nightly runs, or not at all, was rejected.
 - **Database pool:** app tests open an in-memory `DatabaseQueue`, but
   production opens a file-backed `DatabasePool`, so the suites that use the
   database types directly run again on a pool. They are the top-level suites

@@ -16,8 +16,10 @@ import service_guard
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "bin"))
+import _ios_app
 import _sentry_smoke
 
+PINS = "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 SMOKES = sorted((ROOT / "bin").glob("sentry-*-smoke"))
 # The tests fake subprocess.run, which subprocess.check_output calls.
 RUN = subprocess.run
@@ -37,9 +39,8 @@ class SentrySmokeTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name)
         self.root = self.base / "checkout"
-        for name in ("PodHaven.xcodeproj/project.pbxproj",
-                     "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
-                     "bin/check-swift-results", "bin/_checks.py", "bin/_ios_app.py", "bin/_knowledge.py"):
+        for name in ("PodHaven.xcodeproj/project.pbxproj", PINS, "bin/check-swift-results", "bin/_checks.py",
+                     "bin/_ios_app.py", "bin/_knowledge.py"):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, self.root / name)
         # bin/check-swift-results reads each build's result bundle through xcresulttool.
@@ -67,16 +68,22 @@ class SentrySmokeTests(unittest.TestCase):
         if args[0] == str(self.root / "bin/check-swift-results"):
             path = str(self.tools) + os.pathsep + os.environ["PATH"]
             return RUN(args, **{**kwargs, "env": {**os.environ, "PATH": path, "PYTHONDONTWRITEBYTECODE": "1"}})
+        if args[0] == "git":
+            # Names this repository's tracked package files, whose content the smoke then reads from self.root.
+            return RUN(args, **kwargs)
         if args[0] != "xcodebuild":
             raise AssertionError(f"Unexpected command: {args}")
         Path(args[args.index("-resultBundlePath") + 1]).mkdir()
+        derived = Path(args[args.index("-derivedDataPath") + 1])
+        derived.mkdir(parents=True, exist_ok=True)
+        with (derived / "builds").open("a") as builds:
+            builds.write("built\n")
         if self.slot:
             held = RUN([sys.executable, "-c", HOLDS_SLOT, str(self.slot)], **{**kwargs, "stdout": subprocess.PIPE})
             self.assertEqual(held.returncode, 0, held.stdout)
-        lines, linked = self.build_log, Path(args[args.index("-derivedDataPath") + 1]) / "linked"
+        lines, linked = self.build_log, derived / "linked"
         if self.link_warning and not linked.exists():
             # A later build that keeps this one's output doesn't link again.
-            linked.parent.mkdir(parents=True, exist_ok=True)
             linked.touch()
             lines = [*lines, self.link_warning]
         kwargs["stdout"].write("\n".join(lines) + "\n")
@@ -85,6 +92,7 @@ class SentrySmokeTests(unittest.TestCase):
     def build_only(self, smoke):
         module = _sentry_smoke.load(smoke.name.replace("-", "_"), smoke)
         with patch.object(_sentry_smoke, "ROOT", self.root), \
+                patch.object(_ios_app, "ROOT", self.root), \
                 patch.object(_sentry_smoke, "command", self.command), \
                 patch.object(_sentry_smoke, "derived_data", return_value=self.derived), \
                 patch.object(_sentry_smoke, "package_folder", return_value=self.derived / "SourcePackages"), \
@@ -195,6 +203,26 @@ class SentrySmokeTests(unittest.TestCase):
         self.link_warning = None
         self.build_only(ROOT / "bin/sentry-hang-smoke")
         self.assertFalse((self.derived / "SentryProbes/sentry-hang/linked").exists())
+
+    def test_a_probe_keeps_its_output_until_a_package_version_changes(self):
+        smoke = ROOT / "bin/sentry-siri-publication-smoke"
+        builds = self.derived / "SentryProbes/sentry-siri-publication/builds"
+        for expected in ("built\n", "built\nbuilt\n"):
+            self.build_only(smoke)
+            self.assertEqual(builds.read_text(), expected)
+        pins = json.loads((self.root / PINS).read_text())
+        pins["pins"][0]["state"]["version"] = "999.0.0"
+        (self.root / PINS).write_text(json.dumps(pins))
+        for expected in ("built\n", "built\nbuilt\n"):
+            self.build_only(smoke)
+            self.assertEqual(builds.read_text(), expected)
+
+    def test_a_probe_whose_output_names_no_package_versions_starts_over(self):
+        builds = self.derived / "SentryProbes/sentry-hang/builds"
+        builds.parent.mkdir(parents=True)
+        builds.write_text("built before versions were recorded\n")
+        self.build_only(ROOT / "bin/sentry-hang-smoke")
+        self.assertEqual(builds.read_text(), "built\n")
 
     def test_every_sentry_probe_marks_its_events_and_logs_with_its_diagnostic_run(self):
         probes = {path: path.read_text() for path in sorted((ROOT / "bin/integration").glob("*/*.swift"))
