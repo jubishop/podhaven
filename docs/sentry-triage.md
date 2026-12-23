@@ -21,9 +21,9 @@ the project's setup, controlled probes, and the intake's token.
 
 Release `com.artisanalsoftware.PodHaven@<version>+<build>` maps to Git tag
 `v<version>b<build>`, such as `v1.7.1b595`, and an event's commit tag is
-`git-commit-hash`. A MetricKit event's tags can name another launch's build,
-so read [MetricKit events](sentry-metrickit-events.md) before using one's
-build, tags, or logs.
+`git-commit-hash`. A MetricKit event can carry another launch's build, time,
+and tags, so read [MetricKit events](sentry-metrickit-events.md) before using
+those or its logs.
 
 ## Attachments and logs
 

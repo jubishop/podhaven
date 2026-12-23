@@ -15,7 +15,7 @@ this diagnostic is expected noise for heavy users, not an actionable defect.
 
 ## What we do about it
 
-`AppLauncher.telemetryHooks` sets AppTelemetry's `processEvent` hook, which passes each event through `SentryEventProcessor.process(_:)`. That method returns `nil` for any event whose exception mechanism `type` is `mx_disk_write_exception` (`SentryEventProcessor.metricKitDiskWriteMechanism`). The SDK's hang (`mx_hang_diagnostic`) and CPU (`mx_cpu_exception`) diagnostics still flow. The SDK skips crash diagnostics; `MetricKitMonitor` forwards eligible ones itself with the `MXCrashDiagnostic` mechanism, which this filter keeps. See [MetricKit crash diagnostics](../docs/sentry-termination-diagnostics.md#metrickit-crash-diagnostics). `MetricKitMonitor` independently logs every diagnostic — including disk-write — at `.notice` with the raw `jsonRepresentation()` in metadata (`PodHaven/MetricKitMonitor.swift`), so the forensic payload is retained in the NDJSON logs even though the Sentry issue is suppressed.
+`AppLauncher.telemetryHooks` sets AppTelemetry's `processEvent` hook, which passes each event through `SentryEventProcessor.process(_:)`. That method returns `nil` for any event whose exception mechanism `type` is `mx_disk_write_exception` (`SentryEventProcessor.metricKitDiskWriteMechanism`). The SDK's hang (`mx_hang_diagnostic`) and CPU (`mx_cpu_exception`) diagnostics still flow. The SDK skips crash diagnostics; `MetricKitMonitor` forwards eligible ones itself with the `MXCrashDiagnostic` mechanism, which this filter keeps. See [MetricKit crash diagnostics](../docs/sentry-termination-diagnostics.md#metrickit-crash-diagnostics). `MetricKitMonitor` independently logs every diagnostic — including disk-write — at `.notice` with the raw `jsonRepresentation()` in metadata (`PodHaven/MetricKitMonitor.swift`), so the forensic payload is retained in the NDJSON logs even though the Sentry issue is suppressed. MetricKit usually delivers it to a later launch, so search the whole log file for the `MetricKit` category, not around a time.
 
 ## PODHAVEN-3W history (don't re-litigate)
 
@@ -42,11 +42,3 @@ change. It was CPU/memory hygiene (OOM-jetsam family, cf. #274) and never
 moved the disk-write diagnostic. #908 later removed the last production users
 of the `.including(all: Podcast.episodes)` prefetch, the `Repo.podcastSeries`
 readers.
-
-## MetricKit delivery gotcha
-
-MetricKit delivers diagnostics at the **next launch** after the incident. The
-Sentry event timestamp ≈ that launch time (e.g. `app_start_time` matches the
-event time), and the breadcrumbs / attachments are the launch session, not the
-write window. When correlating a MetricKit diagnostic to local logs, lead with
-`--category` over the whole NDJSON file, not `--around` the event time.

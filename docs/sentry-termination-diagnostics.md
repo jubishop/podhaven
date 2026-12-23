@@ -170,8 +170,8 @@ The event's size and quota use are bounded:
 The payload contains only call stacks, binary metadata, and termination
 fields. An unreadable or empty call stack is logged as an error and not sent,
 because the SDK would otherwise attach the delivering process's threads.
-To symbolicate a downloaded attachment offline, pass it to the `analyze-logs`
-skill's `symbolicate_metrickit.py`.
+`.agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py` symbolicates a
+downloaded attachment.
 
 ## Launch timeline
 

@@ -4,25 +4,48 @@ status: current
 
 # MetricKit events in Sentry triage
 
-Which build and launch a MetricKit event describes. The
-[termination diagnostics](sentry-termination-diagnostics.md) and
+Which build, time, and launch a MetricKit event describes. MetricKit usually
+reports an incident to a later launch, which sends the event with some fields
+of its own. The [termination diagnostics](sentry-termination-diagnostics.md) and
 [recovered-hang diagnostics](sentry-recovered-hang-diagnostics.md) pages
 describe the events themselves.
 
-## Build
+## Exit summaries
 
-The MetricKit events PodHaven sends take the `git-commit-hash` tag from the
-later launch that sent them. Sentry's own carry no launch's tags, though in
-older builds they took that launch's tag and release. So take a MetricKit
-event's build from the diagnostic's metadata: the `metrickit_crash` context or
-the raw payload attachment.
+An event tagged `metrickit-exit` counts about a day's exits. It has no
+exception or raw diagnostic, and its timestamp, release, tags, and stack are
+the sending launch's. Read its `metrickit_exit` context instead:
 
-## Launch and logs
+- The exits fell between `metricKit.periodStart` and `metricKit.periodEnd`, in
+  build `metricKit.payloadBuild`, or in other versions too when
+  `metricKit.multipleVersions` is true.
+- The counts name no launch. An `MXCrashDiagnostic` event from the same device
+  in that period can be the exit counted, as for
+  [PODHAVEN-7C](https://github.com/jubishop/podhaven/issues/1240). Since build
+  600, an assertion timeout's `background_executions` context
+  [names the launches to suspect](sentry-termination-diagnostics.md#background-executions).
 
-MetricKit diagnostics arrive on a launch after the incident, which is the
-launch a MetricKit event's `log-session-id` names when it has one. A
-`metrickit_crash` event whose `launch_timeline` context has `attribution`
-`pid_match` names the failing launch's `sessionID` and `gitCommitHash`;
-otherwise look for that launch among the attachment's earlier launches by the
-diagnostic's build and period. Search the whole attachment by the `MetricKit`
-category rather than only around the Sentry timestamp.
+## Crashes
+
+An `MXCrashDiagnostic` event's timestamp, release, and dist are the failing
+launch's, but its `git-commit-hash` and `log-session-id` are the sending
+launch's. A `launch_timeline` context with `attribution` `pid_match` names the
+failing launch's `gitCommitHash` and `sessionID`.
+
+## Hangs and CPU exceptions
+
+Sentry's own `mx_hang_diagnostic` and `mx_cpu_exception` events take their
+timestamp and release from the diagnostic. One with a `log-session-id` was
+recorded by the launch that sent it, so its tags are right; one without came
+from an earlier launch. Builds up to 595 always sent their own release and
+tags, so for an event with such a release, take the build from its raw
+diagnostic.
+
+## Logs
+
+The attached logs are the sending launch's, with some earlier launches'
+records. Search them whole for the `MetricKit` category, not around the
+timestamp, and find the failing launch by its `sessionID`, or else by the
+diagnostic's build and period. When they start after the incident, as an exit
+summary's often do, fetch the
+[structured logs](sentry-triage.md#structured-logs) of its period.
