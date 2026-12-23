@@ -327,6 +327,7 @@ struct AppLauncher: Sendable {
       build: AppInfo.buildNumber,
       gitCommit: AppInfo.gitCommitHash,
       environment: .release(AppInfo.environment.rawValue),
+      crashText: .keep,
       userID: AppInfo.deviceIdentifier,
       hangReporting: .all
     )

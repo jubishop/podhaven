@@ -28,13 +28,17 @@ let telemetry = Telemetry.start(
     version: info["CFBundleShortVersionString"] as? String ?? "",
     build: info["CFBundleVersion"] as? String ?? "",
     gitCommit: info["GitCommit"] as? String ?? "",
-    environment: isReleaseBuild ? .release("production") : .development
+    environment: isReleaseBuild ? .release("production") : .development,
+    crashText: .drop
   ),
   hooks: TelemetryHooks(
     attachments: { [Attachment(path: recentLog.path, filename: "recent-log.ndjson")] }
   )
 )
 ```
+
+`crashText` says whether crashes go with their text, which can hold what people
+typed; [crash text](#decisions) says what each choice sends.
 
 The hooks take Sentry's types, such as `Attachment` and `Event`, so the code
 that writes them imports `Sentry` too.
@@ -70,7 +74,10 @@ existed. Each choice, and what it changes for each app:
   PodHaven's tag, which its Sentry tooling reads.
 - **No default personal data.** `sendDefaultPii` is off, as in Screenr, so
   Sentry records no IP address. PodHaven had it on and loses only the
-  location Sentry derived from the address.
+  location Sentry derived from the address. Sentry also derives the sender's
+  city, region, and country from the connection an event arrives over, which no
+  SDK setting stops, so the app's project removes them with the rule that the
+  [Sentry setup](../../.agents/scripts/sentry-cli/README.md#setup) adds.
 - **User.** Events carry only the opaque ID the app sets: PodHaven's device
   identifier or Screenr's user ID. Until one is set, and after `setUser(id:
   nil)`, they carry no user, not even Sentry's installation ID, as in
@@ -88,12 +95,41 @@ existed. Each choice, and what it changes for each app:
   what its logging stack forwards, as Screenr's route patterns and content
   rules would. Breadcrumbs take their own hook, run as each is added, because
   feedback carries them without `processEvent`.
+- **Crash text.** A crash's text can hold what people typed: an exception's
+  reason and user info can describe a view and what it shows, and a register can
+  hold a string itself. So `crashText` has no default, and each app chooses:
+  - `.keep` sends the reason, the Swift runtime's message, such as
+    `Index out of range`, the exception's user info, every register, and the
+    address of a bad memory access. When `configureOptions` turns them on, it
+    also sends strings that Sentry finds in memory near a crash, in the reason's
+    place (`enableMemoryIntrospection`), and iOS's raw diagnostic of a crash,
+    which holds the reason (MetricKit's crash reports). PodHaven, which reports
+    its own messages and error details on purpose, and Health keep crash text.
+  - `.drop` sends none of that. A crash keeps its type, signal, exception code,
+    and stacks, which show where it happened, and the `fp` and `sp` registers,
+    which hold only addresses of the stack. Any other can hold text, since a
+    Swift string of up to 15 bytes sits in two of them, and so can the address
+    of a bad access, when the crash followed text as a pointer. Sentry also puts
+    the link register's value in each stack it walks, a hang's included, so a
+    stack address outside the code that was loaded goes as zero. MetricKit's
+    report of a crash keeps its numbers and iOS's termination reason. Groceries,
+    Screenr, and Pantry Dates drop crash text.
+
+  The text goes before `processEvent` runs, so that hook never sees it. An
+  exception whose mechanism the package doesn't know counts as a crash. What the
+  app captures itself, such as an `NSError` with its details, stays the app's to
+  scrub, and so do breadcrumbs: Sentry records each screen's title and each
+  tapped button's label, which can show what people typed. The three apps that
+  drop crash text strip both in `processBreadcrumb`.
 - **No captured screens.** Screenshots, view hierarchies, and session replay
   stay off, whatever `configureOptions` sets: they show what a person sees.
 - **Failed requests.** Sentry's failed-request events stay off, as in both
   apps: they carry full URLs and repeat the app's own logs.
 - **MetricKit.** On, with iOS's raw payload, as in both apps, since Sentry
-  keeps only 250 frames of a hang's call tree.
+  keeps only 250 frames of a hang's call tree. A hang's payload goes even from
+  an app that drops [crash text](#decisions): in iOS 27's MetricKit it holds the
+  stacks, the hang's length, the build, the device and its region setting, and
+  the names of the code's signposts, and none of the app's text.
 - **Hangs.** By default, `HangReporting.fatalOnly` sends only the App Hang
   tracker's fatal report, sent on the next launch after a hang ended the app,
   as Screenr did: the tracker's other events reported launch stalls that held

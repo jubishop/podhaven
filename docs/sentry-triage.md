@@ -9,8 +9,9 @@ What the `analyze-sentry-issue`, `analyze-sentry-feedback`, and
 bundle's [Sentry intake and triage](../.agents/scripts/sentry-cli/README.md).
 The app reports to the Sentry project `podhaven` in the organization
 `artisanal-software` through
-[AppTelemetry](../Packages/AppTelemetry/README.md), which sends no IP address,
-so only events from build 599 and earlier hold a location derived from one.
+[AppTelemetry](../Packages/AppTelemetry/README.md), which sends no IP address.
+Sentry also drops the city, region, and country it derives from an event's
+connection, but only since 2026-12-23, so earlier events can hold them.
 This repository is public, so nothing that identifies a person goes into its
 issues.
 

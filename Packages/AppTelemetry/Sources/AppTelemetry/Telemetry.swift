@@ -85,7 +85,8 @@ public final class Telemetry: Sendable {
     options.environment = environment
     options.enableMetricKit = true
     // Sentry keeps 250 frames of a stack trace, and the one it flattens from a MetricKit hang's
-    // call tree can run to thousands, so each MetricKit event also carries iOS's raw diagnostic.
+    // call tree can run to thousands, so each MetricKit event also carries iOS's raw diagnostic,
+    // which CrashText.drop takes off a crash's.
     options.enableMetricKitRawPayload = true
     // The tracker's fatal report covers a hang that ended the app, which nothing else reports.
     options.enableAppHangTracking = true
@@ -115,7 +116,7 @@ public final class Telemetry: Sendable {
     options.sessionReplay.sessionSampleRate = 0
     options.sessionReplay.onErrorSampleRate = 0
     #endif
-    Self.setBeforeSend(options, hangReporting: configuration.hangReporting, hooks: hooks)
+    Self.setBeforeSend(options, configuration, hooks: hooks)
     Self.setBeforeBreadcrumb(options, hooks: hooks)
     options.beforeSendSpan = TelemetryPrivacy.scrub
     options.beforeSendLog = { log in
@@ -126,10 +127,11 @@ public final class Telemetry: Sendable {
     return options
   }
 
-  // Applies the hang policy, then the app's processing and attachments, then the privacy scrub.
-  // Attachments go through the hint because Sentry doesn't send a scope's attachments with an
-  // event from an earlier process, such as a crash report sent on the next launch. Sentry 9 passes
-  // transactions through here too, and they hold only timings, so they go without the app's files.
+  // Applies the hang and crash text policies, then the app's processing and attachments, then the
+  // privacy scrub. Attachments go through the hint because Sentry doesn't send a scope's attachments
+  // with an event from an earlier process, such as a crash report sent on the next launch. Sentry 9
+  // passes transactions through here too, and they hold only timings, so they go without the app's
+  // files.
   @diagnose(
     DeprecatedDeclaration,
     as: ignored,
@@ -138,11 +140,12 @@ public final class Telemetry: Sendable {
   )
   private static func setBeforeSend(
     _ options: Options,
-    hangReporting: HangReporting,
+    _ configuration: TelemetryConfiguration,
     hooks: TelemetryHooks
   ) {
     options.beforeSendWithHint = { event, hint in
-      if hangReporting == .fatalOnly, isRecoveredHang(event) { return nil }
+      if configuration.hangReporting == .fatalOnly, isRecoveredHang(event) { return nil }
+      if configuration.crashText == .drop { TelemetryPrivacy.dropCrashText(from: event, hint) }
       guard let event = hooks.processEvent(event) else { return nil }
       if event.type != "transaction" {
         for attachment in hooks.attachments()
