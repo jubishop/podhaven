@@ -1,6 +1,7 @@
 """Exercise the helpers the bin/sentry-*-smoke commands share: Sentry API responses, run evidence, and probe builds."""
 
 from contextlib import redirect_stdout
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import hang_guard
 import service_guard
@@ -73,6 +75,7 @@ class SentrySmokeTests(unittest.TestCase):
         self.build_log = ["SwiftCompile normal arm64 Compiling Probe.swift"]
         self.build_status = 0
         self.link_warning = self.slot = None
+        self.scanned = "full"
 
     def command(self, *args, **kwargs):
         self.calls.append(args)
@@ -123,6 +126,46 @@ class SentrySmokeTests(unittest.TestCase):
         with patch.object(_sentry_smoke, "command", return_value=json.dumps(response)):
             with self.assertRaises(RuntimeError):
                 _sentry_smoke.api("test/")
+
+    def sentry_logs(self, args, **kwargs):
+        """Answer a log query as Sentry can: from a sample that lacks the probe's log, unless asked for every log, and
+        as the CLI can: from its cache, unless told not to."""
+        self.assertEqual(args[0], "sentry")
+        if args[1] == "explore":
+            return json.dumps({"data": []})
+        query = parse_qs(urlsplit(args[2]).query)
+        self.assertEqual(query["dataset"], ["logs"])
+        start, end = (datetime.fromisoformat(query[bound][0]) for bound in ("start", "end"))
+        self.assertLessEqual(start, datetime.now(timezone.utc) - timedelta(minutes=59))
+        self.assertLessEqual(end, datetime.now(timezone.utc))
+        accurate = query.get("sampling") == ["HIGHEST_ACCURACY"]
+        fresh = (kwargs.get("env") or {}).get("SENTRY_NO_CACHE") == "1"
+        rows = [{field: query["query"][0] for field in query["field"]}] if accurate and fresh else []
+        return json.dumps({"status": 200, "body": {
+            "data": rows, "meta": {"dataScanned": self.scanned if accurate else "partial"}}})
+
+    def read_logs(self):
+        """Return, for each smoke that reads its probe's log, that read with the query and fields it must ask for."""
+        hang, publication = (_sentry_smoke.load(name.replace("-", "_"), ROOT / "bin" / name)
+                             for name in ("sentry-hang-smoke", "sentry-siri-publication-smoke"))
+        return [(lambda: hang.logged_loops("SESSION", timeout=-1),
+                 f'logSessionID:SESSION message:"{hang.LOOP_DETECTED}"', [*hang.LOOP_FIELDS, "observed_timestamp"]),
+                (lambda: publication.fetch_logs("RUN"), "diagnostic-run:RUN", publication.FIELDS)]
+
+    def test_smokes_read_their_probes_log_from_every_log_rather_than_a_sample(self):
+        for read, query, fields in self.read_logs():
+            with self.subTest(query=query), \
+                    patch.object(_sentry_smoke.subprocess, "check_output", self.sentry_logs):
+                self.assertEqual(read(), [{field: query for field in fields}])
+
+    def test_smokes_fail_a_log_read_that_sentry_still_samples(self):
+        for read, query, _ in self.read_logs():
+            for scanned in ("partial", None):
+                self.scanned = scanned
+                with self.subTest(query=query, scanned=scanned), \
+                        patch.object(_sentry_smoke.subprocess, "check_output", self.sentry_logs), \
+                        self.assertRaisesRegex(RuntimeError, f"sample.*dataScanned: {scanned}"):
+                    read()
 
     def test_new_runs_prune_older_evidence_and_keep_other_entries(self):
         output = self.base / ".cache/sentry-hang-smoke"

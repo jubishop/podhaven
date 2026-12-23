@@ -8,7 +8,7 @@ import re
 import subprocess
 import time
 
-from _sentry_smoke import arguments, build, build_only, command, run_smoke, source_state, start_run
+from _sentry_smoke import arguments, build, build_only, command, run_smoke, search_logs, source_state, start_run
 
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATION = "sentry-siri-publication"
@@ -21,10 +21,7 @@ PRIVATE = ["Private Sentinel", "private-sentinel"]
 
 
 def fetch_logs(run):
-    fields = [argument for field in FIELDS for argument in ("--field", field)]
-    return json.loads(command("sentry", "explore", "artisanal-software/podhaven", "--dataset", "logs",
-                              "--query", "diagnostic-run:" + run, *fields, "--period", "1h",
-                              "--limit", "100", "--fresh", "--json"))
+    return search_logs("diagnostic-run:" + run, FIELDS)
 
 
 def verify(logs, source, run):
@@ -80,16 +77,15 @@ def main():
         print(f"Controlled run {run}; waiting for the automatic publication log", flush=True)
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
-            listing = fetch_logs(run)
-            if any((row["message"] or "").startswith("siriCatalogPublication ") for row in listing.get("data", [])):
+            if any((row["message"] or "").startswith("siriCatalogPublication ") for row in fetch_logs(run)):
                 break
             time.sleep(5)
         else:
             raise RuntimeError("The controlled publication log did not arrive within 180 seconds")
         time.sleep(10)
-        listing = fetch_logs(run)
-        (evidence / "logs.json").write_text(json.dumps(listing, indent=2) + "\n")
-        result = verify(listing["data"], source, run)
+        rows = fetch_logs(run)
+        (evidence / "logs.json").write_text(json.dumps(rows, indent=2) + "\n")
+        result = verify(rows, source, run)
         assert source_state() == source, "Sources changed during the smoke run"
         result.update(run=run, source=source)
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n")

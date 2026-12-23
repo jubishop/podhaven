@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from _sentry_smoke import api, arguments, build, build_only, command, run_smoke, source_state, start_run
+from _sentry_smoke import api, arguments, build, build_only, command, run_smoke, search_logs, source_state, start_run
 
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATION = "sentry-hang"
@@ -22,12 +22,9 @@ LOOP_FIELDS = ("layoutLoop.role", "layoutLoop.tab", "layoutLoop.stackDepth", "la
 
 def logged_loops(session, timeout=60):
     """Poll Sentry Logs for the session's layout-loop detection records."""
-    fields = [argument for field in (*LOOP_FIELDS, "observed_timestamp") for argument in ("--field", field)]
     deadline = time.monotonic() + timeout
     while True:
-        rows = json.loads(command("sentry", "explore", "artisanal-software/podhaven", "--dataset", "logs",
-                                  "--query", f'logSessionID:{session} message:"{LOOP_DETECTED}"', *fields,
-                                  "--period", "1h", "--fresh", "--json"))["data"]
+        rows = search_logs(f'logSessionID:{session} message:"{LOOP_DETECTED}"', [*LOOP_FIELDS, "observed_timestamp"])
         if rows or time.monotonic() > deadline:
             return rows
         time.sleep(5)

@@ -1,6 +1,7 @@
 """Shared command, Sentry API, probe build, evidence, and script-loading helpers for the bin/sentry-*-smoke commands."""
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import hashlib
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
@@ -12,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+from urllib.parse import urlencode
 import uuid
 
 from _build_warnings import start_over_after_a_warning
@@ -51,10 +53,27 @@ def load(name, path):
 
 
 def api(path):
-    response = json.loads(command("sentry", "api", path, "--json"))
+    # The CLI would otherwise repeat a cached answer to a smoke that polls for its probe's data.
+    response = json.loads(command("sentry", "api", path, "--json", env={**os.environ, "SENTRY_NO_CACHE": "1"}))
     if response["status"] != 200:
         raise RuntimeError(f"Sentry API returned HTTP {response['status']} for {path}")
     return response["body"]
+
+
+def search_logs(query, fields):
+    """Return the last hour's logs that match the query, up to 100, or fail if Sentry searched only a sample."""
+    end = datetime.now(timezone.utc)
+    answer = api("organizations/artisanal-software/events/?" + urlencode({
+        "dataset": "logs", "projectSlug": "podhaven", "query": query, "field": fields, "per_page": 100,
+        "start": (end - timedelta(hours=1)).isoformat(), "end": end.isoformat(),
+        # Otherwise Sentry may sample any window. `sentry explore` can't ask for this or tell.
+        "sampling": "HIGHEST_ACCURACY",
+    }, doseq=True))
+    scanned = answer["meta"].get("dataScanned")
+    if scanned != "full":
+        raise RuntimeError("Sentry may have searched only a sample of the logs, so it can't show whether the probe's "
+                           f"log arrived (dataScanned: {scanned}); run the smoke again later")
+    return answer["data"]
 
 
 def arguments(description):
