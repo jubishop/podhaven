@@ -12,10 +12,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import hang_guard
 import service_guard
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "bin"))
+import _ios_app
+import _ios_step
 import _sentry_smoke
 
 PINS = "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
@@ -30,6 +33,23 @@ import os, sys
 held, slot = os.fstat(int(os.environ["BUILD_SLOT_FD"])), os.stat(sys.argv[1])
 sys.exit((held.st_dev, held.st_ino) != (slot.st_dev, slot.st_ino))
 """
+# Stands in for xcodebuild: it prints a warning when it links, and if PRINTED names a pipe's descriptor, it then reports
+# that there and builds until it is stopped.
+LINKS = r'''
+import os, pathlib, signal, sys
+args = sys.argv[1:]
+builds = pathlib.Path(args[args.index("-derivedDataPath") + 1])
+pathlib.Path(args[args.index("-resultBundlePath") + 1]).mkdir()
+print("Command line invocation:", flush=True)
+if not (builds / "linked").exists():
+    # A later build that keeps this one's output doesn't link again.
+    print("ld: warning: search path not found", flush=True)
+    builds.mkdir(parents=True, exist_ok=True)
+    (builds / "linked").touch()
+    if "PRINTED" in os.environ:
+        os.write(int(os.environ["PRINTED"]), b"printed")
+        signal.pause()
+'''
 
 
 class SentrySmokeTests(unittest.TestCase):
@@ -195,6 +215,50 @@ class SentrySmokeTests(unittest.TestCase):
         self.link_warning = None
         self.build_only(ROOT / "bin/sentry-hang-smoke")
         self.assertFalse((self.derived / "SentryProbes/sentry-hang/linked").exists())
+
+    def test_a_warning_printed_before_a_stop_fails_the_next_build(self):
+        for name in ("_build_warnings.py", "_ios_stops.py", "_sentry_smoke.py", "_worktrees.py",
+                     *(smoke.name for smoke in SMOKES)):
+            shutil.copy2(ROOT / "bin" / name, self.root / "bin" / name)
+        (self.tools / "xcodebuild").write_text(f"#!{sys.executable}\n{hang_guard.limited(LINKS)}")
+        (self.tools / "xcodebuild").chmod(0o755)
+        env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "BUILD_SLOT"))}
+        env.update(HOME=str(self.base / "home"), PATH=str(self.tools) + os.pathsep + os.environ["PATH"],
+                   PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.com", GIT_COMMITTER_NAME="Test",
+                   GIT_COMMITTER_EMAIL="test@example.com")
+        for command in (("init", "--quiet"), ("add", "--all"), ("commit", "--quiet", "--message", "Add the app")):
+            subprocess.run(["git", *command], cwd=self.root, env=env, check=True)
+        for smoke in SMOKES:
+            with self.subTest(smoke=smoke.name):
+                command = [str(self.root / "bin" / smoke.name), "--build-only"]
+                reading, printed = os.pipe()
+                with open(reading, "rb") as reports, tempfile.TemporaryFile("w+") as log:
+                    step = _ios_step.Step(command, passed=(printed,), cwd=self.root,
+                                          env={**env, "PRINTED": str(printed)}, stdin=subprocess.DEVNULL, stdout=log,
+                                          stderr=subprocess.STDOUT)
+                    os.close(printed)
+                    try:
+                        # Ends without a report if the smoke fails before its build prints the warning.
+                        report = reports.read(len(b"printed"))
+                        step.stop()
+                    finally:
+                        step.close()
+                    log.seek(0)
+                    self.assertEqual(report, b"printed", log.read())
+                result = hang_guard.run(command, cwd=self.root, env=env, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("ld: warning: search path not found", result.stderr)
+
+    def test_a_build_stopped_while_its_warnings_are_read_starts_over(self):
+        smoke = ROOT / "bin/sentry-hang-smoke"
+        output = self.derived / "SentryProbes/sentry-hang/Build"
+        output.mkdir(parents=True)
+        with patch.object(_ios_app, "warning_lines", side_effect=KeyboardInterrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            self.build_only(smoke)
+        self.build_only(smoke)
+        self.assertFalse(output.exists())
 
     def test_a_probe_keeps_its_output_across_a_package_update(self):
         smoke = ROOT / "bin/sentry-hang-smoke"

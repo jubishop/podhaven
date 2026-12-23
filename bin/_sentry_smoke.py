@@ -11,9 +11,11 @@ import plistlib
 import re
 import shutil
 import subprocess
+import sys
 import uuid
 
 from _build_warnings import start_over_after_a_warning
+import _ios_stops as stops
 from _worktrees import derived_data, package_folder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +26,17 @@ RUN_NAME = re.compile(r"[0-9a-f]{32}")
 DESTINATION = "generic/platform=iOS Simulator"
 # How many of a failed build's errors a smoke prints.
 SHOWN_ERRORS = 20
+
+
+def run_smoke(main):
+    """Run a smoke's main(). The first Ctrl-C, SIGTERM, or closed terminal stops it with its cleanup done, such as a
+    build's by start_over_after_a_warning(), and later ones don't cut that short."""
+    stops.catch()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print(f"bin/{Path(sys.argv[0]).name} stopped before it finished.", file=sys.stderr)
+        sys.exit(130)
 
 
 def command(*args, **kwargs):

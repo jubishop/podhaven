@@ -485,8 +485,8 @@ before every full run to show such warnings again.
 
 Other warnings, such as the linker's or the asset compiler's, stay warnings,
 and an incremental build doesn't repeat them either. A build in the gate that
-prints one therefore fails and marks its folder, so the next build there starts
-over and prints it again.
+prints one therefore fails, and marks its folder even when something stops it
+first, so the next build there starts over and prints it again.
 
 No warning is approved. The two functions that call Sentry's deprecated App
 Hang tracking silence that warning in the source, as
