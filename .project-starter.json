@@ -1,15 +1,16 @@
 {
-  "version": "4.31.0",
+  "version": "4.32.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.31.0",
+  "ref": "v4.32.0",
   "managed": {
-    ".agents/scripts/sentry-cli/README.md": "a60f21be17ab7d6e015c5800e8143444d534602dce7945b89bb7a1ac57266ab6",
+    ".agents/scripts/sentry-cli/README.md": "a30965d3c5a4b4b006e7481232f81e0479b69e1780c4f543b36f3726ad650047",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "1fb0c91028338c8c283fd3910ece70650e6c6b5fd4e3ad6d2f3a80d81a899e77",
     ".agents/scripts/sentry-cli/download_event_attachments.py": "0dab41b075e65b7031e26dc0c311259649756a66a68718d59405c62e44ae1f20",
     ".agents/scripts/sentry-cli/fetch_feedback_bundle.py": "2134622d9d8b2199c6f0082b23c183a2ca0a65786bd5ea771f8fa03bab997c99",
     ".agents/scripts/sentry-cli/fetch_issue_bundle.py": "bbb6010ef13a368cdc6b933bb42ff68dca094d674dcb44fc658303349c64d133",
     ".agents/scripts/sentry-cli/find_tracking_issues.py": "a767ef665faa780b66c76e1e02636360b6f533479f0f07231b62ea91ea374c01",
     ".agents/scripts/sentry-cli/search_related_errors.py": "1c4c1ea5125aea6b0ffd9ef9c1eefa0e228002d23a379c1c57f6c6246700490f",
+    ".agents/scripts/sentry-cli/sender_location_rule.json": "2d7ddc804fd568c7cca37e28df063a191a8360cd27518b2e01e8d3c9a4f2574a",
     ".agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py": "f23f45be4a3ab745e3f41d911798cd1cd017676d37817978461016e68fd8d75a",
     ".agents/skills/analyze-sentry-feedback/SKILL.md": "249097a86e49b3563e880bb8bedd06394f4c52398f07eb162904ddef7721dfba",
     ".agents/skills/analyze-sentry-issue/SKILL.md": "762ec10ab42a788febe450d1af28f74049101f51e7c30ae1cee05bf7706ba1fe",
@@ -17,10 +18,10 @@
     ".swift-format": "87af6929a7a63f9415600b8fe2c9bde4e74eaf52d3ef1bb74abd9aad804d48dc",
     "LICENSE.project-starter": "93d5102cea84447b5ce6254e9f4a917d232cc101af0fc8c4bd31171d0740e71b",
     "Packages/AppTelemetry/Package.swift": "b3cb4656fb565048aa86debb10fe820d9c58f5d6a5dd096b5fe7c86a764dc097",
-    "Packages/AppTelemetry/README.md": "c8ee029a6c820291f8c119f92e257203b8280d636ced6540311206268c61891d",
-    "Packages/AppTelemetry/Sources/AppTelemetry/Telemetry.swift": "f4f4e8fa9fe8aa152ff77c4a6987a12cff110194931c0e695ea67b91780e3646",
-    "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryConfiguration.swift": "7bf0a11fd8ce80ba6b5771af56bc68b1f5f674a7d163d0092ad51b2c9498293c",
-    "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryPrivacy.swift": "c13a130487cd505de7715e27e9a9df345f8f04cee0cae92b9062e085c2a7c3be",
+    "Packages/AppTelemetry/README.md": "0b273477cc1092522732eeb6b11531485abd96a3e6ddd14908c7d6543f036f18",
+    "Packages/AppTelemetry/Sources/AppTelemetry/Telemetry.swift": "77bfcf4912f4e8d05811d176550b6450be56a8a53dda741441ec92f40cc7bbf5",
+    "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryConfiguration.swift": "1d7547cf1b6894f3f34480ed5401c20cebf23755b8c36063c870163b72fa28c7",
+    "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryPrivacy.swift": "ec0039825abb526e1d8ac57f1175e91d99cf68bb9dc92562bb4142fbad46dfda",
     "bin/_app_store_connect.py": "322cc3a3e544651f00e1a202c44677ede36c10ec87a908da4d68095d5cad5cdf",
     "bin/_checks.py": "c18a22270cc6dc832bbf4c1ea4c4e4cce40c600bce61e0459b38cde33554a271",
     "bin/_ios_app.py": "b59e9650a38ad3d8ae85f045d6bcda1174d6e6252325ee55d8337678debe772c",
@@ -61,7 +62,7 @@
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
     "docs/foundation/engineering-policy.md": "6688cc1631a7af1a8bfd42de1f7e34242271bae710e6a2c22c85b61fd10961ab",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
-    "docs/ios-app/README.md": "8a5cdd3bf0b3690e7195e5dedef29040b952b4f7c2de89047046570be00db00d"
+    "docs/ios-app/README.md": "0faab4eaa5624f9453f773fdbea4b29dbd0fdd3160dc41776ab565f43dd6f4b5"
   },
   "blocks": {
     "AGENTS.md": "3251f8ec9a9e97af8e26ea983163a49d35e748f2b95290b360887ee21bd90adb",

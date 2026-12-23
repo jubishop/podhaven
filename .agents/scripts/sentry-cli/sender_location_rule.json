@@ -1,0 +1,3 @@
+{
+  "relayPiiConfig": "{\"rules\": {\"0\": {\"type\": \"anything\", \"redaction\": {\"method\": \"remove\"}}}, \"applications\": {\"$user.geo.**\": [\"0\"], \"$span.sentry_tags.'user.geo.city'\": [\"0\"], \"$span.sentry_tags.'user.geo.country_code'\": [\"0\"], \"$span.sentry_tags.'user.geo.region'\": [\"0\"], \"$span.sentry_tags.'user.geo.subdivision'\": [\"0\"], \"$span.sentry_tags.'user.geo.subregion'\": [\"0\"]}}"
+}

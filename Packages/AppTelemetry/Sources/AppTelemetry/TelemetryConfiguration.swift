@@ -17,6 +17,18 @@ public enum HangReporting: Sendable, Equatable {
   case all
 }
 
+/// Whether a crash goes to Sentry with its text, which can hold what people typed: an exception's
+/// reason can describe what is on screen, and a register can hold a string itself.
+public enum CrashText: Sendable, Equatable {
+  /// A crash keeps its type, signal, and stacks, and goes without its text, the registers and memory
+  /// address that can hold text, and iOS's raw diagnostic of it. An address in a stack, a hang's
+  /// included, goes as zero when no loaded code is there. An app whose reports must hold no content
+  /// needs this.
+  case drop
+  /// A crash goes with everything Sentry and iOS gather, such as "Index out of range".
+  case keep
+}
+
 /// What identifies a build to Sentry and where it runs.
 public struct TelemetryConfiguration: Sendable {
   /// The app's Sentry project DSN. It is public: every release build contains it.
@@ -29,6 +41,8 @@ public struct TelemetryConfiguration: Sendable {
   /// The commit the build came from, sent as the git-commit-hash tag.
   public var gitCommit: String
   public var environment: TelemetryEnvironment
+  /// It has no default, so no app sends crash text without having chosen to.
+  public var crashText: CrashText
   /// An opaque ID for the person or install, or nil for none until the app sets one.
   public var userID: String?
   public var hangReporting: HangReporting
@@ -40,6 +54,7 @@ public struct TelemetryConfiguration: Sendable {
     build: String,
     gitCommit: String,
     environment: TelemetryEnvironment,
+    crashText: CrashText,
     userID: String? = nil,
     hangReporting: HangReporting = .fatalOnly
   ) {
@@ -49,6 +64,7 @@ public struct TelemetryConfiguration: Sendable {
     self.build = build
     self.gitCommit = gitCommit
     self.environment = environment
+    self.crashText = crashText
     self.userID = userID
     self.hangReporting = hangReporting
   }
@@ -65,7 +81,8 @@ public struct TelemetryHooks: Sendable {
   /// the attachments `sendFeedback` gets.
   public var attachments: @Sendable () -> [Attachment]
   /// Changes or drops an event, as Sentry's beforeSend does: return nil to drop it. It runs after
-  /// the hang policy and before the privacy scrub, so the scrub sees what it adds.
+  /// the hang policy and `CrashText.drop`, so it never sees text a crash goes without, and before
+  /// the privacy scrub, so the scrub sees what it adds.
   public var processEvent: @Sendable (Event) -> Event?
   /// Changes or drops each breadcrumb as it is added, as Sentry's beforeBreadcrumb does: return nil
   /// to drop it. It runs before the privacy scrub, and events and feedback carry what it returns, so

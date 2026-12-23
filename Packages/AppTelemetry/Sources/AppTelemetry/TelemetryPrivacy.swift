@@ -15,6 +15,56 @@ enum TelemetryPrivacy {
     "user.name", "user.email", "user.username", "user.ip_address",
   ]
 
+  // The mechanisms of exceptions that aren't crashes: errors and failed requests as the app met
+  // them, and hangs, terminations, and diagnostics, which Sentry words from measurements alone.
+  private static let otherMechanisms: Set<String> = [
+    "NSError", "HTTPClientError", "AppHang", "watchdog_termination", "mx_app_launch_diagnostic",
+    "mx_cpu_exception", "mx_disk_write_exception", "mx_hang_diagnostic", "mx_memory_exception",
+  ]
+  // iOS's own report of a crash. Its text is numbers and iOS's termination reason, but the raw
+  // diagnostic it attaches can hold the exception's reason.
+  private static let metricKitCrash = "MXCrashDiagnostic"
+  // The registers that only ever hold addresses of the stack. Any other can hold text itself, since
+  // a Swift string of up to 15 bytes sits in two registers, and compilers reuse even the link
+  // register. The program counter repeats the top frame's address.
+  private static let addressRegisters: Set<String> = ["fp", "sp"]
+  private static let noAddress = "0x0000000000000000"
+
+  // Removes the text of a crash, which Sentry's crash handler takes from the exception, the Swift
+  // runtime, the registers, and, if the app turns that on, memory near the crash. An exception
+  // without a mechanism is one the app wrote, and one whose mechanism is new to this list counts as
+  // a crash, so a later SDK's loses its text too.
+  static func dropCrashText(from event: Event, _ hint: Hint) {
+    let exceptions = event.exceptions ?? []
+    for stacktrace in exceptions.map(\.stacktrace) + (event.threads ?? []).map(\.stacktrace) {
+      guard let stacktrace else { continue }
+      stacktrace.registers = stacktrace.registers.filter { addressRegisters.contains($0.key) }
+      // Sentry starts a stack from the program counter and link register, a hang's too, so text in
+      // either becomes a frame's address. Code is only at an address in a loaded image, whose own
+      // address the frame then has. MetricKit can leave out an image's name, the app's included,
+      // so a frame without a package can still be code.
+      for frame in stacktrace.frames where (frame.imageAddress ?? noAddress) == noAddress {
+        frame.instructionAddress = noAddress
+      }
+    }
+
+    let crashes = exceptions.filter { exception in
+      exception.mechanism.map { !otherMechanisms.contains($0.type) } ?? false
+    }
+    guard !crashes.isEmpty else { return }
+    for crash in crashes where crash.mechanism?.type != metricKitCrash {
+      crash.value = nil
+      crash.mechanism?.desc = nil
+      crash.mechanism?.data = nil
+      // The address of a bad access, which the data held too. It is text when the crash followed
+      // text as a pointer.
+      crash.mechanism?.meta?.machException?["subcode"] = nil
+    }
+    event.context?["user info"] = nil
+    // What Sentry itself attached. The app's own files join later, from its attachments hook.
+    hint.attachments = []
+  }
+
   static func scrub(_ event: Event) -> Event {
     event.user = event.user?.userId.map { User(userId: $0) }
     if let request = event.request {

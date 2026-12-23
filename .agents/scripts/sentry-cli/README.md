@@ -63,7 +63,23 @@ Each command's and helper's `--help` gives its contract.
    would go untracked. The intake still tracks what it finds, then fails,
    naming each project that has detection on. Real spam gets a tracking
    issue, which triage closes.
-6. Optionally write `docs/sentry-triage.md`, which the skills read for the
+6. Have Sentry remove the sender's location from what the app's own project
+   stores. AppTelemetry sends no IP address, but Sentry derives a city,
+   region, and country from the connection each event arrives over. The rule
+   replaces any advanced data scrubbing rules the project has, so first check
+   that it has none, which prints `null`, or else add its rules to the file's:
+
+   ```sh
+   sentry api projects/ORG/PROJECT/ --json | jq .body.relayPiiConfig
+   sentry api projects/ORG/PROJECT/ -X PUT --silent \
+     --input .agents/scripts/sentry-cli/sender_location_rule.json
+   ```
+
+   Run the first command again to confirm the rule. It covers errors, crashes,
+   and feedback through `$user.geo`, and a trace's spans, which keep their own
+   copy, through `$span.sentry_tags`. Sentry stored no location with logs as of
+   2026-12-23. Events from before the rule keep theirs.
+7. Optionally write `docs/sentry-triage.md`, which the skills read for the
    project's own triage knowledge: how a release maps to a commit, what its
    attachments and logs hold and how to read them, other evidence such as a
    server's journal, tags worth distributing, known test reports and
