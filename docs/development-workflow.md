@@ -596,15 +596,8 @@ The bundle's [Sentry intake and triage](../.agents/scripts/sentry-cli/README.md)
 files a tracking issue for each unresolved Sentry error and feedback item each
 morning, `bin/snissue` and `bin/snfeedback` list them, and its skills triage
 each. [Sentry triage](sentry-triage.md) holds what they need to know about
-PodHaven, including its controlled probes and the intake's token.
-`analyze-sentry-logs` stays PodHaven's own skill, with the log helpers beside
-the bundle's: `fetch_sentry_logs.sh`, `collect_sentry_logs.py`, and
-`filter_sentry_logs.py`.
-
-A new probe that starts Sentry must tag its events `diagnostic-run`, and one
-that sends logs must give them that attribute too. Each needs its own
-`bin/<probe>-smoke`, whose `--build-only` mode
-[full validation](#podhavens-own-swift-phases) runs.
+PodHaven, and [Sentry tooling](sentry-tooling.md) covers the log helpers, the
+controlled probes and what a new one needs, and the intake's token.
 
 ## Checks and project extensions
 

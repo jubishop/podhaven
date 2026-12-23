@@ -23,7 +23,9 @@ Preserve decision reasons and evidence. Follow the
 - [Development workflow](development-workflow.md): setup, search, hooks, cache isolation, dependencies, testing, and validation
 - [The ios-app bundle](ios-app/README.md): Project Starter's shared iOS checks, releases, Sentry start-up, and their settings
 - [Versioning and releases](releases.md): the version convention, PodHaven's release settings, and nonfunctional changes
-- [Sentry triage](sentry-triage.md): what the Sentry skills need to know about PodHaven, its controlled probes, and the intake token
+- [Sentry triage](sentry-triage.md): what the Sentry issue and feedback skills need to know about PodHaven
+- [MetricKit events in Sentry triage](sentry-metrickit-events.md): which build and launch a MetricKit event describes
+- [Sentry tooling](sentry-tooling.md): the structured log helpers, controlled probes, and the intake token
 - [Universal Links](universal-links.md): associated domains, website fallback, private feed links, and coordinated app rollout
 - [Files app access](files-app-access.md): why `Documents` stays visible in the Files app on every build, and the live database risk
 - [CarPlay scene lifecycle](carplay-lifecycle.md): startup ownership, connection cleanup, Sentry app-hang gating, protected storage audit, and validation boundaries
