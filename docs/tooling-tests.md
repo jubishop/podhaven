@@ -40,6 +40,23 @@ which ends it after `HANG_LIMIT`. Keep a short wait only where its expiry is
 the assertion. Give each subtest that runs a release or gate command its own
 fixture, so one interrupted or failed run can't fail the subtests after it.
 
+### Suites that run together
+
+`bin/check-application` runs a few test files at a time, inside the one
+validation slot it holds, and prints each file's output whole once it ends. It
+starts the longest files first and names each file that fails, runs no test,
+or, on a Mac, skips one.
+
+So a test file must share nothing with another: keep its home folder,
+checkout, caches, locks, and records in a temporary directory of its own, and
+only read the real checkout. That also keeps apart the runs of two worktrees
+at once.
+
+On this Mac on 2026-12-23, at 1-minute loads of 15–157 on 18 cores, all 204
+tests took 151–167 s one file after another, 73 s two at a time, and 61–63 s
+three, four, or six at a time. `test_swift_phases.py` alone takes about 60 s,
+so only a shorter longest file would make the suites end sooner.
+
 ## Tooling pre-push gate
 
 `bin/pre-push-application` first runs the bundle's `bin/pre-push-ios`, which

@@ -208,11 +208,10 @@ needs verification.
 every repository [tooling test](tooling-tests.md). ShellCheck lints every other shell script, such
 as the Sentry log helpers under `.agents`, and follows the files they source;
 actionlint lints the GitHub workflows; and fish checks its scripts' syntax. It
-then runs the suites in `bin/tests` together, then each Python skill and
-helper suite under `.agents` on its own through unittest, so a suite runs its
-tests even without a main block. Next, it fails on each Swift file that breaks
-the [line limit](#file-organization), tracked or untracked but not ignored,
-naming it. Last, on a Mac, it runs the
+then runs each test file in `bin/tests` and under `.agents` in a process of its
+own, [a few at a time](tooling-tests.md#suites-that-run-together). Next, it
+fails on each Swift file that breaks the [line limit](#file-organization),
+tracked or untracked but not ignored, naming it. Last, on a Mac, it runs the
 [Swift checks](swift-validation.md#current-revision-swift-validation), which an earlier pass for
 the same app files skips; documentation-only delivery needs none of this. It
 runs every check and suite even after one fails.

@@ -1,5 +1,6 @@
 """Run bin/check-application in a disposable repository with stand-in tooling suites."""
 
+import itertools
 import os
 from pathlib import Path
 import shutil
@@ -15,7 +16,9 @@ import service_guard
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SKILL_SUITE = ".agents/skills/example/scripts/test_example.py"
+SUITES = ("bin/tests/test_example.py", ".agents/skills/example/scripts/test_example.py")
+# How many suites bin/check-application runs at a time.
+AT_ONCE = 3
 # bin/check-application and each script it loads. The other suites that run it in a fixture checkout copy these too.
 SCRIPTS = ("check-application", "_build_warnings.py", "_checks.py", "_ios_app.py", "_ios_build_slot.py",
            "_ios_lane_host.py", "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py",
@@ -35,6 +38,26 @@ with validation_slot(sys.argv[2]):
         sys.exit(subprocess.run(sys.argv[3:]).returncode)
     sys.stdin.readline()
 '''
+# A suite that ends only once AT_ONCE suites have begun, adding + to a log as it begins and - as it ends.
+MEETING = f"""
+import pathlib, time, unittest
+
+LOG = pathlib.Path("meeting")
+
+
+def note(event, mark):
+    print(__name__, event, flush=True)
+    with LOG.open("a") as stream:
+        stream.write(mark)
+
+
+class MeetingTests(unittest.TestCase):
+    def test_meets_the_others(self):
+        note("began", "+")
+        while LOG.read_text().count("+") < {AT_ONCE}:
+            time.sleep(0.01)
+        note("ended", "-")
+"""
 
 
 class CheckApplicationTests(unittest.TestCase):
@@ -56,7 +79,7 @@ class CheckApplicationTests(unittest.TestCase):
                         PYTHONDONTWRITEBYTECODE="1")
         subprocess.run(["git", "init", "--quiet"], cwd=self.repo, env=self.env, check=True)
 
-    def test_a_skill_suite_fails_unless_it_runs_every_test(self):
+    def test_a_suite_fails_unless_it_runs_every_test(self):
         suites = {
             # Run as a script, this suite would exit cleanly without running its failing test.
             "without a main block": "import unittest\n\n\nclass ExampleTests(unittest.TestCase):\n"
@@ -70,12 +93,24 @@ class CheckApplicationTests(unittest.TestCase):
                                              "    @unittest.skip('later')\n    def test_skips(self):\n        pass\n")
         for case, source in suites.items():
             with self.subTest(case):
-                suite = self.repo / SKILL_SUITE
-                suite.parent.mkdir(parents=True, exist_ok=True)
-                suite.write_text(source)
+                for name in SUITES:
+                    (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+                    (self.repo / name).write_text(source)
                 result = self.run_checks()
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn("Application checks failed: " + SKILL_SUITE + "\n", result.stderr)
+                failed = result.stderr.splitlines()[-1].removeprefix("Application checks failed: ")
+                self.assertCountEqual(failed.split(", "), SUITES)
+
+    def test_a_few_suites_run_at_a_time_and_each_ones_output_stays_together(self):
+        names = [f"test_meeting_{number}" for number in range(AT_ONCE + 2)]
+        for name in names:
+            (self.repo / f"bin/tests/{name}.py").write_text(hang_guard.limited(MEETING))
+        result = self.run_checks()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for name in names:
+            self.assertIn(f"{name} began\n{name} ended\n", result.stdout)
+        running = itertools.accumulate(1 if mark == "+" else -1 for mark in (self.repo / "meeting").read_text())
+        self.assertEqual(max(running), AT_ONCE)
 
     def set_handler(self, number, handler):
         """Set how this process takes a signal until the test ends. The checks also ignore one it ignores, and start
@@ -83,17 +118,21 @@ class CheckApplicationTests(unittest.TestCase):
         self.addCleanup(signal.signal, number, signal.signal(number, handler))
 
     def signal_from_a_suite(self, *signals, then):
-        """Run the checks with a suite that sends them these signals, then runs this statement."""
-        (self.repo / "bin/tests/test_probe.py").write_text(
-            "import os, pathlib, time, unittest\n\n\nclass ProbeTests(unittest.TestCase):\n"
-            "    def test_signals_the_checks(self):\n"
-            "        pathlib.Path('suite.pid').write_text(str(os.getpid()))\n"
-            f"        for number in {[int(number) for number in signals]}:\n"
-            "            os.kill(os.getppid(), number)\n"
-            f"        {then}\n")
+        """Run the checks with two suites that each run this statement, once one of them has sent the checks these
+        signals while both run."""
+        for name, numbers in (("probe", signals), ("other", ())):
+            (self.repo / f"bin/tests/test_{name}.py").write_text(hang_guard.limited(
+                "import os, pathlib, time, unittest\n\n\nclass SignalTests(unittest.TestCase):\n"
+                "    def test_signals_the_checks(self):\n"
+                f"        pathlib.Path('{name}.pid').write_text(str(os.getpid()))\n"
+                "        while not all(os.path.exists(name + '.pid') for name in ('probe', 'other')):\n"
+                "            time.sleep(0.01)\n"
+                f"        for number in {[int(number) for number in numbers]}:\n"
+                "            os.kill(os.getppid(), number)\n"
+                f"        {then}\n"))
         return self.run_checks()
 
-    def test_a_stop_during_a_suite_ends_the_suite_too(self):
+    def test_a_stop_ends_every_running_suite_too(self):
         for number in (signal.SIGINT, signal.SIGHUP):
             self.set_handler(number, signal.default_int_handler)
         # After a closed terminal's SIGHUP, bin/check sends a SIGTERM. Paused, the checks get both at once.
@@ -104,8 +143,11 @@ class CheckApplicationTests(unittest.TestCase):
                 result = self.signal_from_a_suite(*signals, then="time.sleep(20)")
                 self.assertEqual(result.returncode, 128 + stop, result.stdout + result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
-                with self.assertRaises(ProcessLookupError):
-                    os.kill(int((self.repo / "suite.pid").read_text()), 0)
+                for suite in ("probe", "other"):
+                    pid = self.repo / f"{suite}.pid"
+                    with self.assertRaises(ProcessLookupError):
+                        os.kill(int(pid.read_text()), 0)
+                    pid.unlink()
 
     def test_nohup_keeps_the_checks_running_past_their_closed_terminal(self):
         self.set_handler(signal.SIGHUP, signal.SIG_IGN)
@@ -145,7 +187,7 @@ class CheckApplicationTests(unittest.TestCase):
                     (self.repo / path).write_text(valid)
                 self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
                 self.assertIn("Application checks failed: " + label + "\n", failed.stderr)
-                self.assertIn("Running bin/tests\n", failed.stdout)
+                self.assertIn("Running bin/tests/test_probe.py\n", failed.stdout)
 
     def test_a_swift_file_of_the_line_limit_or_more_fails_naming_each(self):
         lengths = {"PodHaven/Under.swift": 999, "PodHaven/Tracked.swift": 1000, "PodHavenTests/Untracked.swift": 1001,
@@ -162,7 +204,7 @@ class CheckApplicationTests(unittest.TestCase):
                       result.stderr)
         self.assertNotIn("Under.swift", result.stderr)
         self.assertNotIn("Ignored.swift", result.stderr)
-        self.assertIn("Running bin/tests\n", result.stdout)
+        self.assertIn("Running bin/tests/test_probe.py\n", result.stdout)
         for path in ("PodHaven/Tracked.swift", "PodHavenTests/Untracked.swift"):
             (self.repo / path).write_text("let value = 1\n" * 999)
         result = self.run_checks()

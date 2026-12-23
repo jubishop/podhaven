@@ -2,14 +2,15 @@
 """Run PodHaven's application checks; bin/check --full calls this after the foundation checks.
 
 ShellCheck lints the shell scripts the foundation checks skip, following their sources; actionlint lints the GitHub
-workflows; and fish checks its scripts' syntax. The suites in bin/tests then run together, and each skill and helper
-suite under .agents runs on its own, so a suite without a main block still runs its tests. A suite fails when it runs
-no test or, on a Mac, skips one. Those run while holding a validation slot, or the one held by the run this runs
-inside. Next, it fails on each Swift file of SWIFT_LINE_LIMIT lines or more, counted as wc -l does, since AGENTS.md
-keeps every Swift file under that limit.
+workflows; and fish checks its scripts' syntax. Each test file in bin/tests and under .agents then runs in a process of
+its own, SUITES_AT_ONCE at a time, and what it printed follows once it ends. A file fails when it runs no test or, on a
+Mac, skips one. Those run while holding a validation slot, or the one held by the run this runs inside. Next, it fails
+on each Swift file of SWIFT_LINE_LIMIT lines or more, counted as wc -l does, since AGENTS.md keeps every Swift file
+under that limit.
 
 Last, on a Mac with Xcode, _swift_phases.py runs bin/check-ios --reuse and PodHaven's own Swift phases. Every check
 runs even after one fails; see docs/development-workflow.md."""
+from concurrent import futures
 from contextlib import ExitStack
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 import _ios_app as app
@@ -30,6 +32,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SHEBANG = re.compile(rb"#![ \t]*(?:\S*/)?(?:env[ \t]+(?:-\S*[ \t]+)*)?([\w.+-]+)")
 SHELLS = {"sh", "bash", "dash", "ksh"}
 SWIFT_LINE_LIMIT = 1000
+# Each suite can keep a core busy, and other work shares this Mac. The rest already end before the longest suite does,
+# so more at once wouldn't end sooner.
+SUITES_AT_ONCE = 3
 # Runs unittest with the arguments it gets, since unittest's own command passes a suite that skips tests.
 RUN_SUITE = """import sys, unittest
 result = unittest.main(module=None, exit=False).result
@@ -52,8 +57,34 @@ def interpreter(path):
     return match[1].decode() if match else None
 
 
-def suite(folder, pattern):
-    return [sys.executable, "-B", "-c", RUN_SUITE, "discover", "-s", folder, "-p", pattern, "-v"]
+def run_suites(paths):
+    """Run these test files, SUITES_AT_ONCE at a time, and return those that failed."""
+    waiting, running, failed = list(paths), {}, []
+    with futures.ThreadPoolExecutor(SUITES_AT_ONCE) as waits:
+        try:
+            while waiting or running:
+                while waiting and len(running) < SUITES_AT_ONCE:
+                    path = waiting.pop(0)
+                    print(f"Running {path}", flush=True)
+                    # A file, since a pipe would stay open for as long as anything the suite left running.
+                    output = tempfile.TemporaryFile()
+                    process = subprocess.Popen([sys.executable, "-B", "-c", RUN_SUITE, "discover", "-s", path.parent,
+                                                "-p", path.name, "-v"], cwd=ROOT, stdout=output,
+                                               stderr=subprocess.STDOUT)
+                    running[waits.submit(process.wait)] = path, process, output
+                for ended in futures.wait(running, return_when=futures.FIRST_COMPLETED).done:
+                    path, _, output = running.pop(ended)
+                    print(f"Output of {path}:", flush=True)
+                    with output:
+                        output.seek(0)
+                        shutil.copyfileobj(output, sys.stdout.buffer)
+                    sys.stdout.flush()
+                    if ended.result():
+                        failed.append(str(path))
+        finally:
+            for _, process, _ in running.values():
+                process.kill()
+    return failed
 
 
 def stop(number, _frame):
@@ -78,10 +109,11 @@ if workflows:
 checks += [("fish syntax " + str(path), ["fish", "--no-config", "--no-execute", path])
            for path, name in files if path.suffix == ".fish" or name == "fish"]
 
-suites = [("bin/tests", suite("bin/tests", "test_*.py"))]
-suites += [(str(path), suite(str(path.parent), path.name)) for path in listed(".agents") if path.match("test_*.py")]
+# The longest files first, since they tend to take longest and one that began last would run on alone.
+suites = sorted((path for path in listed("bin/tests", ".agents") if path.match("test_*.py")),
+                key=lambda path: (ROOT / path).stat().st_size, reverse=True)
 failed = []
-# Stopped by Ctrl-C, a SIGTERM, or a closed terminal, the checks still stop the suite or the Swift step that is running.
+# Stopped by Ctrl-C, a SIGTERM, or a closed terminal, the checks still stop the suites or Swift step that is running.
 stopped = False
 for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
     # nohup, for one, starts them with SIGHUP ignored.
@@ -92,7 +124,7 @@ with ExitStack() as held:
         held.enter_context(validation_slot(f"bin/check-application in {ROOT}"))
     except ValueError as error:
         sys.exit(f"bin/check-application: {error}")
-    for label, command in checks + suites:
+    for label, command in checks:
         print("Running " + label, flush=True)
         if not shutil.which(command[0]):
             print(command[0] + " is required for bin/check --full. Install it with your package manager.",
@@ -100,6 +132,7 @@ with ExitStack() as held:
             failed.append(label)
         elif subprocess.run([*map(str, command)], cwd=ROOT).returncode:
             failed.append(label)
+    failed += run_suites(suites)
 long_swift = []
 for path, _ in files:
     if path.suffix == ".swift" and (lines := (ROOT / path).read_bytes().count(b"\n")) >= SWIFT_LINE_LIMIT:
