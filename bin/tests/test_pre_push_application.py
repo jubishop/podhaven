@@ -265,14 +265,22 @@ class PrePushApplicationTests(unittest.TestCase):
 
     def test_a_stopped_gate_outwaits_checks_that_never_stop(self):
         checks = self.repo / "bin/_checks.py"
-        # bin/check gives its checks this long before it kills them.
-        source, shortened = re.subn(r"(?m)^CLEANUP_SECONDS = .+$", "CLEANUP_SECONDS = 1", checks.read_text())
-        self.assertEqual(shortened, 1)
-        checks.write_text(source)
+
+        def shorten(seconds):
+            source, shortened = re.subn(r"(?m)^CLEANUP_SECONDS = .+$", f"CLEANUP_SECONDS = {seconds}",
+                                        checks.read_text())
+            self.assertEqual(shortened, 1)
+            checks.write_text(source)
+
         self.hold()
         for name in ("hold", "unstoppable"):
             (self.repo / "bin" / name).write_text("")
-        gate, checkout = self.start_held_gate(self.commit("Hold checks that never stop"))
+        # The pushed bin/check kills its checks after 3 seconds. The gate reads its own checkout's shorter limit, so one
+        # that waited no longer than that would always kill bin/check first.
+        shorten(3)
+        commit = self.commit("Hold checks that never stop")
+        shorten(1)
+        gate, checkout = self.start_held_gate(commit)
         gate.send_signal(signal.SIGTERM)
         self.assertEqual(hang_guard.wait(gate), 128 + signal.SIGTERM)
         self.assert_ended(gate)
