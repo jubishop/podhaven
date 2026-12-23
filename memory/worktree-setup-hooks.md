@@ -6,13 +6,13 @@ type: reference
 
 # Worktree cache lessons
 
-Use the [development workflow](../docs/development-workflow.md) for maintained setup and automatic cleanup instructions. These historical failure reports explain the checks that preparation must preserve; re-verify tool-specific claims before relying on them.
+Use the [development workflow](../docs/development-workflow.md) for maintained setup instructions and [worktrees and Xcode caches](../docs/xcode-caches.md) for automatic cleanup. These historical failure reports explain the checks that preparation must preserve; re-verify tool-specific claims before relying on them.
 
 ## Stale SwiftPM artifact paths
 
 The symptom is `error: There is no XCFramework found at '…/DerivedData/PodHaven-<hash>/SourcePackages/artifacts/…/Sentry.xcframework'`, though the artifacts still exist under the seed, `~/Library/Developer/SharedSourcePackages/PodHaven/artifacts/`: SwiftPM records absolute paths through whichever DerivedData resolved them, and they dangle once it is deleted. `xcodebuild -resolvePackageDependencies` does not fix it, since resolution succeeds without re-checking artifact paths.
 
-Since jubishop/podhaven#1012, each checkout holds a private clone of the seed, and preparation moves the clone's recorded paths into it, including paths through a deleted custom DerivedData such as a repro's (jubishop/podhaven#1017). The failure now reaches only a checkout that still links the seed, such as one a branch from before jubishop/podhaven#1051 prepared, which keeps the link after it merges `main`, since the `post-merge` hook prepares nothing. `bin/prep-worktree` gives it a clone, as do the other commands the [development workflow](../docs/development-workflow.md#xcode-caches-and-automatic-cleanup) names; a raw `xcodebuild` or Xcode build before then can still fail (jubishop/podhaven#1077).
+Since jubishop/podhaven#1012, each checkout holds a private clone of the seed, and preparation moves the clone's recorded paths into it, including paths through a deleted custom DerivedData such as a repro's (jubishop/podhaven#1017). The failure now reaches only a checkout that still links the seed, such as one a branch from before jubishop/podhaven#1051 prepared, which keeps the link after it merges `main`, since the `post-merge` hook prepares nothing. `bin/prep-worktree` gives it a clone, as do the other commands the [Xcode caches page](../docs/xcode-caches.md#xcode-caches-and-automatic-cleanup) names; a raw `xcodebuild` or Xcode build before then can still fail (jubishop/podhaven#1077).
 
 To prove a fix without repeating release side effects, use a warning-free
 `xcodebuild build-for-testing` or archive-only run with

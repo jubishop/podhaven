@@ -245,7 +245,7 @@ completion budget; the callback regression proves that the main actor regains
 control while catalog work is pending without using sleep-based assertions.
 This synthetic budget is a regression gate, not a claim about every device or
 pathological metadata distribution. `bin/check --full` runs this suite in a
-[phase of its own](development-workflow.md#podhavens-own-swift-phases), which
+[phase of its own](swift-validation.md#podhavens-own-swift-phases), which
 keeps unrelated test scheduling out of the timing measurement while retaining
 the same budgets.
 

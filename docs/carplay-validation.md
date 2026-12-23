@@ -82,7 +82,7 @@ bin/check-swift-results .cache/carplay-validation/integration.xcresult \
 Use a new result-bundle path for each attempt. After committing the complete
 change, run `bin/check --full` from a clean checkout and retain the evidence
 folders its output names with the operation. Follow the
-[Swift validation workflow](development-workflow.md#current-revision-swift-validation).
+[Swift validation workflow](swift-validation.md#current-revision-swift-validation).
 
 Native/device limitations above remain informational. They neither establish
 hardware success nor create merge or issue-closing prerequisites. Known

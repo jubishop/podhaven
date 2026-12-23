@@ -1,0 +1,92 @@
+---
+status: current
+---
+
+# Simulator checks
+
+`bin/simulator-check <driver.swift>` is how a session, attended or not, checks
+the running app in the iOS Simulator. It needs no screen-control grant, which
+unattended runs can't request for computer use. The driver is one throwaway
+Swift file of XCTest UI tests; the project commits no UI test target or UI
+tests. The command:
+
+- creates a Simulator of its own, on the newest available iOS runtime, as its
+  first listed iPhone or the one `--device-type` names;
+- builds the driver as a UI test bundle with no target app, then the
+  Development app, each into build output of its own, the app with the
+  checkout's package clone and default Simulator signing, since a build
+  without signing lacks the app group entitlement and stops at launch;
+- boots the Simulator and applies the
+  [settings options](#simulator-check-settings);
+- installs the app, runs the driver with parallel testing off, since a cloned
+  Simulator lacks the app, and prints the result, any failures or build
+  errors, and the paths of the attachments it exported;
+- deletes the Simulator and the build output, also when interrupted.
+
+It exits 0 only when at least one test ran and every test passed. Each run
+holds a [validation slot](swift-validation.md#validation-slots-and-the-my-mac-test-lock) and a
+lock of its own under `~/.cache/podhaven/simulator-check`. Before creating its Simulator, a run
+deletes each Simulator named `PodHaven simulator-check <run>` and each build
+folder there whose run holds no lock, so a killed run's leftovers go with the
+next run from any checkout. Logs, the result bundle, attachments, any video,
+and `result.json` stay under `.cache/simulator-check/<run>`, for the newest
+`RETAINED_RUNS` runs. On this Mac on 2026-12-01, a one-test run took about
+two minutes, one of them for the app build.
+
+Write the driver as below. Name each screenshot attachment and keep it with
+`.keepAlways`; the export names its file for the attachment. The driver builds
+in Swift 6 mode, so keep the class `@MainActor`.
+
+```swift
+import XCTest
+
+@MainActor
+final class HubCheck: XCTestCase {
+  func testEpisodesHub() {
+    continueAfterFailure = false
+    let app = XCUIApplication(bundleIdentifier: "com.artisanalsoftware.PodHaven.dev")
+    app.launch()
+    let episodes = app.tabBars.buttons["Episodes"].firstMatch
+    XCTAssertTrue(episodes.waitForExistence(timeout: 30))
+    episodes.tap()
+    XCTAssertTrue(app.staticTexts["Saved"].firstMatch.waitForExistence(timeout: 30))
+    let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    screenshot.name = "01-episodes-hub"
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
+  }
+}
+```
+
+- Icon-only buttons expose their SF Symbol's label, such as `Trash` for
+  `AppIcon.delete`, not the `AppIcon` title.
+- A fresh install seeds the default Smart Lists, so hub checks need no
+  fixture data; checks that need subscriptions or a queue need seeded data.
+
+## Simulator check settings
+
+A driver runs inside the Simulator and can't call `simctl`, so these options
+apply before the driver launches the app, and `result.json` records them:
+
+- `--reduce-motion` turns on Reduce Motion with
+  `simctl spawn <udid> defaults write com.apple.Accessibility ReduceMotionEnabled -bool true`.
+  A new Simulator's one-time accessibility reset,
+  `+[AccessibilitySettingsLoader _resetD22ReduceMotion]`, turned that write
+  back off unless `AXSDidResetD22Preferences` already recorded the reset, so
+  the command writes that flag first. On iOS 27.0 on 2026-12-01, a runner
+  launched after the write, as the app is, read Reduce Motion as off without
+  the flag and as on with it, without a SpringBoard restart.
+- `--content-size <category>` sets the Dynamic Type size with
+  `simctl ui <udid> content_size <category>`, such as
+  `accessibility-extra-extra-extra-large`.
+- `--record-video` records the driver's run with
+  `simctl io <udid> recordVideo` into the run's `video.mov`, which the command
+  prints with the attachments. The driver starts once simctl reports the first
+  frame recorded, and SIGINT stops the recording, which finishes the file with
+  the default HEVC codec. Screenshots can't show whether something animates;
+  the video can, such as through frames `ffmpeg` extracts.
+
+A driver can confirm the settings took effect, since the runner reads the same
+system settings as the app: assert `UIAccessibility.isReduceMotionEnabled` and
+`UIApplication.shared.preferredContentSizeCategory`. Comparing a setting on
+with off takes two runs; no option changes a setting partway through one.

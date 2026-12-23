@@ -65,7 +65,7 @@ macro, tooling, and skill suites to pass without skipped tests or Swift
 warnings. Documentation, comments, and formatting-only changes
 use relevant focused checks. GitHub does not run test CI. Follow the
 [validation policy](docs/development-workflow.md#checks-and-project-extensions)
-and [test workflow](docs/development-workflow.md#test-driven-development).
+and [test workflow](docs/writing-tests.md#test-driven-development).
 
 <details>
 <summary>Click to expand Build & Test Commands</summary>
@@ -83,7 +83,7 @@ bin/check --full
 
 Its output names the folders under `.build/xcode/` that hold the logs and Xcode
 result bundles. A commit's app tests run on the
-[second Mac](docs/development-workflow.md#second-mac) when one is configured
+[second Mac](docs/swift-validation.md#second-mac) when one is configured
 and has a free lane.
 
 ### Run a Specific Test Suite
@@ -95,7 +95,7 @@ bin/check-swift-results .cache/FocusedTests.xcresult --build-log .cache/focused-
 ```
 Use a new result-bundle path for each run. `bin/with-my-mac-lock` waits for any
 other My Mac test run on this Mac to finish first, and for a free
-[validation slot and build slot](docs/development-workflow.md#validation-slots-and-the-my-mac-test-lock).
+[validation slot and build slot](docs/swift-validation.md#validation-slots-and-the-my-mac-test-lock).
 </details>
 
 ## Releases

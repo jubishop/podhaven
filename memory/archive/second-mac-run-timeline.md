@@ -6,7 +6,7 @@ type: "reference"
 
 # Second Mac run timeline
 
-When a run on the [second Mac](../../docs/development-workflow.md#second-mac)
+When a run on the [second Mac](../../docs/swift-validation.md#second-mac)
 leaves no evidence, as a tooling test's fake lane whose temporary folder is
 gone, the host's unified log still dates each lane run. Run
 `/usr/bin/log show --style compact --start '<date> HH:MM:SS' --end '<date> HH:MM:SS'`
