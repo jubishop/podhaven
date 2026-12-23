@@ -183,11 +183,14 @@ logged in. Cleanup also runs during `bin/prep-worktree` and from
 There is no routine maintenance command to remember. Reinstall the agent after
 moving the primary checkout. Its plist is
 `~/Library/LaunchAgents/com.jubi.podhaven.worktree-cleanup.plist`. The agent
-starts uv's default `~/.local/bin/python3` through `/bin/sh`, so it follows
-Python updates without a reinstall: macOS pins a login item to its program's
-signature, which Apple's shell keeps and each new interpreter changes. The
-installer refuses to write the agent until
-`uv python install --default` has created that interpreter.
+starts uv's default `~/.local/bin/python3` through the owner's signed
+`~/.local/bin/job-launcher --exec`, or through `/bin/sh` where that isn't
+installed, so it follows Python updates without a reinstall: macOS pins a login
+item to its program's signature, which the launcher and Apple's shell keep and
+each new interpreter changes. Login Items lists the launcher's agents under its
+developer, and the shell's as "sh" from an unidentified one. The installer
+refuses to write the agent until `uv python install --default` has created that
+interpreter.
 
 Cleanup only removes a DerivedData folder when its plist and path hash identify
 an absent checkout owned by this clone, or, before Xcode has written that plist,

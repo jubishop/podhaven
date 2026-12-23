@@ -579,6 +579,17 @@ class CacheTests(unittest.TestCase):
                 patch("time.monotonic", lambda: clock[0]), patch("time.sleep", sleep), redirect_stdout(io.StringIO()):
             yield lambda: [json.loads(line)[0] for line in calls.read_text().splitlines()]
 
+    def test_cleanup_agent_starts_through_the_job_launcher_where_it_is_installed(self):
+        home = self.base / "home"
+        launcher = home / ".local/bin/job-launcher"
+        with self.running_agent(lingers=0):
+            launcher.touch(mode=0o755)
+            caches.install_agent(self.repo)
+        plist = home / "Library/LaunchAgents" / (caches.LABEL + ".plist")
+        self.assertEqual(plistlib.loads(plist.read_bytes())["ProgramArguments"],
+                         [str(launcher), "--exec", str(home / ".local/bin/python3"),
+                          str(self.repo / "bin/prune-worktree-caches"), "--apply", "--quiet"])
+
     def test_reinstall_bootstraps_once_the_running_agent_is_gone(self):
         with self.running_agent(lingers=3) as launchctl_calls:
             caches.install_agent(self.repo)
