@@ -32,9 +32,10 @@ Related symptom at the same time: "Provisioning profile … doesn't include sign
 - **Background warm `xcodebuild` on worktree creation** — a second build on the same DerivedData hard-fails (`exit 65`, `build.db database is locked`), so if an agent builds within ~80s of creation its build dies, not the warm one. Couldn't be serialized without the build going through a wrapper the agent must opt into. Measured payoff was small anyway: fresh-worktree build ~73–84s, and the global content-addressed compilation cache only shaved ~11s across a new DerivedData path (absolute paths bust most cache keys). Dropped; the agent's first build is the warming pass.
 - **Review-specific DerivedData under `/tmp` for runtime tests** — a confirmed
   PodHaven run compiled but XCTest bootstrap was blocked by
-  AppleSystemPolicy/Gatekeeper. Use standard Xcode DerivedData for runtime
-  tests unless isolation is necessary, and inspect the result for bootstrap
-  errors instead of treating compilation as proof that tests ran.
+  AppleSystemPolicy/Gatekeeper. Keep runtime-test DerivedData out of `/tmp`
+  (`bin/check-ios` keeps its own in the checkout's `.build/xcode/`), and
+  inspect the result for bootstrap errors instead of treating compilation as
+  proof that tests ran.
 - **WorkspaceSettings in xcshareddata** — Xcode reverts shared DerivedData/caching settings; strictly per-user
 - **`WorktreeCreate` hook** — Replaces default `git worktree` behavior (expects hook to create worktree and print path on stdout), not for running scripts alongside
 - **`PostToolUse` with `EnterWorktree`** — Doesn't fire for `claude -w` (worktree created at startup before session)

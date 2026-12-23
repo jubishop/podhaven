@@ -1,6 +1,6 @@
 ---
 name: "factory-v3-migration"
-description: "How to define and migrate Factory closures for @MainActor / global-actor types after Factory v3.0"
+description: "How to define and migrate Factory closures for @MainActor / global-actor types after Factory v3.0, and why the test target links only FactoryTesting"
 type: "reference"
 ---
 
@@ -27,7 +27,7 @@ The `@MainActor` on the var (not on the closure body) inherits into the closure 
 - For PlayManager-style cases where the type is `@PlayActor` but is heavily `@DynamicInjected` from `@MainActor` view models, marking the accessor `@PlayActor` cascades hard. Workaround: keep accessor non-isolated and make the type's init `nonisolated` (works when init body is empty / properties default-initialize without isolation).
 - Test target's `autoRegister()` is a non-isolated protocol method; under Swift Testing it runs on the cooperative pool (whichever actor first resolves any factory in the container — often a non-`@MainActor` test class via `@DynamicInjected`). Wrapping the override in `MainActor.assumeIsolated { _ = uiApplication.context(.test) {...} }` traps with `EXC_BREAKPOINT` (`_dispatch_assert_queue_fail`), which Xcode reports as every test "crashed with signal trap" / 0.000s. Bypass the `@MainActor` accessor instead: construct the registration directly with `Factory<T>(self, key: "<accessorName>") { Assert.fatal(...) }.context(.test) { ... }.scope(.cached)`. The key must literally match the production accessor's `#function` (e.g. `"avPlayer"`, `"uiApplication"`); the default closure is unreachable because `FactoryContext` auto-activates `.test` for xctest processes. If the fake itself is `@MainActor` (e.g. `FakeAVPlayer`), put `MainActor.assumeIsolated { FakeAVPlayer() }` in the `.test` closure body — every test that resolves it is `@MainActor`.
 
-**Test target linker**: Factory v3 makes FactoryTesting `.dynamic` and FactoryKit static. The test target needs both as explicit package product dependencies — FactoryKit isn't transitively visible to the test bundle through FactoryTesting.framework. Pre-existing project setups that only listed FactoryTesting will fail with `Undefined symbols: FactoryKit.Factory.callAsFunction()` at link time.
+**Test target linker**: `PodHavenTests` links only the `FactoryTesting` package product, and test files still `import FactoryKit`. Never add the `FactoryKit` product to the test target: its second copy in the test bundle stopped `autoRegister()` from running, so tests resolved production types instead of fakes ([resolved 2026-05-29 incident](archive/my-mac-test-host-factory-context.md)). Factory's testing docs warn against it too.
 
 **swift-log**: same package-update window introduced `LogHandler.log(event: LogEvent)` as the new required impl. The old `log(level:message:metadata:source:file:function:line:)` is deprecated; default impl that forwards to it is `@available(*, deprecated)`.
 
