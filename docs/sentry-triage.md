@@ -11,9 +11,11 @@ the project's setup, controlled probes, and the intake's token.
 
 - PodHaven has no accounts: an event's `user.id` is its device's vendor
   identifier, so a helper's "signed in" says only that the event has one.
-- Sentry drops events after about a month but keeps their issue or feedback
-  item: on 2026-12-23, feedback sent 2026-11-03 still had its message,
-  activity, and notes, but no event or attachments.
+- Sentry keeps events, attachments, and logs for
+  [30 days](https://docs.sentry.io/security-legal-pii/security/data-retention-periods/),
+  but their issue or feedback item for about 90 after its last event. On
+  2026-12-23, feedback sent 2026-11-03 still had its message and activity, but
+  no event or attachments, and feedback sent by 2026-09-22 was gone.
 
 ## Builds and known fixes
 
