@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import sys
 import tempfile
 import unittest
@@ -73,11 +74,12 @@ class MetricKitEntriesTests(unittest.TestCase):
         self.folder = Path(temp.name)
         self.log = self.folder / "log.ndjson"
 
-    def run_cli(self, records: list, *args: str, status: int = 0, **environment: str) -> str:
+    def run_cli(self, records: list, *args: str, status: int = 0, script: Path = SCRIPT_DIR / "metrickit_entries.py",
+                **environment: str) -> str:
         lines = [record if isinstance(record, str) else json.dumps(record) for record in records]
         self.log.write_text("\n".join(lines) + "\n")
-        result = hang_guard.run([sys.executable, "-B", str(SCRIPT_DIR / "metrickit_entries.py"), str(self.log), *args],
-                                capture_output=True, text=True, env={**os.environ, **environment})
+        result = hang_guard.run([sys.executable, "-B", str(script), str(self.log), *args], capture_output=True,
+                                text=True, env={**os.environ, **environment})
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result.stdout
 
@@ -126,14 +128,28 @@ class MetricKitEntriesTests(unittest.TestCase):
                                                    "  hang: 2026-12-23 12:01:00.000 PST, line 2"])
         self.assertIn("none match", output)
 
-    def test_diagnostics_the_log_lost_are_counted(self) -> None:
+    def test_diagnostics_the_log_lost_are_named_by_line(self) -> None:
         cut = json.dumps(entry("crash", NOON, crash()))[:-40]
         output = self.run_cli([entry("crash", NOON, None), cut, entry("hang", NOON, "{not JSON"),
                                entry("hang", NOON, hang())], "--offline")
-        self.assertIn("Skipped 3 entries without a readable diagnostic", output)
+        self.assertIn("Skipped entries without a readable diagnostic: line 1, line 2, line 3\n", output)
         self.assertEqual(len(heaviest_paths(output)), 1)
         self.assertEqual(self.run_cli([entry("crash", NOON, None)]).splitlines()[0],
-                         "Skipped 1 entry without a readable diagnostic")
+                         "Skipped entries without a readable diagnostic: line 1")
+
+    def test_a_diagnostic_without_readable_call_stacks_leaves_the_others_summarized(self) -> None:
+        for change in ({"callStackTree": None}, {"callStackTree": {"callStackPerThread": True}}, {"callStackTree": []}):
+            with self.subTest(change):
+                bare = entry("crash", NOON, {**crash(metadata={"appBuildVersion": "596"}), **change})
+                output = self.run_cli([bare, entry("crash", NOON, crash()), entry("hang", NOON, hang())], "--offline")
+                self.assertIn("Diagnostic without readable call stacks, crash: 2026-12-23 12:00:00.000 PST, line 1\n"
+                              '  appBuildVersion: "596"\n', output)
+                self.assertEqual(re.findall(r"^Diagnostic (\d), (\w+): .* line (\d)$", output, re.MULTILINE),
+                                 [("1", "crash", "2"), ("2", "hang", "3")])
+                self.assertEqual(re.findall(r"^Diagnostic (\d) of 2, (\w+):", output, re.MULTILINE),
+                                 [("1", "crash"), ("2", "hang")])
+                self.assertEqual(len(heaviest_paths(output)), 2)
+                self.assertIn('  appBuildVersion: "596"\n', self.run_cli([bare], "--offline"))
 
     def test_one_lookup_serves_every_entry_of_a_build(self) -> None:
         calls = self.folder / "calls"
@@ -150,9 +166,15 @@ class MetricKitEntriesTests(unittest.TestCase):
         self.assertEqual(len(calls.read_text().splitlines()), 1)
 
     def test_a_summarizer_failure_fails_the_command(self) -> None:
-        payload = crash()
-        payload["callStackTree"]["callStacks"] = None
-        self.run_cli([entry("crash", NOON, payload)], "--offline", status=1)
+        agents = self.folder / ".agents"
+        scripts = agents / "skills/analyze-logs/scripts"
+        summarizer = agents / "scripts/sentry-cli/summarize_metrickit_diagnostic.py"
+        for folder in (scripts, summarizer.parent):
+            folder.mkdir(parents=True)
+        for name in ("metrickit_entries.py", "log_summary.py"):
+            shutil.copy(SCRIPT_DIR / name, scripts)
+        summarizer.write_text("raise SystemExit(3)\n")
+        self.run_cli([entry("crash", NOON, crash())], status=3, script=scripts / "metrickit_entries.py")
 
 
 if __name__ == "__main__":

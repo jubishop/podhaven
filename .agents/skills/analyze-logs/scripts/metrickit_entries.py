@@ -5,7 +5,8 @@
 For each diagnostic entry selected, it prints the time and line of the entry, then the diagnostic's metadata, such as
 the build it happened in and its termination reason. The Sentry helper summarize_metrickit_diagnostic.py then prints
 their call stacks: its "Diagnostic 1 of 2" is the entry printed here as "Diagnostic 1", and its --help explains the
-rest. An entry's time is when the app received the diagnostic, usually in a later launch than the incident's.
+rest. An entry's time is when the app received the diagnostic, usually in a later launch than the incident's. It names
+by line each entry whose diagnostic the log lost, and prints one without readable call stacks unnumbered.
 
 When no diagnostic matches, it lists the time and category of each one the log holds.
 """
@@ -46,13 +47,18 @@ class Entry:
     category: str
     diagnostic: dict[str, Any]
 
+    def has_call_stacks(self) -> bool:
+        """Report whether the diagnostic has a call stack tree. The summarizer rejects a payload when one lacks it."""
+        tree = self.diagnostic.get("callStackTree")
+        return isinstance(tree, dict) and isinstance(tree.get("callStacks"), list)
+
     def __str__(self) -> str:
         return f"{self.category}: {format_timestamp(self.timestamp_ms)}, line {self.line}"
 
 
-def read_entries(path: Path) -> tuple[list[Entry], int]:
-    """Return the log's MetricKit diagnostics, and how many entries for one hold none that can be read."""
-    entries, unreadable = [], 0
+def read_entries(path: Path) -> tuple[list[Entry], list[int]]:
+    """Return the log's MetricKit diagnostics, and the lines of the entries for one that hold none that can be read."""
+    entries, unreadable = [], []
     with path.open(encoding="utf-8", errors="replace") as log:
         for number, line in enumerate(log, start=1):
             if not MESSAGE.search(line):
@@ -65,12 +71,12 @@ def read_entries(path: Path) -> tuple[list[Entry], int]:
                 diagnostic = json.loads(record["metadata"][METADATA_KEY])
                 timestamp = int(record["timestamp"])
             except (KeyError, TypeError, ValueError):
-                unreadable += 1
+                unreadable.append(number)
                 continue
             if match[1] in PAYLOAD_LISTS and isinstance(diagnostic, dict):
                 entries.append(Entry(number, timestamp, match[1], diagnostic))
             else:
-                unreadable += 1
+                unreadable.append(number)
     return entries, unreadable
 
 
@@ -103,7 +109,7 @@ def main() -> int:
 
     entries, unreadable = read_entries(args.path)
     if unreadable:
-        print(f"Skipped {unreadable} {'entry' if unreadable == 1 else 'entries'} without a readable diagnostic")
+        print("Skipped entries without a readable diagnostic: " + ", ".join(f"line {line}" for line in unreadable))
     if not entries:
         print(f"{args.path} holds no MetricKit diagnostic")
         return 0
@@ -115,13 +121,16 @@ def main() -> int:
         for entry in entries:
             print(f"  {entry}")
         return 0
-    for number, entry in enumerate(selected, start=1):
-        print(f"Diagnostic {number}, {entry}")
+    stacked = [entry for entry in selected if entry.has_call_stacks()]
+    titled = [("Diagnostic without readable call stacks", entry) for entry in selected if not entry.has_call_stacks()]
+    titled += [(f"Diagnostic {number}", entry) for number, entry in enumerate(stacked, start=1)]
+    for title, entry in titled:
+        print(f"{title}, {entry}")
         metadata = entry.diagnostic.get("diagnosticMetaData")
         for key, value in metadata.items() if isinstance(metadata, dict) else ():
             print(f"  {key}: {json.dumps(value, ensure_ascii=False)}")
     sys.stdout.flush()
-    return summarize(selected, args.offline)
+    return summarize(stacked, args.offline) if stacked else 0
 
 
 if __name__ == "__main__":
