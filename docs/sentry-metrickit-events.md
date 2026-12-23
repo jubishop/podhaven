@@ -31,7 +31,9 @@ instead:
 An `MXCrashDiagnostic` event's timestamp, release, and dist are the failing
 launch's, but its `git-commit-hash`, `log-session-id`, and breadcrumbs are the
 sending launch's. A `launch_timeline` context with `attribution` `pid_match`
-names the failing launch's `gitCommitHash` and `sessionID`.
+names the failing launch's `gitCommitHash` and `sessionID`. PodHaven sends the
+event itself, with the device's `user.id`, so its issue's user count holds,
+unlike that of Sentry's own events from an earlier launch.
 
 ## Hangs and CPU exceptions
 
