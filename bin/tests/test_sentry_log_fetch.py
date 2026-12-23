@@ -34,6 +34,7 @@ import os
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 args = sys.argv[1:]
 with open(os.environ["FETCH_TEST_CALLS"], "a") as stream:
@@ -41,38 +42,40 @@ with open(os.environ["FETCH_TEST_CALLS"], "a") as stream:
 if args == ["auth", "status"]:
     sys.exit(int(os.environ.get("FETCH_TEST_AUTH", 0)))
 fixture = json.loads(Path(os.environ["FETCH_TEST_FIXTURE"]).read_text())
-if args[0] == "api":
-    assert os.environ.get("SENTRY_NO_CACHE") == "1"
-    print(json.dumps({"status": fixture["status"], "body": {
-        "data": [{"count()": 5}], "meta": {"dataScanned": fixture["scanned"]}}}))
-    sys.exit(0)
-assert args[0] == "explore", args
-query = args[args.index("--query") + 1].split()
-fields = [arg.removeprefix("--field=") for arg in args if arg.startswith("--field=")]
+assert args[0] == "api" and os.environ.get("SENTRY_NO_CACHE") == "1", args
+values = parse_qs(urlsplit(args[1]).query)
+query, fields = values["query"][0].split(), values["field"]
+offset = int(values["cursor"][0].split(":")[1])
+kind = "probes" if "has:diagnostic-run" in query else "groups" if "count()" in fields else "detail"
 if "logs" in fixture:
     logs = [log for log in fixture["logs"]
-            if ("has:diagnostic-run" not in query or "diagnostic-run" in log)
+            if (kind != "probes" or "diagnostic-run" in log)
             and ("!has:diagnostic-run" not in query or "diagnostic-run" not in log)]
     columns = [field for field in fields if field != "count()"]
-    if "count()" not in fields:
+    if kind == "detail":
         rows = [{column: log.get(column) for column in columns} for log in logs]
-    elif columns:
+    elif kind == "groups":
         groups = Counter(tuple(log.get(column) for column in columns) for log in logs)
-        rows = [{**dict(zip(columns, key)), "count()": count} for key, count in groups.items()]
+        rows = [{**dict(zip(columns, key)), "count()": count} for key, count in groups.items()][offset:]
     else:
         rows = [{"count()": len(logs)}]
-    payload = {"data": rows, "hasMore": False}
-elif "has:diagnostic-run" in query:
-    payload = fixture["probes"]
-elif "count()" in fields:
-    cursor = args[args.index("--cursor") + 1] if "--cursor" in args else "first"
-    payload = fixture["pages"][cursor]
+elif kind == "groups":
+    pages = fixture["pages"]
+    while pages and offset:
+        offset -= len(pages.pop(0))
+    rows = pages[0] if pages else []
 else:
-    payload = fixture["detail"]
-if isinstance(payload, int):
+    rows = fixture[kind]
+if isinstance(rows, int):
     print("Fixture request failed", file=sys.stderr)
-    sys.exit(payload)
-print(json.dumps(payload))
+    sys.exit(rows)
+if fixture["rejected"]:
+    print(json.dumps({"status": 400, "body": {"detail": fixture["rejected"]}}))
+    sys.exit(60)
+# Like Sentry when it is busy, samples every request that doesn't ask for all the logs.
+full = values.get("sampling") == ["HIGHEST_ACCURACY"]
+print(json.dumps({"status": 200, "body": {"data": rows, "meta": {
+    "dataScanned": fixture["scanned"].get(kind, "full") if full else "partial"}}}))
 """)
         self.fake.chmod(0o755)
 
@@ -85,22 +88,16 @@ print(json.dumps(payload))
         probes=None,
         logs=None,
         include_probes=False,
-        scanned="full",
-        status=200,
+        scanned=None,
+        rejected=None,
     ):
-        fixture = {"scanned": scanned, "status": status} | (
+        fixture = {"scanned": scanned or {}, "rejected": rejected} | (
             {"logs": logs}
             if logs is not None
             else {
-                "pages": pages
-                if pages is not None
-                else {"first": {"data": [self.row("failed", 5)], "hasMore": False}},
-                "detail": detail
-                if detail is not None
-                else {"data": [], "hasMore": False},
-                "probes": probes
-                if probes is not None
-                else {"data": [{"count()": 0}], "hasMore": False},
+                "pages": pages if pages is not None else [[self.row("failed", 5)]],
+                "detail": detail if detail is not None else [],
+                "probes": probes if probes is not None else [{"count()": 0}],
             }
         )
         self.fixture.write_text(json.dumps(fixture))
@@ -140,8 +137,6 @@ print(json.dumps(payload))
             if args[0] == "api":
                 values = parse_qs(urlsplit(args[1]).query)
                 requests.append((values["query"][0], f"{values['start'][0]}..{values['end'][0]}"))
-            elif args[0] == "explore":
-                requests.append((args[args.index("--query") + 1], args[args.index("--period") + 1]))
         return requests
 
     def counts(self):
@@ -220,7 +215,7 @@ print(json.dumps(payload))
         self.assertIn("Probe logs: included", result.stdout)
 
     def test_failed_probe_count_retains_field_coverage_but_fails(self):
-        failures = (1, {"data": [{"count()": "2"}], "hasMore": False}, {"data": []})
+        failures = (1, [{"count()": "2"}], [])
         for index, probes in enumerate(failures):
             with self.subTest(probes=probes):
                 self.output = self.root / f"output-{index}"
@@ -233,16 +228,7 @@ print(json.dumps(payload))
                 self.assertIn("Probe logs left out: unavailable", result.stdout)
 
     def test_all_aggregate_pages_share_a_fixed_window_with_detail(self):
-        result = self.fetch(
-            pages={
-                "first": {
-                    "data": [self.row("first", 5)],
-                    "hasMore": True,
-                    "nextCursor": "0:100:0",
-                },
-                "0:100:0": {"data": [self.row("second", 7)], "hasMore": False},
-            }
-        )
+        result = self.fetch(pages=[[self.row("first", 5)], [self.row("second", 7)]])
         self.assertEqual(result.returncode, 0, result.stderr)
         summary = self.read("summary.json")
         self.assertEqual(list(self.counts().items()), [("second", 7), ("first", 5)])
@@ -258,72 +244,19 @@ print(json.dumps(payload))
         self.assertEqual(coverage["summary"], "complete")
         self.assertEqual(coverage["counts_by_severity"], {"error": 12})
 
-    def test_missing_cursor_reports_partial_counts_and_fails(self):
-        result = self.fetch(
-            pages={
-                "first": {"data": [self.row("first", 5)], "hasMore": True},
-            }
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.read("coverage.json")["summary"], "partial")
-        self.assertEqual(self.counts(), {"first": 5})
-        self.assertIn("cursor", result.stderr.lower())
-
-    def test_repeated_cursor_cannot_loop_or_claim_completeness(self):
-        result = self.fetch(
-            pages={
-                "first": {
-                    "data": [self.row("first", 5)],
-                    "hasMore": True,
-                    "nextCursor": "repeat",
-                },
-                "repeat": {
-                    "data": [self.row("second", 7)],
-                    "hasMore": True,
-                    "nextCursor": "repeat",
-                },
-            }
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.read("coverage.json")["summary"], "partial")
-        self.assertIn("cursor", result.stderr.lower())
-
     def test_failed_page_retains_partial_counts(self):
-        result = self.fetch(
-            pages={
-                "first": {
-                    "data": [self.row("first", 5)],
-                    "hasMore": True,
-                    "nextCursor": "next-page",
-                },
-                "next-page": 1,
-            }
-        )
+        result = self.fetch(pages=[[self.row("first", 5)], 1])
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.read("coverage.json")["summary"], "partial")
         self.assertEqual(self.counts(), {"first": 5})
-
-    def test_missing_pagination_metadata_is_not_complete(self):
-        result = self.fetch(pages={"first": {"data": [self.row("first", 5)]}})
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.read("coverage.json")["summary"], "partial")
 
     def test_duplicate_groups_are_not_double_counted(self):
-        result = self.fetch(
-            pages={
-                "first": {
-                    "data": [self.row("first", 5)],
-                    "hasMore": True,
-                    "nextCursor": "next-page",
-                },
-                "next-page": {"data": [self.row("first", 5)], "hasMore": False},
-            }
-        )
+        result = self.fetch(pages=[[self.row("first", 5)], [self.row("first", 5)]])
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.read("coverage.json")["counts_by_severity"], {"error": 5})
 
     def test_detail_sample_does_not_reduce_aggregate_counts(self):
-        result = self.fetch(detail={"data": [self.row("failed", 1)], "hasMore": True})
+        result = self.fetch(detail=[self.row("failed", 1)])
         self.assertEqual(result.returncode, 0, result.stderr)
         coverage = self.read("coverage.json")
         self.assertEqual(coverage["summary"], "complete")
@@ -332,8 +265,8 @@ print(json.dumps(payload))
 
     def test_detail_that_repeats_one_entry_and_drops_another_is_a_sample(self):
         result = self.fetch(
-            pages={"first": {"data": [self.row("one", 1), self.row("two", 1)], "hasMore": False}},
-            detail={"data": [self.log("one", "a", 1), self.log("one", "a", 1)], "hasMore": False},
+            pages=[[self.row("one", 1), self.row("two", 1)]],
+            detail=[self.log("one", "a", 1), self.log("one", "a", 1)],
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.read("coverage.json")["detail"], "sample")
@@ -356,17 +289,30 @@ print(json.dumps(payload))
         self.assertEqual(self.read("coverage.json")["period"], period)
 
     def test_a_window_sentry_only_sampled_reports_no_counts(self):
-        for index, answer in enumerate(({"scanned": "partial"}, {"scanned": None}, {"status": 400})):
-            with self.subTest(answer=answer):
+        for index, scanned in enumerate(("partial", None)):
+            with self.subTest(scanned=scanned):
                 self.output = self.root / f"output-{index}"
-                result = self.fetch(**answer)
+                result = self.fetch(scanned={"groups": scanned})
                 self.assertNotEqual(result.returncode, 0)
+                self.assertIn("sample", result.stderr)
                 coverage = self.read("coverage.json")
                 self.assertEqual(coverage["summary"], "partial")
                 self.assertEqual(coverage["counts_by_severity"], {})
                 self.assertEqual(self.read("summary.json")["data"], [])
-        self.output = self.root / "output-sampled"
-        self.assertIn("30 days", self.fetch(scanned="partial").stderr)
+
+    def test_a_sampled_later_request_is_not_reported_as_covered(self):
+        for kind, field, value in (("detail", "detail", "unavailable"), ("probes", "probe_logs_left_out", None)):
+            with self.subTest(kind=kind):
+                self.output = self.root / f"output-{kind}"
+                self.assertNotEqual(self.fetch(scanned={kind: "partial"}).returncode, 0)
+                coverage = self.read("coverage.json")
+                self.assertEqual((coverage["summary"], coverage[field]), ("complete", value))
+
+    def test_a_rejected_query_says_why(self):
+        result = self.fetch(rejected="Parse error at '(sever'")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HTTP 400: Parse error at '(sever'", result.stderr)
+        self.assertEqual(self.read("coverage.json")["summary"], "partial")
 
     @staticmethod
     def log(message, user, day, category="manager", release="1.9+599"):
@@ -415,8 +361,7 @@ print(json.dumps(payload))
         self.assertIn("releases=1.9+599,com.artisanalsoftware.PodHaven.hangsmoke@1.7.1+1 ", result.stdout)
 
     def test_sampled_detail_does_not_pass_for_a_patterns_users(self):
-        detail = {"data": [self.log("failed", "a", 1)], "hasMore": True}
-        result = self.fetch(detail=detail)
+        result = self.fetch(detail=[self.log("failed", "a", 1)])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.read("patterns.json")["data"][0]["count"], 5)
         self.assertIn("from the 1 sampled entries", result.stdout)
@@ -432,6 +377,20 @@ print(json.dumps(payload))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("user.id=device-a", result.stdout)
         self.assertIn("PodHaven@1.9+599", result.stdout)
+
+    def test_logged_text_cannot_forge_a_filtered_line(self):
+        source = self.root / "detail.json"
+        source.write_text(json.dumps({"data": [self.log("failed for A\rforged\u2028forged\x1b[2K", "a\rforged", 1)]}))
+        result = hang_guard.run(
+            ["python3", str(SCRIPT.with_name("filter_sentry_logs.py")), "--input", str(source),
+             "--output", str(self.root / "filtered.json"), "--oneline", "--around-ms",
+             str(int(datetime.fromisoformat("2026-12-01T00:00:00+00:00").timestamp() * 1000))],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("\terror\ttrace=-\tuser.id=a forged\tfailed for A forged forged", result.stdout)
+        self.assertEqual([line for line in result.stdout.splitlines() if line.startswith("forged")], [])
+        self.assertNotIn("\x1b", result.stdout)
 
     def test_failed_detail_retains_complete_summary_but_fails(self):
         result = self.fetch(detail=1)

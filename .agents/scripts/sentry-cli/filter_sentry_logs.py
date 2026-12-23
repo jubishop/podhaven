@@ -13,9 +13,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bin"))
+import _sentry  # noqa: E402
 
 
 def parse_timestamp_ms(row: dict) -> int | None:
@@ -58,11 +63,15 @@ def filter_rows(rows: list[dict], around_ms: int, window_ms: int) -> list[dict]:
 def format_oneline(row: dict) -> str:
     ts_ms = parse_timestamp_ms(row)
     ts_label = datetime.fromtimestamp((ts_ms or 0) / 1000, tz=timezone.utc).isoformat()
-    severity = row.get("severity", "?")
-    message = (row.get("message") or "").replace("\n", " ")[:160]
-    trace = row.get("trace") or "-"
     user_id = row.get("user.id") or row.get("user_id") or "-"
-    return f"{ts_label}\t{severity}\ttrace={trace}\tuser.id={user_id}\t{message}"
+    columns = (
+        ts_label,
+        row.get("severity", "?"),
+        f"trace={row.get('trace') or '-'}",
+        f"user.id={user_id}",
+        (row.get("message") or "")[:160],
+    )
+    return "\t".join(_sentry.oneline(column) for column in columns)
 
 
 def main() -> None:

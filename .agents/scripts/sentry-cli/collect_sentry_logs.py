@@ -77,9 +77,35 @@ def fixed_period(value: str) -> str:
     return f"{start.isoformat()}..{end.isoformat()}"
 
 
-def run(command: list[str]) -> object:
+def fetch(
+    sentry: str,
+    target: str,
+    period: str,
+    query: str,
+    fields: list[str],
+    sort: str | None = None,
+    offset: int = 0,
+) -> list[dict]:
+    """Return up to 1000 rows, or fail when Sentry would estimate them from a sample."""
+    organization, project = target.split("/")
+    start, end = period.split("..")
+    parameters = {
+        "dataset": "logs",
+        "projectSlug": project,
+        "start": start,
+        "end": end,
+        "query": query,
+        "field": fields,
+        "per_page": 1000,
+        "cursor": f"0:{offset}:0",
+        # Otherwise Sentry may sample any window. `sentry explore` can't ask for this or tell.
+        "sampling": "HIGHEST_ACCURACY",
+    }
+    if sort:
+        parameters["sort"] = sort
+    endpoint = f"organizations/{organization}/events/?{urlencode(parameters, doseq=True)}"
     result = subprocess.run(
-        command,
+        [sentry, "api", endpoint, "--json"],
         capture_output=True,
         text=True,
         check=False,
@@ -87,52 +113,29 @@ def run(command: list[str]) -> object:
     )
     if result.stderr:
         print(result.stderr, file=sys.stderr, end="")
-    if result.returncode:
-        raise ValueError(f"Sentry {command[1]} failed (exit {result.returncode})")
-    return json.loads(result.stdout)
-
-
-def request(command: list[str]) -> dict:
-    payload = run(command)
-    if (
-        not isinstance(payload, dict)
-        or not isinstance(payload.get("data"), list)
-        or not all(isinstance(row, dict) for row in payload["data"])
-    ):
-        raise TypeError("Sentry returned an invalid data envelope")
-    return payload
-
-
-def require_unsampled(sentry: str, target: str, query: str, period: str) -> None:
-    """Fail when Sentry would estimate the counts from a sample, which only its API says."""
-    organization, project = target.split("/")
-    start, end = period.split("..")
-    parameters = urlencode(
-        {
-            "dataset": "logs",
-            "field": "count()",
-            "query": query,
-            "projectSlug": project,
-            "start": start,
-            "end": end,
-        }
-    )
-    response = run(
-        [sentry, "api", f"organizations/{organization}/events/?{parameters}", "--json"]
-    )
-    if not isinstance(response, dict) or response.get("status") != 200:
-        raise ValueError("Sentry rejected the query or window")
     try:
-        scanned = response["body"]["meta"]["dataScanned"]
-    except (KeyError, TypeError):
-        scanned = None
+        response = json.loads(result.stdout)
+        status, body = response["status"], response["body"]
+    except (ValueError, KeyError, TypeError):
+        raise ValueError(f"sentry api failed (exit {result.returncode})") from None
+    if status != 200:
+        reason = body.get("detail") if isinstance(body, dict) else None
+        raise ValueError(f"Sentry returned HTTP {status}: {reason or 'no reason given'}")
+    try:
+        rows, scanned = body["data"], body["meta"].get("dataScanned")
+    except (KeyError, TypeError, AttributeError):
+        rows = scanned = None
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("Sentry returned an invalid data envelope")
     if scanned == "partial":
         raise ValueError(
-            "Sentry has only a sample of this window's logs, so its counts would be"
-            " estimates. It keeps logs for 30 days: start the window within them."
+            "Sentry scanned only a sample of this window's logs, so its counts would be"
+            " estimates. It always does when a window starts more than 30 days back;"
+            " otherwise, fetch again later."
         )
     if scanned != "full":
         raise ValueError("Sentry didn't say whether it sampled this window's logs")
+    return rows
 
 
 def pattern_key(row: dict) -> tuple:
@@ -222,7 +225,7 @@ def main() -> int:
     parser.add_argument("--include-probes", action="store_true")
     args = parser.parse_args()
     rows: dict[tuple, dict] = {}
-    detail: dict | None = None
+    detail: list[dict] | None = None
     query = effective_query(args.query)
     coverage = {
         "target": args.target,
@@ -230,7 +233,6 @@ def main() -> int:
         "query": query if args.include_probes else f"!{PROBE_FILTER} {query}",
         "summary": "partial",
         "detail": "unavailable",
-        "summary_pages": 0,
         "detail_rows": 0,
         "probes": "included" if args.include_probes else "excluded",
     }
@@ -238,25 +240,16 @@ def main() -> int:
         coverage["probe_logs_left_out"] = None
     try:
         coverage["period"] = fixed_period(args.period)
-        window = ["--period", coverage["period"], "--fresh", "--json"]
-        common = ["--limit", "1000", "--query", coverage["query"], *window]
-        explore = [args.sentry, "explore", args.target, "--dataset", "logs"]
-        require_unsampled(
-            args.sentry, args.target, coverage["query"], coverage["period"]
-        )
-        command = [
-            *explore,
-            *(f"--field={field}" for field in [*GROUP_FIELDS, "count()"]),
-            # Sentry's pages repeat and drop groups that tie in the order it uses otherwise.
-            "--sort=message",
-            *common,
-        ]
-        cursor = "first"
-        seen_cursors = set()
-        while True:
-            page = request([*command, "--cursor", cursor])
-            coverage["summary_pages"] += 1
-            for row in page["data"]:
+        window = (args.sentry, args.target, coverage["period"])
+        # Sentry's pages repeat and drop groups that tie in the order it uses otherwise.
+        while page := fetch(
+            *window,
+            coverage["query"],
+            [*GROUP_FIELDS, "count()"],
+            sort="message",
+            offset=len(rows),
+        ):
+            for row in page:
                 if (
                     any(
                         field not in row
@@ -273,35 +266,13 @@ def main() -> int:
                         "Aggregate pages repeated a group; counts may have changed during retrieval"
                     )
                 rows[key] = row
-            if type(page.get("hasMore")) is not bool:
-                raise ValueError("Sentry omitted aggregate pagination metadata")
-            if not page["hasMore"]:
-                coverage["summary"] = "complete"
-                break
-            cursor = page.get("nextCursor")
-            if (
-                not isinstance(cursor, str)
-                or not cursor
-                or cursor == "first"
-                or cursor in seen_cursors
-            ):
-                raise ValueError(
-                    "Sentry returned a missing or repeated aggregate cursor"
-                )
-            seen_cursors.add(cursor)
+        coverage["summary"] = "complete"
 
-        detail = request(
-            [
-                *explore,
-                *(f"--field={field}" for field in DETAIL_FIELDS),
-                "--sort=-timestamp",
-                *common,
-            ]
-        )
+        detail = fetch(*window, coverage["query"], DETAIL_FIELDS, sort="-timestamp")
         entries = Counter(
-            tuple(row.get(field) for field in GROUP_FIELDS) for row in detail["data"]
+            tuple(row.get(field) for field in GROUP_FIELDS) for row in detail
         )
-        coverage["detail_rows"] = len(detail["data"])
+        coverage["detail_rows"] = len(detail)
         coverage["detail"] = (
             "complete"
             if entries == {key: row["count()"] for key, row in rows.items()}
@@ -309,15 +280,7 @@ def main() -> int:
         )
 
         if not args.include_probes:
-            probes = request(
-                [
-                    *explore,
-                    "--field=count()",
-                    "--query",
-                    f"{PROBE_FILTER} {query}",
-                    *window,
-                ]
-            )["data"]
+            probes = fetch(*window, f"{PROBE_FILTER} {query}", ["count()"])
             if (
                 len(probes) != 1
                 or type(probes[0].get("count()")) is not int
@@ -333,9 +296,7 @@ def main() -> int:
         for row in rows.values():
             counts[row["severity"] or "unknown"] += row["count()"]
         coverage["counts_by_severity"] = dict(counts)
-        patterns = number_patterns(
-            list(rows.values()), detail["data"] if detail else []
-        )
+        patterns = number_patterns(list(rows.values()), detail or [])
         partial = coverage["summary"] != "complete"
         outputs = {
             "patterns": {"data": patterns, "hasMore": partial},
@@ -345,8 +306,11 @@ def main() -> int:
             },
             "coverage": coverage,
         }
-        if detail:
-            outputs["detail"] = detail
+        if detail is not None:
+            outputs["detail"] = {
+                "data": detail,
+                "hasMore": coverage["detail"] != "complete",
+            }
         for name, output in outputs.items():
             (args.out / f"{name}.json").write_text(json.dumps(output, indent=2) + "\n")
 
