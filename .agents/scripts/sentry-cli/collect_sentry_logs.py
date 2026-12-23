@@ -13,6 +13,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bin"))
+import _sentry  # noqa: E402
+
 GROUP_FIELDS = ["severity", "subsystem", "category", "message"]
 DETAIL_FIELDS = [
     "timestamp",
@@ -25,6 +29,8 @@ DETAIL_FIELDS = [
 ]
 DEFAULT_SEVERITY = "severity:[warn,error,fatal]"
 PRINTED_PATTERNS = 50
+# Printed releases drop this, so one from another build, such as a probe's, shows its bundle ID.
+APP_RELEASE = "com.artisanalsoftware.PodHaven@"
 
 # What varies between messages from one log call: quoted text, URLs, UUIDs, and numbers.
 VALUE = re.compile(
@@ -39,7 +45,7 @@ PROBE_FILTER = "has:diagnostic-run"
 
 def effective_query(query: str) -> str:
     query = query.strip()
-    unquoted = re.sub(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", " ", query)
+    unquoted = re.sub(r"\"(?:\\.|[^\"\\])*\"", " ", query)
     if re.search(r"\bOR\b", unquoted, re.IGNORECASE):
         query = f"({query})"
     if re.search(r"(?:^|[\s(])!?(?:severity|level|severity_number):", unquoted):
@@ -189,14 +195,17 @@ def print_patterns(patterns: list[dict], coverage: dict) -> None:
     }.get(coverage["detail"], "no entries")
     print(f"\nPatterns, with users, releases, and dates from {source}:")
     for pattern in patterns[:PRINTED_PATTERNS]:
-        releases = ",".join(name.split("@")[-1] for name in pattern["releases"])
+        releases = ",".join(
+            name.removeprefix(APP_RELEASE) for name in pattern["releases"]
+        )
         first, last = ((pattern[end] or "?")[:10] for end in ("first", "last"))
-        print(
+        line = (
             f"{pattern['pattern']}. {pattern['count']}x {pattern['severity'] or 'unknown'}"
             f" {pattern['subsystem']}/{pattern['category']}: {pattern['text'][:160]}"
             f" [messages={pattern['messages']} users={pattern['users']}"
             f" releases={releases or '?'} {first}..{last}]"
         )
+        print(_sentry.oneline(line))
     if len(patterns) > PRINTED_PATTERNS:
         print(f"{len(patterns) - PRINTED_PATTERNS} more are in patterns.json")
 

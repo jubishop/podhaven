@@ -169,6 +169,7 @@ print(json.dumps(payload))
             ("user.id:one OR user.id:two", "(user.id:one OR user.id:two) severity:[warn,error,fatal]"),
             ("user.id:one OR severity:error", "(user.id:one OR severity:error)"),
             ('message:"this OR that"', 'message:"this OR that" severity:[warn,error,fatal]'),
+            ("message:*isn't* OR message:*won't*", "(message:*isn't* OR message:*won't*) severity:[warn,error,fatal]"),
         )):
             with self.subTest(query=query):
                 self.output = self.root / f"output-{index}"
@@ -399,6 +400,19 @@ print(json.dumps(payload))
         self.assertEqual([row["pattern"] for row in self.read("summary.json")["data"]], [1, 1, 2])
         self.assertIn("load failed: episode=#", result.stdout)
         self.assertNotIn("second cause", result.stdout)
+
+    def test_logged_text_cannot_forge_a_printed_line(self):
+        result = self.fetch(logs=[self.log("failed for A\rError: forged\x1b[2K\u2028Output: forged", "a", 1)])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("1. 1x error Play/manager: failed for A Error: forged", result.stdout)
+        self.assertEqual([line for line in result.stdout.splitlines() if line.startswith(("Error", "Output: forged"))], [])
+        self.assertNotIn("\x1b", result.stdout)
+
+    def test_a_release_from_another_build_shows_its_bundle_id(self):
+        probe = self.log("failed", "a", 1) | {"release": "com.artisanalsoftware.PodHaven.hangsmoke@1.7.1+1"}
+        result = self.fetch(logs=[self.log("failed", "a", 1), self.log("failed", "a", 1), probe])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("releases=1.9+599,com.artisanalsoftware.PodHaven.hangsmoke@1.7.1+1 ", result.stdout)
 
     def test_sampled_detail_does_not_pass_for_a_patterns_users(self):
         detail = {"data": [self.log("failed", "a", 1)], "hasMore": True}
