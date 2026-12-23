@@ -134,8 +134,12 @@ class MetricKitEntriesTests(unittest.TestCase):
                                entry("hang", NOON, hang())], "--offline")
         self.assertIn("Skipped entries without a readable diagnostic: line 1, line 2, line 3\n", output)
         self.assertEqual(len(heaviest_paths(output)), 1)
-        self.assertEqual(self.run_cli([entry("crash", NOON, None)]).splitlines()[0],
-                         "Skipped entries without a readable diagnostic: line 1")
+        record = entry("crash", NOON, crash())
+        cut_before_message = json.dumps({"metadata": record.pop("metadata"), **record})[:400]
+        for lost in (entry("crash", NOON, None), cut_before_message):
+            with self.subTest(lost):
+                self.assertEqual(self.run_cli([lost]).splitlines()[0],
+                                 "Skipped entries without a readable diagnostic: line 1")
 
     def test_a_diagnostic_without_readable_call_stacks_leaves_the_others_summarized(self) -> None:
         for change in ({"callStackTree": None}, {"callStackTree": {"callStackPerThread": True}}, {"callStackTree": []}):

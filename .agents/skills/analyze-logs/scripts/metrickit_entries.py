@@ -61,7 +61,8 @@ def read_entries(path: Path) -> tuple[list[Entry], list[int]]:
     entries, unreadable = [], []
     with path.open(encoding="utf-8", errors="replace") as log:
         for number, line in enumerate(log, start=1):
-            if not MESSAGE.search(line):
+            # A cut line can lack either one, since the app writes an entry's keys in no fixed order.
+            if not MESSAGE.search(line) and METADATA_KEY not in line:
                 continue
             try:
                 record = json.loads(line)
