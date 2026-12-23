@@ -211,10 +211,11 @@ def left_by_check_ios(output):
             raise ValueError("bin/check-ios named no evidence of its pass")
         host, evidence = reused["host"], reused["evidence"]
     # bin/check-swift-results keeps the summary it read here. Its times are the clock's of the Mac that ran the tests.
-    # bin/check-ios holds the My Mac test lock from the first run's start to the end of any rerun.
+    # Before a rerun, something killed the first run's test host, which then couldn't remove its files, such as a
+    # download's, so only what the rerun left counts.
     first, rerun = (Path(evidence) / f"{run}-My-Mac.validation/summary.json" for run in ("Tests", "Rerun"))
-    window = (json.loads(first.read_text())["startTime"],
-              json.loads((rerun if rerun.exists() else first).read_text())["finishTime"])
+    summary = json.loads((rerun if rerun.exists() else first).read_text())
+    window = summary["startTime"], summary["finishTime"]
     if not host:
         return test_host_files.left(*window), None
     script = Path(test_host_files.__file__).read_text()

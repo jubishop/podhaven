@@ -13,7 +13,7 @@ import _ios_app as app
 def start_over_after_a_warning(builds, log):
     """Around a build in the folder builds, with its output in log: first remove the folder when an earlier build there
     printed a warning, then mark the folder when this one does, however it ends. bin/check-ios uses the same mark."""
-    mark = builds.with_name(builds.name + ".warned")
+    mark = app.warned(builds)
     if mark.exists():
         if builds.exists():
             shutil.rmtree(builds)

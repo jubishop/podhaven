@@ -168,13 +168,17 @@ elif name == "check-ios":
     leak = "leak:second-mac" if host else "leak:check-ios"
     # Each run of the tests, by the fault that has it leave a file.
     leaks = {"Tests": leak, "Rerun": leak + "-rerun"} if fault.endswith("rerun") else {"Tests": leak}
+    tester = base / host if host else home
     for run, leak in leaks.items():
         started, ended = evidence / f"{run}-My-Mac.log", evidence / f"{run}-ended"
         started.write_text("Testing\n")
         if host:
-            leave(coverage_directory(), base / host)
+            leave(coverage_directory(), tester)
         if fault == leak:
-            leave("tmp/Left by " + fault.removeprefix("leak:"), base / host if host else home)
+            leave("tmp/Left by " + fault.removeprefix("leak:"), tester)
+        if run == "Tests" and "Rerun" in leaks:
+            # A test host that something killed never removes the file of a download it was running.
+            leave(f"tmp/CFNetworkDownload_{uuid.uuid4().hex[:6]}.tmp", tester)
         ended.touch()
         (evidence / f"{run}-My-Mac.validation").mkdir()
         (evidence / f"{run}-My-Mac.validation/summary.json").write_text(json.dumps(
