@@ -122,6 +122,16 @@ prints a warning when Sentry can't give it, and its file is left out: a
 missing file never means zero. An empty list Sentry did give is saved and
 shown as empty.
 
+Sentry [drops events](https://docs.sentry.io/security-legal-pii/security/data-retention-periods/)
+and their attachments after 30 days on its Developer plan, but keeps their
+issue or feedback item until about 90 days after its last event. In between,
+Sentry gives the item no `lastSeen`, counts no users, and lists no events for
+it, and the fetch helpers say that its events expired and save the rest.
+
+Only `https://sentry.io` serves the audit log, which records deletions. The CLI
+sends a relative `organizations/` path to the organization's region host, which
+answers 404, so the skills give the log's whole URL.
+
 ## Tests
 
 Project Starter's `bundles/ios-app/tests` runs the intake, commands, and

@@ -63,11 +63,23 @@ substatus with
 Stop unless the project is one of `sentryProjects`. Tell the user the short ID
 and numeric ID in one line before fetching evidence, and echo any notes.
 
-If Sentry cannot find the issue, look for an `issue.delete` entry naming its
-numeric ID with
-`sentry api 'organizations/<org>/audit-logs/?event=issue.delete&per_page=100'`.
-Report whether it was deleted or most likely aged out of retention, then
-continue from the GitHub history alone.
+If Sentry cannot find the issue, look for its deletion:
+
+```sh
+sentry api 'https://sentry.io/api/0/organizations/<org>/audit-logs/?event=issue.delete&per_page=100' |
+  jq -c '.rows[] | select(.targetObject == <numeric-id>) | {dateCreated, note}'
+```
+
+No output means that no deletion is on record, so it most likely expired, as
+an item does about 90 days after its last event; an error says nothing either
+way. Report which, then continue from the GitHub history alone.
+
+An issue that Sentry finds can still have outlived its events, which expire
+sooner, after 30 days on Sentry's Developer plan. Step 3's fetch then says so
+and saves what remains: the title and exception, lifetime event count, first
+and last release, and activity. Report the events as expired and the user
+count as unknown, not the issue as gone, and diagnose from those and the
+GitHub history.
 
 ## Step 2: Find the tracking issue and history
 
@@ -91,12 +103,12 @@ events, counts, and distributions, not from Sentry's own totals and pages,
 which include probes, and distribute any other tag the diagnosis depends on
 with `--tag`.
 
-Inspect enough events to explain meaningful variation across time, build,
-device, OS, or other dominant clusters. Prefer in-app stack frames, then the
-breadcrumbs just before the error. Record the relevant exception details,
-tags, release and dist, trace context, and attachment metadata, and judge
-from the distributions and events whether the issue is isolated, recurring,
-or regressing. When a linked trace could change the diagnosis, fetch its span
+The summary digests each event's build, exceptions, stacks, app-specific
+contexts, and breadcrumbs, so open an event's JSON only for what that leaves
+out. Fetch enough events, with `--events`, to explain meaningful variation
+across time, build, device, OS, or other dominant clusters, and judge from the
+distributions and events whether the issue is isolated, recurring, or
+regressing. When a linked trace could change the diagnosis, fetch its span
 context with `--spans` and analyze only the relevant path; otherwise don't
 imply that the full trace was analyzed. List an event's attachments with
 `download_event_attachments.py` before downloading any, and download only
@@ -113,9 +125,9 @@ heaviest path starts in `dyld`, whichever thread MetricKit attributes; for a
 crash or memory exception, read the attributed thread first, whose heaviest
 path ends at the frame that was running. When the summary shows offsets
 alone, record the reason it gives, and never guess a function from an offset;
-when the event has no raw diagnostic, record that. One from an earlier run
-carries no user, so its issue's user count, often 0, says nothing of how many
-people it reached.
+when the event has no raw diagnostic, record that and read the stack in its
+JSON. One from an earlier run carries no user, so its issue's user count,
+often 0, says nothing of how many people it reached.
 
 In an app that sets AppTelemetry's `crashText: .drop`, a crash has no exception
 reason, user info, or bad address, and MetricKit's report of one no raw
@@ -212,7 +224,8 @@ keep out anything that could identify a person or show what they did:
 
 - Usernames, and the titles, people, or pages they acted on, including route
   values such as a username or ID.
-- Error messages and breadcrumbs as recorded, which can quote failing values.
+- Error messages and breadcrumbs as recorded, which can quote failing values or
+  what people typed.
 - Device models and anything else that singles out one of a few people's
   devices, such as an unusual model or OS build.
 - Host addresses.

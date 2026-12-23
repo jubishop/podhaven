@@ -7,17 +7,17 @@ times in UTC with Z, such as 2026-11-08T20:00:00Z..2026-11-08T20:30:00Z, since s
 as local time.
 
 With --bundle it reads a fetch_feedback_bundle.py directory and searches the person's errors by user.id, or by the
-event's release and environment, release-wide, when they were signed out, from 10 minutes before the submission to
+event's release and environment, release-wide, when the event has no user ID, from 10 minutes before the submission to
 1 minute after, widening the start to 30 minutes before when that finds nothing. It prints the matches nearest the
-submission first.
+submission first. Once the feedback's event has expired, it says so and stops: the errors near it expired with it.
 
-Each match shows its time, project, issue, title, user ID, and release, and the value of each --tag KEY, such as a
-request ID that the app and its server share. FILE must not exist yet; it receives the query, the windows searched,
-and the matches.
+Each match shows its time, project, issue by short ID and, in parentheses, the numeric ID that the other helpers take,
+title, user ID, and release, and the value of each --tag KEY, such as a request ID that the app and its server share.
+FILE must not exist yet; it receives the query, the windows searched, and the matches.
 """
 
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 import json
 from pathlib import Path
 import re
@@ -27,20 +27,12 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bin"))
 import _sentry  # noqa: E402
 from _sentry import Failure, oneline  # noqa: E402
+from _sentry_events import moment, tags  # noqa: E402
 
-FIELDS = ("project", "issue", "title", "timestamp", "user.id", "release", "environment")
+FIELDS = ("project", "issue", "issue.id", "title", "timestamp", "user.id", "release", "environment")
 TAG_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # A value that a search term holds as one token, such as a UUID or com.example.App@1.0+5.
 SAFE = re.compile(r"[A-Za-z0-9._@+:-]{1,200}", re.ASCII)
-
-
-def moment(value):
-    """Parse an ISO 8601 time, taking one without a zone as UTC, or return None."""
-    try:
-        when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
 
 
 def window(start, end):
@@ -51,19 +43,23 @@ def plan(bundle):
     """Return a feedback bundle's submission time, the person's search, and its scope."""
     path = bundle / "events.json"
     try:
-        event = json.loads(path.read_text())["data"][0]
+        events = json.loads(path.read_text())["data"]
+        event = events[0] if events != [] else None
     except (OSError, ValueError, LookupError, TypeError):
         raise Failure(f"{path} holds no feedback event") from None
+    if events == []:
+        raise Failure("the feedback's event expired from Sentry, and any errors near it with it, so there is nothing "
+                      "to search")
     submitted = moment(event.get("dateCreated")) if isinstance(event, dict) else None
     if submitted is None:
         raise Failure(f"the feedback event in {path} has no readable dateCreated")
     user = (event.get("user") or {}).get("id") if isinstance(event.get("user"), dict) else None
-    tags = {tag.get("key"): tag.get("value") for tag in event.get("tags") or [] if isinstance(tag, dict)}
+    found = tags(event)
     if user:
         terms, scope = {"user.id": str(user)}, "the same person"
-    elif tags.get("release"):
-        terms = {key: str(tags[key]) for key in ("release", "environment") if tags.get(key)}
-        scope = "release-wide, since the person was signed out"
+    elif found.get("release"):
+        terms = {key: str(found[key]) for key in ("release", "environment") if found.get(key)}
+        scope = "release-wide, since the event has no user ID"
     else:
         raise Failure("the feedback event has neither a user ID nor a release to search by")
     if not all(SAFE.fullmatch(value) for value in terms.values()):
@@ -126,9 +122,9 @@ def main():
         seconds = offset(row)
         shown = "" if submitted is None else "?  " if seconds is None else "{}{}m{:02d}s  ".format(
             "-" if seconds < 0 else "+", *divmod(abs(seconds), 60))
-        extra = "".join(f"  {key}={oneline(row.get(key) or 'none')}" for key in ("user.id", "release", *args.tag))
-        print(f"  {shown}{oneline(row.get('timestamp'))}  {oneline(row.get('project'))}  {oneline(row.get('issue'))}"
-              f"  {oneline(row.get('title') or '', 80)}{extra}")
+        extra = "".join(f"  {key}={oneline(row.get(key) or 'none', 200)}" for key in ("user.id", "release", *args.tag))
+        print(f"  {shown}{oneline(row.get('timestamp'))}  {oneline(row.get('project'))}  {oneline(row.get('issue'))} "
+              f"({oneline(row.get('issue.id') or 'no numeric ID', 20)})  {oneline(row.get('title') or '', 80)}{extra}")
     print(f"Output: {args.out}")
     return 0
 

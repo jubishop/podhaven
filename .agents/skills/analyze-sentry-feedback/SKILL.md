@@ -64,11 +64,23 @@ Stop unless its project is one of `sentryProjects` and its `issueCategory` is
 the slug and short ID in one line before fetching evidence, and echo any
 notes.
 
-If Sentry cannot find the feedback, look for an `issue.delete` entry naming
-its numeric ID with
-`sentry api 'organizations/<org>/audit-logs/?event=issue.delete&per_page=100'`.
-Report whether it was deleted or most likely aged out of retention, then
-continue from the GitHub history alone.
+If Sentry cannot find the feedback, look for its deletion:
+
+```sh
+sentry api 'https://sentry.io/api/0/organizations/<org>/audit-logs/?event=issue.delete&per_page=100' |
+  jq -c '.rows[] | select(.targetObject == <numeric-id>) | {dateCreated, note}'
+```
+
+No output means that no deletion is on record, so it most likely expired, as
+an item does about 90 days after its last event; an error says nothing either
+way. Report which, then continue from the GitHub history alone.
+
+Feedback that Sentry finds can still have outlived its event, which expires
+sooner, after 30 days on Sentry's Developer plan. Step 3's fetch then says so
+and saves what remains: the message, release, activity, and notes, without
+attachments, breadcrumbs, a user ID, or errors near the report. Report the
+event as expired, not the feedback as gone, and diagnose from those and the
+GitHub history.
 
 ## Step 2: Find the tracking issue and history
 
@@ -84,19 +96,21 @@ earlier issues with
 
 Fetch it and its attachments into the triage's working directory, `<dir>`,
 with `fetch_feedback_bundle.py <slug> --out <dir>/bundle`, and show the user
-its summary as a short private header. From the event, also read the user ID
-and the device and OS contexts. Read the owner's notes in `notes.json` and
+its summary as a short private header. Its breadcrumbs show the screens, taps,
+and requests just before the report. From the event's JSON, also read the
+device and OS contexts and the user ID, which shows only that the app set one,
+not that the person was signed in. Read the owner's notes in `notes.json` and
 Sentry's activity, such as a spam flag, in `activities.json`, in time order.
 
 ### Attachments
 
 View each screenshot for the screen and state the message describes, and
 read the logs around the submission as `docs/sentry-triage.md` describes. No
-attachments at all means the person sent none and the app had nothing to
-attach; say so. The app writes and uploads these files and Sentry only
-carries them, so a log that is missing, empty, or ends far from the
-submission reflects the app's logging or attachment behavior, where any fix
-belongs; say how it limits the timeline.
+attachments at all, unless the event expired, means the person sent none and
+the app had nothing to attach; say so. The app writes and uploads these files
+and Sentry only carries them, so a log that is missing, empty, or ends far
+from the submission reflects the app's logging or attachment behavior, where
+any fix belongs; say how it limits the timeline.
 
 ### Build and known fixes
 
@@ -181,7 +195,7 @@ This issue tracks [Sentry feedback `<shortId>`](<permalink>) (`<project>:<numeri
 
 ## Sentry record
 
-- **Feedback:** sent <PT date> from build `<release>` (commit `<commit>`), <signed in or signed out>; <attachment kinds and counts, or "none">
+- **Feedback:** sent <PT date> from build `<release>` (commit `<commit>`), <only where the app has accounts: signed in or signed out>; <attachment kinds and counts, or "none">
 - **Screen:** <the screen and its interface state, without content>
 - **Related Sentry issues:** <for each, the linked short ID, sanitized title, exception, top in-app frames, and tracking issue; or "None">
 
@@ -220,7 +234,8 @@ or did:
   as names, photos, and what people wrote.
 - Usernames and session IDs, and the titles, people, or pages they acted on,
   including route values such as a username or ID.
-- Error messages, which can quote failing values.
+- Error messages and breadcrumbs as recorded, which can quote failing values or
+  what people typed.
 - Location, which Sentry may add from the connection, device models, and
   anything else that singles out one of a few people's devices, such as an
   unusual OS build.

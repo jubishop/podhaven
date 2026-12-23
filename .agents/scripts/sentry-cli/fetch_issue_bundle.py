@@ -10,9 +10,22 @@ of {"value", "count"}, in which a null value counts the events without the tag.
 Events tagged diagnostic-run come from controlled probes, not the field, so the events, counts, and distributions
 leave them out, and probe_counts.json counts them, unless --include-probes. Counts and distributions come from
 sentry explore over the issue's lifetime, so they cover only the events Sentry still retains; the summary also
-gives Sentry's lifetime totals, which include probes. Distributions cover environment, release, device, os, and
-user, and each --tag KEY. Evidence it can't fetch, beyond the issue and its events, prints a warning, leaves its
-file out, and shows as unavailable: a missing file never means zero.
+gives Sentry's lifetime event count, which includes probes. Sentry has no such count of users: issue.json's
+userCount covers only retained events, so it falls to 0 once they expire. Distributions cover environment, release,
+device, os, and user, and each --tag KEY. Evidence it can't fetch, beyond the issue and its events, prints a warning,
+leaves its file out, and shows as unavailable: a missing file never means zero.
+
+The summary digests each representative event, in capped lines, so its JSON seldom needs opening: its dist and commit
+tag; each exception's type, value, and mechanism; the exception's stack and the crashed or else the current thread's;
+the names of the contexts the app added; and its last 15 breadcrumbs, after up to 5 earlier requests that failed. A
+stack is numbered from the innermost frame, and shows the first 4 frames and then the app's own, up to 12. For what
+MetricKit reported, it names summarize_metrickit_diagnostic.py in the stack's place, since Sentry cuts those stacks
+short and marks frames without a name as the app's; when the event attaches no raw diagnostic, read the stack in its
+JSON.
+
+Sentry drops an issue's events before the issue, after 30 days on its Developer plan. When every event expired, the
+summary says so and gives the rest, with the first and last release, and leaves out the distributions. It exits 1 when
+only the filters, or an issue too new for that, left no event.
 """
 
 import argparse
@@ -25,6 +38,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bin"))
 import _sentry  # noqa: E402
 from _sentry import EVENT_ID, PROBE_TAG, Failure, oneline  # noqa: E402
+from _sentry_events import digest, entries, expired, tags  # noqa: E402
 
 DEFAULT_TAGS = ("environment", "release", "device", "os", "user")
 TAG_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -115,12 +129,17 @@ def main():
         write(out / f"event_{event['id']}.json", event)
     if not events:
         left_out = (probes or {}).get("events")
-        raise Failure("no representative events matched the issue and the requested filters"
-                      + (f"; it left out the issue's {left_out} probe event(s) tagged {PROBE_TAG}, which"
-                         " --include-probes keeps" if left_out else ""))
+        # The counts ignore --event-query, so they tell a search that matched nothing from an issue with no events left.
+        if left_out or (counts["events"] if counts else args.event_query):
+            raise Failure("no representative events matched the issue and the requested filters"
+                          + (f"; it left out the issue's {left_out} probe event(s) tagged {PROBE_TAG}, which"
+                             " --include-probes keeps" if left_out else ""))
+        if not expired(issue):
+            raise Failure(f"Sentry lists no event for {oneline(issue.get('shortId') or issue_id)}, which is too recent"
+                          " to have expired")
 
-    keys = list(dict.fromkeys([*DEFAULT_TAGS, *args.tag]))
-    tags = {key: evidence(f"tags_{key}", scope, (key, "count()"), sort="-count()", limit=100) for key in keys}
+    keys = list(dict.fromkeys([*DEFAULT_TAGS, *args.tag])) if events else []
+    distributions = {key: evidence(f"tags_{key}", scope, (key, "count()"), sort="-count()", limit=100) for key in keys}
 
     label = "Events Sentry retains, probes included" if args.include_probes else "Field events Sentry retains"
     lifetime = "Sentry's lifetime events" + ("" if args.include_probes or (probes and not probes["events"])
@@ -132,26 +151,34 @@ def main():
     else:
         print(f"  {label}: {counts['events']}  Users: {counts['users']}")
         print(f"    First seen: {counts['firstSeen'] or 'none'}  Last seen: {counts['lastSeen'] or 'none'}")
-    print(f"  {lifetime}: {issue.get('count')}  Users: {issue.get('userCount')}")
-    print(f"    First seen: {first_seen}  Last seen: {issue.get('lastSeen')}")
+    print(f"  {lifetime}: {issue.get('count')}")
+    print(f"    First seen: {first_seen}  Last seen: {issue.get('lastSeen') or 'unknown'}")
     if not args.include_probes:
         print("  Probe events left out: " + ("unavailable" if probes is None else str(probes["events"])))
+    if not events:
+        first, last = (oneline((issue.get(key) or {}).get("version") or "unknown", 100)
+                       for key in ("firstRelease", "lastRelease"))
+        print(f"  Releases: first {first}, last {last}")
     print(f"  Output: {out}")
     print()
+    if not events:
+        print("Representative events: none, since every event expired from Sentry, with its stacks, breadcrumbs, tags,"
+              " and attachments")
+        return 0
     print("Representative events:")
     for event in events:
-        exceptions = [((entry.get("data") or {}).get("values") or [{}]) for entry in event.get("entries") or []
-                      if isinstance(entry, dict) and entry.get("type") == "exception"]
-        top = exceptions[0][0] if exceptions and isinstance(exceptions[0][0], dict) else {}
-        event_tags = {tag.get("key"): tag.get("value") for tag in event.get("tags") or [] if isinstance(tag, dict)}
-        release = f"  release={oneline(event_tags['release'])}" if event_tags.get("release") else ""
-        print(f"  - {event['id']}  {event.get('dateCreated')}  {oneline(top.get('type') or event.get('title') or '')}"
-              f": {oneline(top.get('value') or '', 80)}{release}")
+        top = next(iter(entries(event, "exception")), {})
+        release = tags(event).get("release")
+        print(f"  - {event['id']}  {event.get('dateCreated')}  "
+              f"{oneline(top.get('type') or event.get('title') or '', 160)}"
+              + (f": {oneline(top['value'], 80)}" if top.get("value") else "")
+              + (f"  release={oneline(release, 100)}" if release else ""))
+        print("\n".join("    " + line for line in digest(event)))
     print()
     print("Tag distribution (" + ("events, probes included" if args.include_probes else "field events") + "):")
-    for key, values in tags.items():
+    for key, values in distributions.items():
         shown = "unavailable" if values is None else ", ".join(
-            f"{'(not set)' if row['value'] is None else oneline(row['value'])} ({row['count']})"
+            f"{'(not set)' if row['value'] is None else oneline(row['value'], 200)} ({row['count']})"
             for row in values[:5]) or "none"
         print(f"  {key}: {shown}")
     return 0

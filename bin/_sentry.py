@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT / "bin"))
 from _checks import bundle_settings  # noqa: E402
 
 BUNDLE = "ios-app"
-LOOKBACK = "90d"  # Sentry's event retention.
+LOOKBACK = "90d"  # About how long Sentry keeps an item after its last event. The events themselves can expire sooner.
 PROBE_TAG = "diagnostic-run"  # Marks events from controlled probes, which are never evidence of field failures.
 QUERIES = {"feedback": "issue.category:feedback is:unresolved",
            "issue": f"is:unresolved !issue.category:feedback !has:{PROBE_TAG}"}
@@ -181,7 +181,7 @@ def payload(response, kind):
         raise ValueError(f"expected a list of objects for {kind}")
     for row in rows:
         if kind == "tags":
-            # Events without the tag, such as the user tag of a signed-out app, count under a null value.
+            # Events without the tag, such as the user tag while an app sets no user ID, count under a null value.
             if not isinstance(row.get("value"), (str, type(None))) or type(row.get("count")) is not int:
                 raise ValueError("expected tag values (strings or null) and counts (integers)")
         elif kind == "attachments":

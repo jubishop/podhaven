@@ -7,12 +7,17 @@ JSON; events.json, with a data list, and event_<id>.json for the event; activiti
 list; notes.json; attachments.json, the event's attachment list; and attachments/, every attachment, downloaded as
 download_event_attachments.py does.
 
-The summary gives the submission time, release, environment, commit, device, and OS; whether the person was signed
-in, from whether the event has a user ID, which it leaves out; whether they left contact details, without them; the
-event ID; the attachments; the activity and note counts; and the person's message, quoted line by line. The message
+The summary gives the submission time, release, environment, commit, device, and OS; whether the event has a user ID,
+without it, which says only that the app set one, not that the person was signed in; whether they left contact details,
+without them; the event ID; the attachments; the activity and note counts; the event's last 15 breadcrumbs, after up to
+5 earlier requests that failed, each cut to one short line; and the person's message, quoted line by line. The message
 is the issue's metadata.message, or else the event's feedback context, or else unavailable, never Sentry's title,
 summary, or AI categories, which only paraphrase it. Activities and notes are optional evidence: one it can't fetch
 prints a warning, leaves its file out, and shows as unavailable.
+
+Sentry drops the event before the item, after 30 days on its Developer plan. Then events.json's list is empty,
+attachments.json and attachments/ are left out, and the summary says that the event expired and gives the rest, with the
+release that Sentry still keeps for the item. An item too new for that whose event Sentry doesn't list exits 1.
 """
 
 import argparse
@@ -25,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bin"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _sentry  # noqa: E402
 from _sentry import EVENT_ID, Failure, oneline  # noqa: E402
+from _sentry_events import breadcrumbs, expired, tags  # noqa: E402
 from download_event_attachments import attachments, download  # noqa: E402
 
 
@@ -59,14 +65,14 @@ def main():
     if not events:  # The CLI can list no events for feedback that the API still serves.
         events = _sentry.api(f"organizations/{config.org}/issues/{issue_id}/events/?full=true&limit=1", "events")
         response = {"data": events}
-    if not events:
-        raise Failure(f"Sentry holds no event for feedback {project}:{issue_id}")
+    if not events and not expired(issue):
+        raise Failure(f"Sentry lists no event for feedback {project}:{issue_id}, which is too recent to have expired")
     if not all(isinstance(event, dict) and EVENT_ID.fullmatch(str(event.get("id") or "")) for event in events):
         raise Failure("Sentry returned an unsafe event ID")
     write(out / "events.json", response)
     for event in events:
         write(out / f"event_{event['id']}.json", event)
-    event = events[0]
+    event = events[0] if events else {}
 
     optional = {}
     for name, endpoint, kind in (("activities", "activities", "activity"), ("notes", "notes", "rows")):
@@ -75,8 +81,9 @@ def main():
             write(out / f"{name}.json", optional[name])
         except Failure as error:
             print(f"Warning: {name} unavailable ({error}); no file was saved.", file=sys.stderr)
-    rows = attachments(config, project, event["id"])
-    write(out / "attachments.json", rows)
+    rows = attachments(config, project, event["id"]) if event else []
+    if event:
+        write(out / "attachments.json", rows)
     if rows:
         download(config, project, event["id"], rows, out / "attachments")
 
@@ -84,22 +91,29 @@ def main():
     contexts = event.get("contexts") if isinstance(event.get("contexts"), dict) else {}
     form = contexts.get("feedback") if isinstance(contexts.get("feedback"), dict) else {}
     message = metadata.get("message") or form.get("message")
-    tags = {tag.get("key"): tag.get("value") for tag in event.get("tags") or [] if isinstance(tag, dict)}
+    contact = "left" if metadata.get("contact_email") or form.get("contact_email") else "none"
+    found = tags(event)
 
     def tag(*keys):
-        return next((oneline(tags[key]) for key in keys if tags.get(key)), "unknown")
+        return next((oneline(found[key], 100) for key in keys if found.get(key)), "unknown")
 
     print(f"Feedback {project}:{issue_id} — {oneline(issue.get('shortId'))}")
     print(f"  Submitted: {event.get('dateCreated') or issue.get('firstSeen')}")
-    print(f"  Release: {tag('release')}  Environment: {tag('environment')}  Commit: {tag('git-commit-hash')}")
-    print(f"  Device: {tag('device.model', 'device')}  OS: {tag('os')}")
-    print(f"  Person: {'signed in' if (event.get('user') or {}).get('id') else 'signed out'}; "
-          f"{'left contact details' if metadata.get('contact_email') or form.get('contact_email') else 'no contact'}")
-    print(f"  Event: {event['id']}")
-    print(f"  Attachments: {', '.join(oneline(row['name']) for row in rows) or 'none'}")
+    if event:
+        print(f"  Release: {tag('release')}  Environment: {tag('environment')}  Commit: {tag('git-commit-hash')}")
+        print(f"  Device: {tag('device.model', 'device')}  OS: {tag('os')}")
+        print(f"  User ID: {'present' if (event.get('user') or {}).get('id') else 'none'}  Contact details: {contact}")
+        print(f"  Event: {event['id']}")
+        print(f"  Attachments: {', '.join(oneline(row['name'], 100) for row in rows) or 'none'}")
+    else:
+        print(f"  Release: {oneline((issue.get('firstRelease') or {}).get('version') or 'unknown', 100)}")
+        print("  Event: expired from Sentry, with its attachments, breadcrumbs, user ID, tags, and contexts")
+        print(f"  Contact details: {contact}")
     print(f"  Activities: {len(optional['activities']['activity']) if 'activities' in optional else 'unavailable'}")
     print(f"  Notes: {len(optional['notes']) if 'notes' in optional else 'unavailable'}")
     print(f"  Output: {out}")
+    if event:
+        print("\n".join("  " + line for line in breadcrumbs(event)))
     print()
     if not message:
         print("Message: unavailable")
