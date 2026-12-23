@@ -8,6 +8,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 import unittest.mock
+from urllib.parse import parse_qs, urlsplit
 
 import hang_guard
 import service_guard
@@ -40,25 +41,30 @@ with open(os.environ["FETCH_TEST_CALLS"], "a") as stream:
 if args == ["auth", "status"]:
     sys.exit(int(os.environ.get("FETCH_TEST_AUTH", 0)))
 fixture = json.loads(Path(os.environ["FETCH_TEST_FIXTURE"]).read_text())
-assert args[0] == "explore" or args[:2] == ["log", "list"], args
+if args[0] == "api":
+    assert os.environ.get("SENTRY_NO_CACHE") == "1"
+    print(json.dumps({"status": fixture["status"], "body": {
+        "data": [{"count()": 5}], "meta": {"dataScanned": fixture["scanned"]}}}))
+    sys.exit(0)
+assert args[0] == "explore", args
 query = args[args.index("--query") + 1].split()
+fields = [arg.removeprefix("--field=") for arg in args if arg.startswith("--field=")]
 if "logs" in fixture:
     logs = [log for log in fixture["logs"]
             if ("has:diagnostic-run" not in query or "diagnostic-run" in log)
             and ("!has:diagnostic-run" not in query or "diagnostic-run" not in log)]
-    columns = [args[index + 1] for index, arg in enumerate(args)
-               if arg == "--field" and args[index + 1] != "count()"]
-    if args[0] == "log":
-        rows = logs
+    columns = [field for field in fields if field != "count()"]
+    if "count()" not in fields:
+        rows = [{column: log.get(column) for column in columns} for log in logs]
     elif columns:
-        groups = Counter(tuple(log[column] for column in columns) for log in logs)
+        groups = Counter(tuple(log.get(column) for column in columns) for log in logs)
         rows = [{**dict(zip(columns, key)), "count()": count} for key, count in groups.items()]
     else:
         rows = [{"count()": len(logs)}]
     payload = {"data": rows, "hasMore": False}
 elif "has:diagnostic-run" in query:
     payload = fixture["probes"]
-elif args[0] == "explore":
+elif "count()" in fields:
     cursor = args[args.index("--cursor") + 1] if "--cursor" in args else "first"
     payload = fixture["pages"][cursor]
 else:
@@ -79,8 +85,10 @@ print(json.dumps(payload))
         probes=None,
         logs=None,
         include_probes=False,
+        scanned="full",
+        status=200,
     ):
-        fixture = (
+        fixture = {"scanned": scanned, "status": status} | (
             {"logs": logs}
             if logs is not None
             else {
@@ -116,14 +124,28 @@ print(json.dumps(payload))
 
     @staticmethod
     def row(message, count):
-        return {"severity": "error", "message": message, "count()": count}
+        return {
+            "severity": "error",
+            "subsystem": "Play",
+            "category": "manager",
+            "message": message,
+            "count()": count,
+        }
 
     def requests(self):
-        return [
-            args
-            for line in self.calls.read_text().splitlines()
-            if (args := json.loads(line)) != ["auth", "status"]
-        ]
+        """Each request's query and window."""
+        requests = []
+        for line in self.calls.read_text().splitlines():
+            args = json.loads(line)
+            if args[0] == "api":
+                values = parse_qs(urlsplit(args[1]).query)
+                requests.append((values["query"][0], f"{values['start'][0]}..{values['end'][0]}"))
+            elif args[0] == "explore":
+                requests.append((args[args.index("--query") + 1], args[args.index("--period") + 1]))
+        return requests
+
+    def counts(self):
+        return {row["message"]: row["count()"] for row in self.read("summary.json")["data"]}
 
     def read(self, filename):
         return json.loads((self.output / filename).read_text())
@@ -133,8 +155,9 @@ print(json.dumps(payload))
         result = self.fetch(query=query)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
-            sorted(args[args.index("--query") + 1] for args in self.requests()),
+            sorted(query for query, _ in self.requests()),
             [
+                f"!has:diagnostic-run {query} severity:[warn,error]",
                 f"!has:diagnostic-run {query} severity:[warn,error]",
                 f"!has:diagnostic-run {query} severity:[warn,error]",
                 f"has:diagnostic-run {query} severity:[warn,error]",
@@ -161,8 +184,8 @@ print(json.dumps(payload))
     def test_probe_logs_are_left_out_and_counted(self):
         result = self.fetch(logs=[self.FIELD_LOG, self.PROBE_LOG, self.PROBE_LOG])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.read("summary.json")["data"], [self.row("failed", 1)])
-        self.assertEqual(self.read("detail.json")["data"], [self.FIELD_LOG])
+        self.assertEqual(self.counts(), {"failed": 1})
+        self.assertEqual([row["message"] for row in self.read("detail.json")["data"]], ["failed"])
         coverage = self.read("coverage.json")
         self.assertEqual(coverage["counts_by_severity"], {"error": 1})
         self.assertEqual(coverage["detail"], "complete")
@@ -181,7 +204,7 @@ print(json.dumps(payload))
         self.assertEqual(coverage["query"], "severity:[warn,error]")
         self.assertEqual(coverage["probes"], "included")
         self.assertNotIn("probe_logs_left_out", coverage)
-        self.assertEqual(len(self.requests()), 2)
+        self.assertFalse([query for query, _ in self.requests() if "diagnostic-run" in query])
         self.assertIn("Probe logs: included", result.stdout)
 
     def test_failed_probe_count_retains_field_coverage_but_fails(self):
@@ -210,9 +233,9 @@ print(json.dumps(payload))
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         summary = self.read("summary.json")
-        self.assertEqual(summary["data"], [self.row("second", 7), self.row("first", 5)])
+        self.assertEqual(list(self.counts().items()), [("second", 7), ("first", 5)])
         self.assertFalse(summary["hasMore"])
-        periods = {args[args.index("--period") + 1] for args in self.requests()}
+        periods = {period for _, period in self.requests()}
         self.assertEqual(len(periods), 1)
         start, end = next(iter(periods)).split("..")
         self.assertEqual(
@@ -231,7 +254,7 @@ print(json.dumps(payload))
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.read("coverage.json")["summary"], "partial")
-        self.assertEqual(self.read("summary.json")["data"], [self.row("first", 5)])
+        self.assertEqual(self.counts(), {"first": 5})
         self.assertIn("cursor", result.stderr.lower())
 
     def test_repeated_cursor_cannot_loop_or_claim_completeness(self):
@@ -266,7 +289,7 @@ print(json.dumps(payload))
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.read("coverage.json")["summary"], "partial")
-        self.assertEqual(self.read("summary.json")["data"], [self.row("first", 5)])
+        self.assertEqual(self.counts(), {"first": 5})
 
     def test_missing_pagination_metadata_is_not_complete(self):
         result = self.fetch(pages={"first": {"data": [self.row("first", 5)]}})
@@ -295,6 +318,14 @@ print(json.dumps(payload))
         self.assertEqual(coverage["detail"], "sample")
         self.assertEqual(coverage["counts_by_severity"], {"error": 5})
 
+    def test_detail_that_repeats_one_entry_and_drops_another_is_a_sample(self):
+        result = self.fetch(
+            pages={"first": {"data": [self.row("one", 1), self.row("two", 1)], "hasMore": False}},
+            detail={"data": [self.log("one", "a", 1), self.log("one", "a", 1)], "hasMore": False},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read("coverage.json")["detail"], "sample")
+
     def test_help_prints_the_whole_header_without_code(self):
         result = hang_guard.run(
             ["bash", str(SCRIPT), "--help"], capture_output=True, text=True, check=False
@@ -309,9 +340,73 @@ print(json.dumps(payload))
         period = "2026-11-17T00:00:00-08:00..2026-11-18T00:00:00-08:00"
         result = self.fetch(period=period)
         self.assertEqual(result.returncode, 0, result.stderr)
-        for args in self.requests():
-            self.assertEqual(args[args.index("--period") + 1], period)
+        self.assertEqual({window for _, window in self.requests()}, {period})
         self.assertEqual(self.read("coverage.json")["period"], period)
+
+    def test_a_window_sentry_only_sampled_reports_no_counts(self):
+        for index, answer in enumerate(({"scanned": "partial"}, {"scanned": None}, {"status": 400})):
+            with self.subTest(answer=answer):
+                self.output = self.root / f"output-{index}"
+                result = self.fetch(**answer)
+                self.assertNotEqual(result.returncode, 0)
+                coverage = self.read("coverage.json")
+                self.assertEqual(coverage["summary"], "partial")
+                self.assertEqual(coverage["counts_by_severity"], {})
+                self.assertEqual(self.read("summary.json")["data"], [])
+        self.output = self.root / "output-sampled"
+        self.assertIn("30 days", self.fetch(scanned="partial").stderr)
+
+    @staticmethod
+    def log(message, user, day, category="manager", release="1.9+599"):
+        return {
+            "timestamp": f"2026-12-{day:02}T00:00:00+00:00",
+            "severity": "error",
+            "subsystem": "Play",
+            "category": category,
+            "release": f"com.artisanalsoftware.PodHaven@{release}",
+            "user.id": user,
+            "message": message,
+        }
+
+    def test_messages_that_differ_only_in_values_form_one_pattern(self):
+        result = self.fetch(logs=[
+            self.log('load failed: episode=7 "One" https://a.test/1\nfirst cause', "a", 3),
+            self.log('load failed: episode=81 "Two" https://b.test/2\nsecond cause', "b", 1, release="1.8+597"),
+            self.log('load failed: episode=81 "Two" https://b.test/2\nsecond cause', "b", 2),
+            self.log("load failed: episode=7", "a", 3, category="other"),
+        ])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        first, second = self.read("patterns.json")["data"]
+        self.assertEqual((first["count"], first["messages"], first["users"]), (3, 2, 2))
+        self.assertEqual((first["subsystem"], first["category"]), ("Play", "manager"))
+        self.assertEqual((first["first"][:10], first["last"][:10]), ("2026-12-01", "2026-12-03"))
+        self.assertEqual(first["releases"], {
+            "com.artisanalsoftware.PodHaven@1.9+599": 2, "com.artisanalsoftware.PodHaven@1.8+597": 1})
+        self.assertIn("second cause", first["example"])
+        self.assertEqual((second["count"], second["category"]), (1, "other"))
+        self.assertEqual([row["pattern"] for row in self.read("detail.json")["data"]], [1, 1, 1, 2])
+        self.assertEqual([row["pattern"] for row in self.read("summary.json")["data"]], [1, 1, 2])
+        self.assertIn("load failed: episode=#", result.stdout)
+        self.assertNotIn("second cause", result.stdout)
+
+    def test_sampled_detail_does_not_pass_for_a_patterns_users(self):
+        detail = {"data": [self.log("failed", "a", 1)], "hasMore": True}
+        result = self.fetch(detail=detail)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read("patterns.json")["data"][0]["count"], 5)
+        self.assertIn("from the 1 sampled entries", result.stdout)
+
+    def test_filtered_detail_names_each_entrys_user_and_release(self):
+        self.assertEqual(self.fetch(logs=[self.log("failed", "device-a", 1)]).returncode, 0)
+        result = hang_guard.run(
+            ["python3", str(SCRIPT.with_name("filter_sentry_logs.py")), "--input", str(self.output / "detail.json"),
+             "--output", str(self.root / "filtered.json"), "--oneline", "--around-ms",
+             str(int(datetime.fromisoformat("2026-12-01T00:00:00+00:00").timestamp() * 1000))],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("user.id=device-a", result.stdout)
+        self.assertIn("PodHaven@1.9+599", result.stdout)
 
     def test_failed_detail_retains_complete_summary_but_fails(self):
         result = self.fetch(detail=1)

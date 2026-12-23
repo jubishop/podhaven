@@ -22,26 +22,25 @@ optional Sentry logs query. If no span is given, ask for one before fetching.
 Analyze warnings and errors unless the user asks for other levels.
 
 Fetch with the authenticated `sentry` CLI through the shared
-[fetch helper](../../scripts/sentry-cli/fetch_sentry_logs.sh). Its `--help`
-gives the periods, query defaults, probe handling, outputs, and coverage
-states, and why to filter by `user.id` or `release` rather than
-`environment`. If the CLI or authentication is missing, stop and report it; do
-not install tools or use the Sentry MCP server. Fetch into temporary
-directories and delete them after reporting.
+[fetch helper](../../scripts/sentry-cli/fetch_sentry_logs.sh), whose `--help`
+gives its contract and why not to filter by `environment`. Work from the
+patterns it prints, querying its large JSON files only for what a pattern
+needs. If the CLI or authentication is missing, stop and report it; do not
+install tools or use the Sentry MCP server. Fetch into temporary directories
+and delete them after reporting.
 
 ## Coverage
 
 Logs with a `diagnostic-run` attribute come from the controlled smoke probes,
 so they are never evidence of field failures or impact.
 
-Report complete counts for every matching pattern in the window, and check
-`coverage.json` before drawing conclusions. Detail entries can be a sample;
-resample that pattern within the same window when it needs more.
+Account for every pattern in the window with its complete count, merging those
+that share a cause. Detail entries can be a sample; resample a pattern within
+the same window when it needs more.
 
-If a request or pagination fails, resolve it and fetch again where possible.
-Disclose any coverage that remains incomplete, and claim no full-window totals
-or complete pattern coverage then. Group message variants that share a cause
-while preserving their counts and accounting for every returned group.
+If a fetch fails or its coverage is partial, resolve it and fetch again where
+possible. Disclose any coverage that remains incomplete, and claim no
+full-window totals or complete pattern coverage then.
 
 ## Investigation
 
@@ -49,11 +48,12 @@ Trace each pattern through source and logs far enough to establish its
 trigger, likely user impact, and whether it reflects expected behavior or a
 defect.
 
-Check each pattern's history before assessing it: fetch the open and closed
-GitHub issues labeled `sentry-issue` or `sentry-feedback` once, and search
-memory. Cite a matching issue or note, and keep its settled disposition, such
-as an error accepted as noise, unless new evidence contradicts it; say what
-changed when it does.
+Check each pattern's history before assessing it: search memory and the
+tracking issues, saved once to a file with
+`gh issue list --state all --limit 1000 --search 'label:sentry-issue,sentry-feedback' --json number,title,state,body`,
+and read only what matches. Cite a matching issue or note, and keep its settled
+disposition, such as an error accepted as noise, unless new evidence
+contradicts it; say what changed when it does.
 
 Assess severity, diagnostic context, and concrete nearby failure paths that
 lack useful logging. Investigate bursts by timestamp and user or trace context
