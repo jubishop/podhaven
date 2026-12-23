@@ -1,7 +1,7 @@
 {
-  "version": "4.30.0",
+  "version": "4.31.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.30.0",
+  "ref": "v4.31.0",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "a60f21be17ab7d6e015c5800e8143444d534602dce7945b89bb7a1ac57266ab6",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "1fb0c91028338c8c283fd3910ece70650e6c6b5fd4e3ad6d2f3a80d81a899e77",
@@ -27,7 +27,7 @@
     "bin/_ios_build_slot.py": "2c7ff597a5afc589910861b792f6ada85849e7e3dc36d52b59a3c315a825c919",
     "bin/_ios_lane.py": "089cbf8db17ff4ac6f52e287783629a34dda5ba5b2d244cf68a27a90f83d4f6b",
     "bin/_ios_lane_host.py": "20347e937aac2f655e18b52da6743461764634536e4ec5ed0f149c3762bc15cb",
-    "bin/_ios_release.py": "5e7c788ea593ee0b14581275b627499e89aad4178a3ff8f00a0a84c35f6d55d3",
+    "bin/_ios_release.py": "70c7cf6ba4a8d10435de706eae608d69f31ac9becf49ce0f61da9adeb8deeae4",
     "bin/_ios_simulators.py": "3e19b662fb27523070f06333ae490b1d931d108dbde46a4610d32b833ce5e420",
     "bin/_ios_slots.py": "7b1444527df7f178f53986cdb0a8fa874396a93c4eb69e8fff7316fbff2a74a6",
     "bin/_ios_step.py": "b14e8eae8e4d8dcca61dde45b776e776b270011002474af0b82c5ec6e17f8993",
@@ -35,7 +35,7 @@
     "bin/_ios_testflight.py": "6868438c6a496d7c5d78b1a1d6383fe95b599d6d5159e9df38b6855b0a52466a",
     "bin/_knowledge.py": "09d7e014333bffbca22ed5898e7a76cb636e60f5ec90da1d817134c92178d2a0",
     "bin/_sentry.py": "4d5d04732cfbf677f15ccc55da7302c1263af3ab8d8849f085377ef7d8439f50",
-    "bin/appstore": "c917beca596ef03340dc4c931761ed2a8393141966ed47b2ff998135789cf689",
+    "bin/appstore": "96ef98f834c827db6871a7528fc21c0054049036f3e50cf62471454f408ee8b1",
     "bin/check": "1eb794b0695f4840553f89d5be40060c58a749e9b3a261ac6992b5617c3ab57f",
     "bin/check-ios": "c0f3a22f030d23ecd988d3e5daa01534f33d5ff5196c9e04cf4c0fc8d241bb01",
     "bin/check-swift-results": "f66a8bbd9fea5e9726e524b66341706bfabad4cc82fdc91a7dce46e739198350",
@@ -61,7 +61,7 @@
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
     "docs/foundation/engineering-policy.md": "6688cc1631a7af1a8bfd42de1f7e34242271bae710e6a2c22c85b61fd10961ab",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
-    "docs/ios-app/README.md": "43ec20b3f6e4e4e66e15a1a2708b2edd555784d5e6a03f7911fec1b64bb7b572"
+    "docs/ios-app/README.md": "8a5cdd3bf0b3690e7195e5dedef29040b952b4f7c2de89047046570be00db00d"
   },
   "blocks": {
     "AGENTS.md": "3251f8ec9a9e97af8e26ea983163a49d35e748f2b95290b360887ee21bd90adb",

@@ -135,3 +135,20 @@ Besides `project`, `scheme`, `checkedPaths`, `sentryOrg`, and the first of
 | `testflightGroup` | The TestFlight group's name; App Store Connect says whether it is external or internal |
 | `buildSecrets` | A local file of build-time secrets, such as `~/.config/app/build.env`, or `""`; a value can't have `$`, whitespace, or a final backslash, which Xcode would alter; release logs show a value as its setting's name, such as `<APP_KEY>`, so leave out a short ordinary value, such as `1`, which would be replaced throughout |
 | `versionTrailers` | Trailers for version commits, such as a deploy skip, or `{}` |
+
+A release that changes the version commits the change and pushes it to `main`.
+To release without a commit, first set the version in a pull request:
+
+- **`bin/testflight`** moves an App Store version, such as 1.0, to its first
+  TestFlight version, so set that one, 1.0.1. For an external group it can
+  still commit: when Apple is already reviewing an older build of the version,
+  it moves to the next patch version, 1.0.2.
+- **`bin/appstore`** moves to the next minor version, or to `--release`'s,
+  unless `main` already has an App Store version that no release tag has. Set
+  that version, such as 2.0, then run `bin/appstore --release 2.0`. Without
+  `--release` it takes 2.0 too, but once `main` has moved on, only
+  `--release 2.0` stops instead of releasing another version. Release to
+  TestFlight before that pull request merges, since from 2.0 `bin/testflight`
+  moves on to 2.0.1. Keep other app changes out of the pull request:
+  `bin/appstore` asks before it releases app changes that testers lack, and
+  without a terminal it stops.

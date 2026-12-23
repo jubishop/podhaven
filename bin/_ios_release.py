@@ -276,6 +276,13 @@ def release_tags(found, names=None):
     return sorted((Tag(match[0], match[1], int(match[2])) for match in matches if match), key=lambda tag: tag.build)
 
 
+def next_store_version(version, tags):
+    """The version bin/appstore releases by default from this one: the next minor version, unless this is an App Store
+    version that no release tag has, which that would skip."""
+    unreleased = STORE_VERSION.fullmatch(version) and all(tag.version != version for tag in tags)
+    return version if unreleased else next_minor(version)
+
+
 def next_build(tags):
     return (tags[-1].build if tags else 0) + 1
 
