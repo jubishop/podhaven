@@ -1,0 +1,101 @@
+---
+status: current
+---
+
+# Tooling tests and the push gate
+
+What the repository's tooling tests cover, how they stay isolated, and when a
+push runs them.
+
+## Tooling tests
+
+`bin/tests` covers cache ownership and package cloning; Project Starter tests
+the knowledge tools. `bin/smoke-knowledge` checks real QMD retrieval and
+linked-worktree isolation in disposable repositories. It reuses
+`~/.cache/qmd/models` and does not publish changes.
+
+Every tooling test suite, in `bin/tests` and `.agents`, imports
+`bin/tests/service_guard.py`. It puts failing stand-ins for commands that
+reach live services, such as `sentry`, `gh`, `ssh`, `llm`, and
+`xcodebuild`, ahead of `PATH`. A test that runs one fails, even when the
+script under test ignores the failure, instead of acting on real accounts.
+Fake every such command a script under test runs. A test that runs one on
+purpose claims the blocked calls with `service_guard.take_blocked()`.
+Run one suite with `python3 -B -m unittest discover -s bin/tests -p 'test_swift_phases.py'`,
+which keeps the guard importable; a dotted `bin.tests` module name fails to
+import it instead of running unguarded.
+
+Tooling tests run fixture commands through `bin/tests/hang_guard.py`, with
+`hang_guard.run`, or `start` and `finish` for a command the test talks to
+while it runs, instead of choosing their own timeouts. Fixture commands start
+many fake commands, each a fresh interpreter, so a loaded machine can slow a
+run far past its usual time although nothing hangs. The shared `HANG_LIMIT`
+therefore only stops a real hang, and machine load never decides a test's
+outcome. Each command starts in its own session; on a timeout, the helper
+kills that whole process group and waits for it to end, so the test reports
+one `TimeoutExpired` and its temporary directory still cleans up. A command
+that dies early leaves its fakes running, where no timeout reaches them, so
+wrap the script of one that waits, such as for a stop, in `hang_guard.limited`,
+which ends it after `HANG_LIMIT`. Keep a short wait only where its expiry is
+the assertion. Give each subtest that runs a release or gate command its own
+fixture, so one interrupted or failed run can't fail the subtests after it.
+
+## Tooling pre-push gate
+
+`bin/pre-push-application` first runs the bundle's `bin/pre-push-ios`, which
+refuses a push that changes the app's covered files without a recorded
+`bin/check-ios` pass for them. It never runs the check itself, so run
+`bin/check --full` before pushing application changes.
+
+**Decision — 2026-11-06:** The pre-push hook enforces the tooling tests, so a
+Project Starter sync or direct tooling push can't leave them failing on `main`
+unnoticed. After the managed
+[document checks](foundation/engineering-policy.md#pre-push-hook),
+the gate runs `bin/check --full`, which includes the skill and helper tests
+under `.agents`, on each pushed revision that changes tooling,
+in a disposable linked worktree, and Git refuses the push when it fails or
+cannot run. Uncommitted edits neither hide nor cause a failure.
+
+A gate that Ctrl-C, SIGTERM, or SIGHUP stops, as a closing terminal or an
+agent's command timeout does, ends its checks, waits for them to clean up, and
+only then removes its worktree, ignoring later stops. The
+[engineering policy](foundation/engineering-policy.md#pre-push-hook) sets how
+long it waits. SIGKILL can't be caught, so each gate run first removes the
+`podhaven-pre-push-*` worktrees that killed gates left registered. A running
+gate holds a lock in its worktree's folder, so no other gate removes it, even
+one pushing from another worktree of the clone.
+
+Tooling is every path under `bin/` and `.agents/`, including pages, because
+tooling tests read skill prose, and every other non-Markdown path outside the
+application targets except `.project-starter.json`. No tooling test depends on
+that manifest's contents, and every `bin/check` mode compares it with the
+managed files, so a Project Starter sync that changes no other tooling skips
+the gate. Pushes that change only the application targets, `Packages/`, or
+other Markdown skip it too. A new branch counts only its commits that no
+remote-tracking branch holds.
+
+The gate reuses a recent passing `bin/check --full` for the same tree, so
+running `bin/check --full` on the final clean commit before pushing makes the
+gate nearly instant. Rebasing changes the tree, so the gate runs the tooling
+tests again, though a pass of the Swift checks for the same app files still
+counts.
+
+**Decision — 2026-11-08:** Git opens an SSH connection and reads the remote's
+refs before it runs the hook, then leaves that connection idle until the hook
+finishes. GitHub can close it during a full run, so the push used to fail
+after the checks passed, with exit status 141 and no other message. Smart
+HTTPS remotes don't hold a connection across the hook. Two measures keep a
+gated SSH push from failing that way:
+
+- **Keepalive:** `bin/setup-application`, which `bin/setup`, `bin/prep-worktree`,
+  and each new worktree run, sets the repository's `core.sshCommand` to
+  `ssh -o ServerAliveInterval=30`. It leaves an SSH command that is already
+  configured alone: `GIT_SSH_COMMAND`, `GIT_SSH`, or `core.sshCommand` in any
+  scope.
+- **Fallback:** when the gate runs the tooling tests in full for an SSH
+  remote whose SSH command has no positive `ServerAliveInterval`, it lets
+  them record their pass and then refuses the push, saying the checks passed
+  and to push again. Git can still exit with status 141 after that message,
+  because it writes to the closed connection as it disconnects. The retry
+  reuses that pass at once. A keepalive set only in `~/.ssh/config` isn't
+  detected, so such a push takes the retry.

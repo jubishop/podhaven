@@ -37,7 +37,7 @@ built from a newer marketing version sorts after the resolution's release. The
 intake restores such a resolution instead of filing a recurrence.
 
 Each probe needs its own `bin/<probe>-smoke`, whose `--build-only` mode
-[full validation](development-workflow.md#podhavens-own-swift-phases) runs.
+[full validation](swift-validation.md#podhavens-own-swift-phases) runs.
 
 ## Intake token
 

@@ -1,14 +1,16 @@
 #!/bin/bash
-# Fetches PodHaven's Sentry structured logs via the `sentry` CLI: complete
-# counts for every message in one fixed window (explore, all pages) and a
-# detail sample of individual entries (log list).
+# Fetches PodHaven's Sentry structured logs via the `sentry` CLI and prints the
+# patterns they form in one fixed window, most frequent first: complete counts,
+# with the users, releases, and dates of the individual entries it saves.
 #
 # Usage:
 #   fetch_sentry_logs.sh <period> --out DIR [--query QUERY] [--include-probes]
 #
 #   <period> is a duration ending now (12h, 2d, 1w) or a bounded ISO range
-#   with timezone offsets, START..END. Pass an earlier coverage.json's
-#   `period` to sample again within the same window. DIR must be new or empty.
+#   with timezone offsets, START..END. It must start within the 30 days Sentry
+#   keeps logs, since Sentry estimates a longer window's counts from a sample.
+#   Pass an earlier coverage.json's `period` to sample again within the same
+#   window. DIR must be new or empty.
 #
 # Examples:
 #   fetch_sentry_logs.sh 10h --out /tmp/podhaven-logs
@@ -16,7 +18,8 @@
 #     --query 'user.id:<uuid> severity:[warn,error]'
 #
 # Query notes:
-#   Defaults to warnings/errors unless QUERY explicitly selects severity/level.
+#   Defaults to warnings, errors, and fatal logs, which Assert.fatal sends,
+#   unless QUERY explicitly selects severity/level.
 #   Use severity:* to request all levels. Scope filters preserve the default.
 #   user.id:<uuid>  — PodHaven device IDFV
 #   trace:<trace_id> — logs sharing a trace with an error event
@@ -28,9 +31,16 @@
 # bin/sentry-*-smoke probes, not the field. Every request leaves them out, and
 # coverage.json counts them, unless --include-probes.
 #
-# Outputs:
-#   <out>/summary.json  — counts by severity + message across all pages
-#   <out>/detail.json   — individual entries (up to 1000; may be a sample)
+# A pattern is a severity, subsystem, category, and first message line, with
+# numbers, UUIDs, URLs, and quoted text shown as #.
+#
+# Outputs, whose rows are in `data` and carry their `pattern` number:
+#   <out>/patterns.json — each pattern's `count`, distinct `messages`, `users`,
+#     entries by `releases`, `first` and `last` time, and most common message
+#     in full as `example`; stdout prints the first 50 on a line each
+#   <out>/summary.json  — the count of every distinct message
+#   <out>/detail.json   — the newest entries, up to 1000 (may be a sample), each
+#     with its time, release, environment, user.id, logSessionID, and trace
 #   <out>/coverage.json — fixed `period`, effective `query`,
 #     `counts_by_severity`, `summary` (complete|partial), `detail`
 #     (complete|sample|unavailable), `probes` (excluded|included),

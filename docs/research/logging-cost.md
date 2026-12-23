@@ -43,7 +43,7 @@ measurements. These runs used a Swift Testing caller, not audible playback.
 
 `FileLogCostTests` preserves this comparison and checks that both policies keep
 the same complete burst. Run that suite alone with the repository's
-[focused Swift test procedure](../development-workflow.md#focused-tests).
+[focused Swift test procedure](../swift-validation.md#focused-tests).
 Do not use timings from the concurrent full suite for comparison. The isolated
 result and raw-log gate passed with zero skipped tests and no diagnostics.
 Local evidence is under `.cache/logging-725/production-file-micro*`.

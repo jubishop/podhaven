@@ -231,7 +231,7 @@ A new run keeps only the newest run directories, up to `RETAINED_RUNS` in
 leaves the generated probe project alone, and the `build` directory, where a
 `--build-only` run's log and result bundle replace the previous one's. The
 probe's reused DerivedData lives outside the checkout, as
-[the probe phase](development-workflow.md#podhavens-own-swift-phases)
+[the probe phase](swift-validation.md#podhavens-own-swift-phases)
 describes. The other Sentry smoke helpers share this bound.
 The probe starts with hang reporting paused and resumes it through the
 [phone-scene gate](carplay-lifecycle.md#sentry-app-hang-reporting), so a passing

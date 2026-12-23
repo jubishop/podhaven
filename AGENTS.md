@@ -34,7 +34,7 @@ take precedence over this block and the foundation pages wherever they differ.
 - All five target folders (`PodHaven`, `PodHavenShare`, `PodHavenWidget`, `PodHavenIntents`, `PodHavenTests`) are synchronized folder groups (`PBXFileSystemSynchronizedRootGroup`): files added on disk join the target automatically; never edit `project.pbxproj` to register files. `PodHavenMacros` is a local SPM package.
 
 ## Shared iOS Tooling
-- Project Starter's [ios-app bundle](docs/ios-app/README.md) provides the Swift checks, release commands, Sentry intake and triage, and Sentry start-up; improve them in Project Starter, not here. PodHaven's own [Swift phases](docs/development-workflow.md#podhavens-own-swift-phases) and [Sentry facts](docs/sentry-triage.md) stay here.
+- Project Starter's [ios-app bundle](docs/ios-app/README.md) provides the Swift checks, release commands, Sentry intake and triage, and Sentry start-up; improve them in Project Starter, not here. PodHaven's own [Swift phases](docs/swift-validation.md#podhavens-own-swift-phases) and [Sentry facts](docs/sentry-triage.md) stay here.
 
 ## Release Versions
 - App Store versions have zero or one dot (`2`, `2.1`); TestFlight versions have exactly two (`2.1.1`). Preserve this [deliberate convention](docs/releases.md).
@@ -79,12 +79,12 @@ take precedence over this block and the foundation pages wherever they differ.
 - Log self-contained values (counts, sizes, flags, settings) after guards/conditionals: what happened, not what might.
 
 ## Testing
-- Choose checks with the [validation table](docs/development-workflow.md#checks-and-project-extensions), and read [focused tests](docs/development-workflow.md#focused-tests) before a focused Swift run or the [current-revision workflow](docs/development-workflow.md#current-revision-swift-validation) before full validation.
+- Choose checks with the [validation table](docs/development-workflow.md#checks-and-project-extensions), and read [focused tests](docs/swift-validation.md#focused-tests) before a focused Swift run or the [current-revision workflow](docs/swift-validation.md#current-revision-swift-validation) before full validation.
 - Before pushing, merging, or releasing functionally material changes, run `bin/check --full` on the final clean revision; it must pass with zero skipped tests and the warning requirements above. Comments and formatting-only changes use relevant focused checks.
 - Never substitute a historical revision or copy selected current files onto old source for acceptance. Label historical reproductions as diagnostic experiments.
 - Swift Testing: follow existing fixtures (`@Suite("...", .container)`, `#expect`, `AppDB.inMemory()`, `Create`, `PodHavenTests/Fakes`). `.container` isolates Factory state per test so suites run fully concurrently; never use `.serialized`.
 - Use `FactoryKit` with `scope(.cached)` and then override with `context(.test)` in `PodHavenTests/Extensions/Container.swift` for test injection.
-- Every functional change requires [a regression test that fails before implementation and passes after](docs/development-workflow.md#test-driven-development).
+- Every functional change requires [a regression test that fails before implementation and passes after](docs/writing-tests.md#test-driven-development).
 - Always pass `-hideShellScriptEnvironment` to `xcodebuild`; the shared scheme pre-action otherwise prints inherited environment values into raw logs.
 - Use suite/class-level test filters; method filters can look green while running zero tests.
 - New test waits await their event, such as `PlayHelpers.awaitStatus`, `CallHold.awaitParked`, a `Broadcast` stream, `withObservationTracking`, or an `AsyncLatch` a fake opens, in a suite with a `.timeLimit`; a `Wait.until` or `Wait.forValue` poll budget can run out on a loaded host. Never `Task.sleep` or thread blockers (`DispatchSemaphore`, `RunLoop.run`, `Thread.sleep`, `NSCondition.wait()`). Use `sleeper.sleep` only to advance production sleeps.

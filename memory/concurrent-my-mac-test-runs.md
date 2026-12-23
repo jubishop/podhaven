@@ -22,7 +22,7 @@ had been asked to check `pgrep` first; that manual check is not enough.
 `bin/check-ios`, PodHaven's Swift phases in `bin/check-application`, and
 `bin/with-my-mac-lock` share a machine-wide lock, so runs wait for each other
 instead. The
-[development workflow](../docs/development-workflow.md#validation-slots-and-the-my-mac-test-lock)
+[Swift validation page](../docs/swift-validation.md#validation-slots-and-the-my-mac-test-lock)
 describes it. Wrap every focused My Mac `xcodebuild test` in
 `bin/with-my-mac-lock`. Runs that skip the lock, such as Xcode's own test
 action or a checkout from before the lock existed, can still collide.
@@ -34,6 +34,6 @@ The lock serializes only the `xcodebuild test` phases, not load. On 2026-11-09
 about ten concurrent full test runs saturated the Mac and all failed. Heavy
 runs now also queue for machine-wide validation slots, taken before this lock,
 and committed revisions' checks go to the
-[second Mac](../docs/development-workflow.md#second-mac) when it has a free
+[second Mac](../docs/swift-validation.md#second-mac) when it has a free
 lane, which takes them off this Mac's lock altogether. A failure while the host
 is saturated can still come from load alone.
