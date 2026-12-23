@@ -152,7 +152,7 @@ class WithMyMacLockTests(unittest.TestCase):
         self.limit_builds()
         result = self.run_locked("/bin/echo", "ran", FAKE_NO_SLOT="1")
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertNotIn("ran\n", result.stdout)
+        self.assertNotIn("ran", result.stdout.splitlines())
         self.assertIn("got no build slot", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
@@ -178,7 +178,7 @@ class WithMyMacLockTests(unittest.TestCase):
         packages = self.link_seed()
         result = self.run_locked("/bin/echo", "ran", FOLDER_IN_USE="1")
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertNotIn("ran\n", result.stdout)
+        self.assertNotIn("ran", result.stdout.splitlines())
         self.assertEqual(result.stderr, f"with-my-mac-lock: {SHARED_PACKAGES}\n")
         self.assertFalse((self.home / ".cache/ios-app").exists())
         self.assertTrue(packages.is_symlink())
