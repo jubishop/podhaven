@@ -447,21 +447,24 @@ The local run is the test gate; GitHub does not run test CI.
   when its tests left another entry in the test host's temporary directory,
   `Data/tmp` in the `com.artisanalsoftware.PodHaven.debug` container; only the
   system's `TemporaryItems` and saved-state folders are exempt. For
-  `bin/check-ios`'s tests, a reused pass's included, it reads that directory
-  on the Mac that ran them, over SSH for the second Mac, before the phases
-  above, and runs `bin/check-ios` again here when it can't. Reading it here
-  needs access to PodHaven's data: in System Settings → Privacy & Security →
-  Files & Folders, expand the terminal or app running tests and enable
-  PodHaven. On each Mac, `bin/_test_host_files.py` also removes the
+  `bin/check-ios`'s tests, a rerun's and a reused pass's included, it reads
+  that directory on the Mac that ran them, over SSH for the second Mac, before
+  the phases above, and runs `bin/check-ios` again here when it can't. Reading
+  it here needs access to PodHaven's data: in System Settings → Privacy &
+  Security → Files & Folders, expand the terminal or app running tests and
+  enable PodHaven. On each Mac, `bin/_test_host_files.py` also removes the
   coverage folder that each ended test host left in that container.
 
 The test phases build in `bin/check-ios`'s DerivedData,
-`.build/xcode/DerivedData`. Every phase runs under a [validation slot](#validation-slots-and-the-my-mac-test-lock)
-and one of the Mac's build slots, and the test phases under the My Mac test
-lock too. A script that a phase runs must start `xcodebuild` with the
-descriptors it inherited, as `bin/_sentry_smoke.py` does with
-`close_fds=False`. Without the build slot's, an unattended check waits for a
-second slot while it holds the first.
+`.build/xcode/DerivedData`, which each first prepares with the bundle's
+`prepare_builds()`: a package update starts it over, and the next
+`bin/check-ios` keeps what the phases built. Every phase runs under a
+[validation slot](#validation-slots-and-the-my-mac-test-lock) and one of the
+Mac's build slots, and the test phases under the My Mac test lock too. A
+script that a phase runs must start `xcodebuild` with the descriptors it
+inherited, as `bin/_sentry_smoke.py` does with `close_fds=False`. Without the
+build slot's, an unattended check waits for a second slot while it holds the
+first.
 
 #### Warnings
 

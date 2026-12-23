@@ -68,8 +68,10 @@ ARGUMENTS = {
     "SilenceSchedulerTests/foregroundTaskPriority(priority:)": {"TaskPriority.background", "TaskPriority.high"},
 }
 
-# How bin/check-ios names the evidence of a run that passed, and of one that failed on the second Mac.
-NEW_PASS = re.compile(r"^iOS checks passed(?: on the second Mac, (\S+),)? with no warnings\. Evidence: (.+)$", re.M)
+# How bin/check-ios names the evidence of a run that passed, even after running tests again, and of one that failed on
+# the second Mac.
+NEW_PASS = re.compile(r"^iOS checks passed(?: on the second Mac, (\S+),)? with no warnings(?:, after a rerun of .+)?"
+                      r"\. Evidence: (.+)$", re.M)
 REMOTE_FAILURE = re.compile(r"^bin/check-ios failed on the second Mac, (\S+): .*; its evidence is in (.+)$", re.M)
 # xcodebuild's signing errors that a renewal on the second Mac fixes, such as a profile a new extension needs.
 SIGNING_FAILURE = re.compile(r"No profiles for|doesn't include signing certificate|requires a provisioning profile"
@@ -209,8 +211,10 @@ def left_by_check_ios(output):
             raise ValueError("bin/check-ios named no evidence of its pass")
         host, evidence = reused["host"], reused["evidence"]
     # bin/check-swift-results keeps the summary it read here. Its times are the clock's of the Mac that ran the tests.
-    summary = json.loads((Path(evidence) / "Tests-My-Mac.validation/summary.json").read_text())
-    window = summary["startTime"], summary["finishTime"]
+    # bin/check-ios holds the My Mac test lock from the first run's start to the end of any rerun.
+    first, rerun = (Path(evidence) / f"{run}-My-Mac.validation/summary.json" for run in ("Tests", "Rerun"))
+    window = (json.loads(first.read_text())["startTime"],
+              json.loads((rerun if rerun.exists() else first).read_text())["finishTime"])
     if not host:
         return test_host_files.left(*window), None
     script = Path(test_host_files.__file__).read_text()
@@ -272,6 +276,8 @@ def tail(log):
 def test_phase(name, plan, selection, output, passed, environment):
     """Run the selected suites on My Mac, and return the result bundle once bin/check-swift-results finds it clean."""
     bundle, log, report = output / f"{name}.xcresult", output / f"{name}.log", output / f"{name}-results.log"
+    # Also records which package versions this build uses, or the next bin/check-ios would delete it.
+    app.prepare_builds(DERIVED_DATA, app.settings("project", "packageTests"))
     with start_over_after_a_warning(DERIVED_DATA, log):
         status = run(name, ["xcodebuild", "-hideShellScriptEnvironment", "-project", "PodHaven.xcodeproj", "-scheme",
                             "PodHaven", "-derivedDataPath", DERIVED_DATA, "-skipMacroValidation", "-testPlan", plan,

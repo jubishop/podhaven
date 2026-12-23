@@ -94,12 +94,14 @@ elif name == "xcodebuild":
     leave(coverage_directory())
     if fault == "warning:" + bundle.stem:
         print("PodHavenTests/ProbeTests.swift:2:7: warning: variable 'value' was never mutated")
-    built = pathlib.Path(args[args.index("-derivedDataPath") + 1]) / "linked"
-    if fault.startswith("link-warning") and not built.exists():
+    builds = pathlib.Path(args[args.index("-derivedDataPath") + 1])
+    builds.mkdir(parents=True, exist_ok=True)
+    with (builds / "phases").open("a") as stream:
+        stream.write(bundle.stem + "\n")
+    if fault.startswith("link-warning") and not (builds / "linked").exists():
         # A later build that keeps this one's output doesn't link again.
         print("ld: warning: search path not found", flush=True)
-        built.parent.mkdir(parents=True, exist_ok=True)
-        built.touch()
+        (builds / "linked").touch()
         if fault.endswith("then-stop"):
             # Its parent is the step's supervisor, whose parent is the check. The supervisor then ends this process.
             check = subprocess.check_output(["ps", "-o", "ppid=", "-p", str(os.getppid())])
@@ -159,23 +161,30 @@ elif name == "check-ios":
         os.kill(os.getppid(), signal.Signals[fault.removeprefix("stop:")])
         while True:
             signal.pause()
-    host = "test-mac" if fault in ("second-mac", "leak:second-mac", "unreachable") and "--here" not in args else None
+    host = "test-mac" if ("second-mac" in fault or fault == "unreachable") and "--here" not in args else None
     print(f"Check evidence: {evidence}")
-    with (evidence / "tests-My-Mac.log").open("w") as log:
-        log.write("Testing\n")
+    if not host:
+        app.prepare_builds(app.XCODE_OUTPUT / "DerivedData", found)
+    leak = "leak:second-mac" if host else "leak:check-ios"
+    # Each run of the tests, by the fault that has it leave a file.
+    leaks = {"Tests": leak, "Rerun": leak + "-rerun"} if fault.endswith("rerun") else {"Tests": leak}
+    for run, leak in leaks.items():
+        started, ended = evidence / f"{run}-My-Mac.log", evidence / f"{run}-ended"
+        started.write_text("Testing\n")
         if host:
             leave(coverage_directory(), base / host)
-        if fault == ("leak:second-mac" if host else "leak:check-ios"):
+        if fault == leak:
             leave("tmp/Left by " + fault.removeprefix("leak:"), base / host if host else home)
-    (evidence / "ended").touch()
-    (evidence / "Tests-My-Mac.validation").mkdir()
-    (evidence / "Tests-My-Mac.validation/summary.json").write_text(json.dumps(
-        {"startTime": (evidence / "tests-My-Mac.log").stat().st_birthtime,
-         "finishTime": (evidence / "ended").stat().st_birthtime}))
-    print(f"iOS checks passed with no warnings. Evidence: {evidence}")
+        ended.touch()
+        (evidence / f"{run}-My-Mac.validation").mkdir()
+        (evidence / f"{run}-My-Mac.validation/summary.json").write_text(json.dumps(
+            {"startTime": started.stat().st_birthtime, "finishTime": ended.stat().st_birthtime}))
+    reran = (", after a rerun of what failed only from outside the tests: PodHavenTests/OtherTests/opens(url:)"
+             if "Rerun" in leaks else "")
+    print(f"iOS checks passed with no warnings{reran}. Evidence: {evidence}")
     if host:
         # The lines above stream back from the second Mac's own bin/check-ios.
-        print(f"iOS checks passed on the second Mac, {host}, with no warnings. Evidence: {evidence}")
+        print(f"iOS checks passed on the second Mac, {host}, with no warnings{reran}. Evidence: {evidence}")
     if key:
         app.record(key, tools, evidence, host)
 elif name == "ssh":
@@ -386,6 +395,23 @@ class SwiftPhasesTests(unittest.TestCase):
         self.assert_passed(self.check()[0])
         self.assertFalse((self.repo / ".build/xcode/DerivedData/linked").exists())
 
+    def test_the_next_check_keeps_what_the_phases_built_until_a_package_version_changes(self):
+        def built():
+            return tuple((self.repo / ".build/xcode/DerivedData/phases").read_text().splitlines())
+
+        # On the second Mac, bin/check-ios prepares no build here.
+        self.assert_passed(self.check("second-mac")[0])
+        self.assertEqual(built(), PHASES)
+        (self.repo / "PodHavenTests/OtherTests.swift").write_text("struct Changed {}\n")
+        self.commit("Change the app")
+        self.assert_passed(self.check()[0])
+        self.assertEqual(built(), PHASES * 2)
+        for name in (APP_PINS, "PodHavenMacros/Package.resolved"):
+            (self.repo / name).write_text(json.dumps(PINS).replace("a" * 40, "b" * 40))
+        self.commit("Update a package")
+        self.assert_passed(self.check("second-mac")[0])
+        self.assertEqual(built(), PHASES)
+
     def test_macro_pins_that_differ_from_the_apps_stop_before_check_ios(self):
         path = self.repo / "PodHavenMacros/Package.resolved"
         path.write_text(json.dumps({"pins": [{"identity": "swift-syntax", "state": {"version": "604.0.0"}}]}))
@@ -418,9 +444,11 @@ class SwiftPhasesTests(unittest.TestCase):
         self.assert_passed(self.check()[0])
 
     def test_files_check_ios_tests_leave_fail_every_run_that_reuses_its_pass(self):
-        for source, data, where in (("check-ios", self.data, ""), ("second-mac", self.second_data, " on test-mac")):
+        second_mac = self.second_data, " on test-mac"
+        for source, data, where in (("check-ios", self.data, ""), ("check-ios-rerun", self.data, ""),
+                                    ("second-mac", *second_mac), ("second-mac-rerun", *second_mac)):
             with self.subTest(source=source):
-                (data / "tmp/Earlier").mkdir()
+                (data / "tmp/Earlier").mkdir(exist_ok=True)
                 (self.repo / "PodHavenTests/OtherTests.swift").write_text(f"// {source}\n")
                 self.commit("Change the app")
                 for fault in ("leak:" + source, ""):
@@ -441,6 +469,14 @@ class SwiftPhasesTests(unittest.TestCase):
     def test_coverage_directories_on_the_second_mac_are_removed(self):
         self.assert_passed(self.check("second-mac")[0])
         self.assertEqual([path.name for path in self.second_data.iterdir()], ["tmp"])
+
+    def test_a_pass_after_a_rerun_of_uncommitted_files_names_its_evidence(self):
+        for fault in ("rerun", "second-mac-rerun"):
+            with self.subTest(fault=fault):
+                (self.repo / "PodHavenTests/OtherTests.swift").write_text(f"// {fault}\n")
+                result, calls = self.check(fault)
+                self.assert_passed(result)
+                self.assertEqual(self.check_ios_runs(calls), [["--reuse"]])
 
     def test_check_ios_runs_again_here_when_what_its_tests_left_cannot_be_read(self):
         result, calls = self.check("unreachable")
