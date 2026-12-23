@@ -77,17 +77,40 @@ class CheckApplicationTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn("Application checks failed: " + SKILL_SUITE + "\n", result.stderr)
 
-    def test_a_stop_during_a_suite_ends_the_suite_too(self):
+    def set_handler(self, number, handler):
+        """Set how this process takes a signal until the test ends. The checks also ignore one it ignores, and start
+        with the default for one it handles."""
+        self.addCleanup(signal.signal, number, signal.signal(number, handler))
+
+    def signal_from_a_suite(self, *signals, then):
+        """Run the checks with a suite that sends them these signals, then runs this statement."""
         (self.repo / "bin/tests/test_probe.py").write_text(
-            "import os, pathlib, signal, time, unittest\n\n\nclass ProbeTests(unittest.TestCase):\n"
-            "    def test_stops_the_checks(self):\n"
+            "import os, pathlib, time, unittest\n\n\nclass ProbeTests(unittest.TestCase):\n"
+            "    def test_signals_the_checks(self):\n"
             "        pathlib.Path('suite.pid').write_text(str(os.getpid()))\n"
-            "        os.kill(os.getppid(), signal.SIGTERM)\n"
-            "        time.sleep(20)\n")
-        result = self.run_checks()
-        self.assertEqual(result.returncode, 128 + signal.SIGTERM, result.stdout + result.stderr)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(int((self.repo / "suite.pid").read_text()), 0)
+            f"        for number in {[int(number) for number in signals]}:\n"
+            "            os.kill(os.getppid(), number)\n"
+            f"        {then}\n")
+        return self.run_checks()
+
+    def test_a_stop_during_a_suite_ends_the_suite_too(self):
+        for number in (signal.SIGINT, signal.SIGHUP):
+            self.set_handler(number, signal.default_int_handler)
+        # After a closed terminal's SIGHUP, bin/check sends a SIGTERM. Paused, the checks get both at once.
+        closed_terminal = (signal.SIGSTOP, signal.SIGHUP, signal.SIGTERM, signal.SIGCONT)
+        for stop, signals in ((signal.SIGINT, (signal.SIGINT,)), (signal.SIGTERM, (signal.SIGTERM,)),
+                              (signal.SIGHUP, closed_terminal)):
+            with self.subTest(stop=stop.name):
+                result = self.signal_from_a_suite(*signals, then="time.sleep(20)")
+                self.assertEqual(result.returncode, 128 + stop, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(int((self.repo / "suite.pid").read_text()), 0)
+
+    def test_nohup_keeps_the_checks_running_past_their_closed_terminal(self):
+        self.set_handler(signal.SIGHUP, signal.SIG_IGN)
+        result = self.signal_from_a_suite(signal.SIGHUP, then="pass")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def run_checks(self, **env):
         return hang_guard.run([sys.executable, str(self.repo / "bin/check-application")], cwd=self.repo,

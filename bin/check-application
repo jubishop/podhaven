@@ -56,6 +56,14 @@ def suite(folder, pattern):
     return [sys.executable, "-B", "-c", RUN_SUITE, "discover", "-s", folder, "-p", pattern, "-v"]
 
 
+def stop(number, _frame):
+    """End the checks at the first stop, and ignore later ones, which would cut the cleanup short."""
+    global stopped
+    if not stopped:
+        stopped = True
+        sys.exit(128 + number)
+
+
 files = [(path, interpreter(path)) for path in listed()]
 # The foundation checks lint .envrc and each bin/ script whose shebang names a shell.
 shell = [path for path, name in files
@@ -73,8 +81,12 @@ checks += [("fish syntax " + str(path), ["fish", "--no-config", "--no-execute", 
 suites = [("bin/tests", suite("bin/tests", "test_*.py"))]
 suites += [(str(path), suite(str(path.parent), path.name)) for path in listed(".agents") if path.match("test_*.py")]
 failed = []
-# Stopped with SIGTERM, the checks still stop the suite or the Swift step that is running.
-signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(128 + number))
+# Stopped by Ctrl-C, a SIGTERM, or a closed terminal, the checks still stop the suite or the Swift step that is running.
+stopped = False
+for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    # nohup, for one, starts them with SIGHUP ignored.
+    if signal.getsignal(number) != signal.SIG_IGN:
+        signal.signal(number, stop)
 with ExitStack() as held:
     try:
         held.enter_context(validation_slot(f"bin/check-application in {ROOT}"))

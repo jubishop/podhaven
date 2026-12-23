@@ -147,6 +147,9 @@ elif name == "check-ios":
         sys.exit("Swift format check failed")
     if fault.startswith("stop:"):
         def clean_up(number, frame):
+            # Later stops, such as the SIGTERM that bin/check sends after a closed terminal's SIGHUP.
+            for later in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+                os.kill(os.getppid(), later)
             # Longer than the quarter of a second that Popen waits after Ctrl-C.
             time.sleep(1)
             (base / "cleaned-up").touch()
@@ -346,10 +349,12 @@ class SwiftPhasesTests(unittest.TestCase):
             self.assert_passed(result)
             self.assertEqual(tuple(self.phases_run(calls)), PHASES)
 
-    def test_a_stop_waits_for_check_ios_to_clean_up(self):
-        # A command that a shell runs in the background ignores SIGINT, and so does what it starts.
-        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
-        for name in ("SIGINT", "SIGTERM"):
+    def test_a_stop_waits_for_check_ios_to_clean_up_whatever_follows_it(self):
+        # A command that a shell runs in the background ignores SIGINT, one under nohup SIGHUP, and so does what each
+        # starts.
+        for number in (signal.SIGINT, signal.SIGHUP):
+            self.addCleanup(signal.signal, number, signal.signal(number, signal.default_int_handler))
+        for name in ("SIGINT", "SIGTERM", "SIGHUP"):
             with self.subTest(signal=name):
                 result, calls = self.check("stop:" + name)
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
