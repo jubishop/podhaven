@@ -14,7 +14,6 @@ import subprocess
 import uuid
 
 from _build_warnings import start_over_after_a_warning
-import _ios_app as app
 from _worktrees import derived_data, package_folder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,19 +128,11 @@ def build(integration, bundle, evidence, commit, *settings):
     folder of its products. Fail on a build error or on a warning bin/check-swift-results finds.
 
     Each probe builds in one DerivedData folder of its own, so its later builds stay incremental, until one prints a
-    warning or a package version changes."""
+    warning."""
     project = prepare(ROOT / ".cache" / f"{integration}-smoke", bundle=bundle, integration=integration)
     checkout = derived_data(ROOT)
     derived = checkout / "SentryProbes" / integration
     log = evidence / "build.log"
-    # As app.prepare_builds() does for folders inside the checkout, the only ones it takes, since modules built before a
-    # package update can fail to load against the headers it replaces.
-    versions = app.package_versions(app.settings("project", "packageTests"))
-    record = derived.with_name(derived.name + ".packages")
-    if derived.exists() and (not record.exists() or record.read_text() != versions):
-        shutil.rmtree(derived)
-    derived.parent.mkdir(parents=True, exist_ok=True)
-    record.write_text(versions)
     with start_over_after_a_warning(derived, log), log.open("w") as stream:
         status = subprocess.run([
             "xcodebuild", "build", "-hideShellScriptEnvironment", "-project", str(project),
