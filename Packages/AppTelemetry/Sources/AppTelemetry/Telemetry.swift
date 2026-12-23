@@ -34,8 +34,29 @@ public final class Telemetry: Sendable {
       return Telemetry(isReporting: false, environment: "development")
     }
     let telemetry = Telemetry(isReporting: true, environment: environment)
-    SentrySDK.start(options: telemetry.options(configuration, environment, hooks))
+    let options = telemetry.options(configuration, environment, hooks)
+    if !options.enableAutoSessionTracking {
+      Installation(cacheDirectoryPath: options.cacheDirectoryPath).deleteSessions()
+    }
+    SentrySDK.start(options: options)
+    // Started on another thread, Sentry fills in the scope later, on the main one.
+    if Thread.isMainThread {
+      removeDeviceHash()
+    } else {
+      DispatchQueue.main.async { removeDeviceHash() }
+    }
     return telemetry
+  }
+
+  // Sentry fills in the scope as it starts, with a hash of the device's ID. Feedback carries the
+  // scope past the privacy scrub, so the hash leaves the scope itself.
+  private static func removeDeviceHash() {
+    SentrySDK.configureScope { scope in
+      let contexts = scope.serialize()["context"] as? [String: Any]
+      guard var app = contexts?["app"] as? [String: Any] else { return }
+      app[TelemetryPrivacy.deviceHash] = nil
+      scope.setContext(value: app, key: "app")
+    }
   }
 
   /// Sets the opaque ID events carry as their user, or with nil, no user at all.
@@ -93,6 +114,13 @@ public final class Telemetry: Sendable {
     options.enableLogs = true
     // Failed-request events would carry full URLs and repeat what the app's own logs say.
     options.enableCaptureFailedRequests = false
+    // A session counts a launch and names the install, whether or not the app set a user, and no
+    // callback sees it, so only an app that turns this on sends any.
+    options.enableAutoSessionTracking = false
+    // In an app that traces, the span of a file or a Core Data store used on the main thread holds a
+    // stack, whose paths have the ID of the app's folder, and no callback sees it either.
+    options.enableFileIOTracing = false
+    options.enableCoreDataTracing = false
     hooks.configureOptions(options)
 
     // An initial scope the app sets runs after Telemetry's, so it adds to the commit tag and empty
@@ -116,13 +144,18 @@ public final class Telemetry: Sendable {
     options.sessionReplay.sessionSampleRate = 0
     options.sessionReplay.onErrorSampleRate = 0
     #endif
-    Self.setBeforeSend(options, configuration, hooks: hooks)
+    let installation = Installation(cacheDirectoryPath: options.cacheDirectoryPath)
+    Self.setBeforeSend(options, configuration, installation, hooks: hooks)
     Self.setBeforeBreadcrumb(options, hooks: hooks)
     options.beforeSendSpan = TelemetryPrivacy.scrub
     options.beforeSendLog = { log in
       let environment = self.environment.withLock { $0 }
       log.setAttribute(SentryLog.Attribute(string: environment), forKey: "sentry.environment")
-      return TelemetryPrivacy.scrub(log)
+      return TelemetryPrivacy.scrub(log, installation)
+    }
+    let processMetric = options.beforeSendMetric ?? { $0 }
+    options.beforeSendMetric = { metric in
+      processMetric(metric).map { TelemetryPrivacy.scrub($0, installation) }
     }
     return options
   }
@@ -141,6 +174,7 @@ public final class Telemetry: Sendable {
   private static func setBeforeSend(
     _ options: Options,
     _ configuration: TelemetryConfiguration,
+    _ installation: Installation,
     hooks: TelemetryHooks
   ) {
     options.beforeSendWithHint = { event, hint in
@@ -153,7 +187,7 @@ public final class Telemetry: Sendable {
           hint.attachments.append(attachment)
         }
       }
-      return TelemetryPrivacy.scrub(event)
+      return TelemetryPrivacy.scrub(event, installation)
     }
   }
 

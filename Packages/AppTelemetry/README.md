@@ -78,23 +78,48 @@ existed. Each choice, and what it changes for each app:
   city, region, and country from the connection an event arrives over, which no
   SDK setting stops, so the app's project removes them with the rule that the
   [Sentry setup](../../.agents/scripts/sentry-cli/README.md#setup) adds.
-- **User.** Events carry only the opaque ID the app sets: PodHaven's device
-  identifier or Screenr's user ID. Until one is set, and after `setUser(id:
-  nil)`, they carry no user, not even Sentry's installation ID, as in
-  Screenr.
+- **User.** Reports carry only the opaque ID the app sets: PodHaven's device
+  identifier or Screenr's user ID. Until one is set, and after
+  `setUser(id: nil)`, they carry no user, as in Screenr. Sentry would otherwise
+  fill in its installation ID, a random one it keeps for the install, in logs,
+  metrics, and MetricKit's reports of an earlier run. Those reports go without a
+  user even once the app sets one, since Sentry doesn't know whose run it was, so
+  their issues count no users. An app whose ID names the install, as PodHaven's
+  does, can set that user on them in `processEvent`.
+- **Sessions.** Off, though Sentry's default is on, as both apps had it, so its
+  release health, such as crash-free users, stays empty. A session says when a
+  person opened the app, for how long, how that ended, how many errors it met,
+  and in which build and environment. It also carries the installation ID, never
+  the user's, so it tells installs apart even in an app that sets no user, and
+  it passes no callback that could scrub it. Apple's
+  [privacy details](https://developer.apple.com/app-store/app-privacy-details/)
+  count that as Product Interaction and Device ID. An app that wants sessions
+  turns on `enableAutoSessionTracking` in `configureOptions`; no app does. With
+  them off, Telemetry also deletes one that an earlier version left open or in a
+  report Sentry held back, which Sentry would send with a crash.
 - **Privacy scrub.** Telemetry's scrub has the last word on every event,
-  breadcrumb, span, and log: the user keeps only its ID, the device keeps no
-  name, and logs lose user attributes. URLs lose their credentials, query,
-  and fragment in requests, breadcrumbs, spans, exception values, and a
-  captured error's details, but not in an event's message or a log's text.
-  Beyond those URLs, it doesn't judge what the app writes, such as messages,
-  log text, error descriptions, and breadcrumb data, since PodHaven reports
-  its own messages and error details while Screenr removes member content.
-  An app scrubs its content, URLs in its messages and logs included, in
+  breadcrumb, span, log, and metric: the user keeps only its ID, and the device
+  keeps no name and no `device_app_hash`, Sentry's hash of the ID iOS gives the
+  app's maker for the device. A path loses the ID that iOS makes up at each
+  install for the folder of the app, its data, or its app group. Every stack and
+  loaded image has the app's, and a file error or a file's span can have any. On
+  a Mac, where the App Store offers an iPhone app unless its owner turns that
+  off, a path also loses the name of the Mac's user and of the folder macOS
+  keeps for them, which every app they run shares. URLs lose their credentials,
+  query, and fragment. The scrub finds both in requests, breadcrumbs, spans,
+  exception values, and a captured error's details, but not in an event's
+  message or a log's text, nor in breadcrumb data other than a URL. Beyond those
+  URLs and paths, it doesn't judge what the app writes, such as messages, log
+  text, error descriptions, and breadcrumb data, since PodHaven reports its own
+  messages and error details while Screenr removes member content. An app scrubs
+  its content, URLs and paths in its messages and logs included, in
   `processEvent` and `processBreadcrumb`, which run before the scrub, and in
-  what its logging stack forwards, as Screenr's route patterns and content
-  rules would. Breadcrumbs take their own hook, run as each is added, because
-  feedback carries them without `processEvent`.
+  what its logging stack forwards, as Screenr's route patterns and content rules
+  would. Breadcrumbs take their own hook, run as each is added, because feedback
+  carries them without `processEvent`. No callback sees the stack in the span of
+  a file or a Core Data store, or a profile's images, so Telemetry leaves
+  `enableFileIOTracing` and `enableCoreDataTracing` off, and an app that turns
+  on either, or profiling, sends its folder's ID there.
 - **Crash text.** A crash's text can hold what people typed: an exception's
   reason and user info can describe a view and what it shows, and a register can
   hold a string itself. So `crashText` has no default, and each app chooses:
@@ -153,8 +178,9 @@ existed. Each choice, and what it changes for each app:
   screenshots and logs as attachments. Sentry sends feedback without
   `beforeSend`, so neither `processEvent` nor the event scrub sees it. It
   carries the scope's user, only its ID, and breadcrumbs, which
-  `processBreadcrumb` and the scrub saw as `SentrySDK.addBreadcrumb` added
-  them.
+  `processBreadcrumb` and the scrub saw as `SentrySDK.addBreadcrumb` added them.
+  Telemetry takes `device_app_hash` out of the scope as Sentry starts, so
+  feedback goes without it too.
 - **SDK version.** `sentry-cocoa` is pinned exactly, so every app ships the
   version these tests passed with. An app that also depends on it directly
   accepts that version, which ends PodHaven's tracking of the `v9.x` branch.
