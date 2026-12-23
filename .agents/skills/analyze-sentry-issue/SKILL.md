@@ -113,7 +113,9 @@ heaviest path starts in `dyld`, whichever thread MetricKit attributes; for a
 crash or memory exception, read the attributed thread first, whose heaviest
 path ends at the frame that was running. When the summary shows offsets
 alone, record the reason it gives, and never guess a function from an offset;
-when the event has no raw diagnostic, record that.
+when the event has no raw diagnostic, record that. One from an earlier run
+carries no user, so its issue's user count, often 0, says nothing of how many
+people it reached.
 
 In an app that sets AppTelemetry's `crashText: .drop`, a crash has no exception
 reason, user info, or bad address, and MetricKit's report of one no raw

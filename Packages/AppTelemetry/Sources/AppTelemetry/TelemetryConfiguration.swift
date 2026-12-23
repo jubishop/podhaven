@@ -89,9 +89,10 @@ public struct TelemetryHooks: Sendable {
   /// it is where an app scrubs its content from breadcrumbs: feedback skips `processEvent`.
   /// Breadcrumbs added straight to a scope skip it, as they skip beforeBreadcrumb.
   public var processBreadcrumb: @Sendable (Breadcrumb) -> Breadcrumb?
-  /// Sets other Sentry options, such as tracing. Telemetry applies its privacy settings and
-  /// callbacks afterward, so this can't turn them off, and runs an `initialScope` set here after
-  /// its own, which sets the commit tag and user.
+  /// Sets other Sentry options, such as tracing, or sessions and the tracing of files and Core Data,
+  /// which Telemetry leaves off. It applies its privacy settings and callbacks afterward, so this
+  /// can't turn them off, and runs an `initialScope` set here after its own, which sets the commit
+  /// tag and user.
   public var configureOptions: @Sendable (Options) -> Void
 
   public init(
