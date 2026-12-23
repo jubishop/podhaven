@@ -1,7 +1,7 @@
 {
-  "version": "4.32.0",
+  "version": "4.33.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.32.0",
+  "ref": "v4.33.0",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "a30965d3c5a4b4b006e7481232f81e0479b69e1780c4f543b36f3726ad650047",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "1fb0c91028338c8c283fd3910ece70650e6c6b5fd4e3ad6d2f3a80d81a899e77",
