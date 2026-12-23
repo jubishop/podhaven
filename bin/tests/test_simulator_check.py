@@ -198,7 +198,7 @@ class SimulatorCheckTests(unittest.TestCase):
         commands = self.base / "commands"
         commands.mkdir()
         for name in ("xcodebuild", "xcrun"):
-            (commands / name).write_text(f"#!{sys.executable}\n{FAKE}")
+            (commands / name).write_text(f"#!{sys.executable}\n{hang_guard.limited(FAKE)}")
             (commands / name).chmod(0o755)
         (self.base / "runtimes.json").write_text(json.dumps(RUNTIMES))
         self.mine = {"name": "iPhone 17 (mine)", "udid": "MINE", "runtime": IOS, "state": "Booted", "apps": []}

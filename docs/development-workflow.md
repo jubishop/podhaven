@@ -690,10 +690,12 @@ run far past its usual time although nothing hangs. The shared `HANG_LIMIT`
 therefore only stops a real hang, and machine load never decides a test's
 outcome. Each command starts in its own session; on a timeout, the helper
 kills that whole process group and waits for it to end, so the test reports
-one `TimeoutExpired` and its temporary directory still cleans up. Keep a short
-wait only where its expiry is the assertion. Give each subtest that runs a
-release or gate command its own fixture, so one interrupted or failed run
-can't fail the subtests after it.
+one `TimeoutExpired` and its temporary directory still cleans up. A command
+that dies early leaves its fakes running, where no timeout reaches them, so
+wrap the script of one that waits, such as for a stop, in `hang_guard.limited`,
+which ends it after `HANG_LIMIT`. Keep a short wait only where its expiry is
+the assertion. Give each subtest that runs a release or gate command its own
+fixture, so one interrupted or failed run can't fail the subtests after it.
 
 `.project-starter.json` records the installed Project Starter release and the
 hashes of its managed files. Update them with Project Starter's `bin/sync`.

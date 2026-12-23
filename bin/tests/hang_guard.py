@@ -14,6 +14,12 @@ import time
 HANG_LIMIT = 300
 
 
+def limited(script, seconds=HANG_LIMIT):
+    """Return the Python script of a fake command that waits, such as for a stop, so that it ends itself after these
+    seconds. A command that dies early leaves its fakes running, and once it has ended, no timeout reaches them."""
+    return f"import signal\nsignal.alarm({seconds})\n{script}"
+
+
 def start(args, **options):
     return subprocess.Popen(args, start_new_session=True, **options)
 

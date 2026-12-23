@@ -23,7 +23,7 @@ STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # Stands in for the tooling tests: it records where it ran, waits while its checkout holds bin/hold until the test
 # releases it, and fails while its checkout holds bin/broken. Stopped while it waits, it records whether its checkout
 # outlasted its cleanup, or goes on waiting if its checkout holds bin/unstoppable.
-APPLICATION = f"""#!{sys.executable}
+APPLICATION = f"#!{sys.executable}\n" + hang_guard.limited("""
 import os, pathlib, signal, sys, time
 STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 def clean_up(number, frame):
@@ -43,7 +43,7 @@ if pathlib.Path("bin/hold").exists():
     with open(os.environ["CHECK_HOLD"]) as hold:
         hold.read()
 sys.exit(1 if pathlib.Path("bin/broken").exists() else 0)
-"""
+""")
 # Stands in for bin/pre-push-ios: it records its arguments and input, and refuses a push while its checkout holds
 # app-unchecked.
 PRE_PUSH_IOS = f"""#!{sys.executable}

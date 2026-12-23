@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -55,6 +56,11 @@ class HangGuardTests(unittest.TestCase):
         self.assertEqual(hang_guard.wait(process), 0)
         hang_guard.stop(process)
         self.assert_writer_ended_before_cleanup(temporary)
+
+    def test_a_limited_fake_ends_itself_when_nothing_stops_it(self):
+        fake = hang_guard.start([sys.executable, "-c", hang_guard.limited("while True:\n    signal.pause()", 1)])
+        self.addCleanup(hang_guard.stop, fake)
+        self.assertEqual(hang_guard.wait(fake), -signal.SIGALRM)
 
 
 if __name__ == "__main__":

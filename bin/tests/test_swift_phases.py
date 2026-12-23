@@ -242,7 +242,7 @@ class SwiftPhasesTests(unittest.TestCase):
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
         for path in (*(commands / name for name in ("xcodebuild", "xcrun", "sw_vers", "ssh")),
                      self.repo / "bin/check-ios", self.repo / "bin/sentry-probe-smoke"):
-            path.write_text(f"#!{sys.executable}\n{FAKE}")
+            path.write_text(f"#!{sys.executable}\n{hang_guard.limited(FAKE)}")
             path.chmod(0o755)
         fake_caffeinate.install(commands)
         shutil.copy2(ROOT / ".project-starter.json", self.repo)
