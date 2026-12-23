@@ -7,9 +7,10 @@ first requires the recorded pass, which it never runs itself.
 Tooling is every path under bin/ and .agents/, whose tests read skill prose, and every other non-Markdown
 path outside the application targets except Project Starter's manifest, which every bin/check mode compares
 with the managed files. Each revision is checked in a disposable linked worktree, so uncommitted edits neither
-hide nor cause a failure, and bin/check --full reuses a recent pass for its tree. A gate that SIGTERM or SIGHUP stops
-removes its worktree; SIGKILL can't be caught, so each run first removes the worktrees that killed gates left, sparing
-any whose folder holds a running gate's lock, or no lock.
+hide nor cause a failure, and bin/check --full reuses a recent pass for its tree. A gate that SIGINT, SIGTERM, or
+SIGHUP stops ends its checks, waits for them to clean up, and then removes its worktree. SIGKILL can't be caught, so
+each run first removes the worktrees that killed gates left, sparing any whose folder holds a running gate's lock, or no
+lock.
 Git opens an SSH connection before this hook and leaves it idle, so a full run can outlast it; over SSH without
 a keepalive, the gate keeps a full run's recorded pass and refuses the push so that a retry reuses it at once."""
 import contextlib
@@ -23,7 +24,7 @@ import subprocess
 import sys
 import tempfile
 sys.dont_write_bytecode = True
-from _checks import pass_record
+from _checks import CLEANUP_SECONDS, pass_record, run_with_cleanup
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLING = ("bin/", ".agents/")
@@ -35,12 +36,12 @@ ENVIRONMENT = {key: value for key, value in os.environ.items() if not key.starts
 KEEPALIVE = re.compile(r"ServerAliveInterval[\s=]+0*[1-9]", re.IGNORECASE)
 PREFIX = "podhaven-pre-push-"
 LOCK = "lock"
-STOPS = (signal.SIGHUP, signal.SIGTERM)
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 def stop(number, frame):
-    """Raise SystemExit, as Python raises KeyboardInterrupt for SIGINT, so the cleanup runs."""
-    # A repeat, such as the second SIGHUP a closing terminal can send, must not interrupt the cleanup.
+    """Raise SystemExit, so the cleanup runs."""
+    # A later stop, such as the SIGTERM the hook sends after a closed terminal's SIGHUP, must not interrupt the cleanup.
     for each in STOPS:
         signal.signal(each, signal.SIG_IGN)
     raise SystemExit(128 + number)
@@ -183,9 +184,12 @@ def main():
     for commit, remote_ref in revisions.items():
         print("Running bin/check --full on " + commit[:12] + ", which changes repository tooling.", flush=True)
         before = recorded_pass(commit)
-        with disposable_checkout(commit) as checkout:
-            code = subprocess.run([str(checkout / "bin/check"), "--full"], cwd=checkout, env=ENVIRONMENT).returncode
-        if code:
+        try:
+            with disposable_checkout(commit) as checkout:
+                # A stopped bin/check gives bin/check-application CLEANUP_SECONDS to end, so it needs longer itself.
+                run_with_cleanup([str(checkout / "bin/check"), "--full"], CLEANUP_SECONDS + 60, cwd=checkout,
+                                 env=ENVIRONMENT)
+        except subprocess.CalledProcessError:
             print("bin/check --full failed for " + commit[:12] + ", pushed to " + remote_ref +
                   ", so Git refused the push. Fix the tooling, commit, and push again.", file=sys.stderr)
             return 1

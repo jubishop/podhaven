@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import signal
@@ -18,13 +19,26 @@ from test_check_application import SCRIPTS
 
 
 ROOT = Path(__file__).resolve().parents[2]
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # Stands in for the tooling tests: it records where it ran, waits while its checkout holds bin/hold until the test
-# releases it, and fails while its checkout holds bin/broken.
+# releases it, and fails while its checkout holds bin/broken. Stopped while it waits, it records whether its checkout
+# outlasted its cleanup, or goes on waiting if its checkout holds bin/unstoppable.
 APPLICATION = f"""#!{sys.executable}
-import os, pathlib, sys
+import os, pathlib, signal, sys, time
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+def clean_up(number, frame):
+    for each in STOPS:
+        signal.signal(each, signal.SIG_IGN)
+    # Longer than a gate that doesn't wait for this takes to remove the checkout and end.
+    time.sleep(1)
+    with open(os.environ["CHECK_CALLS"] + " of cleanups", "a") as cleanups:
+        cleanups.write("kept\\n" if pathlib.Path("bin/hold").exists() else "lost\\n")
+    sys.exit(128 + number)
 with open(os.environ["CHECK_CALLS"], "a") as calls:
     calls.write(os.getcwd() + "\\n")
 if pathlib.Path("bin/hold").exists():
+    for number in STOPS:
+        signal.signal(number, signal.SIG_IGN if pathlib.Path("bin/unstoppable").exists() else clean_up)
     print("Holding the check", flush=True)
     with open(os.environ["CHECK_HOLD"]) as hold:
         hold.read()
@@ -60,6 +74,14 @@ SSH = """#!/bin/sh
 while [ "$1" = -o ]; do shift 2; done
 shift
 exec sh -c "$1"
+"""
+# Stands in for git, sending the gate each kind of later stop as it starts to remove its worktree. Git puts its own
+# folder first on a hook's PATH, so only a gate the test starts itself finds this.
+STOPPING_GIT = f"""#!/bin/sh
+if [ "$1 $2" = "worktree remove" ]; then
+    for stop in INT TERM HUP; do kill -"$stop" "$PPID"; done
+fi
+exec {shlex.quote(shutil.which("git"))} "$@"
 """
 
 
@@ -125,19 +147,39 @@ class PrePushApplicationTests(unittest.TestCase):
             os.close(self.holding)
             self.holding = None
 
-    def start_held_push(self, *refs):
-        """Start a push, returning it and its checkout once its fake checks wait for release."""
-        push = hang_guard.start(["git", "push", "origin", *refs], cwd=self.repo, env=self.env, text=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        self.addCleanup(hang_guard.stop, push)
-        watchdog = threading.Timer(hang_guard.HANG_LIMIT, hang_guard.kill, (push,))
+    def start_held(self, *command, env=None, **options):
+        """Start a push or a gate, returning it and its checkout once its fake checks wait for release."""
+        process = hang_guard.start(command, cwd=self.repo, env={**self.env, **(env or {})}, text=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
+        self.addCleanup(hang_guard.stop, process)
+        watchdog = threading.Timer(hang_guard.HANG_LIMIT, hang_guard.kill, (process,))
         watchdog.start()
         self.addCleanup(watchdog.cancel)
         # Git passes the pre-push hook its own standard output.
-        for line in push.stdout:
+        for line in process.stdout:
             if line.startswith("Holding the check"):
-                return push, Path(self.check_calls()[-1])
-        self.fail("The push never reached its checks:\n" + push.stderr.read())
+                return process, Path(self.check_calls()[-1])
+        self.fail("It never reached its checks:\n" + process.stderr.read())
+
+    def start_held_push(self, *refs):
+        return self.start_held("git", "push", "origin", *refs)
+
+    def start_held_gate(self, commit, env=None):
+        """Start the gate itself, as the hook does for a push of commit to a new main."""
+        with tempfile.TemporaryFile("w+") as pushed:
+            pushed.write(f"refs/heads/main {commit} refs/heads/main {'0' * 40}\n")
+            pushed.seek(0)
+            return self.start_held(str(self.repo / "bin/pre-push-application"), "origin", str(self.remote),
+                                   env=env, stdin=pushed)
+
+    def assert_removed(self, checkout):
+        self.assertFalse(checkout.parent.exists(), checkout)
+        self.assertEqual(self.worktrees(), [self.repo])
+
+    def assert_ended(self, gate):
+        """Require that nothing the ended gate started still runs."""
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(gate.pid, 0)
 
     def worktrees(self):
         listing = self.git("worktree", "list", "--porcelain", "-z")
@@ -155,8 +197,9 @@ class PrePushApplicationTests(unittest.TestCase):
     def remote_head(self, branch="main"):
         return self.git("rev-parse", "--verify", "--quiet", "refs/heads/" + branch, cwd=self.remote)
 
-    def check_calls(self):
-        return self.calls.read_text().splitlines() if self.calls.exists() else []
+    def check_calls(self, of=""):
+        calls = Path(str(self.calls) + of)
+        return calls.read_text().splitlines() if calls.exists() else []
 
     def test_refuses_a_push_until_the_pushed_tooling_passes_its_checks(self):
         accepted = self.git("rev-parse", "HEAD")
@@ -184,22 +227,56 @@ class PrePushApplicationTests(unittest.TestCase):
             self.assertFalse(Path(call).exists(), call)
         self.assertEqual(self.git("worktree", "list", "--porcelain").count("worktree "), 1)
 
-    def test_removes_its_checkout_when_a_signal_stops_it_mid_check(self):
+    def test_a_stopped_push_removes_its_checkout_once_its_checks_clean_up(self):
         self.hold()
         (self.repo / "bin/hold").write_text("")
         self.commit("Hold the checks")
-        for number in (signal.SIGTERM, signal.SIGHUP):
+        for count, number in enumerate(STOPS, 1):
             with self.subTest(signal=number.name):
                 push, checkout = self.start_held_push("main")
                 self.assertIn(checkout, self.worktrees())
-                # A closing terminal or an agent's command timeout signals the push's whole process group.
+                # Ctrl-C, a closing terminal, or an agent's command timeout signals the push's whole process group.
                 os.killpg(push.pid, number)
                 # The gate, outliving Git, holds the push's output until it exits.
                 hang_guard.finish(push)
                 self.assertNotEqual(push.returncode, 0)
-                self.assertFalse(checkout.parent.exists(), checkout)
-                self.assertEqual(self.worktrees(), [self.repo])
+                self.assertEqual(self.check_calls(of=" of cleanups"), ["kept"] * count)
+                self.assert_removed(checkout)
                 self.assertEqual(self.git("for-each-ref", cwd=self.remote), "")
+
+    def test_a_stopped_gate_stops_its_checks_and_ignores_later_stops_while_it_removes_its_checkout(self):
+        self.hold()
+        (self.repo / "bin/hold").write_text("")
+        commit = self.commit("Hold the checks")
+        tools = self.base / "tools"
+        tools.mkdir()
+        (tools / "git").write_text(STOPPING_GIT)
+        (tools / "git").chmod(0o755)
+        # Ctrl-C reaches the checks too, so the gate sends them nothing and only waits.
+        for count, (number, send) in enumerate(((signal.SIGTERM, os.kill), (signal.SIGHUP, os.kill),
+                                                (signal.SIGINT, os.killpg)), 1):
+            with self.subTest(signal=number.name):
+                gate, checkout = self.start_held_gate(commit, env={"PATH": f"{tools}:{self.env['PATH']}"})
+                send(gate.pid, number)
+                self.assertEqual(hang_guard.wait(gate), 128 + number)
+                self.assertEqual(self.check_calls(of=" of cleanups"), ["kept"] * count)
+                self.assert_ended(gate)
+                self.assert_removed(checkout)
+
+    def test_a_stopped_gate_outwaits_checks_that_never_stop(self):
+        checks = self.repo / "bin/_checks.py"
+        # bin/check gives its checks this long before it kills them.
+        source, shortened = re.subn(r"(?m)^CLEANUP_SECONDS = .+$", "CLEANUP_SECONDS = 1", checks.read_text())
+        self.assertEqual(shortened, 1)
+        checks.write_text(source)
+        self.hold()
+        for name in ("hold", "unstoppable"):
+            (self.repo / "bin" / name).write_text("")
+        gate, checkout = self.start_held_gate(self.commit("Hold checks that never stop"))
+        gate.send_signal(signal.SIGTERM)
+        self.assertEqual(hang_guard.wait(gate), 128 + signal.SIGTERM)
+        self.assert_ended(gate)
+        self.assert_removed(checkout)
 
     def test_removes_checkouts_that_killed_gates_left_but_never_a_running_gates(self):
         self.hold()
