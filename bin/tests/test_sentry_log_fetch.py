@@ -157,18 +157,29 @@ print(json.dumps(payload))
         self.assertEqual(
             sorted(query for query, _ in self.requests()),
             [
-                f"!has:diagnostic-run {query} severity:[warn,error]",
-                f"!has:diagnostic-run {query} severity:[warn,error]",
-                f"!has:diagnostic-run {query} severity:[warn,error]",
-                f"has:diagnostic-run {query} severity:[warn,error]",
+                f"!has:diagnostic-run {query} severity:[warn,error,fatal]",
+                f"!has:diagnostic-run {query} severity:[warn,error,fatal]",
+                f"!has:diagnostic-run {query} severity:[warn,error,fatal]",
+                f"has:diagnostic-run {query} severity:[warn,error,fatal]",
             ],
         )
+
+    def test_added_filters_bind_a_whole_or_query(self):
+        for index, (query, effective) in enumerate((
+            ("user.id:one OR user.id:two", "(user.id:one OR user.id:two) severity:[warn,error,fatal]"),
+            ("user.id:one OR severity:error", "(user.id:one OR severity:error)"),
+            ('message:"this OR that"', 'message:"this OR that" severity:[warn,error,fatal]'),
+        )):
+            with self.subTest(query=query):
+                self.output = self.root / f"output-{index}"
+                self.assertEqual(self.fetch(query=query).returncode, 0)
+                self.assertEqual(self.read("coverage.json")["query"], f"!has:diagnostic-run {effective}")
 
     def test_quoted_message_does_not_select_severity(self):
         query = 'message:"severity:info"'
         result = self.fetch(query=query)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("severity:[warn,error]", self.read("coverage.json")["query"])
+        self.assertIn("severity:[warn,error,fatal]", self.read("coverage.json")["query"])
 
     def test_explicit_severity_is_preserved(self):
         query = "severity:[info,debug] user.id:one"
@@ -201,7 +212,7 @@ print(json.dumps(payload))
         self.assertEqual(len(self.read("detail.json")["data"]), 2)
         coverage = self.read("coverage.json")
         self.assertEqual(coverage["counts_by_severity"], {"error": 1, "warn": 1})
-        self.assertEqual(coverage["query"], "severity:[warn,error]")
+        self.assertEqual(coverage["query"], "severity:[warn,error,fatal]")
         self.assertEqual(coverage["probes"], "included")
         self.assertNotIn("probe_logs_left_out", coverage)
         self.assertFalse([query for query, _ in self.requests() if "diagnostic-run" in query])

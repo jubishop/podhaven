@@ -19,7 +19,7 @@ events, crashes, or other Sentry data. Device NDJSON analysis belongs to
 
 The arguments are a required time span, such as `12h`, `2d`, or `1w`, and an
 optional Sentry logs query. If no span is given, ask for one before fetching.
-Analyze warnings and errors unless the user asks for other levels.
+Analyze warnings and above unless the user asks for other levels.
 
 Fetch with the authenticated `sentry` CLI through the shared
 [fetch helper](../../scripts/sentry-cli/fetch_sentry_logs.sh), whose `--help`

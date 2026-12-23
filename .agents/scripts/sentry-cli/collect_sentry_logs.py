@@ -23,6 +23,7 @@ DETAIL_FIELDS = [
     "logSessionID",
     "trace",
 ]
+DEFAULT_SEVERITY = "severity:[warn,error,fatal]"
 PRINTED_PATTERNS = 50
 
 # What varies between messages from one log call: quoted text, URLs, UUIDs, and numbers.
@@ -39,9 +40,11 @@ PROBE_FILTER = "has:diagnostic-run"
 def effective_query(query: str) -> str:
     query = query.strip()
     unquoted = re.sub(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", " ", query)
+    if re.search(r"\bOR\b", unquoted, re.IGNORECASE):
+        query = f"({query})"
     if re.search(r"(?:^|[\s(])!?(?:severity|level|severity_number):", unquoted):
         return query
-    return f"{query} severity:[warn,error]" if query else "severity:[warn,error]"
+    return f"{query} {DEFAULT_SEVERITY}".strip()
 
 
 def fixed_period(value: str) -> str:

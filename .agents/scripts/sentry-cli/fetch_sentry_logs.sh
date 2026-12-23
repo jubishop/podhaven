@@ -18,7 +18,8 @@
 #     --query 'user.id:<uuid> severity:[warn,error]'
 #
 # Query notes:
-#   Defaults to warnings/errors unless QUERY explicitly selects severity/level.
+#   Defaults to warnings, errors, and fatal logs, which Assert.fatal sends,
+#   unless QUERY explicitly selects severity/level.
 #   Use severity:* to request all levels. Scope filters preserve the default.
 #   user.id:<uuid>  — PodHaven device IDFV
 #   trace:<trace_id> — logs sharing a trace with an error event
