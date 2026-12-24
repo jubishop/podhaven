@@ -31,7 +31,7 @@ take precedence over this block and the foundation pages wherever they differ.
 - Swift/SwiftUI/iOS: consult apple-docs MCP for current info.
 
 ## Xcode Project
-- All five target folders (`PodHaven`, `PodHavenShare`, `PodHavenWidget`, `PodHavenIntents`, `PodHavenTests`) are synchronized folder groups (`PBXFileSystemSynchronizedRootGroup`): files added on disk join the target automatically; never edit `project.pbxproj` to register files. `PodHavenMacros` is a local SPM package.
+- All five target folders (`PodHaven`, `PodHavenShare`, `PodHavenWidget`, `PodHavenIntents`, `PodHavenTests`) are synchronized folder groups: files added on disk join their folder's target automatically; never edit `project.pbxproj` to register them. The exception is a `PodHaven` file that an extension also compiles: keep its path current in that extension's `membershipExceptions` there. `PodHavenMacros` and `Packages/AppTelemetry` are local SPM packages.
 
 ## Shared iOS Tooling
 - Project Starter's [ios-app bundle](docs/ios-app/README.md) provides the Swift checks, release commands, Sentry intake and triage, and Sentry start-up; improve them in Project Starter, not here. PodHaven's own [Swift phases](docs/swift-validation.md#podhavens-own-swift-phases) and [Sentry facts](docs/sentry-triage.md) stay here.
@@ -43,7 +43,7 @@ take precedence over this block and the foundation pages wherever they differ.
 ## Repo Guardrails
 - Public repo: no secrets, API keys, tokens, or credentials.
 - No commits or pushes unless explicitly asked; preserve user edits and never reset/revert unknown changes.
-- Build/test must end with zero compiler, linker, or framework runtime warnings, including deprecation, unused-result, and Sendable diagnostics. Fix a warning rather than silence it. Only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). Intentional application warning/error logs from error-path tests are allowed; keep diagnostic reporting and App Intents extraction enabled.
+- Build/test must end with zero compiler, linker, or framework runtime warnings, including deprecation, unused-result, and Sendable diagnostics. Fix a warning rather than silence it. In PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). Intentional application warning/error logs from error-path tests are allowed; keep diagnostic reporting and App Intents extraction enabled.
 - Never install or run an Xcode-direct/debug build on @jubishop's physical iPhone. See the [device restriction](memory/device-debug-builds-break-background-scheduling.md) for context.
 - Format the Swift files you touch with `bin/format-swift`; `bin/format-swift --check` only checks. The Lint Swift build phase fails before `SwiftCompile`, so a lint-only failure says nothing about whether the code compiles; rebuild after fixing it.
 
@@ -88,7 +88,7 @@ take precedence over this block and the foundation pages wherever they differ.
 - Always pass `-hideShellScriptEnvironment` to `xcodebuild`; the shared scheme pre-action otherwise prints inherited environment values into raw logs.
 - Use suite/class-level test filters; method filters can look green while running zero tests.
 - New test waits await their event, such as `PlayHelpers.awaitStatus`, `CallHold.awaitParked`, a `Broadcast` stream, `withObservationTracking`, or an `AsyncLatch` a fake opens, in a suite with a `.timeLimit`; a `Wait.until` or `Wait.forValue` poll budget can run out on a loaded host. Never `Task.sleep` or thread blockers (`DispatchSemaphore`, `RunLoop.run`, `Thread.sleep`, `NSCondition.wait()`). Use `sleeper.sleep` only to advance production sleeps.
-- Application tests belong in `PodHavenTests`; macro tests belong in `PodHavenMacros/Tests`; repository tooling tests belong in `bin/tests`.
+- Application tests belong in `PodHavenTests`, macro tests in `PodHavenMacros/Tests`, and [tooling tests](docs/tooling-tests.md) in `bin/tests` or beside a skill's scripts.
 - Migration tests use raw SQL and `Container.shared.standardDefaults()` only; no model types, `Create`, or drifting constructs.
 - Test observable behavior, not internals. Do not expose `private` methods, add test-only injection/accessors, or keep production API with only test callers. Delete all test-only surfaces.
 - Put the test seam at the OS-integration boundary, not above our own logic. Wrap system-framework types in app-owned protocols that the real types conform to (via `extension`) and fake those, so our orchestration runs for real in tests.
