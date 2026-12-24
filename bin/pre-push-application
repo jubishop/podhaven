@@ -4,16 +4,18 @@ bin/check --full passes on each pushed revision.
 
 The managed pre-push hook runs this after its document checks, with Git's arguments and standard input. bin/pre-push-ios
 first requires the recorded pass, which it never runs itself.
-Tooling is every path under bin/ and .agents/, whose tests read skill prose, and every other non-Markdown
-path outside the application targets except Project Starter's manifest, which every bin/check mode compares
-with the managed files. Each revision is checked in a disposable linked worktree, so uncommitted edits neither
-hide nor cause a failure, and bin/check --full reuses a recent pass for its tree. A gate that SIGINT, SIGTERM, or
+Tooling is every path under bin/ and .agents/, whose tests read skill prose, and every other non-Markdown path outside
+the application targets except Project Starter's manifest, which every bin/check mode compares with the managed files.
+Each revision is checked in a disposable linked worktree, so uncommitted edits neither hide nor cause a failure, and
+bin/check --full reuses a recent pass for its tree. The worktree is in the clone's Git directory, since macOS won't
+open the My Mac test host of a build under /var, as its temporary folder is, or /tmp. A gate that SIGINT, SIGTERM, or
 SIGHUP stops ends its checks, waits for them to clean up, and then removes its worktree. SIGKILL can't be caught, so
-each run first removes the worktrees that killed gates left, sparing any whose folder holds a running gate's lock, or no
-lock.
+each run first removes the worktrees that killed gates left, sparing any whose folder holds a running gate's lock, or
+no lock. The logs and result bundles of checks that didn't pass are kept, for the newest RETAINED_FAILURES gates.
 Git opens an SSH connection before this hook and leaves it idle, so a full run can outlast it; over SSH without
 a keepalive, the gate keeps a full run's recorded pass and refuses the push so that a retry reuses it at once."""
 import contextlib
+from datetime import datetime
 import fcntl
 import os
 from pathlib import Path
@@ -34,8 +36,14 @@ APPLICATION = ("Packages/", "PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents
 # Git exports repository selectors and -c settings to hooks; the checks must see a plain environment.
 ENVIRONMENT = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 KEEPALIVE = re.compile(r"ServerAliveInterval[\s=]+0*[1-9]", re.IGNORECASE)
+# The folder in the clone's Git directory for the gates' worktrees, and in it, the one for what failed checks left.
+GATES = "pre-push-gates"
+FAILURES = "failed"
+RETAINED_FAILURES = 3
 PREFIX = "podhaven-pre-push-"
 LOCK = "lock"
+# Where bin/check-ios and bin/_swift_phases.py keep their runs' logs and result bundles in a checkout.
+EVIDENCE = (".build/xcode/check", ".build/xcode/podhaven")
 STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
@@ -59,6 +67,10 @@ def commit_of(revision):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def gates_folder():
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()).resolve() / GATES
+
+
 def gate_checkouts():
     """Return the registered worktrees that are gates' disposable checkouts."""
     fields = git("worktree", "list", "--porcelain", "-z").stdout.split("\0")
@@ -77,6 +89,26 @@ def remove(checkout):
         shutil.rmtree(checkout.parent)
 
 
+def keep_evidence(checkout):
+    """Move the evidence of checks that didn't pass out of a gate's checkout, say where, and drop the oldest kept."""
+    found = [path for path in (checkout / name for name in EVIDENCE) if path.is_dir()]
+    if not found:
+        return
+    try:
+        kept = gates_folder() / FAILURES / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        kept.mkdir(parents=True)
+        for path in found:
+            path.rename(kept / path.name)
+    except OSError as error:
+        print("Could not keep the logs and result bundles of the checks in " + str(checkout) + ": " + str(error),
+              file=sys.stderr)
+        return
+    for path in sorted(kept.parent.iterdir())[:-RETAINED_FAILURES]:
+        shutil.rmtree(path, ignore_errors=True)
+    print("The logs and result bundles of the checks in " + str(checkout) + " are now in " + str(kept),
+          file=sys.stderr)
+
+
 def remove_abandoned_checkouts():
     """Remove each checkout that a killed gate left registered; a running gate holds the lock in its folder."""
     for checkout in gate_checkouts():
@@ -93,6 +125,7 @@ def remove_abandoned_checkouts():
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     continue
+            keep_evidence(checkout)
             remove(checkout)
         except (OSError, RuntimeError) as error:
             print("Could not remove " + str(checkout) + ", which an interrupted tooling pre-push check left: " +
@@ -104,14 +137,20 @@ def remove_abandoned_checkouts():
 
 @contextlib.contextmanager
 def disposable_checkout(commit):
-    """Yield a linked worktree at commit, holding the lock in its folder until both are removed."""
-    folder = Path(tempfile.mkdtemp(prefix=PREFIX)).resolve()
+    """Yield a linked worktree at commit, holding the lock in its folder until both are removed, and keep the evidence
+    of checks that fail or are stopped there."""
+    gates = gates_folder()
+    gates.mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix=PREFIX, dir=gates))
     checkout = folder / "checkout"
     lock = os.open(folder / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(lock, fcntl.LOCK_EX)
     try:
         git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", str(checkout), commit)
         yield checkout
+    except BaseException:
+        keep_evidence(checkout)
+        raise
     finally:
         remove(checkout)
         os.close(lock)

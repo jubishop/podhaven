@@ -56,8 +56,8 @@ def layout(root):
     packages = location("xcodePackagesPath", Path.home() / "Library/Developer/SharedSourcePackages/PodHaven")
     if packages.is_relative_to(derived) or derived.is_relative_to(packages):
         raise ValueError("Shared packages must be outside DerivedData")
-    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir", root=root))
-    return {"root": root, "primary": primary, "derived": derived, "packages": packages,
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir", root=root)).resolve()
+    return {"root": root, "primary": primary, "common": common, "derived": derived, "packages": packages,
             "state": common / "knowledge/xcode", "lock": packages.parent / (packages.name + ".maintenance.lock")}
 
 
@@ -181,7 +181,9 @@ def sweep(root, apply=False):
             owner = cache_owner(folder, named)
             if owner is None or str(owner) in live or owner.exists():
                 continue
-            if str(owner) not in known and not owner.is_relative_to(paths["primary"] / "worktrees"):
+            # bin/pre-push-application's worktrees are in the Git directory.
+            own = owner.is_relative_to(paths["primary"] / "worktrees") or owner.is_relative_to(paths["common"])
+            if str(owner) not in known and not own:
                 report["deferred"].append({"path": str(folder), "reason": "Ownership by this clone is unverified"})
                 continue
             report["candidates"].append(str(folder))

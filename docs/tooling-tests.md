@@ -75,6 +75,21 @@ under `.agents`, on each pushed revision that changes tooling,
 in a disposable linked worktree, and Git refuses the push when it fails or
 cannot run. Uncommitted edits neither hide nor cause a failure.
 
+The worktree goes in `pre-push-gates/` in the clone's Git directory, never in
+macOS's temporary folder: My Mac tests can't run from a build under `/var` or
+`/tmp`. Those link into `/private`, which Xcode leaves out of the path it
+installs the test host at, and macOS then won't let the host open:
+`syspolicyd` logs `App wrapper check failed` and `Denying target with bad app
+wrapper`. The run seems to hang, then fails after about five minutes with `Test
+crashed with signal kill before establishing connection`. On 2026-12-23, one
+suite failed so from `$TMPDIR` and was denied from `/tmp`, but passed from the
+Git directory, also through an ordinary symlink, which Xcode resolves
+(jubishop/podhaven#1303).
+
+When the checks fail or are stopped, the gate moves their Swift logs and result
+bundles to a folder in `pre-push-gates/failed/`, which keeps the newest three,
+and prints its path. The next gate does the same for one that was killed.
+
 A gate that Ctrl-C, SIGTERM, or SIGHUP stops, as a closing terminal or an
 agent's command timeout does, ends its checks, waits for them to clean up, and
 only then removes its worktree, ignoring later stops. The
