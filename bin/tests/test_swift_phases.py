@@ -137,6 +137,9 @@ elif name == "check-ios":
     if "--reuse" in args and (earlier := app.passed(key, tools)):
         print(f"bin/check-ios already passed for these covered files; evidence: {earlier['evidence']}.")
         sys.exit()
+    if (base / "edited-rules").exists():
+        # An edit while this runs.
+        (base / "edited-rules").replace("bin/_test_host_files.py")
     runs = pathlib.Path.cwd() / ".build/xcode/check"
     runs.mkdir(parents=True, exist_ok=True)
     evidence = pathlib.Path(tempfile.mkdtemp(dir=runs))
@@ -526,8 +529,18 @@ class SwiftPhasesTests(unittest.TestCase):
         self.assert_left(check_without_evidence("leak:check-ios"), "Left by check-ios", self.data)
 
     def test_a_clean_pass_does_not_vouch_for_a_later_one_of_the_same_files(self):
-        self.assert_failed(self.check("probe")[0], "has no member 'migrate'")
+        self.assert_passed(self.check()[0])
         self.record_check_ios_pass("leak:check-ios")
+        self.assert_left(self.check()[0], "Left by check-ios", self.data)
+
+    def test_a_check_vouches_only_for_the_rules_it_started_with(self):
+        rules = self.repo / "bin/_test_host_files.py"
+        edited = rules.read_text()
+        (self.base / "edited-rules").write_text(edited)
+        rules.write_text(edited.replace("SYSTEM_ENTRIES = {", 'SYSTEM_ENTRIES = {"Left by check-ios", '))
+        self.assertNotEqual(rules.read_text(), edited)
+        self.assert_passed(self.check("leak:check-ios")[0])
+        self.assertEqual(rules.read_text(), edited)
         self.assert_left(self.check()[0], "Left by check-ios", self.data)
 
     def test_a_missing_test_host_container_fails(self):

@@ -81,6 +81,8 @@ SIGNING_FAILURE = re.compile(r"No profiles for|doesn't include signing certifica
 SIGNING_REQUEST = "Library/Application Support/home-infra/mac-mini/signing-renewal-requested"
 SSH = ("ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10")
 SSH_SECONDS = 120
+# As this process loaded them, since a run lasts long enough for an edit to change the file meanwhile.
+LEFT_FILE_RULES = Path(test_host_files.__file__).read_text()
 
 
 class CheckFailure(Exception):
@@ -151,6 +153,10 @@ def phases_digest():
     return digest.hexdigest()[:12]
 
 
+# Taken as this process starts, for the same reason as LEFT_FILE_RULES.
+PHASES_AT_START = phases_digest()
+
+
 def check_ios(*arguments):
     """Run bin/check-ios, passing its output on, and return its exit status and output."""
     with subprocess.Popen([str(ROOT / "bin/check-ios"), *arguments], cwd=ROOT, env=app.environment(), text=True,
@@ -213,18 +219,12 @@ def named_pass(output, key, tools):
 
 def left_by_tests(host, evidence):
     """Return what _test_host_files.py finds that the My Mac tests of a bin/check-ios pass left."""
-    # bin/check-swift-results keeps the summary it read here. Its times are the clock's of the Mac that ran the tests.
-    # Before a rerun, something killed the first run's test host, which then couldn't remove its files, such as a
-    # download's, so only what the rerun left counts.
-    first, rerun = (Path(evidence) / f"{run}-My-Mac.validation/summary.json" for run in ("Tests", "Rerun"))
-    summary = json.loads((rerun if rerun.exists() else first).read_text())
-    window = summary["startTime"], summary["finishTime"]
+    window = test_host_files.tests_window(evidence)
     if not host:
         return test_host_files.left(*window)
-    script = Path(test_host_files.__file__).read_text()
-    found = subprocess.run([*SSH, host, shlex.join(["/usr/bin/python3", "-c", script, *map(str, window)])], cwd=ROOT,
-                           env=app.environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           timeout=SSH_SECONDS)
+    command = shlex.join(["/usr/bin/python3", "-c", LEFT_FILE_RULES, *map(str, window)])
+    found = subprocess.run([*SSH, host, command], cwd=ROOT, env=app.environment(), stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=SSH_SECONDS)
     if found.returncode:
         raise OSError(f"ssh to {host} failed with status {found.returncode}: {found.stderr.strip()}")
     return json.loads(found.stdout)
@@ -237,7 +237,7 @@ def check_files_check_ios_left(output, key, tools):
     Finding none is recorded, so a later run that reuses the pass needs neither, even once the worktree that made it is
     removed. The record names the pass by its evidence, since a later pass of the same files may leave some, and counts
     only for the _test_host_files.py that found none."""
-    rules = hashlib.sha256(Path(test_host_files.__file__).read_bytes()).hexdigest()[:12]
+    rules = hashlib.sha256(LEFT_FILE_RULES.encode()).hexdigest()[:12]
     clean = tools and f"{tools}; tests left no files by {rules}"
     try:
         host, evidence = named_pass(output, key, tools)
@@ -377,11 +377,11 @@ def check():
     output = pass_check_ios()
     found = app.settings(*app.CHECKS)
     check_ios_tools = app.toolchain(found)
-    tools = check_ios_tools and f"{check_ios_tools}; PodHaven phases {phases_digest()}"
+    tools = check_ios_tools and f"{check_ios_tools}; PodHaven phases {PHASES_AT_START}"
     key = app.working_key(found)
+    # Even once the phases passed, since bin/check-ios may have passed again since then.
+    check_files_check_ios_left(output, key, check_ios_tools)
     recorded = app.passed(key, tools)
-    if not recorded:
-        check_files_check_ios_left(output, key, check_ios_tools)
     # The phases share bin/check-ios's build folder. A check they waited for may have recorded their pass.
     if not recorded and slots.hold_checkout(app.git("rev-parse", "--path-format=absolute", "--git-dir").strip(),
                                             str(app.XCODE_OUTPUT.relative_to(ROOT))):
@@ -393,5 +393,5 @@ def check():
     output = new_run()
     run_phases(output)
     print(f"PodHaven's own Swift phases passed. Evidence: {output}", flush=True)
-    if key and tools and app.working_key(found) == key:
+    if key and tools and app.working_key(found) == key and phases_digest() == PHASES_AT_START:
         app.record(key, tools, output)
