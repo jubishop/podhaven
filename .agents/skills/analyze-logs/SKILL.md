@@ -8,7 +8,7 @@ disable-model-invocation: false
 
 Reconstruct what happened from PodHaven's local logs: the NDJSON file logs and the OS unified log. Sentry's structured logs belong to `analyze-sentry-logs`.
 
-Make each script call as this skill gives it, and don't read the script's help or source first. Read its `--help` only once you need a form or status that neither this skill nor its output gives. A `TIME` is a Sentry timestamp or a time as the scripts print it, Pacific unless it names a zone.
+Make each script call as this skill gives it, and don't read the script's help or source first. Read its `--help` only once you need a form or status that neither this skill nor its output gives. A `TIME` is a Sentry timestamp or a date and time as the scripts print them, Pacific unless it names a zone; `--oneline` lines omit the date, so add it.
 
 ## The user names the source
 
