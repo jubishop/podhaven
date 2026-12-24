@@ -283,16 +283,16 @@ print(json.dumps({"status": 200, "body": {"data": rows, "meta": {
         self.assertNotIn("#!", result.stdout)
         self.assertNotIn("set -euo pipefail", result.stdout)
 
-    def test_the_triage_pages_calls_use_options_their_scripts_have(self):
-        calls = re.findall(r"^```sh\n(.+?)\n```$", (ROOT / "docs/sentry-triage.md").read_text(), re.M | re.S)
-        self.assertIn(str(SCRIPT.relative_to(ROOT)), [shlex.split(call)[0] for call in calls])
+    def test_the_triage_pages_call_uses_options_the_script_has(self):
+        page = (ROOT / "docs/sentry-triage.md").read_text().replace("\\\n", " ")
+        calls = re.findall(rf"^{re.escape(str(SCRIPT.relative_to(ROOT)))} .+$", page, re.M)
+        self.assertTrue(calls)
+        result = hang_guard.run(["bash", str(SCRIPT), "--help"], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        options = set(re.findall(r"--[a-z-]+", result.stdout))
         for call in calls:
-            script, *arguments = shlex.split(call)
-            with self.subTest(script=script):
-                result = hang_guard.run([str(ROOT / script), "--help"], capture_output=True, text=True, check=False)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                options = {argument for argument in arguments if argument.startswith("--")}
-                self.assertEqual(options - set(re.findall(r"--[a-z-]+", result.stdout)), set())
+            with self.subTest(call=call):
+                self.assertLessEqual({argument for argument in shlex.split(call) if argument.startswith("--")}, options)
 
     def test_bounded_range_is_the_window_for_every_request(self):
         period = "2026-11-17T00:00:00-08:00..2026-11-18T00:00:00-08:00"
