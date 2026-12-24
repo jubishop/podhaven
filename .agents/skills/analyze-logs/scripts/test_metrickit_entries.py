@@ -25,6 +25,8 @@ KERNEL_UUID = "11111111-2222-3333-4444-555555555555"
 NOON = 1798056000000  # 2026-12-23 12:00:00 PST.
 MINUTE = 60_000
 CRASH = {"appBuildVersion": "597", "signal": 9, "terminationReason": "Namespace FRONTBOARD,\nCode 0x8badf00d"}
+SKIP = {"level": 1, "levelName": "debug", "timestamp": NOON, "subsystem": "App", "category": "MetricKit",
+        "message": "Skipped a MetricKit payload from a time when problem reports were off", "metadata": None}
 
 
 def diagnostic(metadata: dict, *root_to_leaf: tuple[str, str, int]) -> dict:
@@ -140,6 +142,22 @@ class MetricKitEntriesTests(unittest.TestCase):
             with self.subTest(lost):
                 self.assertEqual(self.run_cli([lost]).splitlines()[0],
                                  "Skipped entries without a readable diagnostic: line 1")
+
+    def test_payloads_the_app_skipped_are_counted_whatever_else_the_log_holds(self) -> None:
+        skipped = ("The app skipped {}, whose diagnostics or exit counts this log lacks, because problem reports were "
+                   "off at some point after the reporting period began: {}")
+        self.assertEqual(self.run_cli([SKIP]).splitlines(), [skipped.format("1 MetricKit payload", "line 1"),
+                                                             f"{self.log} holds no MetricKit diagnostic"])
+        records = [SKIP, entry("crash", NOON, crash()), SKIP]
+        for args in (("--offline",), ("--around", "2026-12-22")):
+            with self.subTest(args):
+                self.assertEqual(self.run_cli(records, *args).splitlines()[0],
+                                 skipped.format("2 MetricKit payloads", "line 1, line 3"))
+        self.assertNotIn("The app skipped", self.run_cli([entry("crash", NOON, crash())], "--offline"))
+
+    def test_the_skip_message_is_the_one_the_app_logs(self) -> None:
+        monitor = SCRIPT_DIR.parents[3] / "PodHaven/MetricKitMonitor.swift"
+        self.assertIn(f'"{SKIP["message"]}"', monitor.read_text(encoding="utf-8"))
 
     def test_a_diagnostic_without_readable_call_stacks_leaves_the_others_summarized(self) -> None:
         for change in ({"callStackTree": None}, {"callStackTree": {"callStackPerThread": True}}, {"callStackTree": []}):

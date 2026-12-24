@@ -85,8 +85,9 @@ time, and the next launch reports the hang as fatal if the process ends first.
 Trade-off: while only CarPlay is in the foreground, Sentry's detector reports
 no hangs, including real main-thread stalls. MetricKit hang diagnostics remain
 the evidence for that state. Sentry's `enableMetricKit` forwards them as
-events, and `MetricKitMonitor` logs each one. A PodHaven-owned responsiveness
-probe for CarPlay-only use would be separate work.
+events, and `MetricKitMonitor` logs each one, unless
+[problem reports were off](sentry-triage.md#problem-reports-switch). A
+PodHaven-owned responsiveness probe for CarPlay-only use would be separate work.
 
 ## Protected storage audit
 

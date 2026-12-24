@@ -71,7 +71,9 @@ For the recovered AppHang scope gap and temporary callback, see
 Apple's supported payload properties. Abnormal counts, such as watchdog
 timeouts, memory-limit exits, and bad-access crashes, produce an error summary.
 Routine exits, including background memory-pressure jettisons, remain
-informational. Local diagnostic-payload capture is preserved.
+informational. `MetricKitMonitor` skips a payload from a time when
+[problem reports were off](sentry-triage.md#problem-reports-switch), neither
+logging nor sending what it holds.
 
 Each abnormal summary is also sent to Sentry as its own error event. Sentry
 groups by in-app stack before message, and every summary is logged from the
@@ -114,8 +116,10 @@ Sentry's MetricKit integration files hang, CPU-exception, and disk-write
 diagnostics, but it skips `MXCrashDiagnostic`. Sentry's in-process crash
 reporter is signal-based, so it cannot observe a watchdog or other `SIGKILL`
 termination. `MetricKitMonitor` closes that gap. It keeps the local `.notice`
-record of every diagnostic. It also sends each eligible crash diagnostic to
-Sentry as one event when MetricKit delivers it, usually at the next launch.
+record of every diagnostic, except in the payloads it
+[skips](sentry-triage.md#problem-reports-switch). It also sends each eligible
+crash diagnostic to Sentry as one event when MetricKit delivers it, usually at
+the next launch.
 
 | Diagnostic fields | Category | Reason |
 | --- | --- | --- |
