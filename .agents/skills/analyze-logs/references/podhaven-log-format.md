@@ -16,7 +16,7 @@ Each line is a standalone JSON object with these fields:
 | --- | --- | --- |
 | `level`, `levelName` | number, string | `0=trace`, `1=debug`, `2=info`, `3=notice`, `4=warning`, `5=error`, `6=critical` |
 | `timestamp` | number | Milliseconds since Unix epoch |
-| `subsystem`, `category` | string | The logger's name |
+| `subsystem`, `category` | string | The logger's name. Builds through 595 logged some categories, such as `AppLauncher`, under subsystem `PodHaven`, so filter their logs by category |
 | `message` | string | May decode to multiline text, such as a stack trace or state dump |
 | `metadata` | object or null | Optional string key-value pairs |
 | `source` | string | Target that emitted the entry, such as `PodHaven` or `PodHavenWidget` |
