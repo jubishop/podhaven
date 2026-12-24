@@ -56,7 +56,11 @@ inspecting the files, which can be the next launch. So on a crash or fatal hang,
 ended saved its last records; a record whose write failed counts as handled too.
 A successful file-size check does not prove attachment ingestion; compare this
 context with the event's downloadable attachments when investigating another
-missing upload.
+missing upload. When the context has `attachedSince`, someone had
+[turned problem reports on again](sentry-triage.md#problem-reports-switch) at
+that time. The attachments then leave out earlier records, while each file's
+status and byte count still describe the whole file, so a smaller or empty
+attachment alone doesn't show a lost upload.
 
 For the recovered AppHang scope gap and temporary callback, see
 [recovered-hang diagnostic delivery](sentry-recovered-hang-diagnostics.md).
