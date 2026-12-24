@@ -197,6 +197,13 @@ elif name == "check-ios":
 elif name == "ssh":
     if fault == "unreachable":
         sys.exit("ssh: connect to host test-mac port 22: Operation timed out")
+    if (meanwhile := base / "checked-meanwhile").exists():
+        # During this search, another worktree tests the same files, then finds one that its tests left.
+        other = meanwhile.read_text()
+        meanwhile.unlink()
+        for command in ("bin/check-ios", "bin/check-application"):
+            subprocess.run([sys.executable, command], cwd=other, env={**os.environ, "PHASES_FAULT": "leak:check-ios"},
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os.environ["HOME"] = str(base / args[-2])
     os.execv("/bin/sh", ["sh", "-c", args[-1]])
 else:
@@ -539,6 +546,17 @@ class SwiftPhasesTests(unittest.TestCase):
         self.assert_passed(self.check()[0])
         self.record_check_ios_pass("leak:check-ios")
         self.assert_left(self.check()[0], "Left by check-ios", self.data)
+
+    def test_a_pass_keeps_its_finding_when_a_search_of_another_of_the_same_files_ends_later(self):
+        other = self.base / "worktree"
+        self.git("worktree", "add", "--quiet", "--detach", str(other))
+        (self.base / "checked-meanwhile").write_text(str(other))
+        self.assert_left(self.check("leak:second-mac")[0], "Left by second-mac", self.second_data, " on test-mac")
+        # The other worktree's pass is the later one, so the next check reuses it.
+        shutil.rmtree(self.data / "tmp/Left by check-ios")
+        result, calls = self.check()
+        self.assert_passed(result)
+        self.assertEqual(self.check_ios_runs(calls), [["--reuse"], ["--here"]])
 
     def test_a_check_vouches_only_for_the_rules_it_started_with(self):
         rules = self.repo / "bin/_test_host_files.py"

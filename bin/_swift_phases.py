@@ -234,23 +234,21 @@ def check_files_check_ios_left(output, key, tools):
     """Fail on files that the tests of the bin/check-ios pass with this output left, running that check again here when
     its evidence is gone, the second Mac can't say, or files that an earlier check found are gone.
 
-    Either finding is recorded, naming the pass by its evidence, since a later pass of the same files may differ. A
-    later run that reuses a pass whose tests left none then needs neither its evidence nor the second Mac, even once the
-    worktree that made it is removed, but only with the _test_host_files.py that found none. A pass whose tests left
-    some never counts as clean, even once something removes them."""
-    rules = hashlib.sha256(LEFT_FILE_RULES.encode()).hexdigest()[:12]
-    clean, unclean = (tools and f"{tools}; tests left {files}" for files in (f"no files by {rules}", "files"))
+    Either finding is recorded for the pass that its evidence names alone, since another pass of the same files may
+    differ. A later run that reuses a pass whose tests left none then needs neither its evidence nor the second Mac,
+    even once the worktree that made it is removed, but only with the _test_host_files.py that found none. A pass whose
+    tests left some never counts as clean, even once something removes them."""
+    clean, unclean = f"no files by {hashlib.sha256(LEFT_FILE_RULES.encode()).hexdigest()[:12]}", "files"
 
-    def already(finding, evidence):
-        recorded = app.passed(key, finding)
-        return recorded is not None and recorded["evidence"] == evidence
+    def finding(evidence, files):
+        return tools and f"{tools}; tests of {evidence} left {files}"
 
     try:
         host, evidence = named_pass(output, key, tools)
-        if already(clean, evidence):
+        if app.passed(key, finding(evidence, clean)):
             return
         left = left_by_tests(host, evidence)
-        if left and not left[1] and already(unclean, evidence):
+        if left and not left[1] and app.passed(key, finding(evidence, unclean)):
             raise ValueError("an earlier check found files that this one didn't")
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         print(f"Running bin/check-ios again here, since what its tests left can't be read: {error}", flush=True)
@@ -260,7 +258,7 @@ def check_files_check_ios_left(output, key, tools):
         host, evidence = named_pass(output, key, tools)
         left = left_by_tests(host, evidence)
     if key and tools and left:
-        app.record(key, unclean if left[1] else clean, evidence, host)
+        app.record(key, finding(evidence, unclean if left[1] else clean), evidence, host)
     check_left_files(left, host)
 
 
