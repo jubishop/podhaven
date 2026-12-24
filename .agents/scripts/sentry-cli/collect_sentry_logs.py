@@ -10,6 +10,7 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bin"))
@@ -28,6 +29,8 @@ DETAIL_FIELDS = [
 ]
 DEFAULT_SEVERITY = "severity:[warn,error,fatal]"
 PRINTED_PATTERNS = 50
+PRINTED_ENTRIES = 100
+PACIFIC = ZoneInfo("America/Los_Angeles")  # As analyze-logs prints a device's own logs.
 # Printed releases drop this, so one from another build, such as a probe's, shows its bundle ID.
 APP_RELEASE = "com.artisanalsoftware.PodHaven@"
 
@@ -151,6 +154,37 @@ def print_patterns(patterns: list[dict], coverage: dict) -> None:
         print(f"{len(patterns) - PRINTED_PATTERNS} more are in patterns.json")
 
 
+def logged_at(row: dict) -> datetime:
+    """An entry's time, which only Sentry's nanoseconds give more finely than to the second."""
+    if row.get("timestamp_precise") is not None:
+        return datetime.fromtimestamp(float(row["timestamp_precise"]) / 1e9, PACIFIC)
+    return datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00")).astimezone(PACIFIC)
+
+
+def print_timeline(entries: list[dict]) -> None:
+    if not entries:
+        return
+    ordered = sorted(entries, key=logged_at)
+    print("\nEntries, oldest first:")
+    if len(ordered) > PRINTED_ENTRIES:
+        print(f"{len(ordered) - PRINTED_ENTRIES} earlier entries are in detail.json")
+    launch = None
+    for row in ordered[-PRINTED_ENTRIES:]:
+        source = (row.get("logSessionID"), row.get("release"), row.get("user.id"))
+        if source != launch:
+            launch = source
+            session, release, user = (value or "unknown" for value in source)
+            release = release.removeprefix(APP_RELEASE)
+            print(_sentry.oneline(f"Launch {session}, {release}, user {user}:"))
+        time = logged_at(row)
+        line = (
+            f"{time:%Y-%m-%d %H:%M:%S}.{time.microsecond // 1000:03} {time:%Z}"
+            f" {row.get('severity') or 'unknown'}"
+            f" {row.get('subsystem')}/{row.get('category')}: {row.get('message') or ''}"
+        )
+        print("  " + _sentry.oneline(line, 400))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Collect complete log counts and a detail sample"
@@ -161,6 +195,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--query", default="")
     parser.add_argument("--include-probes", action="store_true")
+    parser.add_argument("--timeline", action="store_true")
     args = parser.parse_args()
     rows: dict[tuple, dict] = {}
     detail: list[dict] | None = None
@@ -268,7 +303,10 @@ def main() -> int:
             " pass --include-probes to fetch them"
         )
     print(f"Output: {args.out}")
-    print_patterns(patterns, coverage)
+    if args.timeline:
+        print_timeline(detail or [])
+    else:
+        print_patterns(patterns, coverage)
     return 1 if "error" in coverage else 0
 
 

@@ -12,11 +12,8 @@ the project's setup, controlled probes, and the intake's token.
 - PodHaven has no accounts: an event's `user.id` is its device's vendor
   identifier. It has no user when iOS gave its launch no identifier, as between
   a restart and the first unlock.
-- Sentry keeps events, attachments, and logs for
-  [30 days](https://docs.sentry.io/security-legal-pii/security/data-retention-periods/),
-  but their issue or feedback item for about 90 after its last event. On
-  2026-12-23, feedback sent 2026-11-03 still had its message and activity, but
-  no event or attachments, and feedback sent by 2026-09-22 was gone.
+- PodHaven is on Sentry's Developer plan, so its events, attachments, and logs
+  last 30 days.
 
 ## Problem reports switch
 
@@ -61,16 +58,14 @@ the reporter added, and the device's full `log.ndjson` and `widget-log.ndjson`:
 read those, since the recent logs are cut-down copies. The report is almost
 always about the launch its `log-session-id` names.
 
-PodHaven's form links no error event, but the report's own event carries up to
-100 breadcrumbs that Sentry recorded before it: screens shown, taps, app
-lifecycle and connectivity changes, and HTTP requests with their statuses.
-
 ## Structured logs
 
-Use PodHaven's structured logs when the timeline can add evidence that an
-event's attachments lack. Fetch them by `user.id` with
-`.agents/scripts/sentry-cli/fetch_sentry_logs.sh`, or by trace ID when that
-returns nothing. Filter them to a window centered on the event with
-`.agents/scripts/sentry-cli/filter_sentry_logs.py`, widening a sparse window
-to about half an hour each side. A result far from the event time means the
-correlation failed.
+PodHaven also sends Sentry its log entries of warning level and above. Fetch
+them for a launch or a time that the attached logs miss, in a window of ISO
+times with zones:
+
+```sh
+.agents/scripts/sentry-cli/fetch_sentry_logs.sh <start>..<end> --timeline --out <dir>/logs --query 'logSessionID:<log-session-id>'
+```
+
+For what the device logged in its other launches, query `user.id:<id>`.

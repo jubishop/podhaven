@@ -35,4 +35,4 @@ The `@MainActor` on the var (not on the closure body) inherits into the closure 
 
 ## Related
 
-- [observation-broadcast-viewmodel](observation-broadcast-viewmodel.md) — when `@DynamicInjected` resolves a `@Broadcasted` value through an `@Observable` computed property, observation can silently miss conditional views.
+- [observation-broadcast-viewmodel](observation-broadcast-viewmodel.md) — when an `@Observable` computed property reads an `@DynamicInjected` `@Broadcasted` value written off the main actor, observation can silently miss conditional views.

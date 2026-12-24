@@ -22,8 +22,8 @@ import log_summary as ls  # noqa: E402
 import service_guard  # noqa: E402
 
 LAUNCH = {"subsystem": "PodHaven", "category": "AppLauncher", "message": "launching"}
-SESSION_A = "11111111-1111-1111-1111-111111111111"
-SESSION_B = "22222222-2222-2222-2222-222222222222"
+SESSION_A = "AAAAAAAA-1111-1111-1111-111111111111"
+SESSION_B = "BBBBBBBB-2222-2222-2222-222222222222"
 
 
 def entry(timestamp: int, session: str | None = None, commit: str = "aaaa111", **fields: Any) -> dict[str, Any]:
@@ -96,6 +96,23 @@ class TestSessions(CLITestCase):
         self.assertEqual([s["entry_count"] for s in self.sessions(path)], [3, 2])
         scoped = json.loads(self.run_cli(path, "--session", "2", "--json"))["primary"]
         self.assertEqual(scoped["active_entries"], 2)
+
+    def test_session_takes_a_session_id(self) -> None:
+        path = self.write_log(
+            entry(1_000, SESSION_A),
+            entry(2_000, SESSION_B),
+            entry(2_500, SESSION_B),
+        )
+
+        scoped = json.loads(self.run_cli(path, "--session", SESSION_B.lower(), "--json"))["primary"]
+        self.assertEqual(scoped["active_range"]["start_ms"], 2_000)
+        self.assertEqual(scoped["active_entries"], 2)
+
+        for missing in ("33333333-3333-3333-3333-333333333333", "3", "0"):
+            stderr = io.StringIO()
+            with self.subTest(missing=missing), contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit):
+                self.run_cli(path, "--session", missing)
+            self.assertIn(f"session {missing} not found (2 sessions detected", stderr.getvalue())
 
     def test_entries_without_session_id_use_launch_messages(self) -> None:
         path = self.write_log(

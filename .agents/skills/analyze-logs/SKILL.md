@@ -1,6 +1,6 @@
 ---
 name: analyze-logs
-description: Analyze PodHaven logs and reconstruct failure timelines from the NDJSON file logs and/or the OS unified log (os_log / Console). Use when inspecting log.ndjson, widget-log.ndjson, or their recent-log attachments, capturing os_log/Console output from the Simulator or the My Mac (macDev) build, diagnosing warnings or errors, correlating a Sentry timestamp to local logs, or explaining what happened around a specific time, subsystem, category, source file, or message.
+description: Reconstruct what PodHaven did from its local logs, such as to diagnose a warning or error or explain what happened around a given time or Sentry event. Use to read log.ndjson, widget-log.ndjson, or a Sentry event's recent-log attachments, or to read or capture the OS unified log (os_log, Console) from the Simulator or a My Mac build.
 disable-model-invocation: false
 ---
 
@@ -8,32 +8,38 @@ disable-model-invocation: false
 
 Reconstruct what happened from PodHaven's local logs: the NDJSON file logs and the OS unified log. Sentry's structured logs belong to `analyze-sentry-logs`.
 
+Make each script call as this skill gives it, and don't read the script's help or source first. Read its `--help` only once you need a form or status that neither this skill nor its output gives. A `TIME` is a Sentry timestamp or a date and time as the scripts print them, Pacific unless it names a zone; `--oneline` lines omit the date, so add it.
+
 ## The user names the source
 
-Never infer or auto-select a log. Ask which run the user reproduced, such as the Simulator, My Mac, a device export, or a Sentry or feedback attachment, and whether they want the file log, the unified log, or both, and get a concrete file path before analyzing a file. `scripts/locate_logs.py` lists the usual locations to help them find it but chooses none. A path an invoking skill passes, such as an attachment `analyze-sentry-issue` or `analyze-sentry-feedback` downloaded, counts as the user's. Repeat the path and run context back in your first analysis message.
+Never infer or auto-select a log. Ask which run the user reproduced, such as the Simulator, My Mac, a device export, or a Sentry or feedback attachment, and whether they want the file log, the unified log, or both, and get a concrete file path before analyzing a file. `scripts/locate_logs.py [--widget]` lists the usual locations to help them find it but chooses none. A path an invoking skill passes, such as an attachment `analyze-sentry-issue` or `analyze-sentry-feedback` downloaded, counts as the user's.
 
 ## NDJSON file logs
 
-All Development runs on one destination, from every worktree, append to one rolling `log.ndjson`, so find the user's launch by its time, build, and commit in `--sessions`. On the Simulator, Settings → Debug → Share Logs saves the file to the Mac's `~/Desktop`.
+These calls keep a multi-megabyte file out of your context:
 
-Analyze with `scripts/log_summary.py "$LOG_PATH"`, guided by its `--help`, rather than reading a multi-megabyte file into context:
-
-1. Start with no filters for the overview, then scope a rolling log to one launch with `--session N`.
-2. Prioritize `error` and `critical`, with relevant warnings; `--call-sites` finds storms that never reach warning level.
-3. Build the timeline with `--around` or `--after`/`--before`; prefer structural filters, such as `--subsystem`, `--category`, `--file`, and `--function`, to `--match`, and use `rg` on the raw file for line-level detail.
-4. Analyze app and widget logs separately, then compare them with `--compare-other`.
-5. Print the log's MetricKit diagnostics and their symbolicated call stacks with `scripts/metrickit_entries.py`.
+- `scripts/log_summary.py LOG` gives its time range, level counts, and most repeated warnings and errors.
+- `scripts/log_summary.py LOG --sessions` lists its launches, each with its time, build, commit, and problem counts. All Development runs on one destination, from every worktree, share one rolling file, so find the user's launch here.
+- `scripts/log_summary.py LOG --session <number or sessionID> --oneline --limit 200` prints a launch's timeline, such as that of a Sentry event's `log-session-id` tag. Narrow it with `--around TIME`, `--window-ms`, `--after TIME`, `--before TIME`, `--min-level warning`, `--subsystem`, `--category`, `--file`, or `--function`, before `--match TEXT`. Omit `--oneline` for whole messages and metadata.
+- `scripts/log_summary.py LOG --call-sites` counts entries by call site, finding storms that never reach warning level.
+- `scripts/log_summary.py LOG --session <number or sessionID> --compare-other WIDGET_LOG` compares the logs over an app launch, once you have analyzed each alone.
+- `scripts/metrickit_entries.py LOG` prints its MetricKit diagnostics with symbolicated call stacks, each at the time the app received it, usually a later launch than the incident's.
 
 [The log format](references/podhaven-log-format.md) gives the entry fields, how each file is truncated and rate-limited, and MetricKit entries.
 
 ## OS unified log
 
-PodHaven mirrors every swift-log entry to the unified log in Simulator, My Mac, and device builds, interleaved with the system and framework events, such as XPC, AVFoundation, and networking, that the file log never captures: use it when the OS is in the failure path. Unlike the file log, it isn't rate-limited, but it carries only each entry's message, without metadata or call site.
+Every build mirrors each swift-log entry here, among the system and framework events, such as XPC, AVFoundation, and networking, that the file log never captures: use it when the OS is in the failure path. It isn't rate-limited, but carries only each entry's message, without metadata or call site.
 
-Read it with `scripts/unified_log.py`, guided by its `--help`; it takes `log_summary.py`'s time arguments. Only a `stream` running as the app logs gets `Debug` entries, most of PodHaven's: `log show`, on the live store or a `log collect` archive, never has them, and has `Info` entries only until the memory buffer rolls. So for a past failure, triage the file log with `log_summary.py`, then `show` the same window for its OS events; to see PodHaven's debug entries among them, `stream` while the user reproduces.
+- `scripts/unified_log.py show --around TIME --system` prints past entries around a time, or in a window that `--after TIME` and `--before TIME` give.
+- `scripts/unified_log.py stream --system` prints entries as they come, until you stop it.
+
+Omit `--system` to leave out Apple's frameworks. Both read a My Mac build's entries, or the booted Simulator's with `--simulator`; narrow them with `--min-level`, `--process PodHavenWidget`, or `--where 'category == "AppLauncher"'`.
+
+Only a `stream` running as the app logs gets `Debug` entries, most of PodHaven's: `show`, like a `log collect` archive, never has them, and has `Info` entries only until the memory buffer rolls. So for a past failure, triage the file log, then `show` the same window for its OS events; to see PodHaven's debug entries among them, `stream` while the user reproduces.
 
 - The share and intents extensions log only here.
-- Subsystems share no prefix: each is a `LogSubsystem` type's name, such as `App`, `Feed`, or `Play`, `PodHaven` for the file log writer's own notices, or `PodHavenShare` for the share extension. Older builds logged some categories, such as `AppLauncher` and `SilenceProcessor`, under `PodHaven`, so filter their logs by category.
+- Subsystems share no prefix: each is a `LogSubsystem` type's name, such as `App`, `Feed`, or `Play`, `PodHaven` for the file log writer's own notices, or `PodHavenShare` for the share extension.
 - Messages are public, never `<private>`.
 
 ## Reporting

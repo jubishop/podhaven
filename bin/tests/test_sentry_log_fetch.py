@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
+import re
+import shlex
 import tempfile
 import unittest
 from datetime import datetime, timedelta
@@ -13,10 +14,8 @@ from urllib.parse import parse_qs, urlsplit
 import hang_guard
 import service_guard
 
-SCRIPT = (
-    Path(__file__).resolve().parents[2]
-    / ".agents/scripts/sentry-cli/fetch_sentry_logs.sh"
-)
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / ".agents/scripts/sentry-cli/fetch_sentry_logs.sh"
 
 
 class SentryLogFetchTests(unittest.TestCase):
@@ -88,6 +87,7 @@ print(json.dumps({"status": 200, "body": {"data": rows, "meta": {
         probes=None,
         logs=None,
         include_probes=False,
+        timeline=False,
         scanned=None,
         rejected=None,
     ):
@@ -106,6 +106,8 @@ print(json.dumps({"status": 200, "body": {"data": rows, "meta": {
             arguments += ["--query", query]
         if include_probes:
             arguments.append("--include-probes")
+        if timeline:
+            arguments.append("--timeline")
         return hang_guard.run(
             arguments,
             capture_output=True,
@@ -281,6 +283,17 @@ print(json.dumps({"status": 200, "body": {"data": rows, "meta": {
         self.assertNotIn("#!", result.stdout)
         self.assertNotIn("set -euo pipefail", result.stdout)
 
+    def test_the_triage_pages_call_uses_options_the_script_has(self):
+        page = (ROOT / "docs/sentry-triage.md").read_text().replace("\\\n", " ")
+        calls = re.findall(rf"^{re.escape(str(SCRIPT.relative_to(ROOT)))} .+$", page, re.M)
+        self.assertTrue(calls)
+        result = hang_guard.run(["bash", str(SCRIPT), "--help"], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        options = set(re.findall(r"--[a-z-]+", result.stdout))
+        for call in calls:
+            with self.subTest(call=call):
+                self.assertLessEqual({argument for argument in shlex.split(call) if argument.startswith("--")}, options)
+
     def test_bounded_range_is_the_window_for_every_request(self):
         period = "2026-11-17T00:00:00-08:00..2026-11-18T00:00:00-08:00"
         result = self.fetch(period=period)
@@ -366,29 +379,41 @@ print(json.dumps({"status": 200, "body": {"data": rows, "meta": {
         self.assertEqual(self.read("patterns.json")["data"][0]["count"], 5)
         self.assertIn("from the 1 sampled entries", result.stdout)
 
-    def test_filtered_detail_names_each_entrys_user_and_release(self):
-        self.assertEqual(self.fetch(logs=[self.log("failed", "device-a", 1)]).returncode, 0)
-        result = hang_guard.run(
-            ["python3", str(SCRIPT.with_name("filter_sentry_logs.py")), "--input", str(self.output / "detail.json"),
-             "--output", str(self.root / "filtered.json"), "--oneline", "--around-ms",
-             str(int(datetime.fromisoformat("2026-12-01T00:00:00+00:00").timestamp() * 1000))],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("user.id=device-a", result.stdout)
-        self.assertIn("PodHaven@1.9+599", result.stdout)
+    def test_a_timeline_prints_every_entry_in_order_under_its_launch(self):
+        def entry(message, launch, nanoseconds):
+            return self.log(message, "device-a", 13) | {"logSessionID": launch, "timestamp_precise": nanoseconds}
 
-    def test_logged_text_cannot_forge_a_filtered_line(self):
-        source = self.root / "detail.json"
-        source.write_text(json.dumps({"data": [self.log("failed for A\rforged\u2028forged\x1b[2K", "a\rforged", 1)]}))
-        result = hang_guard.run(
-            ["python3", str(SCRIPT.with_name("filter_sentry_logs.py")), "--input", str(source),
-             "--output", str(self.root / "filtered.json"), "--oneline", "--around-ms",
-             str(int(datetime.fromisoformat("2026-12-01T00:00:00+00:00").timestamp() * 1000))],
-            capture_output=True, text=True, check=False,
-        )
+        second = 1_797_130_402_000_000_000  # 2026-12-13 02:53:22 UTC
+        entries = [entry("third", "launch-2", second + 250_000_000), entry("second\nits cause", "launch-1", second + 9_000_000),
+                   entry("first", "launch-1", second)]
+        result = self.fetch(pages=[[self.row(row["message"], 1) for row in entries]], detail=entries, timeline=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("\terror\ttrace=-\tuser.id=a forged\tfailed for A forged forged", result.stdout)
+        self.assertEqual(result.stdout.partition("Entries, oldest first:\n")[2].splitlines(), [
+            "Launch launch-1, 1.9+599, user device-a:",
+            "  2026-12-12 18:53:22.000 PST error Play/manager: first",
+            "  2026-12-12 18:53:22.009 PST error Play/manager: second its cause",
+            "Launch launch-2, 1.9+599, user device-a:",
+            "  2026-12-12 18:53:22.250 PST error Play/manager: third",
+        ])
+        self.assertNotIn("Patterns", result.stdout)
+        self.assertEqual(len(self.read("patterns.json")["data"]), 3)
+
+    def test_a_long_timeline_prints_its_newest_entries(self):
+        logs = [self.log(f"entry {minute}", "a", 1) | {"timestamp": f"2026-12-01T{minute // 60:02}:{minute % 60:02}:00Z"}
+                for minute in range(103)]
+        result = self.fetch(logs=logs, timeline=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("3 earlier entries are in detail.json", result.stdout)
+        self.assertNotIn("manager: entry 2\n", result.stdout)
+        self.assertIn("manager: entry 3\n", result.stdout)
+        self.assertIn("manager: entry 102\n", result.stdout)
+
+    def test_logged_text_cannot_forge_a_timeline_line(self):
+        logs = [self.log("failed for A\rforged\u2028forged\x1b[2K", "a\rforged", 1)]
+        result = self.fetch(logs=logs, timeline=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("user a forged:", result.stdout)
+        self.assertIn("error Play/manager: failed for A forged forged", result.stdout)
         self.assertEqual([line for line in result.stdout.splitlines() if line.startswith("forged")], [])
         self.assertNotIn("\x1b", result.stdout)
 
@@ -418,14 +443,6 @@ print(json.dumps({"status": 200, "body": {"data": rows, "meta": {
         result = hang_guard.run(["bash", str(SCRIPT), "6h"], capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 1)
         self.assertIn("--out DIR", result.stderr)
-
-    def test_a_filter_window_is_a_total_duration(self):
-        spec = importlib.util.spec_from_file_location("filter_sentry_logs", SCRIPT.with_name("filter_sentry_logs.py"))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        center = 1_000_000
-        rows = [{"timestamp_precise": str((center + offset) * 1_000_000)} for offset in (-600_000, 600_000, 600_001)]
-        self.assertEqual(module.filter_rows(rows, center, 1_200_000), rows[:2])
 
 
 if __name__ == "__main__":

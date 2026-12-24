@@ -234,8 +234,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--session",
-        type=int,
-        help="Restrict the active view to one session by its --sessions number.",
+        help="Restrict the active view to one session, given by its --sessions number or its sessionID, "
+        "such as a Sentry event's log-session-id tag.",
     )
     parser.add_argument(
         "--top",
@@ -414,16 +414,18 @@ def scope_description(args: argparse.Namespace) -> str | None:
     return ", ".join(parts) if parts else None
 
 
-def select_session(entries: list[Entry], number: int) -> list[Entry]:
+def select_session(entries: list[Entry], wanted: str) -> list[Entry]:
     sessions = detect_sessions(entries)
-    if not 1 <= number <= len(sessions):
-        print(
-            f"error: session {number} not found "
-            f"({len(sessions)} sessions detected; run --sessions to list them)",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    return sessions[number - 1]
+    for number, session in enumerate(sessions, start=1):
+        session_id = session[0].session_id
+        if wanted == str(number) or (session_id is not None and wanted.casefold() == session_id.casefold()):
+            return session
+    print(
+        f"error: session {wanted} not found "
+        f"({len(sessions)} sessions detected; run --sessions to list them)",
+        file=sys.stderr,
+    )
+    sys.exit(1)
 
 
 def apply_scope(

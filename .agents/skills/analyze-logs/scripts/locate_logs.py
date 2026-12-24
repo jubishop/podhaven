@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import plistlib
 import subprocess
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -18,7 +19,7 @@ PROD_APP_GROUP = "group.podhaven.shared"
 @dataclass(frozen=True)
 class LogCandidate:
     label: str
-    path: Path
+    path: Path | None
     exists: bool
     size_bytes: int | None
     modified_utc: str | None
@@ -37,6 +38,24 @@ def _simctl_container(bundle_id: str, container: str) -> Path | None:
         return None
     text = completed.stdout.strip()
     return Path(text) if text else None
+
+
+def _my_mac_containers(bundle_id: str) -> tuple[list[Path], int]:
+    """Return the app's containers, which macOS names by UUID, and how many others can't be read."""
+    matches: list[Path] = []
+    unreadable = 0
+    for container in (Path.home() / "Library/Containers").iterdir():
+        try:
+            with (container / ".com.apple.containermanagerd.metadata.plist").open("rb") as stream:
+                metadata = plistlib.load(stream)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except (OSError, plistlib.InvalidFileException):
+            unreadable += 1
+            continue
+        if metadata.get("MCMMetadataIdentifier") == bundle_id:
+            matches.append(container)
+    return matches, unreadable
 
 
 def _stat_candidate(label: str, path: Path, notes: str) -> LogCandidate:
@@ -69,15 +88,14 @@ def app_log_candidates(*, variant: str) -> list[LogCandidate]:
     if variant == "dev":
         bundle = DEV_APP_BUNDLE
         subdir = "PodHavenDev"
-        mac_container = Path.home() / "Library/Containers" / DEV_APP_BUNDLE / "Data"
     else:
         bundle = PROD_APP_BUNDLE
         subdir = None
-        mac_container = Path.home() / "Library/Containers" / PROD_APP_BUNDLE / "Data"
+
+    rel = f"Documents/{subdir}/log.ndjson" if subdir else "Documents/log.ndjson"
 
     sim_data = _simctl_container(bundle, "data")
     if sim_data is not None:
-        rel = f"Documents/{subdir}/log.ndjson" if subdir else "Documents/log.ndjson"
         candidates.append(
             _stat_candidate(
                 "simulator (booted)",
@@ -98,14 +116,30 @@ def app_log_candidates(*, variant: str) -> list[LogCandidate]:
             )
         )
 
-    mac_rel = f"Documents/{subdir}/log.ndjson" if subdir else "Documents/log.ndjson"
-    candidates.append(
-        _stat_candidate(
-            "my mac (Designed for iPhone)",
-            mac_container / mac_rel,
-            "Settings → Debug → Share Logs saves a copy; or copy from this host path.",
+    mac_label = "my mac (Designed for iPhone)"
+    mac_containers, unreadable = _my_mac_containers(bundle)
+    for container in mac_containers:
+        candidates.append(
+            _stat_candidate(
+                mac_label,
+                container / "Data" / rel,
+                "Settings → Debug → Share Logs saves a copy; or copy from this host path.",
+            )
         )
-    )
+    if not mac_containers:
+        notes = f"The My Mac app has no container for {bundle}, so it has no log here."
+        if unreadable:
+            notes = f"No container found for {bundle}, but {unreadable} here couldn't be read."
+        candidates.append(
+            LogCandidate(
+                label=mac_label,
+                path=None,
+                exists=False,
+                size_bytes=None,
+                modified_utc=None,
+                notes=notes,
+            )
+        )
 
     return candidates
 
@@ -164,7 +198,7 @@ def format_candidates(candidates: list[LogCandidate]) -> str:
         status = "missing"
         if candidate.exists:
             status = f"{candidate.size_bytes or 0:,} bytes, mtime {candidate.modified_utc}"
-        lines.append(f"- {candidate.label}: {candidate.path}")
+        lines.append(f"- {candidate.label}: {candidate.path or 'no path'}")
         lines.append(f"  {status}. {candidate.notes}")
     return "\n".join(lines)
 
