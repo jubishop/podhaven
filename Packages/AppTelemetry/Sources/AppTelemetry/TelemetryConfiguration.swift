@@ -46,6 +46,10 @@ public struct TelemetryConfiguration: Sendable {
   /// An opaque ID for the person or install, or nil for none until the app sets one.
   public var userID: String?
   public var hangReporting: HangReporting
+  /// What someone chose about the app's reports, or nil for an app that doesn't let them choose, whose
+  /// reports always go. An app that does passes it at each launch, so that `setReportChoice` can change
+  /// it.
+  public var reportChoice: ReportChoice?
 
   public init(
     dsn: String,
@@ -56,7 +60,8 @@ public struct TelemetryConfiguration: Sendable {
     environment: TelemetryEnvironment,
     crashText: CrashText,
     userID: String? = nil,
-    hangReporting: HangReporting = .fatalOnly
+    hangReporting: HangReporting = .fatalOnly,
+    reportChoice: ReportChoice? = nil
   ) {
     self.dsn = dsn
     self.bundleID = bundleID
@@ -67,6 +72,7 @@ public struct TelemetryConfiguration: Sendable {
     self.crashText = crashText
     self.userID = userID
     self.hangReporting = hangReporting
+    self.reportChoice = reportChoice
   }
 
   /// Sentry's release name for the build, in the form Sentry gives it by default.
@@ -78,11 +84,13 @@ public struct TelemetryHooks: Sendable {
   /// Attachments for every event but a transaction, such as recent log files. Telemetry asks for
   /// them as each event goes out, crash reports sent on the next launch included, and adds each one
   /// whose file name the event lacks. A path attachment is read as it is sent. Feedback takes only
-  /// the attachments `sendFeedback` gets.
+  /// the attachments `sendFeedback` gets. Telemetry can't date what is inside one, so once someone
+  /// turns reports on again, the app leaves out what it logged before `ReportChoice.on(since:)`.
   public var attachments: @Sendable () -> [Attachment]
   /// Changes or drops an event, as Sentry's beforeSend does: return nil to drop it. It runs after
   /// the hang policy and `CrashText.drop`, so it never sees text a crash goes without, and before
-  /// the privacy scrub, so the scrub sees what it adds.
+  /// the privacy scrub, so the scrub sees what it adds. An event that Sentry found no user for, such
+  /// as MetricKit's report of an earlier run, has none here, so this can set one.
   public var processEvent: @Sendable (Event) -> Event?
   /// Changes or drops each breadcrumb as it is added, as Sentry's beforeBreadcrumb does: return nil
   /// to drop it. It runs before the privacy scrub, and events and feedback carry what it returns, so
@@ -92,7 +100,7 @@ public struct TelemetryHooks: Sendable {
   /// Sets other Sentry options, such as tracing, or sessions and the tracing of files and Core Data,
   /// which Telemetry leaves off. It applies its privacy settings and callbacks afterward, so this
   /// can't turn them off, and runs an `initialScope` set here after its own, which sets the commit
-  /// tag and user.
+  /// tag and user. `setReportChoice` runs both again.
   public var configureOptions: @Sendable (Options) -> Void
 
   public init(
