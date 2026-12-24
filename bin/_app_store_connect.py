@@ -120,13 +120,21 @@ def token(found, now):
     return (signing_input + b"." + _base64(signature)).decode()
 
 
+def _problems(errors, resource=None):
+    """Yield each error's title and detail, then those of the errors behind it, which its meta.associatedErrors maps
+    from the path of each resource at fault."""
+    for error in errors:
+        yield ": ".join(part for part in (resource, error.get("title"), error.get("detail")) if part)
+        for path, behind in ((error.get("meta") or {}).get("associatedErrors") or {}).items():
+            yield from _problems(behind, path)
+
+
 def problem(text):
     """Apple's error documents list a title and detail for each problem; anything else is reported as text."""
     try:
         errors = json.loads(text).get("errors")
         if errors:
-            return "; ".join(": ".join(part for part in (error.get("title"), error.get("detail")) if part)
-                             for error in errors)
+            return "; ".join(_problems(errors))
     except (ValueError, AttributeError, TypeError):
         pass
     return text[:500] or "no details"

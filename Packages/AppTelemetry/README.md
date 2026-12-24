@@ -213,6 +213,17 @@ existed. Each choice, and what it changes for each app:
   `processBreadcrumb` and the scrub saw as `SentrySDK.addBreadcrumb` added them.
   Telemetry takes `device_app_hash` out of the scope as Sentry starts, so
   feedback goes without it too.
+- **Privacy manifest.** To delete only the reports stored before a time,
+  Telemetry reads when Sentry stored each. Apple requires a declared reason to
+  read file dates, even in an app that never passes a report choice, since the
+  code is there. The package's `PrivacyInfo.xcprivacy` declares
+  `NSPrivacyAccessedAPICategoryFileTimestamp` with reason `C617.1`, which covers
+  files in the app's container. Apple wants the declaration in the bundle that
+  holds the executable, and the package links into the app's, so an app with a
+  `PrivacyInfo.xcprivacy` of its own adds the same category and reason there,
+  and to that of each extension that links the package. The package's lists no
+  collected data: what reports carry depends on what the app sets, so that stays
+  the app's to declare.
 - **SDK version.** `sentry-cocoa` is pinned exactly, so every app ships the
   version these tests passed with. An app that also depends on it directly
   accepts that version, which ends PodHaven's tracking of the `v9.x` branch.
