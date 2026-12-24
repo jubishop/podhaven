@@ -36,4 +36,6 @@ API's.
 On December 17, 2026, UTC, CLI 4.8.0 no longer reproduced this. `sentry explore
 --dataset logs` with plain fields honored `--sort=-timestamp` without a warning,
 and paging 795 rows 100 at a time with `--cursor` returned exactly the 795 rows
-that `count()` reported, in order, so the events API workaround isn't needed.
+that `count()` reported, in order. A complete answer still needs the events API,
+with `sampling=HIGHEST_ACCURACY`, because Sentry may sample log queries: see
+[Sentry log sampling](../sentry-log-sampling.md).
