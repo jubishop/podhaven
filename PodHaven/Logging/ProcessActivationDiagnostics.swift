@@ -35,6 +35,7 @@ struct ProcessActivationDiagnostics: Sendable {
   }
 
   @DynamicInjected(\.dateProvider) private var dateProvider
+  @DynamicInjected(\.problemReports) private var problemReports
   @DynamicInjected(\.sharedState) private var sharedState
 
   private static let log = Log.as(LogSubsystem.App.processActivationDiagnostics)
@@ -89,12 +90,13 @@ struct ProcessActivationDiagnostics: Sendable {
   }
 
   func sentryContext() -> [String: Any] {
+    let choice = problemReports.choice
     let storage = storage()
     let captureUptime = ProcessInfo.processInfo.systemUptime
     var context: [String: Any] = [
       "captureUptime": captureUptime,
       "milestones": Milestone.allCases.compactMap { milestone -> [String: Any]? in
-        guard let mark = storage.marks[milestone] else { return nil }
+        guard let mark = storage.marks[milestone], choice.covers(mark.date) else { return nil }
         return [
           "milestone": milestone.rawValue,
           "timestamp": mark.date.ISO8601Format(.init(includingFractionalSeconds: true)),

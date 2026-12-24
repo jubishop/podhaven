@@ -25,6 +25,20 @@ import Testing
     #expect(tracking.state == .paused)
   }
 
+  @Test("a restart of Sentry pauses reporting again unless the phone scene is active")
+  func restartFollowsPhoneScene() {
+    gate.start()
+    gate.handleScenePhaseChange(to: .active)
+    gate.start()
+    #expect(tracking.state == .reporting)
+
+    gate.handleScenePhaseChange(to: .background)
+    // Sentry reports hangs again once it restarts.
+    tracking.resume()
+    gate.start()
+    #expect(tracking.state == .paused)
+  }
+
   @Test("a CarPlay connection without a phone scene report keeps reporting paused")
   func carPlayOnlyLaunchStaysPaused() {
     gate.start()

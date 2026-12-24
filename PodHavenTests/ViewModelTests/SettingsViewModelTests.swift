@@ -10,9 +10,40 @@ import Testing
 @Suite("of SettingsViewModel tests", .container)
 @MainActor final class SettingsViewModelTests {
   @DynamicInjected(\.alert) private var alert
+  @DynamicInjected(\.problemReports) private var problemReports
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.userSettings) private var userSettings
+
+  @Test("the problem reports switch starts on and turns reports off and on")
+  func problemReportsSwitch() {
+    let viewModel = SettingsViewModel()
+    #expect(viewModel.sendsProblemReports)
+
+    viewModel.sendsProblemReports = false
+    #expect(!viewModel.sendsProblemReports)
+    #expect(problemReports.choice == .off)
+
+    viewModel.sendsProblemReports = true
+    #expect(viewModel.sendsProblemReports)
+    #expect(problemReports.isOn)
+    #expect(alert.config == nil)
+  }
+
+  @Test("a problem reports choice that can't be saved alerts and still takes effect")
+  func unsavedProblemReportsChoiceAlerts() throws {
+    let fileManager = try #require(Container.shared.fileManager() as? FakeFileManager)
+    fileManager.setWriteError(
+      CocoaError(.fileWriteOutOfSpace),
+      for: ProblemReports.choiceFileURL
+    )
+    let viewModel = SettingsViewModel()
+
+    viewModel.sendsProblemReports = false
+
+    #expect(!viewModel.sendsProblemReports)
+    #expect(alert.config != nil)
+  }
 
   @Test("committing a max queue length saves it and trims the queue to it")
   func commitMaxQueueLengthTrimsQueue() async throws {

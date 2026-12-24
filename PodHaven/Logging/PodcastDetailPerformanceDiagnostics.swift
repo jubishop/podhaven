@@ -28,6 +28,7 @@ struct PodcastDetailPerformanceDiagnostics: Sendable {
 
   private struct Sample: Sendable {
     let sequence: Int
+    let date: Date
     let phase: Phase
     let duration: Duration
     let episodeCount: Int
@@ -42,6 +43,8 @@ struct PodcastDetailPerformanceDiagnostics: Sendable {
   }
 
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
+  @DynamicInjected(\.dateProvider) private var dateProvider
+  @DynamicInjected(\.problemReports) private var problemReports
   @DynamicInjected(\.sharedState) private var sharedState
 
   private static let log = Log.as(LogSubsystem.PodcastsView.detail)
@@ -102,7 +105,8 @@ struct PodcastDetailPerformanceDiagnostics: Sendable {
   }
 
   func sentryContext() -> [String: Any] {
-    let samples = storage().samples
+    let choice = problemReports.choice
+    let samples = storage().samples.filter { choice.covers($0.date) }
     return [
       "capacity": Self.sampleCapacity,
       "samples": samples.map { sample in
@@ -126,11 +130,13 @@ struct PodcastDetailPerformanceDiagnostics: Sendable {
     mainThread: Bool
   ) {
     let duration = continuousClockNow() - startedAt
+    let date = dateProvider.now
     let thermalPressure = sharedState.thermalPressure
     let scenePhase = String(describing: sharedState.scenePhase)
     let sample = storage { storage in
       let sample = Sample(
         sequence: storage.nextSequence,
+        date: date,
         phase: phase,
         duration: duration,
         episodeCount: episodeCount,

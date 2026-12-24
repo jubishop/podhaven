@@ -5,7 +5,7 @@ status: current
 # Recovered-hang diagnostic delivery
 
 Sentry Cocoa 9.28.0 reports recovered AppHang events with an empty explicit
-scope. That path bypasses the initial scope's recent-log attachments.
+scope. That path bypasses whatever the initial scope holds.
 The event still needs the same bounded app and widget history as other errors.
 See [foreground termination diagnostics](sentry-termination-diagnostics.md)
 for record attribution, retention, file-status context, and payload limits.
@@ -18,11 +18,12 @@ files that its `attachments` hook returns to every outgoing event, a fatal event
 from a previous run included, unless the event already holds a file of that
 name. PodHaven's hook in `PodHaven/AppLauncher.swift` returns the recent app and
 widget tails and the Siri diagnostics, and `SentryEventProcessor` filters and
-enriches each event through the `processEvent` hook. The initial scope holds the
-tails too, because Sentry sends feedback without that path. Keep the tails'
-bounds at 128 KiB for the app and 32 KiB for the widget. `AppLauncherTests`
-covers the hook and the scope, and AppTelemetry's tests in Project Starter cover
-the callback.
+enriches each event through the `processEvent` hook. Sentry sends feedback
+without that path, so the feedback form attaches the tails itself. The initial
+scope holds none: its attachments would go with events too, past what the hook
+[leaves out](sentry-triage.md#problem-reports-switch). Keep the tails' bounds at
+128 KiB for the app and 32 KiB for the widget. `AppLauncherTests` covers the hook
+and the scope, and AppTelemetry's tests in Project Starter cover the callback.
 
 The app's file-log writer runs at background priority, so on a busy device it
 can lag seconds behind the records, and Sentry reads the file as soon as the

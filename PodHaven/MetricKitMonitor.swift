@@ -114,6 +114,7 @@ final class MetricKitMonitor: NSObject, MXMetricManagerSubscriber, Sendable {
   }
 
   func receive(_ payload: any MetricKitMetricReporting) {
+    guard isReportable(from: payload.reportingPeriod.begin) else { return }
     if let counts = payload.foregroundExitCounts {
       emitExitMetric(
         counts.directive,
@@ -139,6 +140,7 @@ final class MetricKitMonitor: NSObject, MXMetricManagerSubscriber, Sendable {
   }
 
   func receive(_ payload: any MetricKitDiagnosticReporting) {
+    guard isReportable(from: payload.timeStampBegin) else { return }
     var eligible = 0
     for crash in payload.crashReports {
       emit(Self.diagnosticDirective(category: .crash, json: crash.jsonRepresentation()))
@@ -167,6 +169,14 @@ final class MetricKitMonitor: NSObject, MXMetricManagerSubscriber, Sendable {
     for diagnostic in payload.otherDiagnostics {
       emit(Self.diagnosticDirective(category: diagnostic.category, json: diagnostic.json))
     }
+  }
+
+  // The log record and the event would both date from the payload's arrival, so nothing later would
+  // leave out one that covers a time when reports were off.
+  private func isReportable(from begin: Date) -> Bool {
+    guard !Container.shared.problemReports().choice.covers(begin) else { return true }
+    Self.log.debug("Skipped a MetricKit payload from a time when problem reports were off")
+    return false
   }
 
   // MARK: - Forwarding

@@ -339,6 +339,33 @@ struct FileLogHandlerTests {
     #expect(entries.last?.message == "entry-\(String(format: "%04d", written - 1))-\(padding)")
   }
 
+  @Test("a log's records since a time leave out older ones and one cut off mid-write")
+  func recordsSinceTime() throws {
+    let fileURL = tempFileURL()
+    try Data(
+      """
+      {"message":"older","timestamp":1999}
+      {"message":"undated"}
+      {"message":"same","timestamp":2000}
+      {"message":"newer","timestamp":2001}
+      {"message":"cut off","timest
+      """
+      .utf8
+    )
+    .write(to: fileURL)
+
+    let records = try FileLogHandler.records(in: fileURL, since: Date(timeIntervalSince1970: 2))
+
+    #expect(
+      String(decoding: records, as: UTF8.self)
+        == """
+        {"message":"same","timestamp":2000}
+        {"message":"newer","timestamp":2001}
+
+        """
+    )
+  }
+
   @Test("configured recent log tails stay within bounds and contain complete records")
   func configuredRecentLogTailsStayWithinBounds() throws {
     #expect(

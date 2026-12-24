@@ -11,6 +11,9 @@ struct SettingsView: View {
   private static let githubURL = URL(string: "https://github.com/jubishop/podhaven")
   private static let discordURL = URL(string: "https://discord.gg/cMCJeuVY2f")
   private static let websiteURL = URL(string: "https://artisanalsoftware.com/podhaven")
+  private static let privacyPolicyURL = URL(
+    string: "https://artisanalsoftware.com/podhaven/privacy"
+  )
 
   @State private var viewModel = SettingsViewModel()
   @State private var tempMaxQueueLength: Double
@@ -545,6 +548,24 @@ struct SettingsView: View {
               in: 0.5...20.0,
               step: 0.5
             )
+          }
+        }
+
+        Section("Privacy") {
+          SettingsRow(
+            infoText: """
+              When enabled, PodHaven automatically reports its crashes, hangs, slowdowns, \
+              and errors to its developer, along with its recent logs. \
+              Turning this off takes effect right away and deletes reports \
+              that are still waiting to be sent. \
+              Messages you write in Send Feedback are sent either way.
+              """
+          ) {
+            Toggle("Send Problem Reports", isOn: $viewModel.sendsProblemReports)
+          }
+
+          if let url = Self.privacyPolicyURL {
+            Link("Privacy Policy", destination: url)
           }
         }
 

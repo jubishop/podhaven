@@ -10,7 +10,6 @@ enum TestError: Error {
   case waitUntilFailure(String)
   case unexpectedCallCount(expected: Int, actual: Int, type: String)
   case unexpectedCall(type: String, calls: [String])
-  case fileNotFound(URL)
   case notificationAuthorizationFailed
   case simulatedFailure
   case unconfiguredRequest(URL)

@@ -171,6 +171,7 @@ extension Container {
       Attachment(path: AppInfo.logFileURL.path, filename: "log.ndjson"),
       Attachment(path: WidgetInfo.logFileURL.path, filename: "widget-log.ndjson"),
     ]
+    attachments.append(contentsOf: AppLauncher.recentLogAttachments)
 
     for (index, data) in photoData.value.prefix(Self.maximumPhotoCount).enumerated() {
       let filename = index == 0 ? "screenshot.jpg" : "screenshot-\(index + 1).jpg"

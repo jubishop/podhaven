@@ -11,40 +11,19 @@ import Testing
 
 @Suite("of AppLauncher tests", .container)
 struct AppLauncherTests {
-  private final class FakeSentryScope: SentryScopeConfiguring {
-    private(set) var attachments: [Sentry.Attachment] = []
-    private(set) var tags: [String: String] = [:]
+  @Test("the initial Sentry scope names the log session and holds no attachments")
+  func initialSentryScope() async throws {
+    let options = Options()
+    AppLauncher.telemetryHooks.configureOptions(options)
+    let capture = try SentryEnvelopeCapture(options: options)
+    _ = capture.client.capture(event: Event(level: .error), scope: options.initialScope(Scope()))
 
-    func setTag(value: String, key: String) {
-      tags[key] = value
-    }
-
-    func addAttachment(_ attachment: Sentry.Attachment) {
-      attachments.append(attachment)
-    }
-  }
-
-  @Test("initial Sentry scope includes file-backed recent log tails")
-  func initialSentryScopeIncludesRecentLogTails() {
-    let scope = FakeSentryScope()
-    AppLauncher.configureInitialSentryScope(scope)
-
-    #expect(scope.tags == ["log-session-id": FileLogHandler.sessionID])
-    #expect(scope.attachments.count == 2)
-    #expect(
-      scope.attachments.map(\.filename) == [
-        "recent-log.ndjson",
-        "recent-widget-log.ndjson",
-      ]
-    )
-    #expect(
-      scope.attachments.map(\.path) == [
-        AppInfo.recentLogFileURL.path,
-        WidgetInfo.recentLogFileURL.path,
-      ]
-    )
-    #expect(scope.attachments.allSatisfy { $0.contentType == "application/x-ndjson" })
-    #expect(scope.attachments.allSatisfy { $0.data == nil })
+    let items = try await capture.items()
+    #expect(items.map(\.type) == ["event"])
+    let item = try #require(items.first)
+    let event = try #require(JSONSerialization.jsonObject(with: item.data) as? [String: Any])
+    let tags = event["tags"] as? [String: String]
+    #expect(tags?["log-session-id"] == FileLogHandler.sessionID)
   }
 
   @Test("telemetry identifies the build and keeps recovered hangs")
@@ -199,7 +178,7 @@ struct AppLauncherTests {
   }
 
   @Test("outgoing feedback preserves full logs and photos alongside recent tails")
-  func outgoingFeedbackAttachments() async throws {
+  @MainActor func outgoingFeedbackAttachments() async throws {
     let files = [
       AppInfo.recentLogFileURL, WidgetInfo.recentLogFileURL, AppInfo.logFileURL,
       WidgetInfo.logFileURL,
@@ -217,20 +196,16 @@ struct AppLauncherTests {
     let capture = try SentryEnvelopeCapture(options: options)
     let scope = options.initialScope(Scope())
     let photo = Data([1, 2, 3])
-    capture.client.capture(
-      feedback: SentryFeedback(
-        message: "controlled feedback",
-        name: nil,
-        email: nil,
-        source: .custom,
-        attachments: [
-          Attachment(path: AppInfo.logFileURL.path, filename: "log.ndjson"),
-          Attachment(path: WidgetInfo.logFileURL.path, filename: "widget-log.ndjson"),
-          Attachment(data: photo, filename: "screenshot.jpg", contentType: "image/jpeg"),
-        ]
-      ),
-      scope: scope
-    )
+    Container.shared.submitSentryFeedback.context(.test) {
+      { feedback in
+        capture.client.capture(feedback: feedback, scope: scope)
+        return .queued
+      }
+    }
+    let form = FeedbackFormViewModel()
+    form.message = "controlled feedback"
+    form.photoData.new([photo])
+    #expect(form.sendFeedback() == .queued)
     let items = try await capture.items()
     let attachments = items.filter { $0.header["type"] as? String == "attachment" }
     #expect(

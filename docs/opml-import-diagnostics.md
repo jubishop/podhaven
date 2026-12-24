@@ -27,7 +27,8 @@ OPML files usually list the user's podcast subscriptions and feed URLs, so a
 parse failure uploads that content to Sentry. The privacy disclosures must cover
 any file a user may choose for import, not only files that contain an `<opml`
 marker. A marker check would skip UTF-16 and BOM-encoded files, which are among
-the failures this path exists to diagnose.
+the failures this path exists to diagnose. Nothing goes while someone has turned
+[problem reports](sentry-triage.md#problem-reports-switch) off.
 
 Captures are limited to one per 15 minutes per process. Failures inside that
 window are logged at debug and not sent. The limit is in memory, so a relaunch

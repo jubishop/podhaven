@@ -18,6 +18,25 @@ the project's setup, controlled probes, and the intake's token.
   2026-12-23, feedback sent 2026-11-03 still had its message and activity, but
   no event or attachments, and feedback sent by 2026-09-22 was gone.
 
+## Problem reports switch
+
+In builds after 600, **Settings → Privacy → Send Problem Reports**, on by default,
+lets someone turn off everything PodHaven sends by itself. AppTelemetry's
+[report choice](../Packages/AppTelemetry/README.md#decisions) does the work, and
+`PodHaven/Logging/ProblemReports.swift` keeps the choice. For triage:
+
+- **While it is off,** a device sends only feedback, which has its logs but no
+  breadcrumbs, and no error event, hang, or structured log to match.
+- **Once it is on again,** nothing from before then goes. An event's recent logs
+  and Siri diagnostics start at that time, after a `Problem reports are on`
+  record, and a recovered hang's performance samples and activation milestones
+  can be missing. MetricKit payloads whose period began earlier are skipped.
+
+**Decision — 2026-12-23:** The owner chose this switch, with the privacy policy
+linked beside it, over asking at first launch, which would interrupt everyone
+and lose most reports. Add a question only if App Review asks for one
+([#1301](https://github.com/jubishop/podhaven/issues/1301)).
+
 ## Builds and known fixes
 
 Release `com.artisanalsoftware.PodHaven@<version>+<build>` maps to Git tag

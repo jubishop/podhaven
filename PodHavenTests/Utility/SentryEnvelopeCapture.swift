@@ -7,49 +7,57 @@ import zlib
 
 @testable import PodHaven
 
+// Answers Sentry's requests in process, by host.
+private final class CaptureProtocol: URLProtocol, @unchecked Sendable {
+  // Takes each request's body and returns whether the request succeeds.
+  static let handlers = ThreadSafe<[String: @Sendable (Data) -> Bool]>([:])
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    var body = request.httpBody
+    if body == nil, let stream = request.httpBodyStream {
+      stream.open()
+      defer { stream.close() }
+      var data = Data()
+      var buffer = [UInt8](repeating: 0, count: 4096)
+      while stream.hasBytesAvailable {
+        let count = stream.read(&buffer, maxLength: buffer.count)
+        guard count > 0 else { break }
+        data.append(contentsOf: buffer.prefix(count))
+      }
+      body = data
+    }
+    if let host = request.url?.host, let body {
+      if let handler = Self.handlers[host], !handler(body) {
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+        return
+      }
+    } else {
+      Issue.record("Sentry request had no host or body")
+    }
+    let response = HTTPURLResponse(
+      url: request.url!,
+      statusCode: 200,
+      httpVersion: nil,
+      headerFields: nil
+    )!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data("{}".utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
+}
+
 final class SentryEnvelopeCapture {
   struct Item {
     let header: [String: Any]
     let data: Data
-  }
 
-  private final class CaptureProtocol: URLProtocol, @unchecked Sendable {
-    static let requests = ThreadSafe<[String: ThreadSafe<[Data]>]>([:])
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-      var body = request.httpBody
-      if body == nil, let stream = request.httpBodyStream {
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while stream.hasBytesAvailable {
-          let count = stream.read(&buffer, maxLength: buffer.count)
-          guard count > 0 else { break }
-          data.append(contentsOf: buffer.prefix(count))
-        }
-        body = data
-      }
-      if let host = request.url?.host, let body {
-        Self.requests[host]? { $0.append(body) }
-      } else {
-        Issue.record("Sentry request had no host or body")
-      }
-      let response = HTTPURLResponse(
-        url: request.url!,
-        statusCode: 200,
-        httpVersion: nil,
-        headerFields: nil
-      )!
-      client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-      client?.urlProtocol(self, didLoad: Data("{}".utf8))
-      client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
+    var type: String? { header["type"] as? String }
+    var filename: String? { header["filename"] as? String }
   }
 
   let client: SentryClient
@@ -67,7 +75,10 @@ final class SentryEnvelopeCapture {
     options.cacheDirectoryPath = cache.path
     options.sendClientReports = false
     options.enableAutoSessionTracking = false
-    CaptureProtocol.requests[host] = requests
+    CaptureProtocol.handlers[host] = { [requests] body in
+      requests { $0.append(body) }
+      return true
+    }
     client = try #require(SentryClient(options: options))
   }
 
@@ -78,7 +89,7 @@ final class SentryEnvelopeCapture {
       .async { [session, host] in
         client.close()
         session.invalidateAndCancel()
-        CaptureProtocol.requests[host] = nil
+        CaptureProtocol.handlers[host] = nil
       }
   }
 
@@ -107,6 +118,10 @@ final class SentryEnvelopeCapture {
       )
       throw error
     }
+    return try Self.items(in: body)
+  }
+
+  static func items(in body: Data) throws -> [Item] {
     var data = body
     if body.starts(with: [0x1f, 0x8b]) {
       var stream = z_stream()
@@ -146,5 +161,82 @@ final class SentryEnvelopeCapture {
       cursor = start + length + 1
     }
     return items
+  }
+}
+
+// Captures what the SDK that the app starts sends. The SDK is global to the process, so only one test
+// may start it.
+final class SentrySDKCapture: Sendable {
+  private enum Request {
+    case failed
+    case sent(Data)
+  }
+
+  private let requests: AsyncStream<Request>
+  private let continuation: AsyncStream<Request>.Continuation
+  private let host = UUID().uuidString.lowercased() + ".invalid"
+  private let online = ThreadSafe(true)
+  // Outlasts a start of the SDK, as it outlasts a launch.
+  private let cache = TestFiles.uniqueURL()
+
+  init() {
+    (requests, continuation) = AsyncStream.makeStream()
+    CaptureProtocol.handlers[host] = { [online, continuation] body in
+      let online = online()
+      continuation.yield(online ? .sent(body) : .failed)
+      return online
+    }
+  }
+
+  func setOnline(_ isOnline: Bool) {
+    online(isOnline)
+  }
+
+  func expectFailedRequest() async {
+    guard case .failed = await nextRequest() else {
+      Issue.record("The next Sentry request did not fail")
+      return
+    }
+  }
+
+  // The items of the next envelope.
+  func nextItems() async throws -> [SentryEnvelopeCapture.Item] {
+    guard case .sent(let body) = await nextRequest() else {
+      throw TestError.unexpectedCall(type: "Sentry request", calls: ["failed"])
+    }
+    return try SentryEnvelopeCapture.items(in: body)
+  }
+
+  private func nextRequest() async -> Request? {
+    await requests.first { _ in true }
+  }
+
+  // Sends to this capture and leaves out what would watch the test process.
+  func start(_ reports: ProblemReports) {
+    var configuration = AppLauncher.telemetryConfiguration
+    configuration.dsn = "https://test@\(host)/1"
+    var hooks = AppLauncher.telemetryHooks
+    let configureOptions = hooks.configureOptions
+    let cachePath = cache.path
+    hooks.configureOptions = { options in
+      configureOptions(options)
+      let configuration = URLSessionConfiguration.ephemeral
+      configuration.protocolClasses = [CaptureProtocol.self]
+      options.urlSession = URLSession(configuration: configuration)
+      options.cacheDirectoryPath = cachePath
+      options.sendClientReports = false
+      options.enableCrashHandler = false
+      options.enableAppHangTracking = false
+      options.enableWatchdogTerminationTracking = false
+      options.enableMetricKit = false
+      options.enableSwizzling = false
+    }
+    reports.start(configuration, hooks: hooks)
+  }
+
+  func close() {
+    SentrySDK.close()
+    CaptureProtocol.handlers[host] = nil
+    continuation.finish()
   }
 }

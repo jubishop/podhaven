@@ -47,14 +47,19 @@ struct AppHangReportingGate: Sendable {
 
   private static let log = Log.as(LogSubsystem.App.appHangReportingGate)
 
+  private let phonePhase = ThreadSafe<ScenePhase?>(nil)
+
   fileprivate init() {}
 
+  // Sentry reports hangs again each time it starts.
   func start() {
+    guard phonePhase() != .active else { return }
     tracking.pause()
     Self.log.debug("Paused app-hang reporting until the phone scene is active")
   }
 
   func handleScenePhaseChange(to phase: ScenePhase) {
+    phonePhase(phase)
     guard phase == .active else {
       tracking.pause()
       Self.log.debug("Paused app-hang reporting: phone scene is \(phase)")

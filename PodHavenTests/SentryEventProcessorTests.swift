@@ -75,6 +75,32 @@ struct SentryEventProcessorTests {
     #expect(metricKit.context?["podcast_detail_performance"] == nil)
   }
 
+  @Test("a hang's context leaves out what came before someone turned reports on again")
+  @MainActor func hangContextStartsWithReports() throws {
+    let performance = Container.shared.podcastDetailPerformanceDiagnostics()
+    let activation = Container.shared.processActivationDiagnostics()
+    let reports = Container.shared.problemReports()
+    let turnedOn = Date(timeIntervalSince1970: 1_798_000_000)
+    Container.shared.fakeDate().freeze(at: turnedOn.addingTimeInterval(-1))
+    try reports.turn(on: false)
+    performance.measure(.episodeProjection, episodeCount: 10) {}
+    activation.record(.activated)
+    Container.shared.fakeDate().freeze(at: turnedOn)
+    try reports.turn(on: true)
+    performance.measure(.episodeProjection, episodeCount: 20) {}
+    activation.record(.contentInserted)
+
+    let hang = try #require(
+      Container.shared.sentryEventProcessor()
+        .process(Self.event(type: "App Hang Fully Blocked", mechanism: "AppHang"))
+    )
+
+    let samples = hang.context?["podcast_detail_performance"]?["samples"] as? [[String: Any]]
+    #expect(samples?.map { $0["episodeCount"] as? Int } == [20])
+    let milestones = hang.context?["process_activation"]?["milestones"] as? [[String: Any]]
+    #expect(milestones?.map { $0["milestone"] as? String } == ["contentInserted"])
+  }
+
   @Test("only recovered same-process App Hangs receive the process activation timeline")
   func onlyRecoveredAppHangsReceiveActivationContext() throws {
     let diagnostics = Container.shared.processActivationDiagnostics()
