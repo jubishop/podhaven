@@ -180,13 +180,11 @@ def require_github():
 
 def require_sentry():
     os.environ["SENTRY_NO_CACHE"] = "1"  # The CLI's cache could answer from before this release's uploads.
-    found = signed_in("sentry", "auth", "status")
-    why = "a release uploads its debug files and lists its commits in Sentry."
-    if found is None:
-        raise asc.Failure(f"sentry is not installed, and {why} Install it from https://cli.sentry.dev, then run "
-                          "sentry auth login.")
-    if not found:
-        raise asc.Failure(f"sentry is not signed in, and {why} Run sentry auth login.")
+    try:
+        _sentry.require_auth()
+    except _sentry.Failure as error:
+        raise asc.Failure("A release uploads its debug files and lists its commits in Sentry, which needs the sentry "
+                          f"CLI: {error}") from None
 
 
 @contextmanager
@@ -604,7 +602,7 @@ def upload_debug_files(found, archive, folder, tag):
     extension's, since without them crash frames lack files, lines, and local function names."""
     output = folder / "sentry-upload.log"
     log(f"==> Uploading the debug files to Sentry; the log is {output}")
-    run_tool(["sentry", "debug-files", "upload", str(archive), "--wait"],
+    run_tool([_sentry.cli(), "debug-files", "upload", str(archive), "--wait"],
              "Uploading the debug files to Sentry failed",
              env={**app.environment(), "SENTRY_ORG": found.sentry_org, "SENTRY_PROJECT": found.sentry_project,
                   "SENTRY_NO_CACHE": "1"}, output=output)
