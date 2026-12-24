@@ -385,6 +385,18 @@ class PrePushApplicationTests(unittest.TestCase):
         self.assertNotIn("Could not remove", result.stderr)
         self.assert_removed(checkout)
 
+    def test_removes_a_checkout_whose_gate_was_killed_as_git_wrote_its_record(self):
+        checkout = self.repo / ".git/pre-push-gates/podhaven-pre-push-recording/checkout"
+        self.git("worktree", "add", "--quiet", "--detach", str(checkout))
+        record = self.repo / ".git/worktrees/checkout"
+        # Git locks a worktree until it is complete, and lists none while one's commondir file is empty.
+        (record / "locked").write_text("initializing\n")
+        (record / "commondir").write_text("")
+        result = self.push("main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_removed(checkout)
+        self.assertFalse(record.exists())
+
     def test_waits_for_a_starting_gate_to_lock_its_folder_instead_of_removing_it(self):
         gates = self.repo / ".git/pre-push-gates"
         starting = gates / "podhaven-pre-push-starting"

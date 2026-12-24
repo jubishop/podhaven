@@ -131,6 +131,13 @@ def keep_evidence(checkout):
 def remove_abandoned_checkouts():
     """Remove each checkout and folder that a killed gate left; a running gate holds the lock in its folder."""
     with locked_gates() as gates:
+        # A kill as Git creates a worktree's commondir file leaves it empty, and then git worktree list fails.
+        for record in gates.parent.glob("worktrees/*/commondir"):
+            # Another session may be removing its worktree, or, as Git creates one, about to write this same line.
+            with contextlib.suppress(FileNotFoundError):
+                if not record.stat().st_size:
+                    with record.open("r+") as stream:
+                        stream.write("../..\n")
         # A gate killed before Git registers its worktree, or after Git drops that, leaves only the folder. So do checks
         # that outlive their gate and write to the worktree while another gate removes it.
         for checkout in sorted({*gate_checkouts(), *(folder / "checkout" for folder in gates.glob(PREFIX + "*"))}):
