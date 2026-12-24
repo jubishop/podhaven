@@ -21,7 +21,8 @@ from before then can hold them.
 `analyze-sentry-logs` is PodHaven's own skill, with its log helpers beside the
 bundle's: `fetch_sentry_logs.sh`, `collect_sentry_logs.py`, and
 `filter_sentry_logs.py`. `.agents/scripts/sentry-cli/test_sentry_skills.sh`
-tests them against live Sentry.
+tests them against live Sentry. They and the smokes below query Sentry's logs
+through `bin/_sentry_api.py`.
 
 ## Controlled probes
 

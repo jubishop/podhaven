@@ -3,19 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
-import os
 import re
-import subprocess
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlencode
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bin"))
 import _sentry  # noqa: E402
+import _sentry_api  # noqa: E402
 
 GROUP_FIELDS = ["severity", "subsystem", "category", "message"]
 DETAIL_FIELDS = [
@@ -75,67 +74,6 @@ def fixed_period(value: str) -> str:
         if start >= end:
             raise ValueError("The time window must end after it starts")
     return f"{start.isoformat()}..{end.isoformat()}"
-
-
-def fetch(
-    sentry: str,
-    target: str,
-    period: str,
-    query: str,
-    fields: list[str],
-    sort: str | None = None,
-    offset: int = 0,
-) -> list[dict]:
-    """Return up to 1000 rows, or fail when Sentry would estimate them from a sample."""
-    organization, project = target.split("/")
-    start, end = period.split("..")
-    parameters = {
-        "dataset": "logs",
-        "projectSlug": project,
-        "start": start,
-        "end": end,
-        "query": query,
-        "field": fields,
-        "per_page": 1000,
-        "cursor": f"0:{offset}:0",
-        # Otherwise Sentry may sample any window. `sentry explore` can't ask for this or tell.
-        "sampling": "HIGHEST_ACCURACY",
-    }
-    if sort:
-        parameters["sort"] = sort
-    endpoint = f"organizations/{organization}/events/?{urlencode(parameters, doseq=True)}"
-    result = subprocess.run(
-        [sentry, "api", endpoint, "--json"],
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**os.environ, "SENTRY_NO_CACHE": "1"},
-    )
-    if result.stderr:
-        print(result.stderr, file=sys.stderr, end="")
-    try:
-        response = json.loads(result.stdout)
-        status, body = response["status"], response["body"]
-    except (ValueError, KeyError, TypeError):
-        raise ValueError(f"sentry api failed (exit {result.returncode})") from None
-    if status != 200:
-        reason = body.get("detail") if isinstance(body, dict) else None
-        raise ValueError(f"Sentry returned HTTP {status}: {reason or 'no reason given'}")
-    try:
-        rows, scanned = body["data"], body["meta"].get("dataScanned")
-    except (KeyError, TypeError, AttributeError):
-        rows = scanned = None
-    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
-        raise ValueError("Sentry returned an invalid data envelope")
-    if scanned == "partial":
-        raise ValueError(
-            "Sentry scanned only a sample of this window's logs, so its counts would be"
-            " estimates. It always does when a window starts more than 30 days back;"
-            " otherwise, fetch again later."
-        )
-    if scanned != "full":
-        raise ValueError("Sentry didn't say whether it sampled this window's logs")
-    return rows
 
 
 def pattern_key(row: dict) -> tuple:
@@ -240,10 +178,14 @@ def main() -> int:
         coverage["probe_logs_left_out"] = None
     try:
         coverage["period"] = fixed_period(args.period)
-        window = (args.sentry, args.target, coverage["period"])
+        search = functools.partial(
+            _sentry_api.search_logs,
+            args.target,
+            *coverage["period"].split(".."),
+            sentry=args.sentry,
+        )
         # Sentry's pages repeat and drop groups that tie in the order it uses otherwise.
-        while page := fetch(
-            *window,
+        while page := search(
             coverage["query"],
             [*GROUP_FIELDS, "count()"],
             sort="message",
@@ -268,7 +210,7 @@ def main() -> int:
                 rows[key] = row
         coverage["summary"] = "complete"
 
-        detail = fetch(*window, coverage["query"], DETAIL_FIELDS, sort="-timestamp")
+        detail = search(coverage["query"], DETAIL_FIELDS, sort="-timestamp")
         entries = Counter(
             tuple(row.get(field) for field in GROUP_FIELDS) for row in detail
         )
@@ -280,7 +222,7 @@ def main() -> int:
         )
 
         if not args.include_probes:
-            probes = fetch(*window, f"{PROBE_FILTER} {query}", ["count()"])
+            probes = search(f"{PROBE_FILTER} {query}", ["count()"])
             if (
                 len(probes) != 1
                 or type(probes[0].get("count()")) is not int

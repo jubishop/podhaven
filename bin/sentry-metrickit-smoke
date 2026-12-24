@@ -12,7 +12,8 @@ import subprocess
 import sys
 import time
 
-from _sentry_smoke import api, arguments, build, build_only, command, run_smoke, source_state, start_run
+from _sentry_api import api
+from _sentry_smoke import arguments, build, build_only, command, run_smoke, source_state, start_run
 
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATION = "sentry-metrickit"

@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -76,6 +77,7 @@ class SentrySmokeTests(unittest.TestCase):
         self.build_status = 0
         self.link_warning = self.slot = None
         self.scanned = "full"
+        self.rejected = None
 
     def command(self, *args, **kwargs):
         self.calls.append(args)
@@ -118,21 +120,29 @@ class SentrySmokeTests(unittest.TestCase):
         self.output = output.getvalue()
         return module
 
-    def test_api_unwraps_current_cli_response_and_rejects_failures(self):
+    @staticmethod
+    def answer(response, **kwargs):
+        """Answer as the CLI does, which prints the response to a failed request too, then exits 60."""
+        result = subprocess.CompletedProcess("sentry", 0 if response["status"] == 200 else 60, json.dumps(response), "")
+        if kwargs.get("check"):
+            result.check_returncode()
+        return result
+
+    def test_smokes_unwrap_the_clis_response_and_say_why_sentry_refused_a_request(self):
+        smoke = _sentry_smoke.load("sentry_siri_smoke", ROOT / "bin/sentry-siri-smoke")
         response = {"status": 200, "statusText": "OK", "body": {"entries": []}}
-        with patch.object(_sentry_smoke, "command", return_value=json.dumps(response)):
-            self.assertEqual(_sentry_smoke.api("test/"), {"entries": []})
-        response = {"status": 403, "statusText": "Forbidden", "body": {"detail": "denied"}}
-        with patch.object(_sentry_smoke, "command", return_value=json.dumps(response)):
-            with self.assertRaises(RuntimeError):
-                _sentry_smoke.api("test/")
+        with patch.object(subprocess, "run", lambda args, **kwargs: self.answer(response, **kwargs)):
+            self.assertEqual(smoke.api("test/"), {"entries": []})
+            response = {"status": 403, "statusText": "Forbidden", "body": {"detail": "denied"}}
+            with self.assertRaisesRegex(ValueError, "HTTP 403: denied"):
+                smoke.api("test/")
 
     def sentry_logs(self, args, **kwargs):
         """Answer a log query as Sentry can: from a sample that lacks the probe's log, unless asked for every log, and
         as the CLI can: from its cache, unless told not to."""
         self.assertEqual(args[0], "sentry")
         if args[1] == "explore":
-            return json.dumps({"data": []})
+            return subprocess.CompletedProcess(args, 0, json.dumps({"data": []}), "")
         query = parse_qs(urlsplit(args[2]).query)
         self.assertEqual(query["dataset"], ["logs"])
         start, end = (datetime.fromisoformat(query[bound][0]) for bound in ("start", "end"))
@@ -141,8 +151,11 @@ class SentrySmokeTests(unittest.TestCase):
         accurate = query.get("sampling") == ["HIGHEST_ACCURACY"]
         fresh = (kwargs.get("env") or {}).get("SENTRY_NO_CACHE") == "1"
         rows = [{field: query["query"][0] for field in query["field"]}] if accurate and fresh else []
-        return json.dumps({"status": 200, "body": {
-            "data": rows, "meta": {"dataScanned": self.scanned if accurate else "partial"}}})
+        response = {"status": 200, "body": {
+            "data": rows, "meta": {"dataScanned": self.scanned if accurate else "partial"}}}
+        if self.rejected:
+            response = {"status": 400, "body": {"detail": self.rejected}}
+        return self.answer(response, **kwargs)
 
     def read_logs(self):
         """Return, for each smoke that reads its probe's log, that read with the query and fields it must ask for."""
@@ -154,8 +167,7 @@ class SentrySmokeTests(unittest.TestCase):
 
     def test_smokes_read_their_probes_log_from_every_log_rather_than_a_sample(self):
         for read, query, fields in self.read_logs():
-            with self.subTest(query=query), \
-                    patch.object(_sentry_smoke.subprocess, "check_output", self.sentry_logs):
+            with self.subTest(query=query), patch.object(subprocess, "run", self.sentry_logs):
                 self.assertEqual(read(), [{field: query for field in fields}])
 
     def test_smokes_fail_a_log_read_that_sentry_still_samples(self):
@@ -163,9 +175,16 @@ class SentrySmokeTests(unittest.TestCase):
             for scanned in ("partial", None):
                 self.scanned = scanned
                 with self.subTest(query=query, scanned=scanned), \
-                        patch.object(_sentry_smoke.subprocess, "check_output", self.sentry_logs), \
-                        self.assertRaisesRegex(RuntimeError, f"sample.*dataScanned: {scanned}"):
+                        patch.object(subprocess, "run", self.sentry_logs), \
+                        self.assertRaisesRegex(ValueError, "sample"):
                     read()
+
+    def test_smokes_say_why_sentry_rejected_a_log_read(self):
+        self.rejected = "Parse error at '((('"
+        for read, query, _ in self.read_logs():
+            with self.subTest(query=query), patch.object(subprocess, "run", self.sentry_logs), \
+                    self.assertRaisesRegex(ValueError, re.escape(f"HTTP 400: {self.rejected}")):
+                read()
 
     def test_new_runs_prune_older_evidence_and_keep_other_entries(self):
         output = self.base / ".cache/sentry-hang-smoke"
@@ -260,7 +279,7 @@ class SentrySmokeTests(unittest.TestCase):
         self.assertFalse((self.derived / "SentryProbes/sentry-hang/linked").exists())
 
     def test_a_warning_printed_before_a_stop_fails_the_next_build(self):
-        for name in ("_build_warnings.py", "_ios_stops.py", "_sentry_smoke.py", "_worktrees.py",
+        for name in ("_build_warnings.py", "_ios_stops.py", "_sentry_api.py", "_sentry_smoke.py", "_worktrees.py",
                      *(smoke.name for smoke in SMOKES)):
             shutil.copy2(ROOT / "bin" / name, self.root / "bin" / name)
         (self.tools / "xcodebuild").write_text(f"#!{sys.executable}\n{hang_guard.limited(LINKS)}")
