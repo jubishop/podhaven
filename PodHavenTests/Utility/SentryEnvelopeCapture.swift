@@ -67,6 +67,10 @@ final class SentryEnvelopeCapture {
     options.cacheDirectoryPath = cache.path
     options.sendClientReports = false
     options.enableAutoSessionTracking = false
+    // The client keeps the install that the SDK's own calls name, as the app's does.
+    try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+    try Data(SentrySDK.internal.sdk.installationID.utf8)
+      .write(to: cache.appending(path: "INSTALLATION"))
     CaptureProtocol.requests[host] = requests
     client = try #require(SentryClient(options: options))
   }

@@ -172,6 +172,35 @@ struct AppLauncherTests {
     #expect(json["dist"] as? String == (release == nil ? AppInfo.buildNumber : "7"))
   }
 
+  // Sentry applies the scope, and so its user, only to a report of the running launch.
+  @Test(
+    "an outgoing MetricKit report names this device, unless it names another user",
+    arguments: [(true, nil), (false, nil), (true, "another-user")]
+  )
+  func outgoingMetricKitReportUser(isFromEarlierRun: Bool, user: String?) async throws {
+    let device = AppInfo.deviceIdentifier
+    let options = Options()
+    AppLauncher.telemetryHooks.configureOptions(options)
+    options.beforeSend = AppLauncher.telemetryHooks.processEvent
+    let capture = try SentryEnvelopeCapture(options: options)
+    let scope = options.initialScope(Scope())
+    scope.setUser(User(userId: device))
+    let hang = Exception(value: "controlled hang", type: "MXHangDiagnostic")
+    hang.mechanism = Mechanism(type: "mx_hang_diagnostic")
+    let event = Event(level: .warning)
+    event.exceptions = [hang]
+    event.user = user.map { User(userId: $0) }
+    event.setValue(isFromEarlierRun, forKey: "isFromPreviousProcess")
+    _ = capture.client.capture(event: event, scope: scope)
+
+    let item = try #require(
+      try await capture.items().first { $0.header["type"] as? String == "event" }
+    )
+    let json = try #require(JSONSerialization.jsonObject(with: item.data) as? [String: Any])
+    let sent = try #require(json["user"] as? [String: Any])
+    #expect(sent["id"] as? String == user ?? device)
+  }
+
   @Test("outgoing feedback preserves full logs and photos alongside recent tails")
   func outgoingFeedbackAttachments() async throws {
     let files = [

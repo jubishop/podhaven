@@ -345,6 +345,11 @@ struct AppLauncher: Sendable {
         if let release = event.releaseName, let plus = release.lastIndex(of: "+") {
           event.dist = String(release[release.index(after: plus)...])
         }
+        // The scope's user doesn't apply to a report of an earlier launch, such as a MetricKit hang, so
+        // Sentry fills in its installation ID, which Telemetry would remove.
+        if event.user == nil || event.user?.userId == SentrySDK.internal.sdk.installationID {
+          event.user = User(userId: AppInfo.deviceIdentifier)
+        }
         return event
       },
       configureOptions: { options in
