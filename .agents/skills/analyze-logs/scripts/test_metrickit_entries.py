@@ -144,8 +144,8 @@ class MetricKitEntriesTests(unittest.TestCase):
                                  "Skipped entries without a readable diagnostic: line 1")
 
     def test_payloads_the_app_skipped_are_counted_whatever_else_the_log_holds(self) -> None:
-        skipped = ("The app skipped {}, whose diagnostics or exit counts this log lacks, from when problem reports "
-                   "were off: {}")
+        skipped = ("The app skipped {}, whose diagnostics or exit counts this log lacks, because problem reports were "
+                   "off at some point after the reporting period began: {}")
         self.assertEqual(self.run_cli([SKIP]).splitlines(), [skipped.format("1 MetricKit payload", "line 1"),
                                                              f"{self.log} holds no MetricKit diagnostic"])
         records = [SKIP, entry("crash", NOON, crash()), SKIP]

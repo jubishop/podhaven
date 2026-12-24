@@ -36,4 +36,4 @@ Each MetricKit diagnostic is a `notice` entry in category `MetricKit` with the m
 
 The foreground- and background-exit metrics entries, in the same category, carry flat per-reason counts in metadata, such as `normalAppExit` and `memoryResourceLimit`, instead of a diagnostic payload.
 
-The log lacks the diagnostics and exit counts of any payload from a time when **Settings → Privacy → Send Problem Reports** was off. In a payload's place is the `debug` entry `Skipped a MetricKit payload from a time when problem reports were off`, which `scripts/metrickit_entries.py` counts.
+The log lacks the diagnostics and exit counts of any payload when **Settings → Privacy → Send Problem Reports** was off at some point between the start of its reporting period and its arrival, so an incident from while it was on can be missing too. In a payload's place is the `debug` entry `Skipped a MetricKit payload from a time when problem reports were off`, which `scripts/metrickit_entries.py` counts.

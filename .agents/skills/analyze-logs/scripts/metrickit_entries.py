@@ -8,8 +8,9 @@ their call stacks: its "Diagnostic 1 of 2" is the entry printed here as "Diagnos
 rest. An entry's time is when the app received the diagnostic, usually in a later launch than the incident's. It names
 by line each entry whose diagnostic the log lost, and prints one without readable call stacks unnumbered.
 
-It also counts the payloads that the app skipped, and so never logged, because they came from a time when problem
-reports were off. When no diagnostic matches, it lists the time and category of each one the log holds.
+It also counts the payloads that the app skipped, and so never logged, because problem reports were off at some point
+after their reporting period began. When no diagnostic matches, it lists the time and category of each one the log
+holds.
 """
 
 from __future__ import annotations
@@ -117,8 +118,8 @@ def main() -> int:
     entries, unreadable, skipped = read_entries(args.path)
     if skipped:
         print(f"The app skipped {len(skipped)} MetricKit payload{'s' if len(skipped) > 1 else ''}, whose diagnostics "
-              "or exit counts this log lacks, from when problem reports were off: "
-              + ", ".join(f"line {line}" for line in skipped))
+              "or exit counts this log lacks, because problem reports were off at some point after the reporting "
+              "period began: " + ", ".join(f"line {line}" for line in skipped))
     if unreadable:
         print("Skipped entries without a readable diagnostic: " + ", ".join(f"line {line}" for line in unreadable))
     if not entries:
