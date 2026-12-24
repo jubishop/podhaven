@@ -45,7 +45,9 @@ fixture, so one interrupted or failed run can't fail the subtests after it.
 `bin/check-application` runs a few test files at a time, inside the one
 validation slot it holds, and prints each file's output whole once it ends. It
 starts the longest files first and names each file that fails, runs no test,
-or, on a Mac, skips one.
+or, on a Mac, skips one. Each file runs under the supervisor in
+`bin/_ios_step.py`, so when the checks stop, even by SIGKILL, it ends too, with
+the commands it started.
 
 So a test file must share nothing with another: keep its home folder,
 checkout, caches, locks, and records in a temporary directory of its own, and

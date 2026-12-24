@@ -25,6 +25,7 @@ sys.dont_write_bytecode = True
 import _ios_app as app
 import _ios_build_slot as build_slot
 from _ios_slots import validation_slot
+import _ios_step as steps
 import _swift_phases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +60,7 @@ def interpreter(path):
 
 def run_suites(paths):
     """Run these test files, SUITES_AT_ONCE at a time, and return those that failed."""
-    waiting, running, failed = list(paths), {}, []
+    waiting, started, running, failed = list(paths), {}, {}, []
     with futures.ThreadPoolExecutor(SUITES_AT_ONCE) as waits:
         try:
             while waiting or running:
@@ -68,12 +69,14 @@ def run_suites(paths):
                     print(f"Running {path}", flush=True)
                     # A file, since a pipe would stay open for as long as anything the suite left running.
                     output = tempfile.TemporaryFile()
-                    process = subprocess.Popen([sys.executable, "-B", "-c", RUN_SUITE, "discover", "-s", path.parent,
-                                                "-p", path.name, "-v"], cwd=ROOT, stdout=output,
-                                               stderr=subprocess.STDOUT)
-                    running[waits.submit(process.wait)] = path, process, output
+                    # In started at once, since a stop can come before the wait begins.
+                    started[path] = step = steps.Step([sys.executable, "-B", "-c", RUN_SUITE, "discover", "-s",
+                                                       str(path.parent), "-p", path.name, "-v"], cwd=ROOT,
+                                                      stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
+                    running[waits.submit(step.process.wait)] = path, output
                 for ended in futures.wait(running, return_when=futures.FIRST_COMPLETED).done:
-                    path, _, output = running.pop(ended)
+                    path, output = running.pop(ended)
+                    started.pop(path).close()
                     print(f"Output of {path}:", flush=True)
                     with output:
                         output.seek(0)
@@ -82,8 +85,9 @@ def run_suites(paths):
                     if ended.result():
                         failed.append(str(path))
         finally:
-            for _, process, _ in running.values():
-                process.kill()
+            # Each one's supervisor then ends the suite and everything it started, and the pool waits until it has.
+            for step in started.values():
+                step.close()
     return failed
 
 

@@ -118,21 +118,28 @@ class CheckApplicationTests(unittest.TestCase):
         self.addCleanup(signal.signal, number, signal.signal(number, handler))
 
     def signal_from_a_suite(self, *signals, then):
-        """Run the checks with two suites that each run this statement, once one of them has sent the checks these
-        signals while both run."""
+        """Run the checks with two suites that each start a command in a session of its own, as hang_guard does, then run
+        this statement, once one of them has sent the checks these signals while both run."""
+        command = [sys.executable, "-c", hang_guard.limited("signal.pause()")]
         for name, numbers in (("probe", signals), ("other", ())):
             (self.repo / f"bin/tests/test_{name}.py").write_text(hang_guard.limited(
-                "import os, pathlib, time, unittest\n\n\nclass SignalTests(unittest.TestCase):\n"
+                "import os, pathlib, subprocess, time, unittest\n\n\nclass SignalTests(unittest.TestCase):\n"
                 "    def test_signals_the_checks(self):\n"
-                f"        pathlib.Path('{name}.pid').write_text(str(os.getpid()))\n"
-                "        while not all(os.path.exists(name + '.pid') for name in ('probe', 'other')):\n"
+                f"        command = subprocess.Popen({command!r}, start_new_session=True)\n"
+                "        self.addCleanup(command.wait)\n"
+                "        self.addCleanup(command.kill)\n"
+                f"        pathlib.Path('{name}.new').write_text(f'{{os.getpid()}} {{command.pid}}')\n"
+                f"        os.rename('{name}.new', '{name}.pids')\n"
+                "        while not all(os.path.exists(name + '.pids') for name in ('probe', 'other')):\n"
                 "            time.sleep(0.01)\n"
+                # The slot's holder is the checks' own process.
+                "        checks = int(os.environ['IOS_APP_VALIDATION_SLOT'].partition(':')[0])\n"
                 f"        for number in {[int(number) for number in numbers]}:\n"
-                "            os.kill(os.getppid(), number)\n"
+                "            os.kill(checks, number)\n"
                 f"        {then}\n"))
         return self.run_checks()
 
-    def test_a_stop_ends_every_running_suite_too(self):
+    def test_a_stop_ends_every_running_suite_and_what_it_started(self):
         for number in (signal.SIGINT, signal.SIGHUP):
             self.set_handler(number, signal.default_int_handler)
         # After a closed terminal's SIGHUP, bin/check sends a SIGTERM. Paused, the checks get both at once.
@@ -144,10 +151,11 @@ class CheckApplicationTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 128 + stop, result.stdout + result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
                 for suite in ("probe", "other"):
-                    pid = self.repo / f"{suite}.pid"
-                    with self.assertRaises(ProcessLookupError):
-                        os.kill(int(pid.read_text()), 0)
-                    pid.unlink()
+                    pids = self.repo / f"{suite}.pids"
+                    for pid in map(int, pids.read_text().split()):
+                        with self.assertRaises(ProcessLookupError):
+                            os.kill(pid, 0)
+                    pids.unlink()
 
     def test_nohup_keeps_the_checks_running_past_their_closed_terminal(self):
         self.set_handler(signal.SIGHUP, signal.SIG_IGN)
