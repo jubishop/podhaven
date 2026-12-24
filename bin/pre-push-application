@@ -94,10 +94,15 @@ def gate_checkouts():
 def remove(checkout):
     """Remove a gate's checkout, its registration, and its folder, any of which may already be gone."""
     # A second force removes a registration that an interrupted git worktree add left locked.
-    result = git("worktree", "remove", "--force", "--force", str(checkout), check=False)
-    # It may never have been registered, or another gate removed it after listing it.
-    if result.returncode and checkout in gate_checkouts():
-        raise RuntimeError(result.stderr.strip() or "Could not remove " + str(checkout))
+    removal = ("worktree", "remove", "--force", "--force", str(checkout))
+    if git(*removal, check=False).returncode:
+        # Git refuses a worktree that lost its .git file, as in a removal killed partway, until the rest is gone.
+        with contextlib.suppress(FileNotFoundError):
+            shutil.rmtree(checkout)
+        result = git(*removal, check=False)
+        # It may never have been registered, or another gate removed it after listing it.
+        if result.returncode and checkout in gate_checkouts():
+            raise RuntimeError(result.stderr.strip() or "Could not remove " + str(checkout))
     # Another gate may be removing the folder too.
     with contextlib.suppress(FileNotFoundError):
         shutil.rmtree(checkout.parent)

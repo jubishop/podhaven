@@ -375,6 +375,16 @@ class PrePushApplicationTests(unittest.TestCase):
         self.assertEqual([path.name for path in gates.iterdir()], ["failed"])
         self.assertEqual([log.read_text() for log in gates.rglob("tests.log")], ["outlived"])
 
+    def test_finishes_a_removal_killed_once_git_had_deleted_the_checkouts_git_file(self):
+        checkout = self.repo / ".git/pre-push-gates/podhaven-pre-push-halfway/checkout"
+        self.git("worktree", "add", "--quiet", "--detach", str(checkout))
+        # Git deletes a worktree's files in no set order, so the rest can outlast this one.
+        (checkout / ".git").unlink()
+        result = self.push("main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Could not remove", result.stderr)
+        self.assert_removed(checkout)
+
     def test_waits_for_a_starting_gate_to_lock_its_folder_instead_of_removing_it(self):
         gates = self.repo / ".git/pre-push-gates"
         starting = gates / "podhaven-pre-push-starting"
