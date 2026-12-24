@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import AppTelemetry
 import FactoryKit
 import Foundation
 import Logging
@@ -15,6 +16,7 @@ struct SentryEventProcessor: Sendable {
   @DynamicInjected(\.podcastDetailPerformanceDiagnostics) private
     var podcastDetailPerformanceDiagnostics
   @DynamicInjected(\.processActivationDiagnostics) private var processActivationDiagnostics
+  @DynamicInjected(\.problemReports) private var problemReports
 
   private static let log = Log.as(LogSubsystem.App.sentryEventProcessor)
 
@@ -46,8 +48,7 @@ struct SentryEventProcessor: Sendable {
     var appLog = fileContext(AppInfo.recentLogFileURL, limit: AppInfo.recentLogMaxFileSizeBytes)
     appLog["flushed"] = flushed
 
-    var context = event.context ?? [:]
-    context["recent_log_files"] = [
+    var logFiles: [String: Any] = [
       "observation": "capture_time",
       "observationSessionID": FileLogHandler.sessionID,
       "app": appLog,
@@ -56,6 +57,13 @@ struct SentryEventProcessor: Sendable {
         limit: WidgetInfo.recentLogMaxFileSizeBytes
       ),
     ]
+    // The event's copies leave out earlier records, which the files' sizes still count.
+    if case .on(let since?) = problemReports.choice {
+      logFiles["attachedSince"] = since.ISO8601Format(.init(includingFractionalSeconds: true))
+    }
+
+    var context = event.context ?? [:]
+    context["recent_log_files"] = logFiles
     event.context = context
 
     // Recovered App Hangs are sent from the process that recorded these

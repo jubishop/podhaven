@@ -107,6 +107,32 @@ struct AppLauncherTests {
     #expect(flushed() == false)
   }
 
+  @Test("once reports are on again, an event says when the logs it attaches start")
+  @MainActor func eventNamesStartOfAttachedLogs() throws {
+    let hooks = AppLauncher.telemetryHooks
+    let reports = Container.shared.problemReports()
+    try FileManager.default.createDirectory(
+      at: AppInfo.recentLogFileURL.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    let handler = try #require(AppLauncher.fileLogHandlers(label: "PodHaven/AttachedLogs").last)
+    let turnedOn = Date(timeIntervalSince1970: 1_798_000_000)
+    Container.shared.fakeDate().freeze(at: turnedOn.addingTimeInterval(-1))
+    try reports.turn(on: false)
+    handler.log(event: FileLogBacklog.event("logged while off"))
+    Container.shared.fakeDate().freeze(at: turnedOn)
+    try reports.turn(on: true)
+    handler.log(event: FileLogBacklog.event("logged once on"))
+
+    let event = try #require(hooks.processEvent(Event(level: .error)))
+    let log = String(decoding: try #require(hooks.attachments().first?.data), as: UTF8.self)
+
+    #expect(!log.contains("logged while off"))
+    #expect(log.contains("logged once on"))
+    let files = event.context?["recent_log_files"]
+    #expect(files?["attachedSince"] as? String == "2026-12-23T04:26:40.000Z")
+  }
+
   private static func recentLogFlushed(_ event: Event) -> Bool? {
     let files = event.context?["recent_log_files"]
     return (files?["app"] as? [String: Any])?["flushed"] as? Bool

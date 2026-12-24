@@ -28,6 +28,8 @@ struct SentryEventProcessorTests {
     #expect(widget["status"] as? String == "missing")
     #expect(context["observation"] as? String == "capture_time")
     #expect(context["observationSessionID"] as? String == FileLogHandler.sessionID)
+    // Someone who never turned reports off gets the files whole.
+    #expect(context["attachedSince"] == nil)
     let json = String(decoding: try JSONSerialization.data(withJSONObject: context), as: UTF8.self)
     #expect(!json.contains("private log contents"))
     #expect(!json.contains(AppInfo.recentLogFileURL.path))
