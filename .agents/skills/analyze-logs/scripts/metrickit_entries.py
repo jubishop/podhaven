@@ -8,7 +8,8 @@ their call stacks: its "Diagnostic 1 of 2" is the entry printed here as "Diagnos
 rest. An entry's time is when the app received the diagnostic, usually in a later launch than the incident's. It names
 by line each entry whose diagnostic the log lost, and prints one without readable call stacks unnumbered.
 
-When no diagnostic matches, it lists the time and category of each one the log holds.
+It also counts the payloads that the app skipped, and so never logged, because they came from a time when problem
+reports were off. When no diagnostic matches, it lists the time and category of each one the log holds.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from log_summary import TIME_FORMATS_HELP, format_timestamp, parse_time_arg
 SUMMARIZER = Path(__file__).resolve().parents[3] / "scripts/sentry-cli/summarize_metrickit_diagnostic.py"
 METADATA_KEY = "metricKitDiagnostic"
 MESSAGE = re.compile(r"MetricKit (\w+) diagnostic received")
+SKIP_MESSAGE = "Skipped a MetricKit payload from a time when problem reports were off"
 # Each category the app logs, and the list a whole MXDiagnosticPayload keeps it in, in the order the summarizer
 # numbers them.
 PAYLOAD_LISTS = {
@@ -56,11 +58,15 @@ class Entry:
         return f"{self.category}: {format_timestamp(self.timestamp_ms)}, line {self.line}"
 
 
-def read_entries(path: Path) -> tuple[list[Entry], list[int]]:
-    """Return the log's MetricKit diagnostics, and the lines of the entries for one that hold none that can be read."""
-    entries, unreadable = [], []
+def read_entries(path: Path) -> tuple[list[Entry], list[int], list[int]]:
+    """Return the log's MetricKit diagnostics, the lines of the entries for one that hold none that can be read, and
+    the lines of the entries for a payload the app skipped."""
+    entries, unreadable, skipped = [], [], []
     with path.open(encoding="utf-8", errors="replace") as log:
         for number, line in enumerate(log, start=1):
+            if SKIP_MESSAGE in line:
+                skipped.append(number)
+                continue
             # A cut line can lack either one, since the app writes an entry's keys in no fixed order.
             if not MESSAGE.search(line) and METADATA_KEY not in line:
                 continue
@@ -78,7 +84,7 @@ def read_entries(path: Path) -> tuple[list[Entry], list[int]]:
                 entries.append(Entry(number, timestamp, match[1], diagnostic))
             else:
                 unreadable.append(number)
-    return entries, unreadable
+    return entries, unreadable, skipped
 
 
 def summarize(entries: list[Entry], offline: bool) -> int:
@@ -108,7 +114,11 @@ def main() -> int:
     if not args.path.is_file():
         parser.error(f"no such log: {args.path}")
 
-    entries, unreadable = read_entries(args.path)
+    entries, unreadable, skipped = read_entries(args.path)
+    if skipped:
+        print(f"The app skipped {len(skipped)} MetricKit payload{'s' if len(skipped) > 1 else ''}, whose diagnostics "
+              "or exit counts this log lacks, from when problem reports were off: "
+              + ", ".join(f"line {line}" for line in skipped))
     if unreadable:
         print("Skipped entries without a readable diagnostic: " + ", ".join(f"line {line}" for line in unreadable))
     if not entries:
