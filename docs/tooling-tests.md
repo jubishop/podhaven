@@ -95,9 +95,12 @@ agent's command timeout does, ends its checks, waits for them to clean up, and
 only then removes its worktree, ignoring later stops. The
 [engineering policy](foundation/engineering-policy.md#pre-push-hook) sets how
 long it waits. SIGKILL can't be caught, so each gate run first removes the
-`podhaven-pre-push-*` worktrees that killed gates left registered. A running
-gate holds a lock in its worktree's folder, so no other gate removes it, even
-one pushing from another worktree of the clone.
+`podhaven-pre-push-*` worktrees that killed gates left, and any such folder in
+`pre-push-gates/` that Git no longer lists or never did, since nothing else
+clears the Git directory. A running gate holds a lock in its worktree's
+folder, so no other gate removes it, even one pushing from another worktree of
+the clone. A gate locks `pre-push-gates/` itself while it sweeps, and while it
+makes and locks its own folder, so a sweep never takes a starting gate's.
 
 Tooling is every path under `bin/` and `.agents/`, including pages, because
 tooling tests read skill prose, and every other non-Markdown path outside the

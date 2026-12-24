@@ -1,5 +1,6 @@
 """Push through the managed pre-push hook into a disposable remote and check bin/pre-push-application."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -357,6 +358,44 @@ class PrePushApplicationTests(unittest.TestCase):
         self.assertEqual(running.returncode, 0, stderr)
         self.assert_kept(abandoned, stderr)
         self.assertCountEqual(self.worktrees(), [self.repo, unlocked])
+
+    def test_removes_the_folders_that_killed_gates_left_unregistered(self):
+        gates = self.repo / ".git/pre-push-gates"
+        # Killed before it took its lock, before Git registered its worktree, or after Git dropped that.
+        for name, files in (("unlocked", ()), ("locked", ("lock",)),
+                            # Checks that outlived their gate wrote here while another gate removed the worktree.
+                            ("outlived", ("checkout/.build/xcode/check/run/tests.log", "checkout/bin/tool"))):
+            folder = gates / ("podhaven-pre-push-" + name)
+            folder.mkdir(parents=True)
+            for file in files:
+                (folder / file).parent.mkdir(parents=True, exist_ok=True)
+                (folder / file).write_text(name)
+        result = self.push("main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([path.name for path in gates.iterdir()], ["failed"])
+        self.assertEqual([log.read_text() for log in gates.rglob("tests.log")], ["outlived"])
+
+    def test_waits_for_a_starting_gate_to_lock_its_folder_instead_of_removing_it(self):
+        gates = self.repo / ".git/pre-push-gates"
+        starting = gates / "podhaven-pre-push-starting"
+        starting.mkdir(parents=True)
+        # A gate holds the lock on the folder of all the gates' until it holds the one in its own.
+        every = os.open(gates, os.O_RDONLY)
+        self.addCleanup(os.close, every)
+        fcntl.flock(every, fcntl.LOCK_EX)
+        push = hang_guard.start(["git", "push", "origin", "main"], cwd=self.repo, env=self.env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(hang_guard.stop, push)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            push.wait(2)
+        self.assertTrue(starting.is_dir())
+        own = os.open(starting / "lock", os.O_RDWR | os.O_CREAT, 0o600)
+        self.addCleanup(os.close, own)
+        fcntl.flock(own, fcntl.LOCK_EX)
+        fcntl.flock(every, fcntl.LOCK_UN)
+        _, stderr = hang_guard.finish(push)
+        self.assertEqual(push.returncode, 0, stderr)
+        self.assertEqual(list(gates.iterdir()), [starting])
 
     def test_refuses_a_push_that_leaves_a_skill_script_failing_its_tests(self):
         for name in SCRIPTS:

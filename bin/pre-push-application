@@ -10,8 +10,8 @@ Each revision is checked in a disposable linked worktree, so uncommitted edits n
 bin/check --full reuses a recent pass for its tree. The worktree is in the clone's Git directory, since macOS won't
 open the My Mac test host of a build under /var, as its temporary folder is, or /tmp. A gate that SIGINT, SIGTERM, or
 SIGHUP stops ends its checks, waits for them to clean up, and then removes its worktree. SIGKILL can't be caught, so
-each run first removes the worktrees that killed gates left, sparing any whose folder holds a running gate's lock, or
-no lock. The logs and result bundles of checks that didn't pass are kept, for the newest RETAINED_FAILURES gates.
+each run first removes the worktrees and folders that killed gates left, sparing a running gate's, which it locks. The
+logs and result bundles of checks that didn't pass are kept, for the newest RETAINED_FAILURES gates.
 Git opens an SSH connection before this hook and leaves it idle, so a full run can outlast it; over SSH without
 a keepalive, the gate keeps a full run's recorded pass and refuses the push so that a retry reuses it at once."""
 import contextlib
@@ -71,6 +71,19 @@ def gates_folder():
     return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()).resolve() / GATES
 
 
+@contextlib.contextmanager
+def locked_gates():
+    """Yield the gates' folder, holding its lock, so that no sweep finds a starting gate's folder before its lock."""
+    gates = gates_folder()
+    gates.mkdir(exist_ok=True)
+    lock = os.open(gates, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield gates
+    finally:
+        os.close(lock)
+
+
 def gate_checkouts():
     """Return the registered worktrees that are gates' disposable checkouts."""
     fields = git("worktree", "list", "--porcelain", "-z").stdout.split("\0")
@@ -85,7 +98,8 @@ def remove(checkout):
     # It may never have been registered, or another gate removed it after listing it.
     if result.returncode and checkout in gate_checkouts():
         raise RuntimeError(result.stderr.strip() or "Could not remove " + str(checkout))
-    if checkout.parent.exists():
+    # Another gate may be removing the folder too.
+    with contextlib.suppress(FileNotFoundError):
         shutil.rmtree(checkout.parent)
 
 
@@ -110,41 +124,43 @@ def keep_evidence(checkout):
 
 
 def remove_abandoned_checkouts():
-    """Remove each checkout that a killed gate left registered; a running gate holds the lock in its folder."""
-    for checkout in gate_checkouts():
-        try:
-            lock = os.open(checkout.parent / LOCK, os.O_RDONLY)
-        except FileNotFoundError:
-            # A folder without its lock is a finishing gate's or an older gate's, which took none and may still run.
-            if checkout.parent.exists():
-                continue
-            lock = None  # The folder is gone, as when macOS clears old temporary files, but Git keeps the registration.
-        try:
-            if lock is not None:
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
+    """Remove each checkout and folder that a killed gate left; a running gate holds the lock in its folder."""
+    with locked_gates() as gates:
+        # A gate killed before Git registers its worktree, or after Git drops that, leaves only the folder. So do checks
+        # that outlive their gate and write to the worktree while another gate removes it.
+        for checkout in sorted({*gate_checkouts(), *(folder / "checkout" for folder in gates.glob(PREFIX + "*"))}):
+            try:
+                lock = os.open(checkout.parent / LOCK, os.O_RDONLY)
+            except FileNotFoundError:
+                # Outside the gates' folder, an older gate, which took no lock, may still run.
+                if checkout.parent.parent != gates and checkout.parent.exists():
                     continue
-            keep_evidence(checkout)
-            remove(checkout)
-        except (OSError, RuntimeError) as error:
-            print("Could not remove " + str(checkout) + ", which an interrupted tooling pre-push check left: " +
-                  str(error), file=sys.stderr)
-        finally:
-            if lock is not None:
-                os.close(lock)
+                lock = None
+            try:
+                if lock is not None:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        continue
+                keep_evidence(checkout)
+                remove(checkout)
+            except (OSError, RuntimeError) as error:
+                print("Could not remove " + str(checkout) + ", which an interrupted tooling pre-push check left: " +
+                      str(error), file=sys.stderr)
+            finally:
+                if lock is not None:
+                    os.close(lock)
 
 
 @contextlib.contextmanager
 def disposable_checkout(commit):
     """Yield a linked worktree at commit, holding the lock in its folder until both are removed, and keep the evidence
     of checks that fail or are stopped there."""
-    gates = gates_folder()
-    gates.mkdir(exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix=PREFIX, dir=gates))
+    with locked_gates() as gates:
+        folder = Path(tempfile.mkdtemp(prefix=PREFIX, dir=gates))
+        lock = os.open(folder / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX)
     checkout = folder / "checkout"
-    lock = os.open(folder / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
-    fcntl.flock(lock, fcntl.LOCK_EX)
     try:
         git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", str(checkout), commit)
         yield checkout
