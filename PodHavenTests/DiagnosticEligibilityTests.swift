@@ -12,13 +12,11 @@ import UIKit
 
 @Suite("of diagnostic eligibility tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct DiagnosticEligibilityTests {
-  private struct Device: DeviceIdentifying {
-    let identifierForVendor: UUID?
-  }
-
   private func configure(_ environment: EnvironmentType, personalDevice: Bool = true) {
     let identifier = personalDevice ? "6B915F57-D7FC-4249-8FAD-B71F5D362CEB" : UUID().uuidString
-    Container.shared.uiDevice.register { Device(identifierForVendor: UUID(uuidString: identifier)) }
+    Container.shared.uiDevice.register {
+      FakeDevice(identifierForVendor: UUID(uuidString: identifier))
+    }
     AppInfo.initializeEnvironment()
     AppInfo.environment = environment
   }

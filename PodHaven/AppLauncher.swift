@@ -191,7 +191,7 @@ struct AppLauncher: Sendable {
         }
       }
 
-      Self.log.debug("Device identifier is: \(AppInfo.deviceIdentifier)")
+      Self.log.debug("Device identifier is: \(AppInfo.deviceIdentifier ?? "Unknown")")
       Self.log.debug("My device?: \(AppInfo.myDevice)")
       Self.log.debug("Final environment is: \(AppInfo.environment)")
       Self.log.debug("Build version: \(AppInfo.version) (\(AppInfo.buildNumber))")
@@ -348,7 +348,11 @@ struct AppLauncher: Sendable {
         // The scope's user doesn't apply to a report of an earlier launch, such as a MetricKit hang, so
         // Sentry fills in its installation ID, which Telemetry would remove.
         if event.user == nil || event.user?.userId == SentrySDK.internal.sdk.installationID {
-          event.user = User(userId: AppInfo.deviceIdentifier)
+          if let device = AppInfo.deviceIdentifier {
+            event.user = User(userId: device)
+          } else {
+            event.user = nil
+          }
         }
         return event
       },

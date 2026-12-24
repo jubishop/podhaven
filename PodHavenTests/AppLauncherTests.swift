@@ -48,7 +48,9 @@ struct AppLauncherTests {
   }
 
   @Test("telemetry identifies the build and keeps recovered hangs")
-  func telemetryConfiguration() {
+  func telemetryConfiguration() async {
+    let device = UUID()
+    await identifyDevice(as: device)
     let configuration = AppLauncher.telemetryConfiguration
 
     #expect(
@@ -58,7 +60,7 @@ struct AppLauncherTests {
     #expect(configuration.build == AppInfo.buildNumber)
     #expect(configuration.gitCommit == AppInfo.gitCommitHash)
     #expect(configuration.environment == .release(AppInfo.environment.rawValue))
-    #expect(configuration.userID == AppInfo.deviceIdentifier)
+    #expect(configuration.userID == device.uuidString)
     #expect(configuration.hangReporting == .all)
   }
 
@@ -178,13 +180,36 @@ struct AppLauncherTests {
     arguments: [(true, nil), (false, nil), (true, "another-user")]
   )
   func outgoingMetricKitReportUser(isFromEarlierRun: Bool, user: String?) async throws {
-    let device = AppInfo.deviceIdentifier
+    let device = UUID()
+    await identifyDevice(as: device)
+    let sent = try await sentMetricKitUser(isFromEarlierRun: isFromEarlierRun, user: user)
+    #expect(sent?["id"] as? String == user ?? device.uuidString)
+  }
+
+  @Test("telemetry and an earlier run's MetricKit report name no user without a device identifier")
+  func missingDeviceIdentifier() async throws {
+    await identifyDevice(as: nil)
+    #expect(AppLauncher.telemetryConfiguration.userID == nil)
+    #expect(try await sentMetricKitUser(isFromEarlierRun: true, user: nil) == nil)
+  }
+
+  @MainActor private func identifyDevice(as identifier: UUID?) {
+    Container.shared.uiDevice.register { FakeDevice(identifierForVendor: identifier) }
+    AppInfo.initializeEnvironment()
+  }
+
+  private func sentMetricKitUser(
+    isFromEarlierRun: Bool,
+    user: String?
+  ) async throws -> [String: Any]? {
     let options = Options()
     AppLauncher.telemetryHooks.configureOptions(options)
     options.beforeSend = AppLauncher.telemetryHooks.processEvent
     let capture = try SentryEnvelopeCapture(options: options)
     let scope = options.initialScope(Scope())
-    scope.setUser(User(userId: device))
+    if let device = AppLauncher.telemetryConfiguration.userID {
+      scope.setUser(User(userId: device))
+    }
     let hang = Exception(value: "controlled hang", type: "MXHangDiagnostic")
     hang.mechanism = Mechanism(type: "mx_hang_diagnostic")
     let event = Event(level: .warning)
@@ -197,8 +222,7 @@ struct AppLauncherTests {
       try await capture.items().first { $0.header["type"] as? String == "event" }
     )
     let json = try #require(JSONSerialization.jsonObject(with: item.data) as? [String: Any])
-    let sent = try #require(json["user"] as? [String: Any])
-    #expect(sent["id"] as? String == user ?? device)
+    return json["user"] as? [String: Any]
   }
 
   @Test("outgoing feedback preserves full logs and photos alongside recent tails")

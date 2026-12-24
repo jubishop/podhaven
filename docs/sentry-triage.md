@@ -10,7 +10,8 @@ organization `artisanal-software`. [Sentry tooling](sentry-tooling.md) covers
 the project's setup, controlled probes, and the intake's token.
 
 - PodHaven has no accounts: an event's `user.id` is its device's vendor
-  identifier.
+  identifier. It has no user when iOS gave its launch no identifier, as between
+  a restart and the first unlock.
 - Sentry keeps events, attachments, and logs for
   [30 days](https://docs.sentry.io/security-legal-pii/security/data-retention-periods/),
   but their issue or feedback item for about 90 after its last event. On

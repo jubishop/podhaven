@@ -39,7 +39,7 @@ struct DebugSection: View {
         .task(viewModel.loadDBStats)
 
       Button("Copy Device ID") {
-        UIPasteboard.general.string = AppInfo.deviceIdentifier
+        UIPasteboard.general.string = AppInfo.deviceIdentifier ?? "Unknown"
       }
 
       SettingsRow(
