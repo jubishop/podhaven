@@ -49,6 +49,8 @@ LIFETIME = timedelta(days=7)
 WARNING = re.compile(r"(?:^|\s)warning:", re.IGNORECASE)
 NOT_A_WARNING = re.compile(r"appintentsmetadataprocessor\[\d+:\d+\] warning: Metadata extraction skipped, "
                            r"no AppIntents\.framework dependency found$")
+# What xcodebuild says of the result bundle when a stop interrupts a test that doesn't end, which no build prints.
+UNFINISHED_BUNDLE = re.compile(r"IDEResultKit: Warning: While writing a result bundle to ")
 # swift test colors its diagnostics even when its output goes to a file.
 TERMINAL_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
 # bin/check-swift-results's exit status for a test run whose only failures came from outside its tests.
@@ -287,3 +289,8 @@ def warning_lines(text):
     """Return a log's warning lines, leaving out terminal escapes and the App Intents extractor's notice."""
     lines = (TERMINAL_ESCAPE.sub("", line).rstrip() for line in text.splitlines())
     return [line for line in lines if WARNING.search(line) and not NOT_A_WARNING.search(line)]
+
+
+def build_warning_lines(text):
+    """Return a log's warning lines that a build printed, for which its folder must start over."""
+    return [line for line in warning_lines(text) if not UNFINISHED_BUNDLE.search(line)]

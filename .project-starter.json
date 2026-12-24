@@ -1,7 +1,7 @@
 {
-  "version": "4.37.0",
+  "version": "4.38.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.37.0",
+  "ref": "v4.38.0",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "faaaf5176b9d29362e0587110f4256bdc4381ae7fb8ee3ec299c9a3f32c8ab8a",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "1fb0c91028338c8c283fd3910ece70650e6c6b5fd4e3ad6d2f3a80d81a899e77",
@@ -30,14 +30,14 @@
     "Packages/AppTelemetry/Sources/AppTelemetry/UploadGate.swift": "5420604ec13c328ff9caa256ec48166aeea6bce38aea81b2f9ec4235bc71dc3a",
     "bin/_app_store_connect.py": "ad9436dab925f1cd56251832b05e3a8df0aeb56caacc23753821920ccef1d4cd",
     "bin/_checks.py": "c18a22270cc6dc832bbf4c1ea4c4e4cce40c600bce61e0459b38cde33554a271",
-    "bin/_ios_app.py": "b59e9650a38ad3d8ae85f045d6bcda1174d6e6252325ee55d8337678debe772c",
+    "bin/_ios_app.py": "2dc854618c7f7b71b4acbefff4b9297b78df63716dba290de01f7f6e44c13eef",
     "bin/_ios_build_slot.py": "2c7ff597a5afc589910861b792f6ada85849e7e3dc36d52b59a3c315a825c919",
     "bin/_ios_lane.py": "089cbf8db17ff4ac6f52e287783629a34dda5ba5b2d244cf68a27a90f83d4f6b",
     "bin/_ios_lane_host.py": "20347e937aac2f655e18b52da6743461764634536e4ec5ed0f149c3762bc15cb",
     "bin/_ios_release.py": "88698db1a9dd025b0a469ae68678abd614f931f0ea16ec78c907032be36b46a8",
     "bin/_ios_simulators.py": "3e19b662fb27523070f06333ae490b1d931d108dbde46a4610d32b833ce5e420",
     "bin/_ios_slots.py": "7b1444527df7f178f53986cdb0a8fa874396a93c4eb69e8fff7316fbff2a74a6",
-    "bin/_ios_step.py": "6bcc894ed3528d375d64674ab428445f03c5ee8dead9f18262f428bb50f459ab",
+    "bin/_ios_step.py": "6f279d746cab86e9c0bbb4687f1d84f1aa9a1d7e07750b3dcb5eadc6bdda7161",
     "bin/_ios_stops.py": "eef259714027f3d764325851d6ddc6acc6eff2f780fd4a0b08ed4ed3e9fb423a",
     "bin/_ios_testflight.py": "6868438c6a496d7c5d78b1a1d6383fe95b599d6d5159e9df38b6855b0a52466a",
     "bin/_knowledge.py": "09d7e014333bffbca22ed5898e7a76cb636e60f5ec90da1d817134c92178d2a0",
@@ -45,7 +45,7 @@
     "bin/_sentry_events.py": "10c0f47bdf3165c6fd5e0c9c9ee526fe66fa95997a7e5109d4fdd983a4ba8e9e",
     "bin/appstore": "96ef98f834c827db6871a7528fc21c0054049036f3e50cf62471454f408ee8b1",
     "bin/check": "1eb794b0695f4840553f89d5be40060c58a749e9b3a261ac6992b5617c3ab57f",
-    "bin/check-ios": "c0f3a22f030d23ecd988d3e5daa01534f33d5ff5196c9e04cf4c0fc8d241bb01",
+    "bin/check-ios": "292a897fc8478b98b99e0d299785c30d45c2c1a9a1dbe25fa81d1406cfcf0c44",
     "bin/check-swift-results": "f66a8bbd9fea5e9726e524b66341706bfabad4cc82fdc91a7dce46e739198350",
     "bin/doctor": "bafccb584f6e9fb9fe161d3021f9d3832dc1e51ccabb9bee5794b0222894b79f",
     "bin/format-swift": "ff5c37604ca144514a832511957cbba22a22b08b41cc232173326585e7b3233b",
@@ -69,7 +69,7 @@
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
     "docs/foundation/engineering-policy.md": "6688cc1631a7af1a8bfd42de1f7e34242271bae710e6a2c22c85b61fd10961ab",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
-    "docs/ios-app/README.md": "0faab4eaa5624f9453f773fdbea4b29dbd0fdd3160dc41776ab565f43dd6f4b5"
+    "docs/ios-app/README.md": "eb1ae712a38c2818a2821aa68c6e0def56880237bcc18599b6299ad4a018d8ef"
   },
   "blocks": {
     "AGENTS.md": "3251f8ec9a9e97af8e26ea983163a49d35e748f2b95290b360887ee21bd90adb",

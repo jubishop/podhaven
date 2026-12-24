@@ -48,11 +48,12 @@ IOS_APP_SIMULATORS_ALONE, 3 by default, or while another check holds a validatio
 IOS_APP_SIMULATORS_BESIDE_ANOTHER, 2 by default; a test plan whose tests can run in parallel uses that many.
 
 Each step runs under a supervisor that stops every process it started when the step outlasts its time limit, prints
-nothing for QUIET_MINUTES, or the check ends, however it ends.
+nothing for QUIET_MINUTES, or the check ends, however it ends. At either limit, its xcodebuild first finishes its result
+bundle, which names the test that hung, and that can take over half a minute. Any other stop leaves no bundle.
 """
 
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime, timezone
 import functools
 import json
@@ -120,25 +121,33 @@ class CheckFailure(Exception):
 
 def run(label, command, log, minutes, environment=None, builds=None):
     """Run a step with its output in log, failing when it outlasts minutes or prints nothing for QUIET_MINUTES, and
-    return its exit status. A warning marks builds, the folder the step builds in, for app.prepare_builds()."""
+    return its exit status. A warning marks builds, the folder the step builds in, for app.prepare_builds(). The failure
+    names the log and any result bundle the stopped step finished, and shows the log as it was before the stop, since an
+    interrupted xcodebuild ends its own with long backtraces."""
     print(f"==> {label}; log: {log}", flush=True)
     expired, silent, stopping, stop_lock = threading.Event(), threading.Event(), threading.Event(), threading.Lock()
-    last_line = time.monotonic()
+    last_line, shown = time.monotonic(), ""
     with log.open("w", buffering=1) as stream:
         step = steps.Step(command, passed=tuple(held_descriptors), cwd=ROOT,
                           env={**app.environment(), **(environment or {})}, text=True, errors="replace",
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         process, timers = step.process, []
 
-        def stop_step(reason=None):
-            # Once only, and for a limit, only while the step runs.
+        def stop_step(reason):
+            # For one limit only, and only while the step runs.
+            nonlocal shown
             with stop_lock:
-                if stopping.is_set() or reason and process.poll() is not None:
+                if stopping.is_set() or process.poll() is not None:
                     return
-                if reason:
-                    reason.set()
                 stopping.set()
-                step.stop()
+                reason.set()
+                # The step must stop even when its log is gone, as once something deleted the run's folder.
+                with suppress(OSError):
+                    shown = tail(log)
+                if command[0] == "xcodebuild":
+                    simulators.note(f"Stopping {label}. xcodebuild can take over half a minute to finish its result "
+                                    "bundle.", sys.stdout)
+                step.stop(keep_bundle=True)
 
         def watch(seconds, check):
             timer = threading.Timer(seconds, check)
@@ -158,12 +167,14 @@ def run(label, command, log, minutes, environment=None, builds=None):
         try:
             for line in process.stdout:
                 last_line = time.monotonic()
-                if builds and app.warning_lines(line):
+                if builds and app.build_warning_lines(line):
                     app.warned(builds).touch()
                 stream.write(line)
             status = process.wait()
         except BaseException:
-            stop_step()
+            # Without the lock, which a limit's stop holds while it waits for the result bundle: this ends that wait.
+            stopping.set()
+            step.stop()
             raise
         finally:
             for timer in timers:
@@ -175,7 +186,9 @@ def run(label, command, log, minutes, environment=None, builds=None):
     if expired.is_set() or silent.is_set():
         reason = f"{minutes:g} minutes without finishing" if expired.is_set() else \
             f"{QUIET_MINUTES:g} minutes without output"
-        raise CheckFailure(tail(log) + f"\n{label}: stopped after {reason}; see {log}")
+        bundles = [value for option, value in zip(command, command[1:])
+                   if option == "-resultBundlePath" and Path(value, "Info.plist").is_file()]
+        raise CheckFailure(f"{shown}\n{label}: stopped after {reason}; see {' and '.join([str(log), *bundles])}")
     return status
 
 
