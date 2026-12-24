@@ -28,7 +28,10 @@ describes it. Wrap every focused My Mac `xcodebuild test` in
 action or a checkout from before the lock existed, can still collide.
 
 Treat a run whose failures are all `signal kill` at 0.000s as invalid evidence
-and rerun it; it says nothing about the code under test.
+and rerun it; it says nothing about the code under test. If the build is under
+`/var` or `/tmp`, though, every run fails so, because macOS won't open the test
+host there; see the
+[push gate](../docs/tooling-tests.md#tooling-pre-push-gate).
 
 The lock serializes only the `xcodebuild test` phases, not load. On 2026-11-09
 about ten concurrent full test runs saturated the Mac and all failed. Heavy

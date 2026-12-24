@@ -41,7 +41,9 @@ uncommitted app files checks them but records no pass.
 The bundle keeps its newest runs' logs and result bundles in
 `.build/xcode/check/`, and PodHaven's phases keep theirs in
 `.build/xcode/podhaven/`; the output names both folders. When full validation
-is required, keep them through the push, merge, or release.
+is required, keep them through the push, merge, or release. The
+[push gate](tooling-tests.md#tooling-pre-push-gate) keeps them only when its
+checks don't pass.
 
 **Decision — 2026-12-21:** The owner chose to replace PodHaven's own full gate,
 `bin/test-all`, and its second-Mac client with the bundle's

@@ -215,6 +215,12 @@ class CacheTests(unittest.TestCase):
         self.assertTrue(all(p.exists() for p in (outside, wrong)))
         self.assertEqual(len(result["deferred"]), 1)
 
+    def test_removes_the_cache_of_a_pre_push_gates_checkout_that_no_sweep_saw(self):
+        # The gate removes its checkout itself, so a sweep may first run once only the cache is left.
+        folder = self.cache(self.repo / ".git/pre-push-gates/podhaven-pre-push-gone/checkout")
+        self.assertEqual(caches.sweep(self.repo, apply=True)["removed"], [str(folder)])
+        self.assertFalse(folder.exists())
+
     def test_removes_private_packages_and_never_built_caches_of_removed_checkouts(self):
         built = self.cache()
         (built / "SourcePackages").unlink()

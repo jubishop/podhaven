@@ -1,5 +1,6 @@
 """Push through the managed pre-push hook into a disposable remote and check bin/pre-push-application."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -20,9 +21,9 @@ from test_check_application import SCRIPTS
 
 ROOT = Path(__file__).resolve().parents[2]
 STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
-# Stands in for the tooling tests: it records where it ran, waits while its checkout holds bin/hold until the test
-# releases it, and fails while its checkout holds bin/broken. Stopped while it waits, it records whether its checkout
-# outlasted its cleanup, or goes on waiting if its checkout holds bin/unstoppable.
+# Stands in for the application checks: it records where it ran and leaves evidence as they do, waits while its checkout
+# holds bin/hold until the test releases it, and fails while its checkout holds bin/broken. Stopped while it waits, it
+# records whether its checkout outlasted its cleanup, or goes on waiting if its checkout holds bin/unstoppable.
 APPLICATION = f"#!{sys.executable}\n" + hang_guard.limited("""
 import os, pathlib, signal, sys, time
 STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -36,6 +37,10 @@ def clean_up(number, frame):
     sys.exit(128 + number)
 with open(os.environ["CHECK_CALLS"], "a") as calls:
     calls.write(os.getcwd() + "\\n")
+for runs in ("check", "podhaven"):
+    run = pathlib.Path(".build/xcode", runs, "run")
+    run.mkdir(parents=True)
+    (run / "tests.log").write_text(f"{runs} in {os.getcwd()}")
 if pathlib.Path("bin/hold").exists():
     for number in STOPS:
         signal.signal(number, signal.SIG_IGN if pathlib.Path("bin/unstoppable").exists() else clean_up)
@@ -94,7 +99,7 @@ class PrePushApplicationTests(unittest.TestCase):
         self.remote = self.base / "remote.git"
         self.calls = self.base / "check calls"
         self.holding = None
-        # Gates put their checkouts in the temporary folder, which the test then removes even after a failure.
+        # What the gates' commands put in the temporary folder goes with the test, even after a failure.
         (self.base / "tmp").mkdir()
         self.env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "IOS_APP_"))}
         self.env.update(HOME=str(self.base / "home"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
@@ -116,7 +121,7 @@ class PrePushApplicationTests(unittest.TestCase):
         for area in ("docs", "memory"):
             (self.repo / area).mkdir()
             (self.repo / area / "README.md").write_text("# Index\n")
-        (self.repo / ".gitignore").write_text(".cache/\n")
+        (self.repo / ".gitignore").write_text(".build/\n.cache/\n")
         self.git("config", "core.hooksPath", "bin/hooks")
         self.git("remote", "add", "origin", str(self.remote))
         self.commit("Add the tooling")
@@ -130,8 +135,8 @@ class PrePushApplicationTests(unittest.TestCase):
         self.git("commit", "--quiet", "--message", message)
         return self.git("rev-parse", "HEAD")
 
-    def push(self, *refs, remote="origin", options=(), env=None):
-        return hang_guard.run(["git", *options, "push", remote, *refs], cwd=self.repo,
+    def push(self, *refs, remote="origin", options=(), env=None, cwd=None):
+        return hang_guard.run(["git", *options, "push", remote, *refs], cwd=cwd or self.repo,
                               env={**self.env, **(env or {})}, text=True, capture_output=True)
 
     def hold(self):
@@ -175,6 +180,17 @@ class PrePushApplicationTests(unittest.TestCase):
     def assert_removed(self, checkout):
         self.assertFalse(checkout.parent.exists(), checkout)
         self.assertEqual(self.worktrees(), [self.repo])
+
+    def assert_kept(self, checkout, output):
+        """Require that output says where the evidence of the checks in a removed checkout went, and return where."""
+        named = re.search("^The logs and result bundles of the checks in " + re.escape(str(checkout)) +
+                          " are now in (.+)$", output, re.M)
+        self.assertTrue(named, output)
+        kept = Path(named[1])
+        self.assertTrue(kept.is_relative_to(self.repo / ".git"), kept)
+        self.assertEqual({str(log.relative_to(kept)): log.read_text() for log in kept.rglob("*") if log.is_file()},
+                         {f"{runs}/run/tests.log": f"{runs} in {checkout}" for runs in ("check", "podhaven")})
+        return kept
 
     def assert_ended(self, gate):
         """Require that nothing the ended gate started still runs."""
@@ -222,10 +238,32 @@ class PrePushApplicationTests(unittest.TestCase):
         calls = self.check_calls()
         # The repair is a new tree, so its own check passes before Git accepts it.
         self.assertEqual(len(calls), 3)
-        # Each check ran in a disposable checkout that the hook removed afterward.
+        # Each check ran in a disposable checkout that the hook removed afterward. It was in the clone's Git directory,
+        # since macOS won't open a test host built under /var, as its temporary folder is.
         for call in calls:
+            self.assertTrue(Path(call).is_relative_to(self.repo / ".git"), call)
             self.assertFalse(Path(call).exists(), call)
         self.assertEqual(self.git("worktree", "list", "--porcelain").count("worktree "), 1)
+
+    def test_keeps_the_evidence_of_only_the_newest_three_failed_gates(self):
+        # What a gate in a linked worktree keeps outlasts that worktree.
+        worktree = self.base / "linked"
+        self.git("worktree", "add", "--quiet", "-b", "feature", str(worktree))
+        (worktree / "bin/broken").write_text("")
+        self.git("add", "--all", cwd=worktree)
+        self.git("commit", "--quiet", "--message", "Break the tooling", cwd=worktree)
+        kept = []
+        for _ in range(4):
+            result = self.push("feature", cwd=worktree)
+            self.assertNotEqual(result.returncode, 0, result.stderr)
+            kept.append(self.assert_kept(self.check_calls()[-1], result.stderr))
+        self.git("worktree", "remove", "--force", str(worktree))
+        self.assertEqual([path.is_dir() for path in kept], [False, True, True, True])
+        # A passing gate's evidence goes with its checkout.
+        result = self.push("main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("logs and result bundles", result.stderr)
+        self.assertCountEqual(kept[-1].parent.iterdir(), kept[1:])
 
     def test_a_stopped_push_removes_its_checkout_once_its_checks_clean_up(self):
         self.hold()
@@ -238,8 +276,9 @@ class PrePushApplicationTests(unittest.TestCase):
                 # Ctrl-C, a closing terminal, or an agent's command timeout signals the push's whole process group.
                 os.killpg(push.pid, number)
                 # The gate, outliving Git, holds the push's output until it exits.
-                hang_guard.finish(push)
+                _, stderr = hang_guard.finish(push)
                 self.assertNotEqual(push.returncode, 0)
+                self.assert_kept(checkout, stderr)
                 self.assertEqual(self.check_calls(of=" of cleanups"), ["kept"] * count)
                 self.assert_removed(checkout)
                 self.assertEqual(self.git("for-each-ref", cwd=self.remote), "")
@@ -309,7 +348,7 @@ class PrePushApplicationTests(unittest.TestCase):
         result = self.push("main")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.remote_head(), released)
-        # That gate removed the killed gate's checkout and the cleared registration, but none a gate may still use.
+        # The gates removed the killed one's checkout and the cleared registration, but none a gate may still use.
         self.assertFalse(abandoned.parent.exists(), abandoned)
         self.assertCountEqual(self.worktrees(), [self.repo, held, unlocked])
         self.assertTrue(held.is_dir(), held)
@@ -317,7 +356,68 @@ class PrePushApplicationTests(unittest.TestCase):
         self.release()
         _, stderr = hang_guard.finish(running)
         self.assertEqual(running.returncode, 0, stderr)
+        self.assert_kept(abandoned, stderr)
         self.assertCountEqual(self.worktrees(), [self.repo, unlocked])
+
+    def test_removes_the_folders_that_killed_gates_left_unregistered(self):
+        gates = self.repo / ".git/pre-push-gates"
+        # Killed before it took its lock, before Git registered its worktree, or after Git dropped that.
+        for name, files in (("unlocked", ()), ("locked", ("lock",)),
+                            # Checks that outlived their gate wrote here while another gate removed the worktree.
+                            ("outlived", ("checkout/.build/xcode/check/run/tests.log", "checkout/bin/tool"))):
+            folder = gates / ("podhaven-pre-push-" + name)
+            folder.mkdir(parents=True)
+            for file in files:
+                (folder / file).parent.mkdir(parents=True, exist_ok=True)
+                (folder / file).write_text(name)
+        result = self.push("main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([path.name for path in gates.iterdir()], ["failed"])
+        self.assertEqual([log.read_text() for log in gates.rglob("tests.log")], ["outlived"])
+
+    def test_finishes_a_removal_killed_once_git_had_deleted_the_checkouts_git_file(self):
+        checkout = self.repo / ".git/pre-push-gates/podhaven-pre-push-halfway/checkout"
+        self.git("worktree", "add", "--quiet", "--detach", str(checkout))
+        # Git deletes a worktree's files in no set order, so the rest can outlast this one.
+        (checkout / ".git").unlink()
+        result = self.push("main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Could not remove", result.stderr)
+        self.assert_removed(checkout)
+
+    def test_removes_a_checkout_whose_gate_was_killed_as_git_wrote_its_record(self):
+        checkout = self.repo / ".git/pre-push-gates/podhaven-pre-push-recording/checkout"
+        self.git("worktree", "add", "--quiet", "--detach", str(checkout))
+        record = self.repo / ".git/worktrees/checkout"
+        # Git locks a worktree until it is complete, and lists none while one's commondir file is empty.
+        (record / "locked").write_text("initializing\n")
+        (record / "commondir").write_text("")
+        result = self.push("main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_removed(checkout)
+        self.assertFalse(record.exists())
+
+    def test_waits_for_a_starting_gate_to_lock_its_folder_instead_of_removing_it(self):
+        gates = self.repo / ".git/pre-push-gates"
+        starting = gates / "podhaven-pre-push-starting"
+        starting.mkdir(parents=True)
+        # A gate holds the lock on the folder of all the gates' until it holds the one in its own.
+        every = os.open(gates, os.O_RDONLY)
+        self.addCleanup(os.close, every)
+        fcntl.flock(every, fcntl.LOCK_EX)
+        push = hang_guard.start(["git", "push", "origin", "main"], cwd=self.repo, env=self.env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(hang_guard.stop, push)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            push.wait(2)
+        self.assertTrue(starting.is_dir())
+        own = os.open(starting / "lock", os.O_RDWR | os.O_CREAT, 0o600)
+        self.addCleanup(os.close, own)
+        fcntl.flock(own, fcntl.LOCK_EX)
+        fcntl.flock(every, fcntl.LOCK_UN)
+        _, stderr = hang_guard.finish(push)
+        self.assertEqual(push.returncode, 0, stderr)
+        self.assertEqual(list(gates.iterdir()), [starting])
 
     def test_refuses_a_push_that_leaves_a_skill_script_failing_its_tests(self):
         for name in SCRIPTS:

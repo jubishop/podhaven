@@ -57,10 +57,10 @@ ISSUES_QUERY = """query($owner: String!, $name: String!, $endCursor: String) {
 
 
 class Failure(RuntimeError):
-    """A failure that a command reports in one line before it exits 1. A failed sentry CLI command keeps what it
-    printed in output, out of the message."""
+    """A failure that a command reports in one line before it exits 1. A failed sentry CLI command keeps its exit
+    status and what it printed in status and output, out of the message."""
 
-    output = b""
+    status, output = None, b""
 
 
 @dataclass(frozen=True)
@@ -124,22 +124,38 @@ def oneline(value, longest=None):
 
 # The sentry CLI
 
+NOT_AUTHENTICATED = 10  # The CLI's exit status without a usable login, as sentry 4.9.0 gives it.
+COLOR = re.compile(r"\x1b\[[0-9;]*m")  # The CLI colors its errors, captured ones too, when FORCE_COLOR asks.
 
-def sentry(*args, raw=False):
-    """Run the sentry CLI, SENTRY_BIN or the one on PATH, and return its output; a failure names the command."""
+
+def cli_error(stderr):
+    """Return the line that says why a sentry CLI command failed: the first that starts with Error:, or else the last.
+    That leaves out the hint the CLI can end with, which asks for feedback to its makers and hides the error."""
+    lines = [line for line in COLOR.sub("", stderr.decode(errors="replace")).splitlines()
+             if line.strip() and "sentry cli feedback" not in line]
+    return oneline(next((line for line in lines if line.startswith("Error:")), lines[-1] if lines else ""), 300)
+
+
+def cli():
+    """Return the sentry CLI to run: SENTRY_BIN or the one on PATH."""
     binary = os.environ.get("SENTRY_BIN") or shutil.which("sentry")
     if not binary:
         raise Failure("the sentry CLI is required on PATH: install it from https://cli.sentry.dev, "
                       "then run sentry auth login")
+    return binary
+
+
+def sentry(*args, raw=False):
+    """Run the sentry CLI and return its output; a failure names the command."""
+    binary = cli()
     try:
         result = subprocess.run([binary, *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise Failure("sentry " + " ".join(args[:2]) + " failed: " + str(error)) from None
     if result.returncode:
-        lines = result.stderr.decode(errors="replace").strip().splitlines()
-        failure = Failure("sentry " + " ".join(args[:2]) + " failed"
-                          + (": " + oneline(lines[-1], 300) if lines else ""))
-        failure.output = result.stdout
+        why = cli_error(result.stderr)
+        failure = Failure("sentry " + " ".join(args[:2]) + " failed" + (": " + why if why else ""))
+        failure.status, failure.output = result.returncode, result.stdout
         raise failure
     return result.stdout if raw else result.stdout.decode()
 
@@ -152,12 +168,14 @@ def sentry_json(*args):
 
 
 def require_auth():
+    """Fail unless the sentry CLI has a login, asking for one only when the CLI says that it has none."""
     try:
         sentry("auth", "status")
     except Failure as error:
-        if "required on PATH" in str(error):
+        if error.status != NOT_AUTHENTICATED or "Error: Not authenticated." not in str(error):
             raise
-        raise Failure("Sentry authentication is required: run sentry auth login, or set SENTRY_AUTH_TOKEN") from None
+        raise Failure("Sentry authentication is required: run sentry auth login, or set SENTRY_AUTH_TOKEN "
+                      f"({error})") from None
 
 
 def payload(response, kind):
