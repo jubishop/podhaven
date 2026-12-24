@@ -13,11 +13,11 @@ import re
 import shutil
 import subprocess
 import sys
-from urllib.parse import urlencode
 import uuid
 
 from _build_warnings import start_over_after_a_warning
 import _ios_stops as stops
+import _sentry_api
 from _worktrees import derived_data, package_folder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,28 +52,11 @@ def load(name, path):
     return module
 
 
-def api(path):
-    # The CLI would otherwise repeat a cached answer to a smoke that polls for its probe's data.
-    response = json.loads(command("sentry", "api", path, "--json", env={**os.environ, "SENTRY_NO_CACHE": "1"}))
-    if response["status"] != 200:
-        raise RuntimeError(f"Sentry API returned HTTP {response['status']} for {path}")
-    return response["body"]
-
-
 def search_logs(query, fields):
-    """Return the last hour's logs that match the query, up to 100, or fail if Sentry searched only a sample."""
+    """Return the last hour's logs that match the query, up to 1000, or fail if Sentry searched only a sample."""
     end = datetime.now(timezone.utc)
-    answer = api("organizations/artisanal-software/events/?" + urlencode({
-        "dataset": "logs", "projectSlug": "podhaven", "query": query, "field": fields, "per_page": 100,
-        "start": (end - timedelta(hours=1)).isoformat(), "end": end.isoformat(),
-        # Otherwise Sentry may sample any window. `sentry explore` can't ask for this or tell.
-        "sampling": "HIGHEST_ACCURACY",
-    }, doseq=True))
-    scanned = answer["meta"].get("dataScanned")
-    if scanned != "full":
-        raise RuntimeError("Sentry may have searched only a sample of the logs, so it can't show whether the probe's "
-                           f"log arrived (dataScanned: {scanned}); run the smoke again later")
-    return answer["data"]
+    return _sentry_api.search_logs("artisanal-software/podhaven", (end - timedelta(hours=1)).isoformat(),
+                                   end.isoformat(), query, fields)
 
 
 def arguments(description):

@@ -98,7 +98,6 @@ struct PublicationProbe: App {
     let configureOptions = hooks.configureOptions
     hooks.configureOptions = { options in
       configureOptions(options)
-      options.enableAutoSessionTracking = false
       options.enableMetricKit = false
       options.enableAppHangTracking = false
       let initialScope = options.initialScope

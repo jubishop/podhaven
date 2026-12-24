@@ -18,8 +18,8 @@ answer that a log didn't arrive, or how often it did.
 
 Fetch logs with `.agents/scripts/sentry-cli/fetch_sentry_logs.sh`, whose
 `--help` gives its query and outputs. It asks for a full scan and fails when
-Sentry doesn't report one. In the smokes, `search_logs` in
-`bin/_sentry_smoke.py` does the same.
+Sentry doesn't report one. The smokes share its query, in
+`bin/_sentry_api.py`.
 
 For fields or aggregates the helper doesn't return, query the events API:
 
