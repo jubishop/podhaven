@@ -47,6 +47,9 @@ that writes them imports `Sentry` too.
 - `setUser(id:)` sets the opaque ID events carry, or with `nil`, none.
 - `setEnvironment(_:)` renames the environment once the app learns it, such
   as a TestFlight install.
+- `setReportChoice(_:)` turns the reports the app sends by itself off or on
+  again, when someone changes the [report choice](#decisions) that the app
+  passes at start.
 - `sendFeedback(_:name:email:attachments:)` sends a person's report as Sentry
   user feedback, or returns `.unavailable` from a build that doesn't report.
 - `TelemetryHooks` adds the app's attachments to every event, changes or drops
@@ -84,8 +87,9 @@ existed. Each choice, and what it changes for each app:
   fill in its installation ID, a random one it keeps for the install, in logs,
   metrics, and MetricKit's reports of an earlier run. Those reports go without a
   user even once the app sets one, since Sentry doesn't know whose run it was, so
-  their issues count no users. An app whose ID names the install, as PodHaven's
-  does, can set that user on them in `processEvent`.
+  their issues count no users. `processEvent` sees no user on them either, so an
+  app whose ID names the install, as PodHaven's does, can set that user there on
+  an event that has none.
 - **Sessions.** Off, though Sentry's default is on, as both apps had it, so its
   release health, such as crash-free users, stays empty. A session says when a
   person opened the app, for how long, how that ended, how many errors it met,
@@ -146,6 +150,34 @@ existed. Each choice, and what it changes for each app:
   scrub, and so do breadcrumbs: Sentry records each screen's title and each
   tapped button's label, which can show what people typed. The three apps that
   drop crash text strip both in `processBreadcrumb`.
+- **Report choice.** An app can let people turn off what it sends by itself,
+  while the feedback they send still goes, as Pantry Dates does. It stores their
+  `ReportChoice`, passes it as `reportChoice` at each launch, and calls
+  `setReportChoice(_:)` when they change it. The setting, its words, and the
+  privacy text stay the app's. For an app that passes none, nothing changes. If it
+  calls `setReportChoice(_:)` anyway, a debug build stops, while a release applies
+  the choice until its next launch, though what waits can go as Sentry closes.
+  - **Off,** Sentry gathers nothing by itself, and feedback goes without
+    breadcrumbs. Telemetry checks each upload and drops one without feedback,
+    such as what the app captures, or a kind that a later SDK adds.
+  - **A change** holds at once: uploads under way end, and what waits to be sent
+    is deleted, other than feedback and its attachments. A launch with reports
+    off deletes what earlier runs left, such as a crash. If a file can't be
+    deleted, nothing goes until the next launch or change, which tries again.
+  - **On again,** `.on(since:)` holds when that was. iOS can hand over its report
+    of an earlier run days later, so nothing dated before then goes. Telemetry
+    can't date what is inside a file the app attaches, so an app that attaches its
+    log to events, as PodHaven does, must leave out what it logged before then.
+    iOS doesn't date the values in MetricKit's metrics either, which no app turns
+    on, so some from a period that spans the change can go.
+
+  A change restarts Sentry, so `configureOptions` and its `initialScope` run
+  again. The user and environment stay as the app last set them, but the app
+  must set again whatever else it did through `SentrySDK` since launch, such as
+  a tag or paused hang tracking, and read `SentrySDK.logger` for each log rather
+  than keep it. A profile under way ends within a minute, so its end still goes
+  when reports are turned on again sooner, and after a launch with reports off,
+  none starts until the next one.
 - **No captured screens.** Screenshots, view hierarchies, and session replay
   stay off, whatever `configureOptions` sets: they show what a person sees.
 - **Failed requests.** Sentry's failed-request events stay off, as in both
