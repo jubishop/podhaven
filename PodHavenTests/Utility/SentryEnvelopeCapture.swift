@@ -64,13 +64,15 @@ final class SentryEnvelopeCapture {
     session = URLSession(configuration: configuration)
     options.urlSession = session
     options.dsn = "https://test@\(host)/1"
+    // The client fills in the ID in Sentry's own file, as the app's does, not the one the accessor
+    // returns, so a test fails if they come to differ. Asking the accessor creates the file.
+    _ = SentrySDK.internal.sdk.installationID
+    let installation = URL(filePath: options.cacheDirectoryPath).appending(path: "INSTALLATION")
+    try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: installation, to: cache.appending(path: "INSTALLATION"))
     options.cacheDirectoryPath = cache.path
     options.sendClientReports = false
     options.enableAutoSessionTracking = false
-    // The client keeps the install that the SDK's own calls name, as the app's does.
-    try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
-    try Data(SentrySDK.internal.sdk.installationID.utf8)
-      .write(to: cache.appending(path: "INSTALLATION"))
     CaptureProtocol.requests[host] = requests
     client = try #require(SentryClient(options: options))
   }
