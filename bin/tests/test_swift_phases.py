@@ -528,6 +528,13 @@ class SwiftPhasesTests(unittest.TestCase):
         shutil.rmtree(self.data / "tmp/Left by check-ios")
         self.assert_left(check_without_evidence("leak:check-ios"), "Left by check-ios", self.data)
 
+    def test_removing_the_files_check_ios_tests_left_does_not_make_its_pass_clean(self):
+        self.assert_left(self.check("leak:check-ios")[0], "Left by check-ios", self.data)
+        shutil.rmtree(self.data / "tmp/Left by check-ios")
+        result, calls = self.check("leak:check-ios")
+        self.assertEqual(self.check_ios_runs(calls), [["--reuse"], ["--here"]])
+        self.assert_left(result, "Left by check-ios", self.data)
+
     def test_a_clean_pass_does_not_vouch_for_a_later_one_of_the_same_files(self):
         self.assert_passed(self.check()[0])
         self.record_check_ios_pass("leak:check-ios")

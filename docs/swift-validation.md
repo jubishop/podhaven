@@ -113,13 +113,15 @@ The local run is the test gate; GitHub does not run test CI.
   on the Mac that ran them, over SSH for the second Mac, before the phases
   above, and runs `bin/check-ios` again here when it can't. Finding no entry
   is recorded beside the pass, so until `bin/_test_host_files.py` changes,
-  later runs can reuse it without that Mac or the worktree that made it. After
-  a rerun, only what the rerun left counts, since the killed test host of the
-  run before it couldn't remove its own files. Reading the directory here
-  needs access to PodHaven's data: in System Settings → Privacy & Security →
-  Files & Folders, expand the terminal or app running tests and enable
-  PodHaven. On each Mac, `bin/_test_host_files.py` also removes the coverage
-  folder that each ended test host left in that container.
+  later runs can reuse it without that Mac or the worktree that made it.
+  Finding one is recorded too, so deleting it doesn't clear the pass:
+  `bin/check-ios` then runs again here. After a rerun, only what the rerun left
+  counts, since the killed test host of the run before it couldn't remove its
+  own files. Reading the directory here needs access to PodHaven's data: in
+  System Settings → Privacy & Security → Files & Folders, expand the terminal
+  or app running tests and enable PodHaven. On each Mac,
+  `bin/_test_host_files.py` also removes the coverage folder that each ended
+  test host left in that container.
 
 The test phases build in `bin/check-ios`'s DerivedData,
 `.build/xcode/DerivedData`, which each first prepares with the bundle's

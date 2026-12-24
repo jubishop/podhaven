@@ -3,8 +3,8 @@
 check() first requires the macro package's pins to match the app's, then runs the ios-app bundle's bin/check-ios
 --reuse, which checks the formatting, tests the macro package, builds the Release variant, and runs the PodHaven test
 plan. When the second Mac can't sign its build, check() asks that Mac to renew its signing and checks here instead.
-Then it fails when that plan's tests left files in the test host's temporary directory, on whichever Mac ran them, or
-records that they left none, for later runs that reuse the pass.
+Then it fails when that plan's tests left files in the test host's temporary directory, on whichever Mac ran them, and
+records whether they did, for later runs that reuse the pass.
 
 It then runs what only PodHaven checks, on this Mac: each Sentry smoke's probe build, and on My Mac, the database suites
 on the file-backed DatabasePool that production opens, the priority suites with every argument they must cover, and each
@@ -232,19 +232,26 @@ def left_by_tests(host, evidence):
 
 def check_files_check_ios_left(output, key, tools):
     """Fail on files that the tests of the bin/check-ios pass with this output left, running that check again here when
-    its evidence is gone or the second Mac can't say.
+    its evidence is gone, the second Mac can't say, or files that an earlier check found are gone.
 
-    Finding none is recorded, so a later run that reuses the pass needs neither, even once the worktree that made it is
-    removed. The record names the pass by its evidence, since a later pass of the same files may leave some, and counts
-    only for the _test_host_files.py that found none."""
+    Either finding is recorded, naming the pass by its evidence, since a later pass of the same files may differ. A
+    later run that reuses a pass whose tests left none then needs neither its evidence nor the second Mac, even once the
+    worktree that made it is removed, but only with the _test_host_files.py that found none. A pass whose tests left
+    some never counts as clean, even once something removes them."""
     rules = hashlib.sha256(LEFT_FILE_RULES.encode()).hexdigest()[:12]
-    clean = tools and f"{tools}; tests left no files by {rules}"
+    clean, unclean = (tools and f"{tools}; tests left {files}" for files in (f"no files by {rules}", "files"))
+
+    def already(finding, evidence):
+        recorded = app.passed(key, finding)
+        return recorded is not None and recorded["evidence"] == evidence
+
     try:
         host, evidence = named_pass(output, key, tools)
-        recorded = app.passed(key, clean)
-        if recorded and recorded["evidence"] == evidence:
+        if already(clean, evidence):
             return
         left = left_by_tests(host, evidence)
+        if left and not left[1] and already(unclean, evidence):
+            raise ValueError("an earlier check found files that this one didn't")
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         print(f"Running bin/check-ios again here, since what its tests left can't be read: {error}", flush=True)
         status, output = check_ios("--here")
@@ -252,9 +259,9 @@ def check_files_check_ios_left(output, key, tools):
             raise CheckFailure(f"bin/check-ios failed with status {status}") from None
         host, evidence = named_pass(output, key, tools)
         left = left_by_tests(host, evidence)
+    if key and tools and left:
+        app.record(key, unclean if left[1] else clean, evidence, host)
     check_left_files(left, host)
-    if key and clean:
-        app.record(key, clean, evidence, host)
 
 
 def check_left_files(left, host=None):
