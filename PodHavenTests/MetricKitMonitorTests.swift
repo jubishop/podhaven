@@ -77,6 +77,27 @@ struct MetricKitMonitorTests {
     return captured()
   }
 
+  @Test("exits from a period when reports were off are neither logged nor sent")
+  @MainActor func exitsFromBeforeReportsAreSkipped() throws {
+    let payload = Payload(backgroundExitCounts: BackgroundExitCounts(memoryResourceLimit: 1))
+    let reports = Container.shared.problemReports()
+    try reports.turn(on: false)
+    Container.shared.fakeDate()
+      .freeze(at: payload.reportingPeriod.begin.addingTimeInterval(1))
+    try reports.turn(on: true)
+
+    try LogCapture.withSink { sink in
+      #expect(sentryEvents([payload]).isEmpty)
+      let logs = sink.captured().filter { $0.label == "App/MetricKit" }
+      #expect(logs.map(\.level) == [.debug])
+
+      try reports.turn(on: false)
+      Container.shared.fakeDate().freeze(at: payload.reportingPeriod.begin)
+      try reports.turn(on: true)
+      #expect(sentryEvents([payload]).count == 1)
+    }
+  }
+
   @Test("foreground watchdog and memory-limit counts reach the diagnostic logger")
   func foregroundExitsReachDiagnosticLogger() {
     LogCapture.withSink { sink in

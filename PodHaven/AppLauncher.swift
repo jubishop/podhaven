@@ -10,13 +10,6 @@ import Sentry
 import SwiftUI
 import UIKit
 
-protocol SentryScopeConfiguring: AnyObject {
-  func setTag(value: String, key: String)
-  func addAttachment(_ attachment: Sentry.Attachment)
-}
-
-extension Sentry.Scope: SentryScopeConfiguring {}
-
 extension Container {
   var appLauncher: Factory<AppLauncher> {
     Factory(self) { AppLauncher() }.scope(.cached)
@@ -31,6 +24,7 @@ struct AppLauncher: Sendable {
   @DynamicInjected(\.transcriptionProcessor) private var transcriptionProcessor
   @DynamicInjected(\.launchTimeline) private var launchTimeline
   @DynamicInjected(\.playManager) private var playManager
+  @DynamicInjected(\.problemReports) private var problemReports
   @DynamicInjected(\.processActivationDiagnostics) private var processActivationDiagnostics
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
   @DynamicInjected(\.refreshScheduler) private var refreshScheduler
@@ -53,8 +47,6 @@ struct AppLauncher: Sendable {
 
   // MXMetricManager holds subscribers weakly, so this must outlive registration.
   private let metricKitMonitor = MetricKitMonitor()
-
-  private let telemetry = ThreadSafe<Telemetry?>(nil)
 
   fileprivate init() {}
 
@@ -94,7 +86,7 @@ struct AppLauncher: Sendable {
     // AsyncOnce when it runs.
     Task {
       await AppInfo.finalizeEnvironment()
-      telemetry()?.setEnvironment(AppInfo.environment.rawValue)
+      problemReports.setEnvironment(AppInfo.environment)
     }
 
     Task(priority: taskPriority(.background)) {
@@ -174,7 +166,7 @@ struct AppLauncher: Sendable {
       let operation = Log.Operation(Self.log, kind: "startup.foreground")
 
       await AppInfo.finalizeEnvironment()
-      await self.telemetry()?.setEnvironment(AppInfo.environment.rawValue)
+      await self.problemReports.setEnvironment(AppInfo.environment)
       guard AppInfo.environment != .testing else { return }
 
       let transcriptionAvailability = self.transcriptionAvailability
@@ -313,8 +305,7 @@ struct AppLauncher: Sendable {
   // MARK: - Sentry
 
   private func startTelemetry() {
-    telemetry(Telemetry.start(Self.telemetryConfiguration, hooks: Self.telemetryHooks))
-    Container.shared.appHangReportingGate().start()
+    problemReports.start(Self.telemetryConfiguration, hooks: Self.telemetryHooks)
     Task { await Container.shared.siriResolutionDiagnostics().captureExtensionFailures() }
   }
 
@@ -337,7 +328,7 @@ struct AppLauncher: Sendable {
     let eventProcessor = Container.shared.sentryEventProcessor()
     let siriResolutionDiagnostics = Container.shared.siriResolutionDiagnostics()
     return TelemetryHooks(
-      attachments: { recentLogAttachments + siriResolutionDiagnostics.attachments() },
+      attachments: { reportLogAttachments + siriResolutionDiagnostics.attachments() },
       processEvent: { event in
         guard let event = eventProcessor.process(event) else { return nil }
         // Sentry gives an event without a dist this build's, even one from an earlier build, such
@@ -352,34 +343,51 @@ struct AppLauncher: Sendable {
         return event
       },
       configureOptions: { options in
+        // Attachments added here would reach events too, whatever the attachments hook leaves out.
         options.initialScope = { scope in
-          configureInitialSentryScope(scope)
+          scope.setTag(value: FileLogHandler.sessionID, key: "log-session-id")
           return scope
         }
       }
     )
   }
 
-  // Feedback carries only its own and the scope's attachments, so the scope holds the recent logs too.
-  static func configureInitialSentryScope(_ scope: any SentryScopeConfiguring) {
-    scope.setTag(value: FileLogHandler.sessionID, key: "log-session-id")
-    for attachment in recentLogAttachments {
-      scope.addAttachment(attachment)
+  // Each file as it is when Sentry reads it.
+  static var recentLogAttachments: [Sentry.Attachment] {
+    recentLogs.map { file, filename in
+      Sentry.Attachment(path: file.path, filename: filename, contentType: recentLogContentType)
     }
   }
 
-  private static var recentLogAttachments: [Sentry.Attachment] {
+  // Leaves out what was logged before someone turned reports on again.
+  private static var reportLogAttachments: [Sentry.Attachment] {
+    switch Container.shared.problemReports().choice {
+    case .off: return []
+    case .on(since: nil): return recentLogAttachments
+    case .on(let since?):
+      return recentLogs.compactMap { file, filename in
+        do {
+          return Sentry.Attachment(
+            data: try FileLogHandler.records(in: file, since: since),
+            filename: filename,
+            contentType: recentLogContentType
+          )
+        } catch {
+          // The widget may never have logged.
+          guard !ErrorKit.isMissingFile(error) else { return nil }
+          log.caughtError("Could not read \(filename) for a report", error, level: .notice)
+          return nil
+        }
+      }
+    }
+  }
+
+  private static let recentLogContentType = "application/x-ndjson"
+
+  private static var recentLogs: [(file: URL, filename: String)] {
     [
-      Sentry.Attachment(
-        path: AppInfo.recentLogFileURL.path,
-        filename: "recent-log.ndjson",
-        contentType: "application/x-ndjson"
-      ),
-      Sentry.Attachment(
-        path: WidgetInfo.recentLogFileURL.path,
-        filename: "recent-widget-log.ndjson",
-        contentType: "application/x-ndjson"
-      ),
+      (AppInfo.recentLogFileURL, "recent-log.ndjson"),
+      (WidgetInfo.recentLogFileURL, "recent-widget-log.ndjson"),
     ]
   }
 }

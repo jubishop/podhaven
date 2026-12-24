@@ -455,7 +455,12 @@ struct FileLogHandler: LogHandler {
         data.removeSubrange(...boundary)
       }
       guard let end = data.lastIndex(of: 0x0A) else { return Data() }
-      data = Data(data[...end])
+      return completeRecords(in: Data(data[...end])) { record in
+        sessionID == nil || record["sessionID"] as? String == sessionID
+      }
+    }
+
+    static func completeRecords(in data: Data, where isIncluded: ([String: Any]) -> Bool) -> Data {
       var complete = Data()
       for line in data.split(separator: 0x0A) {
         let record: [String: Any]
@@ -469,7 +474,7 @@ struct FileLogHandler: LogHandler {
           )
           continue
         }
-        if let sessionID, record["sessionID"] as? String != sessionID { continue }
+        guard isIncluded(record) else { continue }
         complete.append(contentsOf: line)
         complete.append(0x0A)
       }
@@ -720,6 +725,16 @@ struct FileLogHandler: LogHandler {
       buildNumber: AppInfo.buildNumber,
       gitCommitHash: AppInfo.gitCommitHash
     )
+  }
+
+  // MARK: - Reading
+
+  static func records(in fileURL: URL, since date: Date) throws -> Data {
+    let earliest = date.timeIntervalSince1970 * 1000
+    return Writer.completeRecords(in: try Data(contentsOf: fileURL)) { record in
+      guard let timestamp = record["timestamp"] as? Double else { return false }
+      return timestamp >= earliest
+    }
   }
 
   // MARK: - Flush

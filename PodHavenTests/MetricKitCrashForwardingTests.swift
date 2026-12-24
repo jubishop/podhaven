@@ -315,6 +315,22 @@ struct MetricKitCrashForwardingTests {
 
   // MARK: - Capture
 
+  @Test("a crash from a period when reports were off is neither logged nor sent")
+  @MainActor func crashFromBeforeReportsIsSkipped() throws {
+    let payload = Payload(crashReports: [Self.crash()])
+    let reports = Container.shared.problemReports()
+    try reports.turn(on: false)
+    Container.shared.fakeDate().freeze(at: payload.timeStampBegin.addingTimeInterval(1))
+    try reports.turn(on: true)
+
+    let (captured, logs) = LogCapture.withSink { sink in
+      (captures([payload]), sink.captured().filter { $0.label == "App/MetricKit" })
+    }
+
+    #expect(captured.isEmpty)
+    #expect(logs.map(\.level) == [.debug])
+  }
+
   @Test("a watchdog crash diagnostic produces one Sentry capture attributed to its own build")
   func watchdogCrashIsCaptured() throws {
     let crash = Self.crash()

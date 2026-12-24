@@ -17,6 +17,7 @@ extension Container {
 
 struct SiriResolutionDiagnostics: Sendable {
   @DynamicInjected(\.siriDiagnosticCapture) private var capture
+  @DynamicInjected(\.problemReports) private var problemReports
   private let journal: SiriResolutionJournal
   private let extensionJournal: SiriResolutionJournal
   private let lastCapture = ThreadSafe<[String: Date]>([:])
@@ -51,7 +52,7 @@ struct SiriResolutionDiagnostics: Sendable {
     let defaults = Container.shared.standardDefaults()
     let key = "siriReportedExtensionOperations"
     var reported = [String].load(from: defaults, forKey: key) ?? []
-    for record in extensionJournal.read() {
+    for record in reportableRecords(in: extensionJournal) {
       let id = record.summary.operationID.uuidString
       guard !reported.contains(id) else { continue }
       if captureIfNeeded(record.summary, deferred: true, origin: record) {
@@ -68,7 +69,7 @@ struct SiriResolutionDiagnostics: Sendable {
       (.extensionResolutions, extensionJournal),
     ]
     return journals.compactMap { file, journal in
-      let records = journal.read()
+      let records = reportableRecords(in: journal)
       guard !records.isEmpty else { return nil }
       let data: Data
       do { data = try JSONEncoder().encode(records) } catch {
@@ -78,6 +79,13 @@ struct SiriResolutionDiagnostics: Sendable {
       guard data.count <= SiriResolutionJournal.maximumBytes else { return nil }
       return Sentry.Attachment(data: data, filename: file.rawValue, contentType: "application/json")
     }
+  }
+
+  private func reportableRecords(
+    in journal: SiriResolutionJournal
+  ) -> [SiriResolutionJournal.Record] {
+    let choice = problemReports.choice
+    return journal.read().filter { choice.covers($0.summary.startedAt) }
   }
 
   private func captureIfNeeded(

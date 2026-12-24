@@ -22,6 +22,7 @@ enum LogSubsystem {
     case memoryWarningMonitor = "MemoryWarningMonitor"
     case metricKit = "MetricKit"
     case navigation = "Navigation"
+    case problemReports = "ProblemReports"
     case processActivationDiagnostics = "ProcessActivationDiagnostics"
     case sentryEventProcessor = "SentryEventProcessor"
     case sheet = "Sheet"

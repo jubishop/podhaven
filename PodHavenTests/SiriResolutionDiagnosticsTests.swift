@@ -266,6 +266,45 @@ struct SiriResolutionDiagnosticsTests {
     #expect(records[0].summary.outcome == "pending")
   }
 
+  @Test("extension failures from before someone turned reports on again are not captured")
+  @MainActor func extensionFailureBeforeReports() async throws {
+    let file = Container.shared.siriCatalogFile()
+    let journal = SiriResolutionJournal(
+      url: file.url.deletingLastPathComponent()
+        .appendingPathComponent(SiriAppGroupFile.extensionResolutions.rawValue),
+      sessionID: "extension-session",
+      version: "1",
+      build: "extension-build",
+      commit: "extension-commit",
+      process: "extension"
+    )
+    let captures = ThreadSafe(0)
+    Container.shared.siriDiagnosticCapture.context(.test) { { _ in captures { $0 += 1 } } }
+    let reports = Container.shared.problemReports()
+    try reports.turn(on: false)
+    SiriResolutionOperation(
+      mode: "resolve",
+      intent: SiriTestIntent.named("Private query"),
+      report: journal.record
+    )
+    .finish(outcome: "failed")
+
+    let diagnostics = Container.shared.siriResolutionDiagnostics()
+    await diagnostics.captureExtensionFailures()
+    try reports.turn(on: true)
+    await diagnostics.captureExtensionFailures()
+    #expect(captures() == 0)
+
+    SiriResolutionOperation(
+      mode: "resolve",
+      intent: SiriTestIntent.named("Private query"),
+      report: journal.record
+    )
+    .finish(outcome: "failed")
+    await diagnostics.captureExtensionFailures()
+    #expect(captures() == 1)
+  }
+
   @Test("extension failures retain origin attribution and are not recaptured after app restart")
   func extensionFailure() async throws {
     let file = Container.shared.siriCatalogFile()

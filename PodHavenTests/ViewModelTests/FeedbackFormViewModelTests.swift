@@ -45,16 +45,20 @@ import UniformTypeIdentifiers
       attachments.map(\.filename) == [
         "log.ndjson",
         "widget-log.ndjson",
+        "recent-log.ndjson",
+        "recent-widget-log.ndjson",
         "screenshot.jpg",
         "screenshot-2.jpg",
       ]
     )
     #expect(attachments[0].path == AppInfo.logFileURL.path)
     #expect(attachments[1].path == WidgetInfo.logFileURL.path)
-    #expect(attachments[2].contentType == "image/jpeg")
-    #expect(attachments[2].data == firstPhotoData)
-    #expect(attachments[3].contentType == "image/jpeg")
-    #expect(attachments[3].data == secondPhotoData)
+    #expect(attachments[2].path == AppInfo.recentLogFileURL.path)
+    #expect(attachments[3].path == WidgetInfo.recentLogFileURL.path)
+    #expect(attachments[4].contentType == "image/jpeg")
+    #expect(attachments[4].data == firstPhotoData)
+    #expect(attachments[5].contentType == "image/jpeg")
+    #expect(attachments[5].data == secondPhotoData)
     #expect(alert.config?.title == "Feedback Queued")
     #expect(viewModel.canSend == false)
     #expect(viewModel.sendFeedback() == nil)
