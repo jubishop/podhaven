@@ -145,8 +145,9 @@ within Xcode's default limit, half the disk's free space.
 Shared rules are in [checkout isolation](foundation/engineering-policy.md#validation-checkout-isolation).
 Xcode's synchronized target folders define application sources, and
 `bin/format-swift` searches the bundle's `lintRoots`. Foundation
-static checks use this checkout's Git file list; tooling tests are discovered
-under `bin/tests`. Preserve these boundaries when extending the commands.
+static checks use this checkout's Git file list, as do the
+[tooling tests](tooling-tests.md#tooling-tests), found under `bin/tests` and
+`.agents`. Preserve these boundaries when extending the commands.
 
 Keep mutable test data, packages, and build output separate between checkouts,
 as the per-checkout DerivedData and package clones described above do; do not
