@@ -37,7 +37,3 @@ Same as how the rebuild migrations already re-create the dropped indexes — the
 - The Siri catalog revision triggers on both tables (`*_siri_catalog_*`), from v84 with the `episode` ones as v85 left them.
 
 Before writing a rebuild, list every trigger on the table from a migrated database's `sqlite_master`; later migrations may have added more.
-
-## Related
-
-- [task-detached-migration](task-detached-migration.md) — another migration-adjacent reference note.
