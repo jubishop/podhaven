@@ -87,7 +87,6 @@ struct MetricKitProbe: App {
     let run = run
     hooks.configureOptions = { options in
       configureOptions(options)
-      options.enableAutoSessionTracking = false
       options.enableMetricKit = false
       let initialScope = options.initialScope
       options.initialScope = { scope in
