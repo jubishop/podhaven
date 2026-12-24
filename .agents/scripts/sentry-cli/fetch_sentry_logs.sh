@@ -4,7 +4,8 @@
 # with the users, releases, and dates of the individual entries it saves.
 #
 # Usage:
-#   fetch_sentry_logs.sh <period> --out DIR [--query QUERY] [--include-probes]
+#   fetch_sentry_logs.sh <period> --out DIR [--query QUERY] [--timeline]
+#     [--include-probes]
 #
 #   <period> is a duration ending now (12h, 2d, 1w) or a bounded ISO range
 #   with timezone offsets, START..END. It must start within the 30 days Sentry
@@ -12,15 +13,21 @@
 #   Pass an earlier coverage.json's `period` to sample again within the same
 #   window. DIR must be new or empty.
 #
+#   --timeline prints the newest 100 entries instead of the patterns, oldest
+#   first, a line each in Pacific time, under each launch that logged them.
+#
 # Examples:
 #   fetch_sentry_logs.sh 10h --out /tmp/podhaven-logs
 #   fetch_sentry_logs.sh 6h --out /tmp/podhaven-logs \
 #     --query 'user.id:<uuid> severity:[warn,error]'
+#   fetch_sentry_logs.sh 2026-12-13T02:00:00Z..2026-12-13T04:00:00Z --timeline \
+#     --out /tmp/podhaven-logs --query 'logSessionID:<uuid>'
 #
 # Query notes:
 #   Defaults to warnings, errors, and fatal logs, which Assert.fatal sends,
 #   unless QUERY explicitly selects severity/level.
 #   Use severity:* to request all levels. Scope filters preserve the default.
+#   logSessionID:<uuid> — one launch, an event's log-session-id tag
 #   user.id:<uuid>  — PodHaven device IDFV
 #   trace:<trace_id> — logs sharing a trace with an error event
 #
@@ -73,6 +80,7 @@ fi
 OUT=""
 QUERY=""
 INCLUDE_PROBES=""
+TIMELINE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -88,6 +96,10 @@ while [[ $# -gt 0 ]]; do
       INCLUDE_PROBES="--include-probes"
       shift
       ;;
+    --timeline)
+      TIMELINE="--timeline"
+      shift
+      ;;
     -h | --help)
       usage
       exit 0
@@ -100,7 +112,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$STATS_PERIOD" || -z "$OUT" ]]; then
-  echo "Usage: fetch_sentry_logs.sh <period> --out DIR [--query QUERY] [--include-probes]" >&2
+  echo "Usage: fetch_sentry_logs.sh <period> --out DIR [--query QUERY] [--timeline] [--include-probes]" >&2
   exit 1
 fi
 if [[ -L "$OUT" ]]; then
@@ -126,4 +138,5 @@ mkdir -p "$OUT"
 
 python3 "${SCRIPT_DIR}/collect_sentry_logs.py" \
   --sentry "$SENTRY" --target artisanal-software/podhaven \
-  --period "$STATS_PERIOD" --out "$OUT" --query "$QUERY" ${INCLUDE_PROBES:+"$INCLUDE_PROBES"}
+  --period "$STATS_PERIOD" --out "$OUT" --query "$QUERY" \
+  ${INCLUDE_PROBES:+"$INCLUDE_PROBES"} ${TIMELINE:+"$TIMELINE"}
