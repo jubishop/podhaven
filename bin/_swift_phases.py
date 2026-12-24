@@ -282,8 +282,10 @@ def run(label, command, log, passed=(), environment=None):
         try:
             return step.process.wait(timeout=STEP_MINUTES * 60)
         except subprocess.TimeoutExpired:
-            step.stop()
-            raise CheckFailure(f"{tail(log)}\n{label}: stopped after {STEP_MINUTES} minutes; see {log}") from None
+            # Read before the stop, since an xcodebuild that finishes its result bundle ends its log with backtraces.
+            end = tail(log)
+            step.stop(keep_bundle=True)
+            raise CheckFailure(f"{end}\n{label}: stopped after {STEP_MINUTES} minutes; see {log}") from None
         except BaseException:
             step.stop()
             raise

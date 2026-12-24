@@ -24,5 +24,5 @@ def start_over_after_a_warning(builds, log):
         # Marked before the log is read, so a stop meanwhile can't lose a warning.
         mark.parent.mkdir(parents=True, exist_ok=True)
         mark.touch()
-        if not log.exists() or not app.warning_lines(log.read_text(errors="replace")):
+        if not log.exists() or not app.build_warning_lines(log.read_text(errors="replace")):
             mark.unlink()

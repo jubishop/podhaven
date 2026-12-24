@@ -85,6 +85,20 @@ def stop_check():
     signal.pause()
 
 
+# Hangs as Xcode's does in a hung test: only a SIGINT has it write its bundle, and it then ends its log with backtraces.
+INTERRUPTED = """
+finish() {
+    mkdir "$1"
+    echo "IDEResultKit: Warning: While writing a result bundle to $1, the test run was interrupted"
+    for frame in {1..60}; do echo "backtrace frame $frame"; done
+    exit 75
+}
+trap 'finish "$1"' INT
+echo "Test hangs() started"
+while :; do sleep 0.1; done
+"""
+
+
 def coverage_directory():
     return f"{str(uuid.uuid4()).upper()}-{os.getpid()}-{time.monotonic_ns():016X}"
 
@@ -117,6 +131,9 @@ elif name == "xcodebuild":
     if fault == "stops:" + bundle.stem:
         # SIGTERM ends Xcode's before it writes a bundle.
         stop_check()
+    if fault == "hangs:" + bundle.stem:
+        # The step's supervisor finds an xcodebuild by the name that ps shows, which is this shell's first argument.
+        os.execv("/bin/bash", ["xcodebuild", "-c", INTERRUPTED, "xcodebuild", str(bundle)])
     if fault != "no-bundle:" + bundle.stem:
         bundle.mkdir()
     if fault == "fails:" + bundle.stem:
@@ -444,6 +461,22 @@ class SwiftPhasesTests(unittest.TestCase):
             self.assertEqual(tuple(self.phases_run(calls)), PHASES[:1])
         self.assert_passed(self.check()[0])
         self.assertFalse((self.repo / ".build/xcode/DerivedData/linked").exists())
+
+    def test_a_phase_stopped_at_its_time_limit_leaves_its_result_bundle_and_its_build(self):
+        phases = self.repo / "bin/_swift_phases.py"
+        limited = phases.read_text().replace("\nSTEP_MINUTES = 60\n", "\nSTEP_MINUTES = 0.15\n")
+        self.assertNotEqual(limited, phases.read_text())
+        phases.write_text(limited)
+        result, calls = self.check("hangs:database-pool")
+        self.assert_failed(result, "Test hangs() started\ndatabase-pool: stopped after 0.15 minutes")
+        self.assertEqual(tuple(self.phases_run(calls)), PHASES[:1])
+        self.assertNotIn("backtrace frame", result.stderr)
+        [bundle] = (self.repo / ".build/xcode/podhaven").glob("*/database-pool.xcresult")
+        self.assertIn("backtrace frame 60", bundle.with_suffix(".log").read_text())
+        # The interrupted xcodebuild's warning about its bundle is no build warning, so the next build keeps its output.
+        self.check("fails:database-pool")
+        self.assertEqual((self.repo / ".build/xcode/DerivedData/phases").read_text().splitlines(),
+                         ["database-pool"] * 2)
 
     def test_the_next_check_keeps_what_the_phases_built_until_a_package_version_changes(self):
         def built():
