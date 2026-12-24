@@ -7,12 +7,12 @@ type: "reference"
 # Sentry log sampling
 
 Sentry may answer any log query from a 1-in-8 sample, even for a one-hour
-window, and `sentry explore` doesn't show it. On December 23, 2026, one
-`sentry explore --dataset logs` query returned 5 of 38 probe logs, while the
-events API with `sampling=HIGHEST_ACCURACY` returned all 38 (#1296). Sampling
-comes and goes: later that day, default queries over windows from an hour to
-just under 30 days scanned every log. Never conclude from a sampled answer
-that a log didn't arrive, or how often it did.
+window, and `sentry explore`'s table results don't show it. On December 23,
+2026, one `sentry explore --dataset logs` query returned 5 of 38 probe logs,
+while the events API with `sampling=HIGHEST_ACCURACY` returned all 38 (#1296).
+Sampling comes and goes: later that day, default queries over windows from an
+hour to just under 30 days scanned every log. Never conclude from a sampled
+answer that a log didn't arrive, or how often it did.
 
 ## Getting a full answer
 
@@ -38,5 +38,5 @@ Ignore `.body.meta.accuracy`, which can rate a sampled count's confidence
   full answer, even when it ends more recently and asks for
   `HIGHEST_ACCURACY` (#1295). Start it later.
 - **CLI 4.9.0:** neither `sentry explore` nor `sentry log list` can ask for a
-  full scan, and their output leaves out `dataScanned`, except in
-  `sentry explore --time-series --json`.
+  full scan, and only `sentry explore --time-series` says when it got a
+  partial one.
