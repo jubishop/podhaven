@@ -3,7 +3,8 @@
 check() first requires the macro package's pins to match the app's, then runs the ios-app bundle's bin/check-ios
 --reuse, which checks the formatting, tests the macro package, builds the Release variant, and runs the PodHaven test
 plan. When the second Mac can't sign its build, check() asks that Mac to renew its signing and checks here instead.
-Then it fails when that plan's tests left files in the test host's temporary directory, on whichever Mac ran them.
+Then it fails when that plan's tests left files in the test host's temporary directory, on whichever Mac ran them, or
+records that they left none, for later runs that reuse the pass.
 
 It then runs what only PodHaven checks, on this Mac: each Sentry smoke's probe build, and on My Mac, the database suites
 on the file-backed DatabasePool that production opens, the priority suites with every argument they must cover, and each
@@ -198,18 +199,20 @@ def pass_check_ios():
     return output
 
 
-def left_by_check_ios(output):
-    """Return what _test_host_files.py finds that the My Mac tests of the bin/check-ios pass with this output left, and
-    the second Mac's name when they ran there."""
+def named_pass(output, key, tools):
+    """Return the second Mac's name, when the tests ran there, and the evidence folder of the bin/check-ios pass with
+    this output."""
     if passes := NEW_PASS.findall(output):
         # A second Mac's own bin/check-ios, whose output comes first, also prints a pass, without its name.
-        host, evidence = passes[-1]
-    else:
-        found = app.settings(*app.CHECKS)
-        reused = app.passed(app.working_key(found), app.toolchain(found))
-        if not reused:
-            raise ValueError("bin/check-ios named no evidence of its pass")
-        host, evidence = reused["host"], reused["evidence"]
+        return passes[-1]
+    reused = app.passed(key, tools)
+    if not reused:
+        raise ValueError("bin/check-ios named no evidence of its pass")
+    return reused["host"], reused["evidence"]
+
+
+def left_by_tests(host, evidence):
+    """Return what _test_host_files.py finds that the My Mac tests of a bin/check-ios pass left."""
     # bin/check-swift-results keeps the summary it read here. Its times are the clock's of the Mac that ran the tests.
     # Before a rerun, something killed the first run's test host, which then couldn't remove its files, such as a
     # download's, so only what the rerun left counts.
@@ -217,28 +220,41 @@ def left_by_check_ios(output):
     summary = json.loads((rerun if rerun.exists() else first).read_text())
     window = summary["startTime"], summary["finishTime"]
     if not host:
-        return test_host_files.left(*window), None
+        return test_host_files.left(*window)
     script = Path(test_host_files.__file__).read_text()
     found = subprocess.run([*SSH, host, shlex.join(["/usr/bin/python3", "-c", script, *map(str, window)])], cwd=ROOT,
                            env=app.environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            timeout=SSH_SECONDS)
     if found.returncode:
         raise OSError(f"ssh to {host} failed with status {found.returncode}: {found.stderr.strip()}")
-    return json.loads(found.stdout), host
+    return json.loads(found.stdout)
 
 
-def check_files_check_ios_left(output):
+def check_files_check_ios_left(output, key, tools):
     """Fail on files that the tests of the bin/check-ios pass with this output left, running that check again here when
-    its evidence is gone or the second Mac can't say."""
+    its evidence is gone or the second Mac can't say.
+
+    Finding none is recorded, so a later run that reuses the pass needs neither, even once the worktree that made it is
+    removed. The record names the pass by its evidence, since a later pass of the same files may leave some, and counts
+    only for the _test_host_files.py that found none."""
+    rules = hashlib.sha256(Path(test_host_files.__file__).read_bytes()).hexdigest()[:12]
+    clean = tools and f"{tools}; tests left no files by {rules}"
     try:
-        left, host = left_by_check_ios(output)
+        host, evidence = named_pass(output, key, tools)
+        recorded = app.passed(key, clean)
+        if recorded and recorded["evidence"] == evidence:
+            return
+        left = left_by_tests(host, evidence)
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         print(f"Running bin/check-ios again here, since what its tests left can't be read: {error}", flush=True)
         status, output = check_ios("--here")
         if status:
             raise CheckFailure(f"bin/check-ios failed with status {status}") from None
-        left, host = left_by_check_ios(output)
+        host, evidence = named_pass(output, key, tools)
+        left = left_by_tests(host, evidence)
     check_left_files(left, host)
+    if key and clean:
+        app.record(key, clean, evidence, host)
 
 
 def check_left_files(left, host=None):
@@ -360,12 +376,12 @@ def check():
     check_macro_pins()
     output = pass_check_ios()
     found = app.settings(*app.CHECKS)
-    tools = app.toolchain(found)
-    tools = tools and f"{tools}; PodHaven phases {phases_digest()}"
+    check_ios_tools = app.toolchain(found)
+    tools = check_ios_tools and f"{check_ios_tools}; PodHaven phases {phases_digest()}"
     key = app.working_key(found)
     recorded = app.passed(key, tools)
     if not recorded:
-        check_files_check_ios_left(output)
+        check_files_check_ios_left(output, key, check_ios_tools)
     # The phases share bin/check-ios's build folder. A check they waited for may have recorded their pass.
     if not recorded and slots.hold_checkout(app.git("rev-parse", "--path-format=absolute", "--git-dir").strip(),
                                             str(app.XCODE_OUTPUT.relative_to(ROOT))):

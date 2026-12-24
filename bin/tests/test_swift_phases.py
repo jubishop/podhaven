@@ -282,6 +282,11 @@ class SwiftPhasesTests(unittest.TestCase):
                                 env={**self.env, "PHASES_FAULT": fault}, text=True, capture_output=True)
         return result, [json.loads(line) for line in (self.base / "calls").read_text().splitlines()]
 
+    def record_check_ios_pass(self, fault=""):
+        """Run bin/check-ios alone, whose pass no check has yet searched for files its tests left."""
+        self.assert_passed(hang_guard.run([str(self.repo / "bin/check-ios")], cwd=self.repo,
+                                          env={**self.env, "PHASES_FAULT": fault}, text=True, capture_output=True))
+
     def assert_passed(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -487,14 +492,43 @@ class SwiftPhasesTests(unittest.TestCase):
         self.assert_passed(result)
         self.assertEqual(self.check_ios_runs(calls), [["--reuse"], ["--here"]])
         self.assertIn("Operation timed out", result.stdout)
-        # Its phases have yet to pass for these files, but the evidence of their bin/check-ios pass is gone.
-        (self.repo / "PodHavenTests/OtherTests.swift").write_text("struct Changed {}\n")
-        self.commit("Change the app")
-        self.assert_failed(self.check("fails:database-pool")[0], "database-pool failed")
-        shutil.rmtree(self.repo / ".build/xcode/check")
+
+    def test_a_pass_whose_tests_left_nothing_needs_neither_its_worktree_nor_the_second_mac_again(self):
+        other = self.base / "worktree"
+        self.git("worktree", "add", "--quiet", "--detach", str(other))
+        self.assert_passed(self.check("second-mac", other)[0])
+        self.git("worktree", "remove", "--force", str(other))
+        # Only the phases' pass covers this file, so bin/check-ios's still holds.
+        (self.repo / "bin/integration/sentry-probe/Probe.swift").write_text("struct Changed {}\n")
         result, calls = self.check()
         self.assert_passed(result)
-        self.assertEqual(self.check_ios_runs(calls), [["--reuse"], ["--here"]])
+        self.assertEqual(self.check_ios_runs(calls), [["--reuse"]])
+        self.assertNotIn("ssh", [call["name"] for call in calls])
+        self.assertEqual(tuple(self.phases_run(calls)), PHASES)
+
+    def test_check_ios_runs_again_here_for_a_pass_without_evidence_that_no_check_found_clean(self):
+        def check_without_evidence(fault=""):
+            shutil.rmtree(self.repo / ".build/xcode/check")
+            result, calls = self.check(fault)
+            self.assertEqual(self.check_ios_runs(calls), [["--reuse"], ["--here"]])
+            return result
+
+        self.record_check_ios_pass()
+        self.assert_passed(check_without_evidence())
+        # Other rules for what counts as left may find what these missed.
+        with (self.repo / "bin/_test_host_files.py").open("a") as stream:
+            stream.write("# Changed\n")
+        self.assert_passed(check_without_evidence())
+        (self.repo / "PodHavenTests/OtherTests.swift").write_text("struct Changed {}\n")
+        self.commit("Change the app")
+        self.assert_left(self.check("leak:check-ios")[0], "Left by check-ios", self.data)
+        shutil.rmtree(self.data / "tmp/Left by check-ios")
+        self.assert_left(check_without_evidence("leak:check-ios"), "Left by check-ios", self.data)
+
+    def test_a_clean_pass_does_not_vouch_for_a_later_one_of_the_same_files(self):
+        self.assert_failed(self.check("probe")[0], "has no member 'migrate'")
+        self.record_check_ios_pass("leak:check-ios")
+        self.assert_left(self.check()[0], "Left by check-ios", self.data)
 
     def test_a_missing_test_host_container_fails(self):
         shutil.rmtree(self.data.parent)
