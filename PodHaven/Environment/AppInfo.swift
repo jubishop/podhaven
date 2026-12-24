@@ -69,7 +69,7 @@ extension Container {
 private struct AppInfoState: Sendable {
   let initializeOnce = Once()
   let finalizeOnce = AsyncOnce()
-  let deviceIdentifier = ThreadSafe<String>("Unknown")
+  let deviceIdentifier = ThreadSafe<String?>(nil)
   #if WIDGET_EXTENSION
   let environment = ThreadSafe<EnvironmentType>(.deployed)
   #else
@@ -126,7 +126,8 @@ enum AppInfo {
 
   // MARK: - Environment Info
 
-  static var deviceIdentifier: String { state.deviceIdentifier() }
+  // Nil when iOS had none at launch, as between a restart and the first unlock.
+  static var deviceIdentifier: String? { state.deviceIdentifier() }
   static var myDevice: Bool { deviceIdentifier == "6B915F57-D7FC-4249-8FAD-B71F5D362CEB" }
 
   // The widget extension never calls `initializeEnvironment`, so inside the
@@ -147,9 +148,7 @@ enum AppInfo {
   #if !WIDGET_EXTENSION
   @MainActor static func initializeEnvironment() {
     state.initializeOnce.run {
-      state.deviceIdentifier(
-        Container.shared.uiDevice().identifierForVendor?.uuidString ?? "Unknown"
-      )
+      state.deviceIdentifier(Container.shared.uiDevice().identifierForVendor?.uuidString)
       environment = detectEnvironment()
     }
   }

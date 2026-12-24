@@ -32,18 +32,24 @@ An `MXCrashDiagnostic` event's timestamp, release, and dist are the failing
 launch's, but its `git-commit-hash`, `log-session-id`, and breadcrumbs are the
 sending launch's. A `launch_timeline` context with `attribution` `pid_match`
 names the failing launch's `gitCommitHash` and `sessionID`. PodHaven sends the
-event itself, with the device's `user.id`, so its issue's user count holds,
-unlike that of Sentry's own events from an earlier launch.
+event itself, with the device's `user.id`, so its issue's user count holds.
 
 ## Hangs and CPU exceptions
 
 Sentry's own `mx_hang_diagnostic` and `mx_cpu_exception` events take their
 timestamp and release from the diagnostic. One with a `log-session-id` was
 recorded by the launch that sent it, so its tags are right; one without came
-from an earlier launch, and its `user.id`, if any, is Sentry's installation ID,
-not the device's, so find its structured logs by `logSessionID`. Builds up to
-595 always sent their own release and tags, so for an event with such a
-release, take the build from its raw diagnostic.
+from an earlier launch. Builds up to 595 always sent their own release and tags,
+so for an event with such a release, take the build from its raw diagnostic.
+
+One from an earlier launch has the `user.id` that the build sending it gives,
+which can be newer than the build its release names:
+
+- **Up to 595 (1.7.1), and after 600:** the device's, so its issue's user count
+  holds.
+- **596 (1.7.1) to 600 (1.9.1):** Sentry's installation ID, not the device's, so
+  find its structured logs by `logSessionID`. Its issue can count one device
+  twice, under both IDs.
 
 ## Logs
 
