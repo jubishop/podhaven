@@ -10,10 +10,11 @@ download_event_attachments.py does.
 The summary gives the submission time, release, environment, commit, device, and OS; whether the event has a user ID,
 without it, which says only that the app set one, not that the person was signed in; whether they left contact details,
 without them; the event ID; the attachments; the activity and note counts; the event's last 15 breadcrumbs, after up to
-5 earlier requests that failed, each cut to one short line; and the person's message, quoted line by line. The message
-is the issue's metadata.message, or else the event's feedback context, or else unavailable, never Sentry's title,
-summary, or AI categories, which only paraphrase it. Activities and notes are optional evidence: one it can't fetch
-prints a warning, leaves its file out, and shows as unavailable.
+5 earlier requests that failed, each cut to one short line; and the person's message, quoted line by line. "No requests
+recorded" means that no breadcrumb is a request, as in an app that keeps its requests out of them, not that its requests
+worked. The message is the issue's metadata.message, or else the event's feedback context, or else unavailable, never
+Sentry's title, summary, or AI categories, which only paraphrase it. Activities and notes are optional evidence: one it
+can't fetch prints a warning, leaves its file out, and shows as unavailable.
 
 Sentry drops the event before the item, after 30 days on its Developer plan. Then events.json's list is empty,
 attachments.json and attachments/ are left out, and the summary says that the event expired and gives the rest, with the

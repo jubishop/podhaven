@@ -96,11 +96,13 @@ earlier issues with
 
 Fetch it and its attachments into the triage's working directory, `<dir>`,
 with `fetch_feedback_bundle.py <slug> --out <dir>/bundle`, and show the user
-its summary as a short private header. Its breadcrumbs show the screens, taps,
-and requests just before the report. From the event's JSON, also read the
-device and OS contexts and the user ID, which shows only that the app set one,
-not that the person was signed in. Read the owner's notes in `notes.json` and
-Sentry's activity, such as a spam flag, in `activities.json`, in time order.
+its summary as a short private header. Its breadcrumbs show the screens and
+taps just before the report, and requests only where the app records them:
+`no requests recorded` says nothing of how any went. From the event's JSON,
+also read the device and OS contexts and the user ID, which shows only that the
+app set one, not that the person was signed in. Read the owner's notes in
+`notes.json` and Sentry's activity, such as a spam flag, in `activities.json`,
+in time order.
 
 ### Attachments
 

@@ -103,16 +103,16 @@ events, counts, and distributions, not from Sentry's own totals and pages,
 which include probes, and distribute any other tag the diagnosis depends on
 with `--tag`.
 
-The summary digests each event's build, exceptions, stacks, app-specific
-contexts, and breadcrumbs, so open an event's JSON only for what that leaves
-out. Fetch enough events, with `--events`, to explain meaningful variation
-across time, build, device, OS, or other dominant clusters, and judge from the
-distributions and events whether the issue is isolated, recurring, or
-regressing. When a linked trace could change the diagnosis, fetch its span
-context with `--spans` and analyze only the relevant path; otherwise don't
-imply that the full trace was analyzed. List an event's attachments with
-`download_event_attachments.py` before downloading any, and download only
-those that can affect the diagnosis.
+The summary digests each event's build, app and device state, exceptions,
+stacks, app-specific contexts, and breadcrumbs, so open an event's JSON only
+for what that leaves out. Fetch enough events, with `--events`, to explain
+meaningful variation across time, build, device, OS, or other dominant
+clusters, and judge from the distributions and events whether the issue is
+isolated, recurring, or regressing. When a linked trace could change the
+diagnosis, fetch its span context with `--spans` and analyze only the relevant
+path; otherwise don't imply that the full trace was analyzed. List an event's
+attachments with `download_event_attachments.py` before downloading any, and
+download only those that can affect the diagnosis.
 
 A MetricKit event, with the mechanism `mx_hang_diagnostic`,
 `mx_cpu_exception`, `mx_disk_write_exception`, `MXCrashDiagnostic`, or
