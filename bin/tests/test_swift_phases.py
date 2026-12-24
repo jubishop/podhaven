@@ -75,6 +75,16 @@ def leave(entry, home=home):
     (home / "Library/Containers/test-host/Data" / entry).mkdir(parents=True)
 
 
+def stop_check():
+    """Stop the check that started this, whose step's supervisor then ends this process."""
+    check = os.getppid()
+    while "bin/check-application" not in (process := subprocess.check_output(
+            ["ps", "-o", "ppid=", "-o", "command=", "-p", str(check)], text=True)):
+        check = int(process.split()[0])
+    os.kill(check, signal.SIGTERM)
+    signal.pause()
+
+
 def coverage_directory():
     return f"{str(uuid.uuid4()).upper()}-{os.getpid()}-{time.monotonic_ns():016X}"
 
@@ -85,7 +95,7 @@ elif name == "xcodebuild" and args == ["-version"]:
     print("Xcode 27.0\nBuild version 27A1")
 elif name == "xcodebuild":
     bundle = pathlib.Path(args[args.index("-resultBundlePath") + 1])
-    print("Command line invocation:")
+    print("Command line invocation:", flush=True)
     if os.environ.get("SDKROOT"):
         sys.exit("Xcode must choose the SDK for its destination")
     if fault == "leak:" + bundle.stem:
@@ -103,10 +113,10 @@ elif name == "xcodebuild":
         print("ld: warning: search path not found", flush=True)
         (builds / "linked").touch()
         if fault.endswith("then-stop"):
-            # Its parent is the step's supervisor, whose parent is the check. The supervisor then ends this process.
-            check = subprocess.check_output(["ps", "-o", "ppid=", "-p", str(os.getppid())])
-            os.kill(int(check), signal.SIGTERM)
-            signal.pause()
+            stop_check()
+    if fault == "stops:" + bundle.stem:
+        # SIGTERM ends Xcode's before it writes a bundle.
+        stop_check()
     if fault != "no-bundle:" + bundle.stem:
         bundle.mkdir()
     if fault == "fails:" + bundle.stem:
@@ -324,7 +334,9 @@ class SwiftPhasesTests(unittest.TestCase):
         # It may run in the second Mac's lane, so it takes a validation slot here only when it runs here.
         self.assertEqual((check_ios["args"], check_ios["slot"]), (["--reuse"], False))
         smoke = next(call for call in calls if call["name"] == "sentry-probe-smoke")
-        self.assertEqual((smoke["args"], smoke["slot"]), (["--build-only"], True))
+        run, = (self.repo / ".build/xcode/podhaven").iterdir()
+        self.assertEqual((smoke["args"], smoke["slot"]),
+                         (["--build-only", "--evidence", str(run / "sentry-probe-smoke")], True))
         tests = self.phases_run(calls)
         self.assertEqual(tuple(tests), PHASES)
         selections = {name: [arg.removeprefix("-only-testing:PodHavenTests/") for arg in call["args"]
@@ -404,6 +416,25 @@ class SwiftPhasesTests(unittest.TestCase):
                 self.assert_failed(result, message)
                 self.assertEqual(tuple(self.phases_run(calls)), phases)
         self.assertEqual(tuple(self.phases_run(self.check()[1])), PHASES)
+
+    def test_a_probe_build_that_fails_or_is_stopped_leaves_what_it_wrote_in_the_run(self):
+        # The push gate keeps only the run's folder.
+        (self.repo / "bin/sentry-probe-smoke").unlink()
+        for name in ("bin/sentry-hang-smoke", "bin/_sentry_smoke.py", "bin/_sentry_api.py", "bin/_ios_stops.py",
+                     "bin/_worktrees.py", "PodHaven.xcodeproj/project.pbxproj"):
+            shutil.copy2(ROOT / name, self.repo / name)
+        earlier = set()
+        for fault, status, left in (("fails:build", 1, {"build.log", "build.xcresult"}),
+                                    ("stops:build", 128 + signal.SIGTERM, {"build.log"})):
+            with self.subTest(fault=fault):
+                result, calls = self.check(fault)
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                self.assertEqual(self.phases_run(calls), {})
+                run, = set((self.repo / ".build/xcode/podhaven").iterdir()) - earlier
+                earlier.add(run)
+                self.assertEqual({path.name for path in run.rglob("build.*")}, left)
+                log, = run.rglob("build.log")
+                self.assertIn("Command line invocation:", log.read_text())
 
     def test_a_warning_that_only_a_new_build_prints_fails_every_run_until_it_is_fixed(self):
         self.assertEqual(self.check("link-warning-then-stop")[0].returncode, 128 + signal.SIGTERM)

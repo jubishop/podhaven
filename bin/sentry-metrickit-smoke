@@ -252,7 +252,7 @@ def kill_launch(device, run, evidence):
 def main():
     args = arguments(__doc__)
     if args.build_only:
-        build_only(INTEGRATION, BUNDLE, *SETTINGS)
+        build_only(INTEGRATION, BUNDLE, args.evidence, *SETTINGS)
         return
     token = os.environ.get("SENTRY_AUTH_TOKEN") or command("sentry", "auth", "token")
     if not token or any(character.isspace() for character in token):

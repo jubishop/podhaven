@@ -356,7 +356,8 @@ def run_phases(output):
         held = tuple(descriptor for descriptor in (slot, build) if descriptor is not None)
         for smoke in sentry_smokes():
             log = output / f"{smoke.name}-build.log"
-            status = run(f"{smoke.name} probe build", [smoke, "--build-only"], log, held)
+            status = run(f"{smoke.name} probe build",
+                         [smoke, "--build-only", "--evidence", output / smoke.name], log, held)
             if status:
                 raise CheckFailure(f"{tail(log)}\n{smoke.name} --build-only failed with status {status}; see {log}")
         with slots.my_mac_lock(holder) as lock:

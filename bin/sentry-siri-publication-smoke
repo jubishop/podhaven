@@ -55,7 +55,7 @@ def verify(logs, source, run):
 def main():
     args = arguments(__doc__)
     if args.build_only:
-        build_only(INTEGRATION, BUNDLE)
+        build_only(INTEGRATION, BUNDLE, args.evidence)
         return
     devices = json.loads(command("xcrun", "simctl", "list", "devices", "available", "--json"))["devices"]
     device = next((entry for runtime, entries in devices.items() if ".iOS-" in runtime

@@ -1,6 +1,6 @@
 """Exercise the helpers the bin/sentry-*-smoke commands share: Sentry API responses, run evidence, and probe builds."""
 
-from contextlib import redirect_stdout
+from contextlib import chdir, redirect_stdout
 from datetime import datetime, timedelta, timezone
 import io
 import json
@@ -107,14 +107,14 @@ class SentrySmokeTests(unittest.TestCase):
         kwargs["stdout"].write("\n".join(lines) + "\n")
         return subprocess.CompletedProcess(args, self.build_status)
 
-    def build_only(self, smoke):
+    def build_only(self, smoke, *arguments):
         module = _sentry_smoke.load(smoke.name.replace("-", "_"), smoke)
         with patch.object(_sentry_smoke, "ROOT", self.root), \
                 patch.object(_sentry_smoke, "command", self.command), \
                 patch.object(_sentry_smoke, "derived_data", return_value=self.derived), \
                 patch.object(_sentry_smoke, "package_folder", return_value=self.derived / "SourcePackages"), \
                 patch.object(_sentry_smoke.subprocess, "run", self.run_command), \
-                patch("sys.argv", [smoke.name, "--build-only"]), \
+                patch("sys.argv", [smoke.name, "--build-only", *arguments]), \
                 redirect_stdout(io.StringIO()) as output:
             module.main()
         self.output = output.getvalue()
@@ -248,6 +248,21 @@ class SentrySmokeTests(unittest.TestCase):
         for _ in range(_sentry_smoke.RETAINED_RUNS + 1):
             self.build_only(smoke)
         self.assertEqual({path.name for path in evidence.parent.iterdir()}, {run, "build", "HangProbe.xcodeproj"})
+
+    def test_build_only_puts_a_builds_evidence_in_the_new_folder_its_caller_names(self):
+        for smoke in SMOKES:
+            with self.subTest(smoke=smoke.name):
+                self.build_only(smoke)
+                earlier = self.root / ".cache" / smoke.name / "build/build.log"
+                earlier.write_text("An earlier run's")
+                evidence = self.base / "run" / smoke.name
+                with chdir(self.base):
+                    self.build_only(smoke, "--evidence", str(evidence.relative_to(self.base)))
+                self.assertLessEqual({"build.log", "build.xcresult"}, {path.name for path in evidence.iterdir()})
+                self.assertEqual(earlier.read_text(), "An earlier run's")
+                with self.assertRaises(FileExistsError):
+                    self.build_only(smoke, "--evidence", str(evidence))
+                self.assertTrue((evidence / "build.log").exists())
 
     def test_a_probe_that_no_longer_builds_fails_with_its_errors(self):
         self.build_log = [ERROR, "** BUILD FAILED **", "The following build commands failed:", ERROR]

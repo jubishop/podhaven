@@ -65,7 +65,12 @@ def arguments(description):
     mode.add_argument("--device", help="Available iOS Simulator UDID, never a physical device")
     mode.add_argument("--build-only", action="store_true",
                       help="Only build the probe: install and launch nothing, and contact no Sentry service")
-    return parser.parse_args()
+    parser.add_argument("--evidence", type=Path, metavar="FOLDER",
+                        help="With --build-only, a new folder for the build's log and result bundle")
+    args = parser.parse_args()
+    if args.evidence and not args.build_only:
+        parser.error("--evidence needs --build-only")
+    return args
 
 
 def prepare(output, *, bundle, integration):
@@ -173,14 +178,17 @@ def build(integration, bundle, evidence, commit, *settings):
     return derived / "Build/Products/Debug-iphonesimulator"
 
 
-def build_only(integration, bundle, *settings):
+def build_only(integration, bundle, evidence, *settings):
     """Build the probe as its smoke does, without installing or launching it or contacting Sentry.
 
-    The build's log and result bundle replace the previous build-only run's, so these builds never prune a smoke run's
-    evidence."""
-    evidence = ROOT / ".cache" / f"{integration}-smoke" / "build"
-    if evidence.exists():
-        shutil.rmtree(evidence)
+    The build's log and result bundle go in evidence, a new folder that its caller bounds, or without one, replace those
+    of the previous build-only run without one, so these builds never prune a smoke run's evidence."""
+    if evidence is None:
+        evidence = ROOT / ".cache" / f"{integration}-smoke" / "build"
+        if evidence.exists():
+            shutil.rmtree(evidence)
+    # xcodebuild runs in ROOT, which a relative path may not start from.
+    evidence = evidence.absolute()
     evidence.mkdir(parents=True)
     build(integration, bundle, evidence, command("git", "rev-parse", "--short", "HEAD"), *settings)
     print(f"Built the {integration} probe; log: {evidence / 'build.log'}", flush=True)

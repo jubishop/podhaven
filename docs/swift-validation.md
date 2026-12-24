@@ -62,7 +62,9 @@ The local run is the test gate; GitHub does not run test CI.
 
 `bin/_swift_phases.py` holds these phases, which only PodHaven needs:
 
-- **Sentry probes:** each `bin/sentry-*-smoke --build-only`. The
+- **Sentry probes:** each `bin/sentry-*-smoke --build-only`, whose
+  `--evidence` option puts the build's log and result bundle in the phases'
+  own run, so the push gate keeps them too (jubishop/podhaven#1309). The
   `bin/integration` probes compile app sources into apps of their own, which
   no other phase builds, so an app change could break one unseen until its
   smoke next ran, as removing `Schema.migrate(_:)` broke the Siri publication

@@ -88,7 +88,9 @@ Git directory, also through an ordinary symlink, which Xcode resolves
 
 When the checks fail or are stopped, the gate moves their Swift logs and result
 bundles to a folder in `pre-push-gates/failed/`, which keeps the newest three,
-and prints its path. The next gate does the same for one that was killed.
+and prints its path. The next gate does the same for one that was killed. A
+build that a stop's SIGTERM ends leaves only its log, since `xcodebuild` then
+writes no result bundle.
 
 A gate that Ctrl-C, SIGTERM, or SIGHUP stops, as a closing terminal or an
 agent's command timeout does, ends its checks, waits for them to clean up, and
