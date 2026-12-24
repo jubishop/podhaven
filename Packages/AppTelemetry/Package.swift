@@ -26,6 +26,7 @@ let package = Package(
     .target(
       name: "AppTelemetry",
       dependencies: [.product(name: "Sentry", package: "sentry-cocoa")],
+      resources: [.copy("PrivacyInfo.xcprivacy")],
       swiftSettings: swiftSettings
     )
   ],
