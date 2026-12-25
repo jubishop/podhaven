@@ -70,9 +70,16 @@ gh issue list --state all --limit 5000 --json number,title,state,author,body --j
 ```
 
 Search that file with `jq` for each pattern's distinctive text, printing only
-numbers and titles, and read the issues that matter. Cite a matching issue or
-note, and keep its settled disposition, such as an error accepted as noise,
-unless new evidence contradicts it; say what changed when it does.
+numbers and titles. Read each issue that matters with the owner's comments,
+which often hold its outcome, and nobody else's:
+
+```sh
+gh issue view <number> --json body,comments --jq '.body, (.comments[] | select(.authorAssociation == "OWNER").body)'
+```
+
+Cite a matching issue or note, and keep its settled disposition, such as an
+error accepted as noise, unless new evidence contradicts it; say what changed
+when it does.
 
 Assess severity, diagnostic context, and concrete nearby failure paths that
 lack useful logging. Investigate bursts by timestamp and user or trace context
@@ -97,7 +104,7 @@ hypothetical failures.
 Choose a concise layout that makes the findings easy to assess. Include:
 
 - The window, query, counts by severity, coverage limits, and probe logs left
-  out, as the fetch printed them.
+  out, all of which the fetch prints.
 - Every pattern's count, severity, source evidence or unresolved source,
   assessment, reasoning, uncertainty, and recommendations.
 - Concrete missing observability found during the investigation.
