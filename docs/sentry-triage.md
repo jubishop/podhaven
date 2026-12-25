@@ -5,7 +5,8 @@ status: current
 # Sentry triage
 
 What the `analyze-sentry-issue` and `analyze-sentry-feedback` skills need to
-know about PodHaven. [Sentry tooling](sentry-tooling.md) covers its upkeep.
+know about PodHaven. [Sentry tooling](sentry-tooling.md) covers the tools'
+upkeep.
 
 - PodHaven has no accounts: an event's `user.id` is its device's vendor
   identifier. It has no user when iOS gave its launch no identifier, as between
