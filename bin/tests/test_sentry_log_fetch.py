@@ -283,16 +283,29 @@ print(json.dumps({"status": 200, "body": {"data": rows, "meta": {
         self.assertNotIn("#!", result.stdout)
         self.assertNotIn("set -euo pipefail", result.stdout)
 
-    def test_the_triage_pages_call_uses_options_the_script_has(self):
-        page = (ROOT / "docs/sentry-triage.md").read_text().replace("\\\n", " ")
-        calls = re.findall(rf"^{re.escape(str(SCRIPT.relative_to(ROOT)))} .+$", page, re.M)
-        self.assertTrue(calls)
+    def test_documented_calls_use_options_the_script_has(self):
         result = hang_guard.run(["bash", str(SCRIPT), "--help"], capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         options = set(re.findall(r"--[a-z-]+", result.stdout))
-        for call in calls:
-            with self.subTest(call=call):
-                self.assertLessEqual({argument for argument in shlex.split(call) if argument.startswith("--")}, options)
+        for name in ("docs/sentry-triage.md", ".agents/skills/analyze-sentry-logs/SKILL.md"):
+            page = (ROOT / name).read_text().replace("\\\n", " ")
+            calls = re.findall(rf"^{re.escape(str(SCRIPT.relative_to(ROOT)))} .+$", page, re.M)
+            self.assertTrue(calls, name)
+            for call in calls:
+                with self.subTest(page=name, call=call):
+                    self.assertLessEqual(
+                        {argument for argument in shlex.split(call) if argument.startswith("--")}, options)
+
+    def test_the_output_gives_the_window_query_and_severity_counts(self):
+        period = "2026-12-01T00:00:00+00:00..2026-12-02T00:00:00+00:00"
+        result = self.fetch(period=period, query="user.id:one", logs=[
+            self.FIELD_LOG, self.PROBE_LOG, *[{"severity": "warn", "message": "slow"}] * 2])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[:3], [
+            f"Window: {period}",
+            "Query: !has:diagnostic-run user.id:one severity:[warn,error,fatal]",
+            "Logs: 2 warn, 1 error",
+        ])
 
     def test_bounded_range_is_the_window_for_every_request(self):
         period = "2026-11-17T00:00:00-08:00..2026-11-18T00:00:00-08:00"
@@ -308,6 +321,7 @@ print(json.dumps({"status": 200, "body": {"data": rows, "meta": {
                 result = self.fetch(scanned={"groups": scanned})
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("sample", result.stderr)
+                self.assertIn("Logs: unavailable", result.stdout)
                 coverage = self.read("coverage.json")
                 self.assertEqual(coverage["summary"], "partial")
                 self.assertEqual(coverage["counts_by_severity"], {})

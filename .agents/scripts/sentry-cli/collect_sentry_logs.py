@@ -291,6 +291,11 @@ def main() -> int:
         for name, output in outputs.items():
             (args.out / f"{name}.json").write_text(json.dumps(output, indent=2) + "\n")
 
+    if "period" in coverage:
+        print(f"Window: {coverage['period']}")
+    print(f"Query: {coverage['query']}")
+    severities = (f"{count} {severity}" for severity, count in counts.most_common())
+    print(f"Logs: {', '.join(severities) or ('unavailable' if partial else 'none')}")
     print(f"Aggregate coverage: {coverage['summary']} ({len(rows)} groups)")
     print(f"Detail coverage: {coverage['detail']} ({coverage['detail_rows']} entries)")
     if args.include_probes:

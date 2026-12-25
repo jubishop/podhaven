@@ -10,8 +10,8 @@
 #   <period> is a duration ending now (12h, 2d, 1w) or a bounded ISO range
 #   with timezone offsets, START..END. It must start within the 30 days Sentry
 #   keeps logs, since Sentry estimates a longer window's counts from a sample.
-#   Pass an earlier coverage.json's `period` to sample again within the same
-#   window. DIR must be new or empty.
+#   Pass the Window an earlier fetch printed to sample again within it. DIR
+#   must be new or empty.
 #
 #   --timeline prints the newest 100 entries instead of the patterns, oldest
 #   first, a line each in Pacific time, under each launch that logged them.
