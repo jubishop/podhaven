@@ -10,9 +10,11 @@ exactly one mode; it fails unless Sentry recorded the closure the mode makes:
                      first such release instead, which the issue's newest resolution activity must attribute to the
                      commit. If Sentry rejects the commit, such as one it hasn't received, the issue is resolved in
                      the next release, and it says so.
-  --release VERSION  Resolve the issue in that Sentry release, so only it and later releases regress it.
-  --next             The work on the app's error closes without a fix commit, such as a stale-build recurrence: resolve
-                     the issue in the next release, so no event from the newest release Sentry knows regresses it.
+  --release VERSION  Resolve the issue in that Sentry release, so only it and later releases regress it, such as a
+                     stale-build recurrence in the first release that contains the earlier fix, whether or not Sentry
+                     lists the fix's commit in it.
+  --next             The work on the app's error closes with no fix at all: resolve the issue in the next release, so no
+                     event from the newest release Sentry knows regresses it.
   --archive          The error is accepted as expected behavior: archive the issue until it escalates, so the daily
                      intake ignores it.
   --resolve          Resolve the issue plainly, so its next event regresses it: a service's error, once any fix is

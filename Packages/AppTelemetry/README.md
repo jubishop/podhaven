@@ -37,9 +37,12 @@ let telemetry = Telemetry.start(
 )
 ```
 
-In an app that iOS can launch in the background, such as for HealthKit
-delivery, background tasks, or silent pushes, start it from the app delegate's
-`application(_:willFinishLaunchingWithOptions:)`, not a SwiftUI `App.init`.
+In an app that iOS can launch in the background, start it from the app
+delegate's `application(_:willFinishLaunchingWithOptions:)`, not a SwiftUI
+`App.init`. HealthKit delivery, background tasks, and silent pushes launch an
+app there. So do two causes that need no background mode: a notification action
+without the `.foreground` option, such as a reply, and an App Intent that runs
+without opening the app, such as from Siri or Shortcuts.
 `UIApplication.shared` is still `nil` in `App.init`, so sentry-cocoa takes the
 launch for a foreground one, and its App Hang tracker reports fatal hangs that
 never happened

@@ -91,14 +91,15 @@ events, counts, and distributions, not from Sentry's own totals and pages,
 which include probes, and distribute any other tag the diagnosis depends on
 with `--tag <key>`.
 
-The summary digests each event's build, app and device state, exceptions,
-stacks, app-specific contexts, and breadcrumbs, so open an event's JSON only
-for what that leaves out. Fetch enough events, with `--events <n>`, to explain
-meaningful variation across time, build, device, OS, or other dominant
-clusters, and judge from the distributions and events whether the issue is
-isolated, recurring, or regressing. When a linked trace could change the
-diagnosis, fetch its span context with `--spans <depth>` and analyze only the
-relevant path; otherwise don't imply that the full trace was analyzed.
+The summary digests each event's build, app-set tags, user and trace IDs, app
+and device state, exceptions, stacks, app-specific contexts, and breadcrumbs,
+so open an event's JSON only for what that leaves out. Fetch enough events,
+with `--events <n>`, to explain meaningful variation across time, build,
+device, OS, or other dominant clusters, and judge from the distributions and
+events whether the issue is isolated, recurring, or regressing. When a linked
+trace could change the diagnosis, fetch its span context with
+`--spans <depth>` and analyze only the relevant path; otherwise don't imply
+that the full trace was analyzed.
 
 List an event's attachments before downloading any, and download only those
 that can affect the diagnosis. When the event's digest calls for the raw
@@ -193,10 +194,11 @@ This issue tracks [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<nu
   mode that fits, which fails unless Sentry recorded the closure:
   - <only in the app's project, the first of `sentryProjects`>
     `--commit <merge-commit-sha>` when a merged commit fixes it.
-  - <only in the app's project> `--next` when it closes without a fix commit,
-    such as a stale-build recurrence.
-  - <in a service's project, instead of those two> `--resolve` once any fix is
-    deployed, so its next failure reopens it.
+  - <only in the app's project> `--release <release>` for a stale-build
+    recurrence, with the first release that contains the earlier fix.
+  - <only in the app's project> `--next` when it closes with no fix at all.
+  - <in a service's project, instead of those three> `--resolve` once any fix
+    is deployed, so its next failure reopens it.
   - `--archive` when the error is accepted as expected behavior.
 <the shared closeout handoff>
 <!-- analyze-sentry-issue-findings:end -->

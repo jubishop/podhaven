@@ -293,11 +293,11 @@ def issue_view(config, reference, *extra):
     return issue
 
 
-def fresh_directory(path, what="output directory"):
+def fresh_directory(path):
     """Create a directory that must not exist yet, so evidence from two fetches never mixes."""
     path = Path(path)
     if path.exists() or path.is_symlink():
-        raise Failure(f"the {what} must not exist yet; choose a fresh path: {path}")
+        raise Failure(f"the output directory must not exist yet; choose a fresh path: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.mkdir()
     return path

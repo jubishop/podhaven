@@ -16,6 +16,10 @@ from _sentry import oneline  # noqa: E402
 # The shortest time Sentry keeps an event, on its Developer plan; other plans keep one for longer.
 EVENT_RETENTION = timedelta(days=30)
 STANDARD_CONTEXTS = {"app", "culture", "device", "os", "runtime", "trace"}
+COMMIT_TAG = "git-commit-hash"
+# The keys of the tags that Sentry adds to an event from its other fields.
+DERIVED_TAG = re.compile(r"app\.device|device(?:\..+)?|dist|environment|handled|interface_type|level|mechanism|"
+                         r"os(?:\..+)?|release|user")
 METRICKIT = re.compile(r"mx_|MX")  # The mechanisms of what MetricKit reports, such as mx_hang_diagnostic.
 METRICKIT_CRASH = "MXCrashDiagnostic"
 APP_HANG = "AppHang"  # The mechanism of the hangs that the SDK's own tracker reports.
@@ -153,6 +157,16 @@ def sent_by_app(event):
     """Whether the app sent an event itself, rather than the SDK catching a crash or a hang."""
     return not (from_hang_tracker(event) or any(found.get("handled") is False for found in mechanisms(event))
                 or any(thread.get("crashed") for thread in entries(event, "threads")))
+
+
+def identity(event):
+    """Return a line each for the tags the app set, but for the commit's, and for the IDs of the event's user and trace,
+    leaving out what it doesn't have."""
+    own = [f"{oneline(key, 40)}={oneline(value, 100)}" for key, value in tags(event).items()
+           if value is not None and key != COMMIT_TAG and not DERIVED_TAG.fullmatch(str(key))]
+    found = (("Tags", ", ".join(own), 600), ("User", mapping(event.get("user")).get("id"), 100),
+             ("Trace", mapping(mapping(event.get("contexts")).get("trace")).get("trace_id"), 100))
+    return [f"{name}: {oneline(value, longest)}" for name, value, longest in found if value]
 
 
 def lifecycle(event):
@@ -345,11 +359,11 @@ def app_contexts(event):
 
 
 def digest(event, saved):
-    """Return an error event's build, state, exceptions, stacks, app-specific contexts, and breadcrumbs, in capped
-    lines, given the file that holds the event."""
+    """Return an error event's build, tags, user, trace, state, exceptions, stacks, app-specific contexts, and
+    breadcrumbs, in capped lines, given the file that holds the event."""
     found = tags(event)
     lines = [f"Dist: {oneline(event.get('dist') or found.get('dist') or 'unknown', 60)}  "
-             f"Commit: {oneline(found.get('git-commit-hash') or 'unknown', 60)}"]
+             f"Commit: {oneline(found.get(COMMIT_TAG) or 'unknown', 60)}", *identity(event)]
     if dated_before_sentry(event):
         lines.append("Time: from before Sentry started. The failure came before that, such as early in the launch, or "
                      "later if the report covers a longer period; the event can't tell which")

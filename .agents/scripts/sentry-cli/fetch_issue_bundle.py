@@ -18,8 +18,9 @@ counts.json when it counts events, since then none carries a user, as in an app 
 users as unknown, or as at least so many when only some events carry one.
 
 The summary digests each representative event, in capped lines, so its JSON seldom needs opening: its dist and commit
-tag; the app's and the device's state; each exception's type, value, and mechanism; the exception's stack and the
-crashed or else the current thread's; the contexts the app added; and its breadcrumbs.
+tag; the other tags the app set, without those that Sentry derives, such as device and os; its user's and trace's IDs,
+when it has them; the app's and the device's state; each exception's type, value, and mechanism; the exception's stack
+and the crashed or else the current thread's; the contexts the app added; and its breadcrumbs.
 
 The state is when Sentry started, whether the app was in the foreground and active, and the device's thermal state, Low
 Power Mode, and free memory, less what Sentry doesn't have. Sentry can start well after the app launches, and again

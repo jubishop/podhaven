@@ -37,12 +37,7 @@ Every event attaches the device's bounded `recent-log.ndjson` and
 event's user is proven to be the same device. Analyze the logs with the
 `analyze-logs` skill, starting with the warnings and errors around the Sentry
 timestamp in the launch whose `sessionID` is the event's `log-session-id` tag,
-and add the widget log when widget behavior is plausible. For an error issue,
-this prints each event's ID, that tag, and its user:
-
-```sh
-jq -r '[.id, (.tags | from_entries | .["log-session-id"]), .user.id] | @tsv' <dir>/issue/event_*.json
-```
+and add the widget log when widget behavior is plausible.
 
 The digest's `observationSessionID` is instead the launch that sent the event,
 a later one for a fatal hang. For an event with the mechanism `AppHang`, read

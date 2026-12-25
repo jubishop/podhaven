@@ -25,8 +25,15 @@ jobs:
     name: Track unresolved feedback and errors
     # Its secret lives in this environment, which accepts only the default branch.
     environment: sentry
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # GitHub's hosted runner, unless the CI_TIER repository variable names one of
+    # the owner's: nvr, or local for the primary Mac's Colima VM. The CI router in
+    # jubishop/home-infra sets it in each private repository, whose hosted jobs
+    # GitHub refuses once the account's included minutes run out. Unset means
+    # hosted, unlike in those repositories' checks, since a public repository has
+    # neither the variable nor a runner of its own.
+    runs-on: ${{ fromJSON(vars.CI_TIER == 'nvr' && '["self-hosted","nvr"]' || vars.CI_TIER == 'local' && '["self-hosted","local-vm"]' || '"ubuntu-latest"') }}
+    # Up to 30 minutes of this can pass waiting for one of the NVR's CI slots.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:

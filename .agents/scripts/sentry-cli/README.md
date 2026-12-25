@@ -99,9 +99,10 @@ Each command's and helper's `--help` gives its contract.
 | `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic a MetricKit event attaches, the app's dSYM for it in the app's project, which the release commands upload, and the event's JSON, whose stacks name system frames |
 | `close_sentry_issue.py` | The closeout, the one helper that changes Sentry: it resolves or archives an item and reads it back |
 
-Each helper that saves evidence writes it to a fresh path the caller names.
-Keep those paths outside the repository: they hold Sentry data, which can
-identify people.
+Each helper that saves evidence writes it to a fresh path the caller names,
+and `download_event_attachments.py` also to a directory that an earlier
+download completed. Keep those paths outside the repository: they hold Sentry
+data, which can identify people.
 
 ## Response contracts
 
