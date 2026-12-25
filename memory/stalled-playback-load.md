@@ -47,7 +47,8 @@ On the next recurrence:
   `db write requested: …Queue.swift:unshift` means the stall is before calling
   Queue.
 - `db write requested: …unshift` with a large duration after `after` on
-  `db write acquired` means waiting for GRDB writer access.
+  `db write acquired` means waiting for GRDB writer access, or, just after
+  launch, for the pending migrations that every write waits for.
 - `db write acquired` without `db write completed` means the work is inside the
   transaction (including `_unshift`).
 - `performLoad: loading player item` means the stall reached cache/network asset

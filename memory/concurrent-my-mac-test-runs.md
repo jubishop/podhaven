@@ -36,7 +36,7 @@ host there; see the
 The lock serializes only the `xcodebuild test` phases, not load. On 2026-11-09
 about ten concurrent full test runs saturated the Mac and all failed. Heavy
 runs now also queue for machine-wide validation slots, taken before this lock,
-and committed revisions' checks go to the
-[second Mac](../docs/swift-validation.md#second-mac) when it has a free
-lane, which takes them off this Mac's lock altogether. A failure while the host
-is saturated can still come from load alone.
+and `bin/check-ios` sends a committed revision's run to the
+[second Mac](../docs/swift-validation.md#second-mac) when it has a free lane,
+which takes that run off this Mac's lock; PodHaven's own Swift phases still run
+here. A failure while the host is saturated can still come from load alone.
