@@ -21,12 +21,13 @@ The summary digests each representative event, in capped lines, so its JSON seld
 tag; the app's and the device's state; each exception's type, value, and mechanism; the exception's stack and the
 crashed or else the current thread's; the contexts the app added; and its breadcrumbs.
 
-The state is when the app launched, whether it was in the foreground and active, and the device's thermal state, Low
-Power Mode, and free memory, less what Sentry doesn't have. For a crash or a fatal hang, Sentry has only the free memory
-from when it started, and the summary says so. The Sentry SDK's hang tracker, with the mechanism AppHang, marks every
-app as active in the foreground, so its events give what their app.lifecycle breadcrumbs tell instead. What MetricKit
-reported can have the state from when the report was made, or from a later launch, and the summary says which. Otherwise
-it has only the Low Power Mode, from the failure itself.
+The state is when Sentry started, whether the app was in the foreground and active, and the device's thermal state, Low
+Power Mode, and free memory, less what Sentry doesn't have. Sentry can start well after the app launches, and again
+whenever the app restarts it. For a crash or a fatal hang, Sentry has only the free memory from when it started, and
+the summary says so. The Sentry SDK's hang tracker, with the mechanism AppHang, marks every app as active in the
+foreground, so its events give what their app.lifecycle breadcrumbs tell instead. What MetricKit reported can have the
+state from when the report was made, or from a later launch than the one that failed, and the summary says which, or
+"perhaps a later launch" when nothing tells. Otherwise it has only the Low Power Mode, from the failure itself.
 
 A stack is numbered from the innermost frame, and shows up to 12: the first 4, then the app's own, then the next
 innermost. When the app sent the event itself, it starts after the Sentry SDK's own frames, which only captured the
@@ -39,11 +40,13 @@ Each context the app added has a line of its string, number, and boolean values,
 The breadcrumbs are the last 15, after up to 5 earlier requests that failed. "No requests recorded" means that none is
 a request, as in an app that keeps its requests out of them, not that its requests worked. MetricKit reports a failure
 after the fact, so they can run past the event. Then they are the last 10 up to it and the first 5 after it, with how
-many that leaves out, and when all came after it, the summary says so, and whether they are from a later launch.
+many that leaves out, and when all came after it, the summary says so, and whether they are, or can be, from a later
+launch.
 
 MetricKit's report of a failure is dated from the start of the period that it covers, usually when the app failed,
-though Apple allows a period of up to a day. When that is before the launch that failed, the summary says that the
-event's time doesn't place the failure, and gives the last 15 breadcrumbs, which can run on past the failure.
+though Apple allows a period of up to a day. When that is before Sentry started in the launch that failed, the summary
+says so and gives the first 5 breadcrumbs and the last 10, with up to 5 failed requests from between them, since the
+failure can be near either end.
 
 Sentry drops an issue's events before the issue, after 30 days on its Developer plan. When every event expired, the
 summary says so and gives the rest, with the first and last release, and leaves out the distributions. It exits 1 when

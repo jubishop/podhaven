@@ -17,13 +17,15 @@ from _sentry import oneline  # noqa: E402
 EVENT_RETENTION = timedelta(days=30)
 STANDARD_CONTEXTS = {"app", "culture", "device", "os", "runtime", "trace"}
 METRICKIT = re.compile(r"mx_|MX")  # The mechanisms of what MetricKit reports, such as mx_hang_diagnostic.
+METRICKIT_CRASH = "MXCrashDiagnostic"
 APP_HANG = "AppHang"  # The mechanism of the hangs that the SDK's own tracker reports.
 OWN_LAUNCH_SDK = (9, 31)  # The first sentry-cocoa whose MetricKit reports carry only the failed launch's own evidence.
 SDK_VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.", re.ASCII)
 # A function of the Sentry SDK, such as -[SentryClientInternal captureEvent:] or closure #1 in SentrySDK.capture.
 SDK_FUNCTION = re.compile(r"(?:_*\d*[-+]\[|(?:@?[a-z0-9#]+ )+)?[Ss]entry")
 EXCEPTIONS, INNERMOST, FRAMES, CONTEXTS = 3, 4, 12, 5
-# An event's last breadcrumbs, or when they run past it, those up to it and after it; and failed requests from before.
+# An event's last breadcrumbs, or when they run past it, those up to it and after it, or when nothing tells which end is
+# nearest the failure, the last and the first; and the failed requests from before the last.
 BREADCRUMBS, UP_TO, AFTER, FAILED_REQUESTS = 15, 10, 5, 5
 FAILED_STATUS = re.compile(r"[4-9][0-9]{2}", re.ASCII)
 # The breadcrumb data to show first, since a long line is cut at its end.
@@ -66,8 +68,13 @@ def after(event, time):
     return created is not None and when is not None and when >= created + timedelta(seconds=1)
 
 
-def launch_time(event):
-    """Return when the app launched, for the launch that sent the event, which can be later than the one that failed."""
+def sentry_start(event):
+    """Return when Sentry started, in the launch that the event's state is from, which can be later than the one that
+    failed.
+
+    Despite the field's name, sentry-cocoa sets it as Sentry starts, not as the app launches, and again whenever the app
+    restarts Sentry.
+    """
     return mapping(mapping(event.get("contexts")).get("app")).get("app_start_time")
 
 
@@ -108,7 +115,7 @@ def from_metrickit(event):
 
 
 def of_failed_launch(event):
-    """Whether the launch time and breadcrumbs of MetricKit's event, if it has any, are from the launch that failed.
+    """Whether MetricKit's event has only the state and breadcrumbs of the launch that failed, if it has any.
 
     Since 9.31.0, sentry-cocoa adds them only to its report of a failure in the launch that sends it. An app that sends
     a report itself, as PodHaven does with the mechanism MXCrashDiagnostic, adds those of whichever launch sends it.
@@ -118,9 +125,24 @@ def of_failed_launch(event):
             and any(str(found.get("type")).startswith("mx_") for found in mechanisms(event)))
 
 
-def dated_before_launch(event):
-    """Whether MetricKit's event is dated from before the launch that failed, so its time doesn't place the failure."""
-    return of_failed_launch(event) and after(event, launch_time(event))
+def of_later_launch(event):
+    """Whether an event's state, and its breadcrumbs from after it, are from a later launch than the one that failed, or
+    None when nothing tells.
+
+    MetricKit's report of a crash never goes to the launch that crashed. Otherwise, a launch in which Sentry started
+    before the event is the one that failed. One in which it started after the event can be that one too, since an app
+    can fail before it starts Sentry, or restart it.
+    """
+    if any(found.get("type") == METRICKIT_CRASH for found in mechanisms(event)):
+        return True
+    if of_failed_launch(event):
+        return False
+    return None if moment(sentry_start(event)) is None or after(event, sentry_start(event)) else False
+
+
+def dated_before_sentry(event):
+    """Whether MetricKit's event is dated from before Sentry started in the launch that failed."""
+    return of_failed_launch(event) and after(event, sentry_start(event))
 
 
 def from_hang_tracker(event):
@@ -154,17 +176,15 @@ def state_line(event):
     """Return a line on the app's and the device's state, leaving out what Sentry doesn't have, or no line."""
     contexts = mapping(event.get("contexts"))
     app, device = mapping(contexts.get("app")), mapping(contexts.get("device"))
-    launched, created = moment(launch_time(event)), moment(event.get("dateCreated"))
-    of_app, of_device = [], []
-    if launched and created:
-        seconds = int((created - launched).total_seconds())
-        of_app.append(f"launched {abs(seconds)} s {'before' if seconds >= 0 else 'after'} the event")
-    if from_hang_tracker(event):
-        of_app += lifecycle(event)
-    else:
-        of_app += [yes if app[key] else no for key, yes, no in (
+    started, created = moment(sentry_start(event)), moment(event.get("dateCreated"))
+    parts, of_device = [], []
+    if started and created:
+        seconds = int((created - started).total_seconds())
+        parts.append(f"Sentry started {abs(seconds)} s {'before' if seconds >= 0 else 'after'} the event")
+    of_app = lifecycle(event) if from_hang_tracker(event) else [
+        yes if app[key] else no for key, yes, no in (
             ("in_foreground", "foreground", "background"), ("is_active", "active", "inactive"))
-                   if isinstance(app.get(key), bool)]
+        if isinstance(app.get(key), bool)]
     if device.get("thermal_state"):
         of_device.append(f"thermal {oneline(device['thermal_state'], 20)}")
     if isinstance(device.get("low_power_mode"), bool):
@@ -175,13 +195,17 @@ def state_line(event):
         stale = event.get("platform") == "cocoa" and not device.get("thermal_state")
         of_device.append(f"{oneline(device['free_memory'] // 10**6, 20)} MB free"
                          + (" when Sentry started" if stale else ""))
-    parts = [f"{name}: {', '.join(values)}" for name, values in (("App", of_app), ("Device", of_device)) if values]
-    if parts and after(event, launch_time(event)) and not of_failed_launch(event):
-        parts.insert(0, "From a later launch:")
-    elif parts and launched and from_metrickit(event):
-        # Of an earlier run, the SDK gives no launch time, only the Low Power Mode that MetricKit recorded with the
-        # failure.
-        parts.insert(0, "From when the report was made:")
+    parts += [f"{name}: {', '.join(values)}" for name, values in (("App", of_app), ("Device", of_device)) if values]
+    # Of an earlier run, the SDK doesn't give Sentry's start, only the Low Power Mode that MetricKit recorded with the
+    # failure.
+    if started:
+        later = of_later_launch(event)
+        if later:
+            parts.insert(0, "From a later launch:")
+        elif later is None:
+            parts.insert(0, "From after the event, perhaps a later launch:")
+        elif from_metrickit(event):
+            parts.insert(0, "From when the report was made:")
     return ["  ".join(parts)] if parts else []
 
 
@@ -264,33 +288,41 @@ def breadcrumbs(event):
     """Return an event's last breadcrumbs, oldest first, after the latest failed requests from before them.
 
     MetricKit reports a failure after the fact, so its event's breadcrumbs can run on past the failure, or all come
-    from a later launch. Then return those around the event's time, unless that is from before the launch that failed.
+    from a later launch. Then return those around the event's time, or when that is from before Sentry started in the
+    launch that failed, the first and the last, since the failure can be near either end.
     """
     crumbs = entries(event, "breadcrumbs")
     if not crumbs:
         return ["Breadcrumbs: none recorded"]
-    misdated = dated_before_launch(event)
-    later = [crumb for crumb in crumbs if not misdated and after(event, crumb.get("timestamp"))]
-    before = [crumb for crumb in crumbs if misdated or not after(event, crumb.get("timestamp"))]
+    # An app can keep its requests out of the breadcrumbs, so a count of 0 would read as if they had worked.
+    title = f"Breadcrumbs: {len(crumbs)}, " + (counted(sum(map(failed_request, crumbs)), "failed request")
+                                               if any(map(is_request, crumbs)) else "no requests recorded")
+    if dated_before_sentry(event):
+        title += ", from the launch that failed, up to when the report was made"
+        if len(crumbs) > BREADCRUMBS:
+            first, between, last = crumbs[:AFTER], crumbs[AFTER:-UP_TO], crumbs[-UP_TO:]
+            failed = list(filter(failed_request, between))[-FAILED_REQUESTS:]
+            title += f"; the first {AFTER} and the last {UP_TO}"
+            title += f", with {counted(len(failed), 'failed request')} from between them" if failed else ""
+            title += f", leaving out {len(between) - len(failed)}" if len(between) > len(failed) else ""
+            crumbs = [*first, *failed, *last]
+        return [title, *("  " + breadcrumb(crumb) for crumb in crumbs)]
+
+    later = [crumb for crumb in crumbs if after(event, crumb.get("timestamp"))]
+    before = [crumb for crumb in crumbs if not after(event, crumb.get("timestamp"))]
     most = UP_TO if later else BREADCRUMBS
     last, first = before[-most:], later[:AFTER]
     earlier = [crumb for crumb in before[:-most] if failed_request(crumb)][-FAILED_REQUESTS:]
     failures = f", after {counted(len(earlier), 'earlier failed request')}" if earlier else ""
     left_out = len(before) - len(earlier) - len(last), len(later) - len(first)
-
-    # An app can keep its requests out of the breadcrumbs, so a count of 0 would read as if they had worked.
-    title = f"Breadcrumbs: {len(crumbs)}, " + (counted(sum(map(failed_request, crumbs)), "failed request")
-                                               if any(map(is_request, crumbs)) else "no requests recorded")
-    title += ", from the launch that failed, up to when the report was made" if misdated else ""
     if later and before:
         title += f"; the last {len(last)} up to the event{failures}, then the first {len(first)} after it"
         title += f", leaving out {left_out[0]} before and {left_out[1]} after" if any(left_out) else ""
         first = [{"timestamp": event["dateCreated"], "category": "(the event)"}, *first]
     elif later:
         title += ", all after the event"
-        launched = moment(launch_time(event))
-        if not of_failed_launch(event) and (launched is None or after(event, launch_time(event))):
-            title += f", {'' if launched else 'perhaps '}from a later launch"
+        launch = of_later_launch(event)
+        title += ", from a later launch" if launch else ", perhaps from a later launch" if launch is None else ""
         title += f"; the first {len(first)}, leaving out {left_out[1]}" if left_out[1] else ""
     elif len(crumbs) > len(last):
         title += f"; the last {len(last)}{failures}"
@@ -318,8 +350,9 @@ def digest(event, saved):
     found = tags(event)
     lines = [f"Dist: {oneline(event.get('dist') or found.get('dist') or 'unknown', 60)}  "
              f"Commit: {oneline(found.get('git-commit-hash') or 'unknown', 60)}"]
-    if dated_before_launch(event):
-        lines.append("Time: from before the launch that failed, so it doesn't place the failure")
+    if dated_before_sentry(event):
+        lines.append("Time: from before Sentry started. The failure came before that, such as early in the launch, or "
+                     "later if the report covers a longer period; the event can't tell which")
     lines += state_line(event)
     exceptions = entries(event, "exception")
     lines += ["Exception: " + described(exception) for exception in exceptions[-EXCEPTIONS:]]
