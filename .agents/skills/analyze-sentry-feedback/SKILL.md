@@ -43,8 +43,10 @@ the completion signal.
 ## Helpers
 
 Run the helpers in `.agents/scripts/sentry-cli/` from the repository root.
-Read their [contracts](../../scripts/sentry-cli/README.md) only when a
-helper's output or failure needs explaining.
+Make each call as this skill gives it, without reading the helper's help or
+source first. Read its `--help`, or the helpers'
+[contracts](../../scripts/sentry-cli/README.md), only when its output or
+failure needs explaining.
 
 ## Step 0: No reference given? List unresolved feedback
 
@@ -56,31 +58,15 @@ stop.
 
 ## Step 1: Resolve the reference
 
-Read the numeric ID, after the colon in a slug or a feedback URL's
-`feedbackSlug=` value, with
-`sentry issue view <org>/<numeric-id> --fresh --json --fields id,shortId,project,issueCategory,permalink,status,substatus`.
-Stop unless its project is one of `sentryProjects` and its `issueCategory` is
-`feedback`; an error issue belongs to `analyze-sentry-issue`. Tell the user
-the slug and short ID in one line before fetching evidence, and echo any
-notes.
+Resolve the URL, slug, or numeric ID with
+`resolve_sentry_reference.py --feedback '<reference>'`. Tell the user the slug
+and short ID in one line before fetching evidence, and echo any notes. When
+Sentry no longer has the feedback, report what the helper says of its deletion,
+and continue from the GitHub history alone.
 
-If Sentry cannot find the feedback, look for its deletion:
-
-```sh
-sentry api 'https://sentry.io/api/0/organizations/<org>/audit-logs/?event=issue.delete&per_page=100' |
-  jq -c '.rows[] | select(.targetObject == <numeric-id>) | {dateCreated, note}'
-```
-
-No output means that no deletion is on record, so it most likely expired, as
-an item does about 90 days after its last event; an error says nothing either
-way. Report which, then continue from the GitHub history alone.
-
-Feedback that Sentry finds can still have outlived its event, which expires
-sooner, after 30 days on Sentry's Developer plan. Step 3's fetch then says so
-and saves what remains: the message, release, activity, and notes, without
-attachments, breadcrumbs, a user ID, or errors near the report. Report the
-event as expired, not the feedback as gone, and diagnose from those and the
-GitHub history.
+Feedback that Sentry has can still have outlived its event, which Step 3's
+fetch then says. Report the event as expired, not the feedback as gone, and
+diagnose from what the fetch saved and the GitHub history.
 
 ## Step 2: Find the tracking issue and history
 
@@ -98,11 +84,11 @@ Fetch it and its attachments into the triage's working directory, `<dir>`,
 with `fetch_feedback_bundle.py <slug> --out <dir>/bundle`, and show the user
 its summary as a short private header. Its breadcrumbs show the screens and
 taps just before the report, and requests only where the app records them:
-`no requests recorded` says nothing of how any went. From the event's JSON,
-also read the device and OS contexts and the user ID, which shows only that the
-app set one, not that the person was signed in. Read the owner's notes in
-`notes.json` and Sentry's activity, such as a spam flag, in `activities.json`,
-in time order.
+`no requests recorded` says nothing of how any went. A user ID shows only that
+the app set one, not that the person was signed in. Open the event's JSON only
+for what the summary leaves out, such as free memory, Low Power Mode, or the
+locale. Read the owner's notes in `notes.json` and Sentry's activity, such as a
+spam flag, in `activities.json`, in time order.
 
 ### Attachments
 
@@ -132,9 +118,9 @@ near the submission with
 several distinct errors just before a report usually mean one failure with
 several symptoms. Follow them into the project's other evidence, such as a
 server's journal, as `docs/sentry-triage.md` describes. Read each related
-issue only far enough to connect it to the feedback, and find its tracking
-issue with `find_tracking_issues.py --issue <id> ...`; its own diagnosis
-belongs to `analyze-sentry-issue`.
+issue only far enough to connect it to the feedback, and find their tracking
+issues in one call, `find_tracking_issues.py --issue <id> <id>`; their own
+diagnosis belongs to `analyze-sentry-issue`.
 
 ## Step 4: Trace the behavior
 

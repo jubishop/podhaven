@@ -11,6 +11,12 @@ event's release and environment, release-wide, when the event has no user ID, fr
 1 minute after, widening the start to 30 minutes before when that finds nothing. It prints the matches nearest the
 submission first. Once the feedback's event has expired, it says so and stops: the errors near it expired with it.
 
+That search can miss MetricKit's report of a hang or crash. sentry-cocoa dates one from the start of the period that
+MetricKit covers in it, up to a day before the failure, and gives one from an earlier run no user unless the app sets
+one, and iOS can deliver it days later. So --bundle also prints the call for a wider search: the release, from two days
+before the submission, for events without a user or with this one. It covers every environment, since a report from an
+earlier run has the one the app starts with, not one it learned later, as from TestFlight.
+
 Each match shows its time, project, issue by short ID and, in parentheses, the numeric ID that the other helpers take,
 title, user ID, and release, and the value of each --tag KEY, such as a request ID that the app and its server share.
 FILE must not exist yet; it receives the query, the windows searched, and the matches.
@@ -21,6 +27,7 @@ from datetime import timedelta, timezone
 import json
 from pathlib import Path
 import re
+import shlex
 import sys
 
 sys.dont_write_bytecode = True
@@ -40,7 +47,8 @@ def window(start, end):
 
 
 def plan(bundle):
-    """Return a feedback bundle's submission time, the person's search, and its scope."""
+    """Return a feedback bundle's submission time, the person's search, its scope, and the wider search that also finds
+    MetricKit's reports."""
     path = bundle / "events.json"
     try:
         events = json.loads(path.read_text())["data"]
@@ -64,7 +72,10 @@ def plan(bundle):
         raise Failure("the feedback event has neither a user ID nor a release to search by")
     if not all(SAFE.fullmatch(value) for value in terms.values()):
         raise Failure("the feedback event's " + "/".join(terms) + " has characters a search can't hold")
-    return submitted, " ".join(f"{key}:{value}" for key, value in terms.items()), scope
+    release = str(found.get("release") or "")
+    wider = ([f"release:{release}"] if SAFE.fullmatch(release) else []) + (
+        [f"(!has:user.id OR user.id:{user})"] if user else [])
+    return submitted, " ".join(f"{key}:{value}" for key, value in terms.items()), scope, " ".join(wider)
 
 
 def main():
@@ -94,7 +105,7 @@ def main():
                                sort="-timestamp", limit=args.limit)
 
     if args.bundle:
-        submitted, query, scope = plan(args.bundle)
+        submitted, query, scope, wider = plan(args.bundle)
         periods = [window(submitted - timedelta(minutes=10), submitted + timedelta(minutes=1))]
         rows = search(periods[0], query)
         if not rows:
@@ -125,6 +136,13 @@ def main():
         extra = "".join(f"  {key}={oneline(row.get(key) or 'none', 200)}" for key in ("user.id", "release", *args.tag))
         print(f"  {shown}{oneline(row.get('timestamp'))}  {oneline(row.get('project'))}  {oneline(row.get('issue'))} "
               f"({oneline(row.get('issue.id') or 'no numeric ID', 20)})  {oneline(row.get('title') or '', 80)}{extra}")
+    if submitted:
+        call = [str(Path(__file__).resolve()), "--period", window(submitted - timedelta(days=2),
+                                                                  submitted + timedelta(minutes=1)),
+                "--query", wider, "--out", str(args.out.with_name(f"{args.out.stem}-wider{args.out.suffix}"))]
+        print("This can miss MetricKit's report of a hang or crash, which is dated up to a day earlier, often has no "
+              "user, and can arrive days later. If the feedback describes a freeze or a crash, also run:")
+        print(f"  {shlex.join(call)}")
     print(f"Output: {args.out}")
     return 0
 

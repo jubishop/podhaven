@@ -460,8 +460,10 @@ def triage_rows(config, kind, plain):
         state = state.replace("#", name + "#", 1) if plain else state
         short_id = oneline(row.get("shortId") or "?")
         if kind == "issue":
+            # Of an issue with events, 0 users says only that none carries a user, or that the events expired.
+            no_users = row.get("userCount") == 0 and str(row.get("count")) != "0"
             details = "; ".join(oneline(row.get(key, "?")) + suffix for key, suffix in (
-                ("level", ""), ("count", " events"), ("userCount", " users")))
+                ("level", ""), ("count", " events"), *([] if no_users else [("userCount", " users")])))
             display = (f"{cyan}{short_id}{normal}  {row['id']} — {oneline(row.get('title') or '(no title)', 140)}"
                        f"  {dim}({details}; GitHub: {state}){normal}")
             result.append((row["id"], display))

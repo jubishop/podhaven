@@ -44,8 +44,10 @@ completion signal.
 ## Helpers
 
 Run the helpers in `.agents/scripts/sentry-cli/` from the repository root.
-Read their [contracts](../../scripts/sentry-cli/README.md) only when a
-helper's output or failure needs explaining.
+Make each call as this skill gives it, without reading the helper's help or
+source first. Read its `--help`, or the helpers'
+[contracts](../../scripts/sentry-cli/README.md), only when its output or
+failure needs explaining.
 
 ## Step 0: No reference given? List unresolved issues
 
@@ -56,30 +58,16 @@ the pick as triage notes. If nothing is unresolved, say so and stop.
 
 ## Step 1: Resolve the reference
 
-Resolve the reference, the short ID or numeric ID given or the numeric ID in a
-URL's path, to the numeric ID, short ID, project, permalink, status, and
-substatus with
-`sentry issue view <org>/<reference> --fresh --json --fields id,shortId,project,issueCategory,permalink,status,substatus`.
-Stop unless the project is one of `sentryProjects`. Tell the user the short ID
-and numeric ID in one line before fetching evidence, and echo any notes.
+Resolve the URL, short ID, or numeric ID with
+`resolve_sentry_reference.py --issue '<reference>'`. Tell the user the short ID
+and numeric ID in one line before fetching evidence, and echo any notes. When
+Sentry no longer has the issue, report what the helper says of its deletion,
+and continue from the GitHub history alone.
 
-If Sentry cannot find the issue, look for its deletion:
-
-```sh
-sentry api 'https://sentry.io/api/0/organizations/<org>/audit-logs/?event=issue.delete&per_page=100' |
-  jq -c '.rows[] | select(.targetObject == <numeric-id>) | {dateCreated, note}'
-```
-
-No output means that no deletion is on record, so it most likely expired, as
-an item does about 90 days after its last event; an error says nothing either
-way. Report which, then continue from the GitHub history alone.
-
-An issue that Sentry finds can still have outlived its events, which expire
-sooner, after 30 days on Sentry's Developer plan. Step 3's fetch then says so
-and saves what remains: the title and exception, lifetime event count, first
-and last release, and activity. Report the events as expired and the user
-count as unknown, not the issue as gone, and diagnose from those and the
-GitHub history.
+An issue that Sentry has can still have outlived its events, which Step 3's
+fetch then says. Report the events as expired and the user count as unknown,
+not the issue as gone, and diagnose from what the fetch saved and the GitHub
+history.
 
 ## Step 2: Find the tracking issue and history
 
@@ -93,42 +81,38 @@ under other IDs with
 ## Step 3: Fetch the evidence
 
 Fetch the issue into the triage's working directory, `<dir>`, with
-`fetch_issue_bundle.py <reference> --out <dir>/issue`. Apply an
-`--event-query` only when the user scoped the investigation, and never treat
-an empty filtered result as a representative sample.
+`fetch_issue_bundle.py <numeric-id> --out <dir>/issue`. Add
+`--event-query <query>` only when the user scoped the investigation, and never
+treat an empty filtered result as a representative sample.
 
 Events tagged `diagnostic-run` come from controlled probes, so they are never
 evidence of field failures or impact. Judge impact from the helper's field
 events, counts, and distributions, not from Sentry's own totals and pages,
 which include probes, and distribute any other tag the diagnosis depends on
-with `--tag`.
+with `--tag <key>`.
 
 The summary digests each event's build, app and device state, exceptions,
 stacks, app-specific contexts, and breadcrumbs, so open an event's JSON only
-for what that leaves out. Fetch enough events, with `--events`, to explain
+for what that leaves out. Fetch enough events, with `--events <n>`, to explain
 meaningful variation across time, build, device, OS, or other dominant
 clusters, and judge from the distributions and events whether the issue is
 isolated, recurring, or regressing. When a linked trace could change the
-diagnosis, fetch its span context with `--spans` and analyze only the relevant
-path; otherwise don't imply that the full trace was analyzed. List an event's
-attachments with `download_event_attachments.py` before downloading any, and
-download only those that can affect the diagnosis.
+diagnosis, fetch its span context with `--spans <depth>` and analyze only the
+relevant path; otherwise don't imply that the full trace was analyzed.
 
-A MetricKit event, with the mechanism `mx_hang_diagnostic`,
-`mx_cpu_exception`, `mx_disk_write_exception`, `MXCrashDiagnostic`, or
-`mx_memory_exception`, attaches iOS's raw diagnostic, such as
-`DiagnosticReport.json` or `MXDiagnosticPayload.json`, which keeps the whole
-call tree that Sentry cuts to 250 frames. Download it and summarize it with
-`summarize_metrickit_diagnostic.py`, which symbolicates the app's frames from
-its dSYM in Sentry. For a hang, read the main thread first, the one whose
-heaviest path starts in `dyld`, whichever thread MetricKit attributes; for a
-crash or memory exception, read the attributed thread first, whose heaviest
-path ends at the frame that was running. When the summary shows offsets
-alone, record the reason it gives, and never guess a function from an offset;
-when the event has no raw diagnostic, record that and read the stack in its
-JSON. One from an earlier run carries no user unless the app sets one, as the
-project's Sentry docs then say. Without one, its issue's user count, often 0,
-says nothing of how many people it reached.
+List an event's attachments before downloading any, and download only those
+that can affect the diagnosis. When the event's digest calls for the raw
+MetricKit diagnostic it attaches, download that and summarize it:
+
+```sh
+download_event_attachments.py --event <event-id> --issue-json <dir>/issue/issue.json
+download_event_attachments.py --event <event-id> --issue-json <dir>/issue/issue.json --name <attachment> --dir <dir>/attachments/<event-id>
+summarize_metrickit_diagnostic.py --event-json <dir>/issue/event_<event-id>.json <dir>/attachments/<event-id>/<attachment>
+```
+
+When the summary shows the app's frames as offsets alone, record the reason it
+gives, and never guess a function from an offset. When the event has no raw
+diagnostic, record that and read the stack in its JSON.
 
 In an app that sets AppTelemetry's `crashText: .drop`, a crash has no exception
 reason, user info, or bad address, and MetricKit's report of one no raw

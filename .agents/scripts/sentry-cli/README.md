@@ -90,12 +90,13 @@ Each command's and helper's `--help` gives its contract.
 
 | Helper | Reads |
 | --- | --- |
+| `resolve_sentry_reference.py` | The error issue or feedback item that a reference names, or the audit log's record of its deletion |
 | `find_tracking_issues.py` | The GitHub issues that track Sentry items, which the intake and commands match the same way |
 | `fetch_issue_bundle.py` | An error issue, representative field events, counts, and tag distributions |
 | `fetch_feedback_bundle.py` | A feedback item, its event, activity, notes, and every attachment |
 | `download_event_attachments.py` | An event's attachment list, and the attachments named |
 | `search_related_errors.py` | Error events across the projects in a window, or near a feedback submission |
-| `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic a MetricKit event attaches, and the app's dSYM for it in the app's project, which the release commands upload |
+| `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic a MetricKit event attaches, the app's dSYM for it in the app's project, which the release commands upload, and the event's JSON, whose stacks name system frames |
 | `close_sentry_issue.py` | The closeout, the one helper that changes Sentry: it resolves or archives an item and reads it back |
 
 Each helper that saves evidence writes it to a fresh path the caller names.
@@ -107,7 +108,9 @@ identify people.
 `sentry api <endpoint> --json` returns an envelope with an integer `status`, a
 `statusText`, and a `body`. The helpers accept only a 2xx status and a body
 of the expected shape, and name the endpoint, never the response, when either
-is wrong. Attachment downloads bypass JSON and keep Sentry's bytes exactly.
+is wrong. An attachment downloads without that envelope and keeps its bytes,
+except one Sentry serves as JSON, such as a raw MetricKit diagnostic, which the
+CLI prints again: indented, with integers beyond 2^53 rounded.
 `sentry issue view`, `issue events`, `issue list`, and `explore` print their
 own JSON, which the helpers check before use.
 
@@ -130,7 +133,7 @@ it, and the fetch helpers say that its events expired and save the rest.
 
 Only `https://sentry.io` serves the audit log, which records deletions. The CLI
 sends a relative `organizations/` path to the organization's region host, which
-answers 404, so the skills give the log's whole URL.
+answers 404, so `resolve_sentry_reference.py` gives the log's whole URL.
 
 ## Tests
 

@@ -7,6 +7,7 @@ the file its helper saved.
 
 from datetime import datetime, timedelta, timezone
 import re
+import shlex
 import sys
 
 sys.dont_write_bytecode = True
@@ -195,11 +196,12 @@ def stack(title, found, skip_sdk):
     return lines
 
 
-def stacks(event):
-    """Return the stack of the last exception that has one, and the crashed or else the current thread's."""
+def stacks(event, saved):
+    """Return the stack of the last exception that has one, and the crashed or else the current thread's, or for
+    MetricKit's event, the call that summarizes them, given the file that holds the event."""
     if from_metrickit(event):
-        return ["Stack: summarize the raw MetricKit diagnostic the event attaches with "
-                "summarize_metrickit_diagnostic.py"]
+        return ["Stack: download the raw MetricKit diagnostic the event attaches, then run "
+                f"summarize_metrickit_diagnostic.py --event-json {shlex.quote(str(saved))} FILE"]
     # The app's own capture starts in the SDK, whose frames say nothing. A crash or hang there is at them.
     skip_sdk = sent_by_app(event)
     raised = next((found for found in map(frames, reversed(entries(event, "exception"))) if found), [])
@@ -291,9 +293,9 @@ def app_contexts(event):
     return lines
 
 
-def digest(event):
+def digest(event, saved):
     """Return an error event's build, state, exceptions, stacks, app-specific contexts, and breadcrumbs, in capped
-    lines."""
+    lines, given the file that holds the event."""
     found = tags(event)
     lines = [f"Dist: {oneline(event.get('dist') or found.get('dist') or 'unknown', 60)}  "
              f"Commit: {oneline(found.get('git-commit-hash') or 'unknown', 60)}", *state_line(event)]
@@ -301,4 +303,4 @@ def digest(event):
     lines += ["Exception: " + described(exception) for exception in exceptions[-EXCEPTIONS:]]
     if len(exceptions) > EXCEPTIONS:
         lines.append(f"Exceptions: {len(exceptions) - EXCEPTIONS} more")
-    return lines + stacks(event) + app_contexts(event) + breadcrumbs(event)
+    return lines + stacks(event, saved) + app_contexts(event) + breadcrumbs(event)

@@ -4,8 +4,11 @@
 FILE is a fetched bundle's issue.json, which names the event's project, one that .project-starter.json's
 bundles.ios-app lists. Downloading needs --dir, a directory that must not exist yet. Each attachment keeps its name
 when that is a safe file name, and otherwise takes a safe one prefixed with its attachment ID, as does a second
-attachment of the same name. A download keeps Sentry's bytes exactly; one that fails or is interrupted leaves
-DIR/.incomplete, so analyze only a directory without it, and retry into a fresh one.
+attachment of the same name. A download that fails or is interrupted leaves DIR/.incomplete, so analyze only a
+directory without it, and retry into a fresh one.
+
+The sentry CLI prints a JSON attachment again, indented, so its size differs from the one listed, and rounds its
+integers beyond 2^53, such as a kernel frame's address in a MetricKit diagnostic. Any other attachment keeps its bytes.
 """
 
 import argparse

@@ -37,6 +37,14 @@ let telemetry = Telemetry.start(
 )
 ```
 
+In an app that iOS can launch in the background, such as for HealthKit
+delivery, background tasks, or silent pushes, start it from the app delegate's
+`application(_:willFinishLaunchingWithOptions:)`, not a SwiftUI `App.init`.
+`UIApplication.shared` is still `nil` in `App.init`, so sentry-cocoa takes the
+launch for a foreground one, and its App Hang tracker reports fatal hangs that
+never happened
+([getsentry/sentry-cocoa#10161](https://github.com/getsentry/sentry-cocoa/issues/10161)).
+
 `crashText` says whether crashes go with their text, which can hold what people
 typed; [crash text](#decisions) says what each choice sends.
 

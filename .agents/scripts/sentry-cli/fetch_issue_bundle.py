@@ -13,7 +13,9 @@ sentry explore over the issue's lifetime, so they cover only the events Sentry s
 gives Sentry's lifetime event count, which includes probes. Sentry has no such count of users: issue.json's
 userCount covers only retained events, so it falls to 0 once they expire. Distributions cover environment, release,
 device, os, and user, and each --tag KEY. Evidence it can't fetch, beyond the issue and its events, prints a warning,
-leaves its file out, and shows as unavailable: a missing file never means zero.
+leaves its file out, and shows as unavailable: a missing file never means zero. Nor does a user count of 0 in
+counts.json when it counts events, since then none carries a user, as in an app that sets none: the summary gives the
+users as unknown, or as at least so many when only some events carry one.
 
 The summary digests each representative event, in capped lines, so its JSON seldom needs opening: its dist and commit
 tag; the app's and the device's state; each exception's type, value, and mechanism; the exception's stack and the
@@ -28,9 +30,9 @@ it has only the Low Power Mode, from the failure itself.
 
 A stack is numbered from the innermost frame, and shows up to 12: the first 4, then the app's own, then the next
 innermost. When the app sent the event itself, it starts after the Sentry SDK's own frames, which only captured the
-event. For what MetricKit reported, it names summarize_metrickit_diagnostic.py in the stack's place, since Sentry cuts
-those stacks short and marks frames without a name as the app's; when the event attaches no raw diagnostic, read the
-stack in its JSON.
+event. For what MetricKit reported, it gives a summarize_metrickit_diagnostic.py call in the stack's place, since Sentry
+cuts those stacks short and marks frames without a name as the app's; when the event attaches no raw diagnostic, read
+the stack in its JSON.
 
 Each context the app added has a line of its string, number, and boolean values, and of a nested value only the key.
 
@@ -83,6 +85,15 @@ def shaped(name, rows):
     if row["count()"] and not all(isinstance(value, str) for value in seen):
         raise ValueError("expected first and last seen timestamps")
     return {"events": row["count()"], "users": row["count_unique(user)"], "firstSeen": seen[0], "lastSeen": seen[1]}
+
+
+def users(counts, distribution):
+    """Return the count of users, saying what it leaves out when events carry none."""
+    if counts["events"] and not counts["users"]:
+        return "unknown, since no event carries one"
+    without = sum(row["count"] for row in distribution or [] if row["value"] is None)
+    return (f"at least {counts['users']}, with none on {without} of {counts['events']} events" if without
+            else str(counts["users"]))
 
 
 def main():
@@ -141,8 +152,9 @@ def main():
             isinstance(event, dict) and EVENT_ID.fullmatch(str(event.get("id") or "")) for event in events):
         raise Failure("Sentry returned unexpected events")
     write(out / "events.json", response)
+    saved = {event["id"]: out / f"event_{event['id']}.json" for event in events}
     for event in events:
-        write(out / f"event_{event['id']}.json", event)
+        write(saved[event["id"]], event)
     if not events:
         left_out = (probes or {}).get("events")
         # The counts ignore --event-query, so they tell a search that matched nothing from an issue with no events left.
@@ -165,7 +177,7 @@ def main():
     if counts is None:
         print(f"  {label}: unavailable")
     else:
-        print(f"  {label}: {counts['events']}  Users: {counts['users']}")
+        print(f"  {label}: {counts['events']}  Users: {users(counts, distributions.get('user'))}")
         print(f"    First seen: {counts['firstSeen'] or 'none'}  Last seen: {counts['lastSeen'] or 'none'}")
     print(f"  {lifetime}: {issue.get('count')}")
     print(f"    First seen: {first_seen}  Last seen: {issue.get('lastSeen') or 'unknown'}")
@@ -189,7 +201,7 @@ def main():
               f"{oneline(top.get('type') or event.get('title') or '', 160)}"
               + (f": {oneline(top['value'], 80)}" if top.get("value") else "")
               + (f"  release={oneline(release, 100)}" if release else ""))
-        print("\n".join("    " + line for line in digest(event)))
+        print("\n".join("    " + line for line in digest(event, saved[event["id"]])))
     print()
     print("Tag distribution (" + ("events, probes included" if args.include_probes else "field events") + "):")
     for key, values in distributions.items():
