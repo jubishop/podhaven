@@ -1,7 +1,7 @@
 {
-  "version": "4.42.0",
+  "version": "4.42.1",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.42.0",
+  "ref": "v4.42.1",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "bb9ff7dd1ed259c1336efde03f7a573cdbcc7fb075fddd8945993bb802d7d3e5",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "63274d99f6802641ad12a326c5a131693a7eee6aa8cc6b7b30b28bb304d1138b",
@@ -13,8 +13,8 @@
     ".agents/scripts/sentry-cli/search_related_errors.py": "cf931702a6bd79c60922e3cc34190383b4367b5be8e8c056aa5671fcf3b71f67",
     ".agents/scripts/sentry-cli/sender_location_rule.json": "2d7ddc804fd568c7cca37e28df063a191a8360cd27518b2e01e8d3c9a4f2574a",
     ".agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py": "a1694a2ef3904fd93f84837e2a0b3875d06f6bf84abc8fa3792ae56cc58e7682",
-    ".agents/skills/analyze-sentry-feedback/SKILL.md": "85eb25b6c6e31cee63cd95bf98dde95786a0318db44fcd05071d111ba489afec",
-    ".agents/skills/analyze-sentry-issue/SKILL.md": "e8c49e36f848529c8f1dc8dc2dfa49409132a1229f12ef1b7014ec8b2653e3ee",
+    ".agents/skills/analyze-sentry-feedback/SKILL.md": "6c8469428624c95ad033536fef7957eaca1c0819f763ac42fc55046940f28185",
+    ".agents/skills/analyze-sentry-issue/SKILL.md": "d787bb22c2d05cb356123e6c0ce05df697f53f43abef496a543787f2bce02efe",
     ".github/workflows/sentry-intake.yml": "a9a3eb56fc36e3eeb99dd6dbbe8f9ebf63fff043589976f11faf94c2ef7dc655",
     ".swift-format": "87af6929a7a63f9415600b8fe2c9bde4e74eaf52d3ef1bb74abd9aad804d48dc",
     "LICENSE.project-starter": "93d5102cea84447b5ce6254e9f4a917d232cc101af0fc8c4bd31171d0740e71b",

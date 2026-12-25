@@ -74,7 +74,7 @@ Review the tracking history as `track-sentry-findings` describes, listing the
 tracking issues with `find_tracking_issues.py --feedback <numeric-id>`. The
 intake titles its placeholder `Triage Sentry feedback <shortId>`. Search
 earlier issues with
-`gh issue list --state all --search 'label:sentry-feedback,sentry-issue <symptom>'`.
+`~/.agents/skills/create-issue/scripts/search-issues -R <owner>/<repo> 'label:sentry-feedback,sentry-issue <symptom>'...`.
 
 ## Step 3: Fetch the evidence
 

@@ -75,8 +75,9 @@ Review the tracking history as `track-sentry-findings` describes, listing the
 tracking issues with `find_tracking_issues.py --issue <numeric-id>`. The
 intake titles its placeholder `Triage Sentry issue <shortId>` or
 `Triage recurrence of Sentry issue <shortId>`. Search for the same failure
-under other IDs with
-`gh issue list --state all --search 'label:sentry-issue,sentry-feedback <terms>'`.
+under other IDs, with any code in the terms, such as `"play()"`, in double
+quotes:
+`~/.agents/skills/create-issue/scripts/search-issues -R <owner>/<repo> 'label:sentry-issue,sentry-feedback <terms>'...`.
 
 ## Step 3: Fetch the evidence
 
