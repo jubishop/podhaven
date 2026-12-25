@@ -11,11 +11,12 @@ event's release and environment, release-wide, when the event has no user ID, fr
 1 minute after, widening the start to 30 minutes before when that finds nothing. It prints the matches nearest the
 submission first. Once the feedback's event has expired, it says so and stops: the errors near it expired with it.
 
-That search can miss MetricKit's report of a hang or crash. sentry-cocoa dates one from the start of the period that
-MetricKit covers in it, up to a day before the failure, and gives one from an earlier run no user unless the app sets
-one, and iOS can deliver it days later. So --bundle also prints the call for a wider search: the release, from two days
-before the submission, for events without a user or with this one. It covers every environment, since a report from an
-earlier run has the one the app starts with, not one it learned later, as from TestFlight.
+That search can miss MetricKit's report of a hang or crash. One is dated from the start of the period that it covers,
+usually when the app failed, though Apple allows a period of up to a day. sentry-cocoa gives one from an earlier run
+no user unless the app sets one, and iOS can deliver it days later. So --bundle also prints the call for a wider search:
+the release, from two days before the submission, for events without a user or with this one. It covers every
+environment, since a report from an earlier run has the one the app starts with, not one it learned later, as from
+TestFlight.
 
 Each match shows its time, project, issue by short ID and, in parentheses, the numeric ID that the other helpers take,
 title, user ID, and release, and the value of each --tag KEY, such as a request ID that the app and its server share.
@@ -140,8 +141,9 @@ def main():
         call = [str(Path(__file__).resolve()), "--period", window(submitted - timedelta(days=2),
                                                                   submitted + timedelta(minutes=1)),
                 "--query", wider, "--out", str(args.out.with_name(f"{args.out.stem}-wider{args.out.suffix}"))]
-        print("This can miss MetricKit's report of a hang or crash, which is dated up to a day earlier, often has no "
-              "user, and can arrive days later. If the feedback describes a freeze or a crash, also run:")
+        print("This can miss MetricKit's report of a hang or crash, which is usually dated at the failure but can be "
+              "dated up to a day before it, often has no user, and can arrive days later. If the feedback describes a "
+              "freeze or a crash, also run:")
         print(f"  {shlex.join(call)}")
     print(f"Output: {args.out}")
     return 0

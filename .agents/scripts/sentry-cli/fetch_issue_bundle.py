@@ -41,6 +41,10 @@ a request, as in an app that keeps its requests out of them, not that its reques
 after the fact, so they can run past the event. Then they are the last 10 up to it and the first 5 after it, with how
 many that leaves out, and when all came after it, the summary says so, and whether they are from a later launch.
 
+MetricKit's report of a failure is dated from the start of the period that it covers, usually when the app failed,
+though Apple allows a period of up to a day. When that is before the launch that failed, the summary says that the
+event's time doesn't place the failure, and gives the last 15 breadcrumbs, which can run on past the failure.
+
 Sentry drops an issue's events before the issue, after 30 days on its Developer plan. When every event expired, the
 summary says so and gives the rest, with the first and last release, and leaves out the distributions. It exits 1 when
 only the filters, or an issue too new for that, left no event.
