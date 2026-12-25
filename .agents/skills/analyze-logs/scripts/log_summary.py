@@ -48,6 +48,9 @@ URL_ERROR_PATTERN = re.compile(r"NSURLErrorDomain(?:\s+error)?[^-\d]*(?P<code>-\
 ADMISSION_DROP_PATTERN = re.compile(
     r"FileLogHandler admission limit — dropped (?P<count>\d+) entries from this log site"
 )
+PLAYBACK_TICK_PATTERN = re.compile(r"setCurrentTime: (?P<position>\d+(?::\d\d){1,2})")
+# How far back a tick looks for its row: past the app's other tick site and an event between ticks.
+TICK_REACH_ROWS = 3
 TIME_FORMATS_HELP = (
     "Times accept YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS[.mmm]] with an optional PST or PDT suffix "
     "as entries print, MM/DD HH:MM in the current year, "
@@ -255,7 +258,7 @@ def parse_args() -> argparse.Namespace:
         default=1000,
         help=(
             "Collapse consecutive duplicate selected entries into bursts when they occur "
-            "within this window. Use 0 to disable. Default: 1000."
+            "within this window. Use 0 to disable, along with --oneline's folding. Default: 1000."
         ),
     )
     parser.add_argument(
@@ -284,7 +287,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--oneline",
         action="store_true",
-        help="Print each selected entry as one dense line instead of the multi-line format.",
+        help="Print each selected entry as one dense line instead of the multi-line format, "
+        "folding the position ticks of steady playback into one line.",
     )
     return parser.parse_args()
 
@@ -859,26 +863,80 @@ def print_issue_groups(issue_groups: list[IssueGroup], top: int) -> None:
         print(indent_block(entry.message))
 
 
-def print_bursts(bursts: list[EntryBurst], limit: int, oneline: bool = False) -> None:
-    print(f"Entries (showing up to {limit}):")
+def playback_position(entry: Entry) -> int | None:
+    """Return the position in seconds that a playback tick logged, or None for any other entry."""
+    match = PLAYBACK_TICK_PATTERN.fullmatch(entry.message)
+    if match is None:
+        return None
+    seconds = 0
+    for part in match["position"].split(":"):
+        seconds = seconds * 60 + int(part)
+    return seconds
+
+
+def continues_playback(earlier: Entry, later: Entry) -> bool:
+    """Report whether two ticks of one call site are a steady stretch of playback, without a pause, stall, or seek."""
+    start, end = playback_position(earlier), playback_position(later)
+    if start is None or end is None or call_site(earlier) != call_site(later):
+        return False
+    elapsed = (later.timestamp_ms - earlier.timestamp_ms) / 1000
+    # The app plays at 0.8x to 2x, faster where it skips silence, and logs whole seconds.
+    return 0.5 * elapsed - 1 <= end - start <= 4 * elapsed + 1
+
+
+def fold_playback_ticks(bursts: list[EntryBurst]) -> list[EntryBurst]:
+    """Fold each stretch of steady playback into its first tick, unless other entries push that row out of reach."""
+    rows: list[EntryBurst] = []
+    for burst in bursts:
+        for index in range(len(rows) - 1, max(len(rows) - 1 - TICK_REACH_ROWS, -1), -1):
+            row = rows[index]
+            if continues_playback(row.last_entry, burst.first_entry):
+                rows[index] = EntryBurst(row.first_entry, burst.last_entry, row.count + burst.count)
+                break
+        else:
+            rows.append(burst)
+    return rows
+
+
+def clock_time(entry: Entry) -> str:
+    return format_timestamp(entry.timestamp_ms).split(" ")[1]
+
+
+def oneline_row(burst: EntryBurst) -> str:
+    entry = burst.first_entry
+    message_lines = entry.message.splitlines() or [""]
+    message = message_lines[0]
+    if len(message_lines) > 1:
+        message += " …"
+    if len(message) > 110:
+        message = f"{message[:109]}…"
+    last_tick = PLAYBACK_TICK_PATTERN.fullmatch(burst.last_entry.message)
+    if last_tick is not None and burst.last_entry.message != entry.message:
+        message += f" … {last_tick['position']} at {clock_time(burst.last_entry)} ({burst.count} steady ticks)"
+    elif burst.count > 1:
+        message += f" ({burst.count}x burst)"
+
+    # The report names the target, and a message often starts with its function's name.
+    origin = f"{entry.file.rsplit('/', 1)[-1]}:{entry.line}" if entry.file else "<unknown>"
+    function = entry.function.split("(", 1)[0]
+    if function and not re.match(rf"{re.escape(function)}\b", message):
+        origin += f" {function}"
+    return f"{clock_time(entry)} {LEVEL_ABBR.get(entry.level_name, '?')} {origin}  {message}"
+
+
+def print_bursts(bursts: list[EntryBurst], args: argparse.Namespace) -> None:
+    limit = args.limit
+    rows = fold_playback_ticks(bursts) if args.oneline and args.coalesce_window_ms > 0 else bursts
+    folded = len(bursts) - len(rows)
+    note = f", with {folded} playback ticks folded in; --coalesce-window-ms 0 shows each" if folded else ""
+    print(f"Entries (showing {len(rows[:limit])} of {len(rows)}{note}):")
     if not bursts:
         print("  none")
         return
 
-    if oneline:
-        for burst in bursts[:limit]:
-            entry = burst.first_entry
-            abbr = LEVEL_ABBR.get(entry.level_name, "?")
-            message_lines = entry.message.splitlines() or [""]
-            message = message_lines[0]
-            if len(message_lines) > 1:
-                message += " …"
-            if len(message) > 110:
-                message = f"{message[:109]}…"
-            origin = f"{entry.file}:{entry.line}" if entry.file else "<unknown>"
-            clock = format_timestamp(entry.timestamp_ms).split(" ")[1]
-            suffix = f" ({burst.count}x burst)" if burst.count > 1 else ""
-            print(f"  {clock} {abbr} {origin} {entry.function}  {message}{suffix}")
+    if args.oneline:
+        for row in rows[:limit]:
+            print(f"  {oneline_row(row)}")
         return
 
     for burst in bursts[:limit]:
@@ -1086,7 +1144,7 @@ def print_report(report: Report, args: argparse.Namespace) -> None:
             "Matching levels: "
             f"{format_counter(Counter(entry.level_name for entry in report.selection_entries))}"
         )
-        print_bursts(report.selection_bursts, args.limit, oneline=args.oneline)
+        print_bursts(report.selection_bursts, args)
 
 
 def print_comparison(left: Report, right: Report, args: argparse.Namespace) -> None:

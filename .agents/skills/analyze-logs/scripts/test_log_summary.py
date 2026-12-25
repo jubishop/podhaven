@@ -166,6 +166,89 @@ class TestMatch(CLITestCase):
         self.assertEqual(match_count("bbbb222"), 2)
 
 
+class TestOneline(CLITestCase):
+    def tick(self, timestamp: int, position: str, line: int = 107) -> dict[str, Any]:
+        return entry(timestamp, file="PodHaven/NowPlayingInfo.swift", line=line, function="setCurrentTime(_:)",
+                     message=f"setCurrentTime: {position}")
+
+    def rows(self, path: Path, *args: str) -> list[str]:
+        """Return the timeline's rows, without the clock time each starts with."""
+        listing = self.run_cli(path, "--session", "1", "--oneline", *args).split("Entries (", 1)[1]
+        return [row.split(" ", 3)[3] for row in listing.splitlines()[1:]]
+
+    def test_origin_drops_what_the_line_already_says(self) -> None:
+        write = {"file": "PodHaven/AppDB.swift", "line": 264, "function": "write(level:label:_:)"}
+        path = self.write_log(
+            entry(1_000, SESSION_A, **write, message="db write requested"),
+            entry(5_000, SESSION_A, **write, message="write: done"),
+            entry(9_000, SESSION_A, **write, message="writes are off"),
+        )
+
+        self.assertEqual(self.rows(path), [
+            "D AppDB.swift:264 write  db write requested",
+            "D AppDB.swift:264  write: done",
+            "D AppDB.swift:264 write  writes are off",
+        ])
+
+    def test_steady_playback_ticks_fold_around_an_event(self) -> None:
+        path = self.write_log(*(record | {"sessionID": SESSION_A} for record in (
+            self.tick(0, "59:55"),
+            self.tick(1_000, "59:56", line=976),
+            self.tick(3_000, "59:58"),
+            entry(4_000, message="Audio route changed"),
+            self.tick(6_250, "1:00:01"),
+            self.tick(9_250, "1:00:04"),
+            self.tick(11_000, "1:00:06", line=976),
+        )))
+
+        self.assertEqual(self.rows(path), [
+            "D NowPlayingInfo.swift:107  setCurrentTime: 59:55 … 1:00:04 at 16:00:09.250 (4 steady ticks)",
+            "D NowPlayingInfo.swift:976  setCurrentTime: 59:56 … 1:00:06 at 16:00:11.000 (2 steady ticks)",
+            "D Feed.swift:10 refresh  Audio route changed",
+        ])
+        self.assertIn("(showing 3 of 3, with 4 playback ticks folded in; --coalesce-window-ms 0 shows each)",
+                      self.run_cli(path, "--oneline", "--session", "1"))
+        self.assertEqual(len(self.rows(path, "--coalesce-window-ms", "0")), 7)
+
+    def test_a_tick_far_below_its_row_starts_a_new_one(self) -> None:
+        path = self.write_log(
+            self.tick(0, "10:00") | {"sessionID": SESSION_A},
+            *(entry(1_000 + n, SESSION_A, message=f"event {n}") for n in range(ls.TICK_REACH_ROWS)),
+            self.tick(3_000, "10:03") | {"sessionID": SESSION_A},
+        )
+
+        self.assertEqual(self.rows(path)[-1], "D NowPlayingInfo.swift:107  setCurrentTime: 10:03")
+
+    def test_limit_counts_rows_after_folding(self) -> None:
+        path = self.write_log(
+            *(self.tick(n * 3_000, f"0:{n * 3:02}") | {"sessionID": SESSION_A} for n in range(10)),
+            entry(30_000, SESSION_A, message="paused"),
+            entry(40_000, SESSION_A, message="resumed"),
+        )
+
+        self.assertEqual(len(self.rows(path, "--limit", "2")), 2)
+        self.assertIn("paused", self.rows(path, "--limit", "2")[1])
+        self.assertIn("(showing 2 of 3, ", self.run_cli(path, "--session", "1", "--oneline", "--limit", "2"))
+
+    def test_a_break_in_playback_starts_a_new_row(self) -> None:
+        breaks = {
+            "stall": (60_000, "10:01"),
+            "pause": (60_000, "10:00"),
+            "seek back": (3_000, "5:00"),
+            "seek ahead": (3_000, "20:00"),
+        }
+        for name, (elapsed, position) in breaks.items():
+            with self.subTest(name):
+                path = self.write_log(
+                    self.tick(0, "10:00") | {"sessionID": SESSION_A},
+                    self.tick(elapsed, position) | {"sessionID": SESSION_A},
+                )
+                self.assertEqual(self.rows(path), [
+                    "D NowPlayingInfo.swift:107  setCurrentTime: 10:00",
+                    f"D NowPlayingInfo.swift:107  setCurrentTime: {position}",
+                ])
+
+
 class TestCallSites(CLITestCase):
     def drop_summary(self, timestamp: int, dropped: int) -> dict[str, Any]:
         message = f"FileLogHandler admission limit — dropped {dropped} entries from this log site"
