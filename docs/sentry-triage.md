@@ -5,9 +5,7 @@ status: current
 # Sentry triage
 
 What the `analyze-sentry-issue` and `analyze-sentry-feedback` skills need to
-know about PodHaven, which reports to the Sentry project `podhaven` in the
-organization `artisanal-software`. [Sentry tooling](sentry-tooling.md) covers
-the project's setup, controlled probes, and the intake's token.
+know about PodHaven. [Sentry tooling](sentry-tooling.md) covers its upkeep.
 
 - PodHaven has no accounts: an event's `user.id` is its device's vendor
   identifier. It has no user when iOS gave its launch no identifier, as between
@@ -38,7 +36,16 @@ Every event attaches the device's bounded `recent-log.ndjson` and
 event's user is proven to be the same device. Analyze the logs with the
 `analyze-logs` skill, starting with the warnings and errors around the Sentry
 timestamp in the launch whose `sessionID` is the event's `log-session-id` tag,
-and add the widget log when widget behavior is plausible.
+and add the widget log when widget behavior is plausible. For an error issue,
+this prints each event's ID, that tag, and its user:
+
+```sh
+jq -r '[.id, (.tags | from_entries | .["log-session-id"]), .user.id] | @tsv' <dir>/issue/event_*.json
+```
+
+The digest's `observationSessionID` is instead the launch that sent the event,
+a later one for a fatal hang. For an event with the mechanism `AppHang`, read
+[hang events](sentry-hang-events.md).
 
 ## Feedback
 

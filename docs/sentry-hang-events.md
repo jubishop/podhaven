@@ -1,0 +1,102 @@
+---
+status: current
+---
+
+# Hang events in Sentry triage
+
+What PodHaven records around a hang, and how to read it, for an event with the
+mechanism `AppHang`. A hang that MetricKit reports is one of the
+[MetricKit events](sentry-metrickit-events.md) instead. How the evidence
+reaches Sentry, and the probe that checks it, are in
+[recovered-hang diagnostics](sentry-recovered-hang-diagnostics.md).
+
+The launch that hung sends a recovered hang itself, with the contexts
+`process_activation` and `podcast_detail_performance`, taken when Sentry
+captured the event, not when the hang began. The issue digest leaves out most
+of their values:
+
+```sh
+jq -c '.contexts | .process_activation.milestones[]?, .podcast_detail_performance.samples[]?' <dir>/issue/event_<event-id>.json
+```
+
+A `Fatal App Hang` is sent by the next launch, so it has neither context; its
+recent log can hold the same milestones and operations.
+
+## Operation history
+
+The recent log has a marker as each of these starts and ends, whose whole entry
+gives its kind, ID, uptime, elapsed time, and thread. Print a launch's with
+`--match 'Operation '`, without `--oneline`:
+
+- A `DefaultsStorable` write, never naming its setting: `started`, `encoded`
+  with the byte count, then `completed`, or `failed` when encoding fails. A
+  removal has no `encoded`.
+- A podcast detail phase, `detail.*`, with the episode count. Phases past their
+  warning threshold also log a `podcastDetailPerf` warning.
+- A foreground, playback, or background feed-refresh startup step, `startup.*`.
+
+A `started` marker that nothing ends shows work still pending when the log was
+attached, or an end that was rate-limited or outside the retained history. It
+doesn't prove that the operation caused the hang, so weigh it with the thread
+flags, the hang interval, and the stack. Each call site has its own rate limit,
+and an `admission limit` entry shows what one dropped. Compare uptimes only
+within one `sessionID`.
+
+## First-activation timeline
+
+A process that iOS launches in the background builds its phone UI only at its
+first phone-scene activation: `PhoneSceneView` swaps in `ContentView` there,
+while the once-per-process foreground startup runs. `process_activation` gives
+the launch state, the prewarm flag, and the first `launched`, `activated`,
+`contentInserted`, and `contentAppeared` milestones, each also logged once.
+Compare the hang's start with them and with the operation markers:
+
+- A main-thread marker that covers the hang points to our own work, except a
+  `startup.*` one, whose flag shows where the startup task recorded it, not
+  where the step's awaited work ran. One of those that overlaps the hang points
+  to contention or to main-actor work it awaits.
+- Restoring persisted episodes has no startup marker. It runs after
+  `startup.foreground` completes, with `PlayManager`'s own log lines, and shares
+  the gap before `contentInserted` with the return to the main actor.
+- Time between `contentInserted` and `contentAppeared` with little attributed
+  work points to first-use UI construction.
+
+Uptime counts only time the device is awake, so `secondsBeforeCapture`
+understates the age of a milestone from before the device slept, such as
+`launched` after a background launch. Use the timestamps for longer gaps.
+Available memory reads zero on the Simulator.
+
+## Navigation layout loops
+
+A layout feedback loop re-runs layout without the main run loop turning. Its
+stack shows only UIKit and SwiftUI layout, as in the pop-transition hang of
+[#1146](https://github.com/jubishop/podhaven/issues/1146), and one sample can't
+show what keeps re-dirtying the layout. So `NavStack` has `LayoutLoopDetector`
+count the changes to its root's and each destination's size and safe-area insets
+within one run-loop turn. At `changeThreshold` it logs one
+`Layout feedback loop detected` error, and when the turn ends, a
+`Layout feedback loop ended` warning, which a loop that never ends lacks. Look
+for them in the recent log, and in the structured logs, which release builds
+send while the loop still runs. This call gives their fields; `<session-id>` is
+the hung launch's, from `log-session-id`, or for a watchdog kill that MetricKit
+reports, from its `launch_timeline` context:
+
+```sh
+sentry log list artisanal-software/podhaven --period 30d --json --query 'logSessionID:<session-id> message:"Layout feedback loop*"' --fields timestamp,message,layoutLoop.role,layoutLoop.tab,layoutLoop.stackDepth,layoutLoop.changes,layoutLoop.elapsedMs,layoutLoop.geometries
+```
+
+`layoutLoop.geometries` holds the last few distinct ones, oldest first, each as
+`WxH safe(top,leading,bottom,trailing)`. Compare them:
+
+- **Alternating top insets** point at the navigation bar, large title, or
+  search bar.
+- **Alternating bottom insets** point at the tab bar, the search tab's field,
+  or the play bar accessory.
+- **No record**, for a hang inside a navigation transition, means that the
+  content's geometry never changed, so the loop was content-state churn or
+  inside UIKit or SwiftUI. That holds only when the record would have arrived:
+  from a release build whose hang outlasted the up to
+  [five seconds](https://github.com/getsentry/sentry-cocoa/blob/5c9d0765385bf762c0f99ab1a502c6ec71c6f1d2/Sources/Swift/Tools/TelemetryProcessor/TelemetryProcessor.swift#L96-L104)
+  Sentry holds a log batch, or with a recent log that still reaches back past
+  the hang's start, such as to its `Path popped` record. Background logging
+  during a long hang can push the record out of that log.

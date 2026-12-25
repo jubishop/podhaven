@@ -9,6 +9,8 @@ scope. That path bypasses whatever the initial scope holds.
 The event still needs the same bounded app and widget history as other errors.
 See [foreground termination diagnostics](sentry-termination-diagnostics.md)
 for record attribution, retention, file-status context, and payload limits.
+[Hang events in Sentry triage](sentry-hang-events.md) says what PodHaven records
+around a hang and how to read it.
 
 ## Attachments on every event
 
@@ -81,125 +83,6 @@ sentry-cocoa's v10-only `main` has already removed the detector.
 calls once a final 10.x release ships and AppTelemetry adopts it. That migration
 must explicitly review diagnostic timing, operation-history retention, and
 coverage, and remove both `@diagnose` annotations.
-
-## Operation history
-
-Recent NDJSON files retain operation markers within the existing byte limits.
-`DefaultsStorable` records the start, successful encoding, and completion of a
-write, or an encoding failure. Optional-value removal has start/completion
-markers. Detail phases record their start and completion even when they stay
-below the performance-warning threshold. Existing navigation messages identify
-tab and destination changes.
-
-Each operation has a random ID, a fixed kind, process uptime, elapsed
-milliseconds, and a main-thread flag. Detail markers include the episode count;
-persistence markers include encoded byte counts. They do not include setting
-keys, values, titles, or URLs. Record-level session, build, and timestamp fields
-identify the process and revision. Compare uptime only within that session.
-
-Markers retain their operation's caller location, so each detail call site and
-persistence boundary has its own existing file-log rate limit. Busy work at one
-site does not consume another site's allowance. Repeated work at the same site
-can still be suppressed; rate-limit summaries identify that loss.
-
-A `started` marker followed by `failed` is a terminal encoding failure; no
-`completed` marker is expected. A start without either terminal marker in the
-uploaded tail shows work still pending at the attachment snapshot, a terminal
-marker outside the retained history, or a suppressed terminal marker. It does
-not prove that operation caused the hang. Use encoded/completed/failed
-transitions, thread flags, timestamps, the hang interval, and the captured stack
-together.
-Current-process context describes capture time and must not be relabeled as
-hang-time context.
-
-## First-activation timeline
-
-A process that iOS launches in the background builds its phone UI only at its
-first phone-scene activation. `PhoneSceneView` swaps in `ContentView` there,
-while the once-per-process foreground startup runs. Hangs at that moment need
-the process's own launch and activation timeline, which the recent-log tail
-can lose after hours of background work.
-
-Recovered App Hang events therefore carry a `process_activation` context. It
-gives the launch application state and the prewarm flag. It also gives the
-first `launched`, `activated`, `contentInserted`, and `contentAppeared`
-milestones, each with wall-clock time, uptime, seconds before capture,
-main-thread flag, available memory, and thermal pressure. Fatal App Hangs and
-MetricKit hangs omit it because a later process sends them. Each milestone is
-also logged once to the recent log. The foreground, playback, and background
-feed-refresh startup steps record `startup.*` operation markers.
-
-Compare the hang start with these milestones and markers. Main-thread
-operation markers that cover the hang point to our own work. The startup steps
-run inside the once-per-process startup task, so a startup marker's main-thread
-flag shows where that task recorded it, not where the step's awaited work ran.
-Startup markers that overlap the hang point to contention or to main-actor work
-they await. Persisted-episode restoration has no startup marker. It runs after
-`startup.foreground` completes, with `PlayManager`'s own log lines, and it
-shares the gap before `contentInserted` with the return to the main actor.
-Time between `contentInserted` and `contentAppeared` with little attributed
-work points to first-use UI construction.
-
-Uptime counts only time the device is awake, so `secondsBeforeCapture`
-understates the age of a milestone recorded before the device slept, such as
-`launched` after a background launch. Use uptime within the hang's window and
-the timestamps for longer gaps. Available memory reads zero on the Simulator.
-
-## Navigation layout loops
-
-A layout feedback loop re-runs layout without the main run loop turning. Its
-hang stack shows only UIKit and SwiftUI layout, as in the pop-transition hang
-of [#1146](https://github.com/jubishop/podhaven/issues/1146). One sample can't
-show what keeps re-dirtying the layout.
-
-`NavStack` therefore applies `layoutLoopDetection` to its root content and to
-every destination. `LayoutLoopDetector` counts changes to the content's size
-and safe-area insets within one main run-loop turn. When the count reaches
-`changeThreshold`, it logs one `Layout feedback loop detected` error. When the
-turn ends, it logs a `Layout feedback loop ended` warning. Both carry these
-`layoutLoop.*` fields:
-
-- `role`: `root` or `destination`.
-- `tab` and `stackDepth`: the current tab and the stack's depth when the loop
-  was detected, which the end record repeats.
-- `changes`: the number of changes so far.
-- `elapsedMs`: the time since the turn's first change.
-- `geometries`: the last few distinct geometries, oldest first, each written as
-  `WxH safe(top,leading,bottom,trailing)`.
-
-A loop that never ends leaves only the detection record. Release builds send
-both records to Sentry Logs with their `layoutLoop.*` fields as attributes,
-each value capped at 256 characters. Find them in Sentry's Logs explorer by
-message and by the hung process's session, which each log carries as
-`logSessionID`, such as
-`logSessionID:<id> message:"Layout feedback loop detected"`. An App Hang
-event's `log-session-id` tag names that session; a MetricKit watchdog event
-names it in its `launch_timeline` context's `sessionID`, since its own tag is
-the delivering launch's. Sentry Cocoa
-sends its log batch from a background queue at most
-[five seconds](https://github.com/getsentry/sentry-cocoa/blob/5c9d0765385bf762c0f99ab1a502c6ec71c6f1d2/Sources/Swift/Tools/TelemetryProcessor/TelemetryProcessor.swift#L96-L104)
-after the batch's first record, so a hang that lasts longer still delivers the
-record, as the [controlled verification](#controlled-ios-verification) checks.
-
-The file log's background writer also saves the record while the main thread
-spins, and the next launch's fatal App Hang or MetricKit watchdog event
-attaches it in `recent-log.ndjson`. That tail keeps only the hung session's
-[newest records](sentry-termination-diagnostics.md#recent-history-and-attribution),
-so background logging during a long hang can push the record out of it.
-
-To read the record, compare its geometries:
-
-- **Alternating top insets** point at the navigation bar, large title, or
-  search bar.
-- **Alternating bottom insets** point at the tab bar, the search tab's field,
-  or the play bar accessory.
-- **No record**, for a hang inside a navigation transition, means the loop never
-  changed the content's geometry, but only when the record would have reached
-  Sentry Logs, from a release build whose hang outlasted the log batch's
-  delay, or when the hung session's tail still reaches back past
-  the hang's start, such as to its `Path popped` record. The loop was then
-  content-state churn or inside UIKit or SwiftUI. A shorter hang without such
-  a tail proves nothing.
 
 ## Controlled iOS verification
 

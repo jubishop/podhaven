@@ -6,9 +6,7 @@ status: current
 
 Which build, time, and launch a MetricKit event describes. MetricKit usually
 reports an incident to a later launch, which sends the event with some fields
-of its own. The [termination diagnostics](sentry-termination-diagnostics.md) and
-[recovered-hang diagnostics](sentry-recovered-hang-diagnostics.md) pages
-describe the events themselves.
+of its own.
 
 ## Exit summaries
 
@@ -31,8 +29,12 @@ instead:
 An `MXCrashDiagnostic` event's timestamp, release, and dist are the failing
 launch's, but its `git-commit-hash`, `log-session-id`, and breadcrumbs are the
 sending launch's. A `launch_timeline` context with `attribution` `pid_match`
-names the failing launch's `gitCommitHash` and `sessionID`. PodHaven sends the
-event itself, with the device's `user.id`, so its issue's user count holds.
+names the failing launch's `gitCommitHash` and `sessionID`, and
+[its milestones](sentry-termination-diagnostics.md#launch-timeline) say how far
+that launch got. A watchdog kill can end a hang, whose
+[operations and layout loops](sentry-hang-events.md) that launch logged.
+PodHaven sends the event itself, with the device's `user.id`, so its issue's
+user count holds.
 
 ## Hangs and CPU exceptions
 

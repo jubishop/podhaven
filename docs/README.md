@@ -29,6 +29,7 @@ Preserve decision reasons and evidence. Follow the
 - [The ios-app bundle](ios-app/README.md): Project Starter's shared iOS checks, releases, Sentry start-up, and their settings
 - [Versioning and releases](releases.md): the version convention, PodHaven's release settings, and nonfunctional changes
 - [Sentry triage](sentry-triage.md): what the Sentry issue and feedback skills need to know about PodHaven
+- [Hang events in Sentry triage](sentry-hang-events.md): what PodHaven records around a hang, and how to read its operation history, first activation, and layout loops
 - [MetricKit events in Sentry triage](sentry-metrickit-events.md): which build, time, and launch a MetricKit event describes
 - [Problem reports switch](problem-reports-switch.md): what PodHaven leaves out of Sentry when someone turns its reports off, and why it doesn't ask first
 - [Sentry tooling](sentry-tooling.md): the structured log helpers, controlled probes, and the intake token
@@ -40,7 +41,7 @@ Preserve decision reasons and evidence. Follow the
 - [Siri media playback](siri-media-playback.md): extension catalog, background handoff, playback ownership, and assistant cells
 - [Silence diagnostics](silence-diagnostics.md): local telemetry fields, notice bounds, and the real-world assessment that found pacing unsupported
 - [Foreground termination diagnostics](sentry-termination-diagnostics.md): prior-session log retention, MetricKit exit summaries, launch timelines for watchdog kills, attribution, and validation limits
-- [Recovered-hang diagnostic delivery](sentry-recovered-hang-diagnostics.md): bounded attachments, the App Hang tracking deprecation, operation history, and layout loops
+- [Recovered-hang diagnostic delivery](sentry-recovered-hang-diagnostics.md): bounded attachments, the App Hang tracking deprecation, and the controlled probe
 - [OPML import diagnostics](opml-import-diagnostics.md): parse-failure event fields, the attached import file, and the capture limit
 
 ## Initiatives
