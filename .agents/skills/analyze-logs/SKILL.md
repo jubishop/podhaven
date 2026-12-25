@@ -29,18 +29,7 @@ These calls keep a multi-megabyte file out of your context:
 
 ## OS unified log
 
-Every build mirrors each swift-log entry here, among the system and framework events, such as XPC, AVFoundation, and networking, that the file log never captures: use it when the OS is in the failure path. It isn't rate-limited, but carries only each entry's message, without metadata or call site.
-
-- `scripts/unified_log.py show --around TIME --system` prints past entries around a time, or in a window that `--after TIME` and `--before TIME` give.
-- `scripts/unified_log.py stream --system` prints entries as they come, until you stop it.
-
-Omit `--system` to leave out Apple's frameworks. Both read a My Mac build's entries, or the booted Simulator's with `--simulator`; narrow them with `--min-level`, `--process PodHavenWidget`, or `--where 'category == "AppLauncher"'`.
-
-Only a `stream` running as the app logs gets `Debug` entries, most of PodHaven's: `show`, like a `log collect` archive, never has them, and has `Info` entries only until the memory buffer rolls. So for a past failure, triage the file log, then `show` the same window for its OS events; to see PodHaven's debug entries among them, `stream` while the user reproduces.
-
-- The share and intents extensions log only here.
-- Subsystems share no prefix: each is a `LogSubsystem` type's name, such as `App`, `Feed`, or `Play`, `PodHaven` for the file log writer's own notices, or `PodHavenShare` for the share extension.
-- Messages are public, never `<private>`.
+Every build mirrors each swift-log entry here, among the system and framework events, such as XPC, AVFoundation, and networking, that the file log never captures. Follow [the unified log](references/unified-log.md) when the OS is in the failure path of a My Mac or Simulator run, or to read the share or intents extension's entries, which go only here.
 
 ## Reporting
 

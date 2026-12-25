@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Hold the script calls that SKILL.md gives to each script's help, since agents make them without reading it."""
+"""Hold the script calls that the skill's pages give to each script's help, since agents make them without reading it."""
 
 from __future__ import annotations
 
@@ -15,7 +15,8 @@ sys.path.append(str(SCRIPT_DIR.parents[3] / "bin/tests"))
 import hang_guard  # noqa: E402
 import service_guard  # noqa: E402,F401
 
-SKILL = (SCRIPT_DIR.parent / "SKILL.md").read_text(encoding="utf-8")
+SKILL_DIR = SCRIPT_DIR.parent
+PAGES = [SKILL_DIR / "SKILL.md", *sorted((SKILL_DIR / "references").glob("*.md"))]
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 OPTION = re.compile(r"--[a-z][a-z-]*")
 
@@ -31,7 +32,7 @@ def options_in_help(script: str, *subcommand: str) -> set[str]:
 class TestSkillCalls(unittest.TestCase):
     def test_each_call_and_option_is_one_its_script_takes(self) -> None:
         called, taken = set(), set()
-        spans = CODE_SPAN.findall(SKILL)
+        spans = [span for page in PAGES for span in CODE_SPAN.findall(page.read_text(encoding="utf-8"))]
         for span in spans:
             if not span.startswith("scripts/"):
                 continue
