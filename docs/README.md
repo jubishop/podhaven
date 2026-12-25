@@ -30,6 +30,7 @@ Preserve decision reasons and evidence. Follow the
 - [Versioning and releases](releases.md): the version convention, PodHaven's release settings, and nonfunctional changes
 - [Sentry triage](sentry-triage.md): what the Sentry issue and feedback skills need to know about PodHaven
 - [MetricKit events in Sentry triage](sentry-metrickit-events.md): which build, time, and launch a MetricKit event describes
+- [Problem reports switch](problem-reports-switch.md): what PodHaven leaves out of Sentry when someone turns its reports off, and why it doesn't ask first
 - [Sentry tooling](sentry-tooling.md): the structured log helpers, controlled probes, and the intake token
 - [Universal Links](universal-links.md): associated domains, website fallback, private feed links, and coordinated app rollout
 - [Files app access](files-app-access.md): why `Documents` stays visible in the Files app on every build, and the live database risk

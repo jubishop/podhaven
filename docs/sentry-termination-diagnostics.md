@@ -57,7 +57,7 @@ ended saved its last records; a record whose write failed counts as handled too.
 A successful file-size check does not prove attachment ingestion; compare this
 context with the event's downloadable attachments when investigating another
 missing upload. When the context has `attachedSince`, someone had
-[turned problem reports on again](sentry-triage.md#problem-reports-switch) at
+[turned problem reports on again](problem-reports-switch.md) at
 that time. The attachments then leave out earlier records, while each file's
 status and byte count still describe the whole file, so a smaller or empty
 attachment alone doesn't show a lost upload.
@@ -72,7 +72,7 @@ Apple's supported payload properties. Abnormal counts, such as watchdog
 timeouts, memory-limit exits, and bad-access crashes, produce an error summary.
 Routine exits, including background memory-pressure jettisons, remain
 informational. `MetricKitMonitor` skips a payload from a time when
-[problem reports were off](sentry-triage.md#problem-reports-switch), neither
+[problem reports were off](problem-reports-switch.md), neither
 logging nor sending what it holds.
 
 Each abnormal summary is also sent to Sentry as its own error event. Sentry
@@ -117,7 +117,7 @@ diagnostics, but it skips `MXCrashDiagnostic`. Sentry's in-process crash
 reporter is signal-based, so it cannot observe a watchdog or other `SIGKILL`
 termination. `MetricKitMonitor` closes that gap. It keeps the local `.notice`
 record of every diagnostic, except in the payloads it
-[skips](sentry-triage.md#problem-reports-switch). It also sends each eligible
+[skips](problem-reports-switch.md). It also sends each eligible
 crash diagnostic to Sentry as one event when MetricKit delivers it, usually at
 the next launch.
 

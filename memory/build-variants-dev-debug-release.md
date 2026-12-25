@@ -29,7 +29,7 @@ variants never share a database.
 Environment — not the build config — drives logging (`AppLauncher.configureLogging`):
 - `.testing` → skipped (tests bootstrap their own handlers when needed).
 - `.simulator`, `.iPhoneDev`, `.macDev` → `OSLogHandler` + `FileLogHandler` only.
-- Release (`.deployed` / `.testFlight` / `.appStore`) → `OSLogHandler` + `FileLogHandler` + Sentry + crash reporting. While someone has [problem reports off](../docs/sentry-triage.md#problem-reports-switch), Sentry gets only their feedback.
+- Release (`.deployed` / `.testFlight` / `.appStore`) → `OSLogHandler` + `FileLogHandler` + Sentry + crash reporting. While someone has [problem reports off](../docs/problem-reports-switch.md), Sentry gets only their feedback.
 
 ## Practical notes
 

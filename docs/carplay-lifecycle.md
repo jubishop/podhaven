@@ -68,7 +68,7 @@ Issue #738 traced false `PODHAVEN-6R` and `PODHAVEN-36` events to this state.
 `PhoneSceneView` reports, not the application state. Sentry starts with hang
 reporting paused. Reporting resumes when the phone scene reports `.active` and
 pauses again for any other phase. Changing the
-[problem reports switch](sentry-triage.md#problem-reports-switch) restarts
+[problem reports switch](problem-reports-switch.md) restarts
 Sentry, so the gate then pauses it again unless the phone scene is active. The
 gate never reads the `.active` default
 of `SharedState.scenePhase`, so a CarPlay launch whose phone scene never
@@ -86,7 +86,7 @@ Trade-off: while only CarPlay is in the foreground, Sentry's detector reports
 no hangs, including real main-thread stalls. MetricKit hang diagnostics remain
 the evidence for that state. Sentry's `enableMetricKit` forwards them as
 events, and `MetricKitMonitor` logs each one, unless
-[problem reports were off](sentry-triage.md#problem-reports-switch). A
+[problem reports were off](problem-reports-switch.md). A
 PodHaven-owned responsiveness probe for CarPlay-only use would be separate work.
 
 ## Protected storage audit

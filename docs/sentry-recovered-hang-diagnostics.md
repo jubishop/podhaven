@@ -21,7 +21,7 @@ widget tails and the Siri diagnostics, and `SentryEventProcessor` filters and
 enriches each event through the `processEvent` hook. Sentry sends feedback
 without that path, so the feedback form attaches the tails itself. The initial
 scope holds none: its attachments would go with events too, past what the hook
-[leaves out](sentry-triage.md#problem-reports-switch). Keep the tails' bounds at
+[leaves out](problem-reports-switch.md). Keep the tails' bounds at
 128 KiB for the app and 32 KiB for the widget. `AppLauncherTests` covers the hook
 and the scope, and AppTelemetry's tests in Project Starter cover the callback.
 
