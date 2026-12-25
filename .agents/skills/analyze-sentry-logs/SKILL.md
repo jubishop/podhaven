@@ -32,8 +32,9 @@ temporary directory, which you delete after reporting:
 
 It fetches warnings and above unless the query names a `severity`. Add
 `severity:*`, for every level, only when the user asks for more. Don't filter by
-`environment`, since a launch's first logs can carry `deployed`; use `release`
-or `user.id`.
+`environment`, since a launch's first logs can carry `deployed`; use `user.id`
+or the whole `release`, `com.artisanalsoftware.PodHaven@<version>+<build>`,
+which the output shortens.
 
 Work from the patterns it prints. Under `data`, `patterns.json` has each one's
 whole message as `example`, and `detail.json` the newest 1,000 entries, each
