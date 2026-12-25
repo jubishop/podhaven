@@ -230,12 +230,24 @@ class TestOneline(CLITestCase):
         self.assertIn("paused", self.rows(path, "--limit", "2")[1])
         self.assertIn("(showing 2 of 3, ", self.run_cli(path, "--session", "1", "--oneline", "--limit", "2"))
 
+    def test_ticks_fold_at_every_playback_rate(self) -> None:
+        steps = {"0.8x": (3_750, "10:03"), "2x": (1_500, "10:03"), "2x, skipping a silence": (1_500, "10:05")}
+        for name, (elapsed, position) in steps.items():
+            with self.subTest(name):
+                path = self.write_log(
+                    self.tick(0, "10:00") | {"sessionID": SESSION_A},
+                    self.tick(elapsed, position) | {"sessionID": SESSION_A},
+                )
+                self.assertEqual(len(self.rows(path)), 1)
+
     def test_a_break_in_playback_starts_a_new_row(self) -> None:
         breaks = {
             "stall": (60_000, "10:01"),
+            "short stall": (8_000, "10:03"),
             "pause": (60_000, "10:00"),
             "seek back": (3_000, "5:00"),
             "seek ahead": (3_000, "20:00"),
+            "30-second skip between 10-second ticks": (10_000, "10:40"),
         }
         for name, (elapsed, position) in breaks.items():
             with self.subTest(name):

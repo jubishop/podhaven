@@ -875,13 +875,14 @@ def playback_position(entry: Entry) -> int | None:
 
 
 def continues_playback(earlier: Entry, later: Entry) -> bool:
-    """Report whether two ticks of one call site are a steady stretch of playback, without a pause, stall, or seek."""
+    """Report whether two ticks of one call site are as far apart as playback alone could put them."""
     start, end = playback_position(earlier), playback_position(later)
     if start is None or end is None or call_site(earlier) != call_site(later):
         return False
     elapsed = (later.timestamp_ms - earlier.timestamp_ms) / 1000
-    # The app plays at 0.8x to 2x, faster where it skips silence, and logs whole seconds.
-    return 0.5 * elapsed - 1 <= end - start <= 4 * elapsed + 1
+    # The app plays at 0.8x to 2x, faster where it skips silence, and logs whole seconds. A looser
+    # range would hide short stalls and the default skip forward.
+    return 0.8 * elapsed - 1 <= end - start <= 3 * elapsed + 1
 
 
 def fold_playback_ticks(bursts: list[EntryBurst]) -> list[EntryBurst]:
