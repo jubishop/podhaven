@@ -260,6 +260,19 @@ class TestOneline(CLITestCase):
                     f"D NowPlayingInfo.swift:107  setCurrentTime: {position}",
                 ])
 
+    def test_a_tick_never_folds_past_a_jump_into_an_older_row(self) -> None:
+        jumps = {
+            "a skip and its undo": ((1_000, "10:31"), (2_500, "10:02")),
+            "a 30-second skip after a stall": ((60_000, "10:20"), (61_000, "10:51")),
+        }
+        for name, later in jumps.items():
+            with self.subTest(name):
+                ticks = ((0, "10:00"), *later)
+                path = self.write_log(*(self.tick(*tick) | {"sessionID": SESSION_A} for tick in ticks))
+                self.assertEqual(self.rows(path), [
+                    f"D NowPlayingInfo.swift:107  setCurrentTime: {position}" for _, position in ticks
+                ])
+
 
 class TestCallSites(CLITestCase):
     def drop_summary(self, timestamp: int, dropped: int) -> dict[str, Any]:

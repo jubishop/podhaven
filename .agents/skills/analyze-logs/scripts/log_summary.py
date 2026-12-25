@@ -877,7 +877,7 @@ def playback_position(entry: Entry) -> int | None:
 def continues_playback(earlier: Entry, later: Entry) -> bool:
     """Report whether two ticks of one call site are as far apart as playback alone could put them."""
     start, end = playback_position(earlier), playback_position(later)
-    if start is None or end is None or call_site(earlier) != call_site(later):
+    if start is None or end is None:
         return False
     elapsed = (later.timestamp_ms - earlier.timestamp_ms) / 1000
     # The app plays at 0.8x to 2x, faster where it skips silence, and logs whole seconds. A looser
@@ -888,14 +888,19 @@ def continues_playback(earlier: Entry, later: Entry) -> bool:
 def fold_playback_ticks(bursts: list[EntryBurst]) -> list[EntryBurst]:
     """Fold each stretch of steady playback into its first tick, unless other entries push that row out of reach."""
     rows: list[EntryBurst] = []
+    # Only a call site's newest row continues, so no tick folds past a jump into an older one.
+    newest: dict[CallSite, int] = {}
     for burst in bursts:
-        for index in range(len(rows) - 1, max(len(rows) - 1 - TICK_REACH_ROWS, -1), -1):
-            row = rows[index]
-            if continues_playback(row.last_entry, burst.first_entry):
-                rows[index] = EntryBurst(row.first_entry, burst.last_entry, row.count + burst.count)
-                break
-        else:
-            rows.append(burst)
+        if playback_position(burst.first_entry) is not None:
+            site = call_site(burst.first_entry)
+            index = newest.get(site)
+            if index is not None and len(rows) - index <= TICK_REACH_ROWS:
+                row = rows[index]
+                if continues_playback(row.last_entry, burst.first_entry):
+                    rows[index] = EntryBurst(row.first_entry, burst.last_entry, row.count + burst.count)
+                    continue
+            newest[site] = len(rows)
+        rows.append(burst)
     return rows
 
 
