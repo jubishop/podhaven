@@ -81,10 +81,10 @@ active also makes the application inactive, and Sentry already ignores hangs
 in that state.
 
 Pausing only ignores newly detected hangs. A hang detected while the phone
-scene was active is still reported when the phone renders PodHaven again, or on
-the next launch. If CarPlay keeps the application in the foreground after the
-phone scene leaves `.active`, that report's duration includes the CarPlay-only
-time, and the next launch reports the hang as fatal if the process ends first.
+scene was active is still reported once the main thread is free while the
+application is active, or as fatal on the next launch if the process ends first.
+Builds from before #1331 instead report it when the phone renders PodHaven
+again, so with CarPlay in the foreground, its duration includes that wait.
 
 Trade-off: while only CarPlay is in the foreground, Sentry's detector reports
 no hangs, including real main-thread stalls. MetricKit hang diagnostics remain
