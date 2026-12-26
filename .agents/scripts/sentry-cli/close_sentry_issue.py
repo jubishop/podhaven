@@ -11,14 +11,17 @@ exactly one mode; it fails unless Sentry recorded the closure the mode makes:
                      to the commit. If Sentry rejects the commit, such as one it hasn't received, the issue is resolved
                      in the next release, and it says so. Never give a service's commit: no app build contains it, but
                      the app's next release lists it, and then the failure stays hidden on every older build.
-  --release VERSION  Resolve the issue in that Sentry release, so only it and later releases regress it, such as a
-                     stale-build recurrence in the first release that contains the earlier fix, whether or not Sentry
-                     lists the fix's commit in it.
+                     Never for a shared hang: see --release.
+  --release VERSION  Resolve the issue in that Sentry release, so only it and later releases regress it. For a
+                     stale-build recurrence, give the first release that contains the earlier fix, whether or not Sentry
+                     lists the fix's commit in it. A hang that fetch_issue_bundle.py calls a shared issue takes only
+                     this mode, whatever the verdict, with the release now in the App Store, or before there is one, the
+                     newest its testers have: a later release, --commit, --next, or --archive would hide unrelated hangs
+                     that join the issue.
   --next             The work on the app's error closes with no fix at all: resolve the issue in the next release, so no
                      event from the newest release Sentry knows regresses it.
   --archive          The error is accepted as expected behavior: archive the issue until it escalates, so the daily
-                     intake ignores it. Never for a hang that fetch_issue_bundle.py calls a shared issue, since that
-                     hides the unrelated hangs that join it: give --release the release now in the App Store.
+                     intake ignores it. Never for a shared hang: see --release.
   --resolve          Resolve the issue plainly, so its next event regresses it: a service's error, once any fix is
                      deployed; the app's error that a service's fix ends, once that is deployed; or a feedback item
                      whose work is done, which gets no later events.

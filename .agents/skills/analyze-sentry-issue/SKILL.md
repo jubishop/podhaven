@@ -200,11 +200,11 @@ This issue tracks [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<nu
   - <only in the app's project> `--next` when it closes with no fix at all.
   - <in a service's project, instead of those four> `--resolve` once any fix
     is deployed, so its next failure reopens it.
-  - <for a hang that the digest calls a shared issue, instead of `--next` and
-    `--archive`> `--release <release>` when no commit fixes it, with the release
-    now in the App Store, or before there is one, the newest its testers have,
-    so a hang in that build or a later one reopens it.
   - `--archive` when the error is accepted as expected behavior.
+  - <for a hang that the digest calls a shared issue, instead of all of these,
+    whatever the verdict> `--release <release>`, with the release now in the App
+    Store, or before there is one, the newest its testers have, so a hang in
+    that build or a later one reopens it.
 <the shared closeout handoff>
 <!-- analyze-sentry-issue-findings:end -->
 ```

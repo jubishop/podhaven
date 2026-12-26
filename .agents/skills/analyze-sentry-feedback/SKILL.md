@@ -202,9 +202,9 @@ This issue tracks [Sentry feedback `<shortId>`](<permalink>) (`<project>:<numeri
   `--release <release>` when an earlier fix already did, with the first release
   that contains it, `--next` when nothing does, <in a service's project,
   instead of those four> `--resolve` once any fix is deployed, or `--archive`
-  when it is accepted as expected behavior, but never for a hang that its digest
-  calls a shared issue, which takes `--release <release>` with the release now
-  in the App Store.
+  when it is accepted as expected behavior. <for a hang that its digest calls a
+  shared issue, instead of all of these> `--release <release>`, with the release
+  now in the App Store, or before there is one, the newest its testers have.
 <the shared closeout handoff>
 
 What the person wrote and showed stays in Sentry.
