@@ -35,9 +35,9 @@ those or its logs.
 Every event attaches the device's bounded `recent-log.ndjson` and
 `recent-widget-log.ndjson`. Don't substitute this Mac's logs unless the
 event's user is proven to be the same device. Analyze the logs with the
-`analyze-logs` skill, starting with the warnings and errors around the Sentry
-timestamp in the launch whose `sessionID` is the event's `log-session-id` tag,
-and add the widget log when widget behavior is plausible.
+`analyze-logs` skill, and add the widget log when widget behavior is
+plausible. For an error, start with the warnings and errors around the Sentry
+timestamp in the launch whose `sessionID` is the event's `log-session-id` tag.
 
 The digest's `observationSessionID` is instead the launch that sent the event,
 a later one for a fatal hang. For an event with the mechanism `AppHang`, read
@@ -47,8 +47,10 @@ a later one for a fatal hang. For an event with the mechanism `AppHang`, read
 
 A report also attaches `screenshot.jpg` or `screenshot-<n>.jpg` for each photo
 the reporter added, and the device's full `log.ndjson` and `widget-log.ndjson`:
-read those, since the recent logs are cut-down copies. The report is almost
-always about the launch its `log-session-id` names.
+read those, since the recent logs are cut-down copies. The newest launch in
+`log.ndjson` sent the report, but about one report in five is about an earlier
+one, such as a launch that crashed or ran before an update. Find it in the
+log's list of launches, and test known fixes against its build.
 
 ## Structured logs
 
