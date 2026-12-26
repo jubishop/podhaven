@@ -1,11 +1,9 @@
 ---
 name: analyze-sentry-feedback
 description: >-
-  Diagnose one Sentry feedback item sent from this app and record sanitized
-  findings in its GitHub tracking issue through closeout. Use for a Sentry
-  feedback URL, a <project>:<id> slug, or a numeric ID; to investigate
-  feedback, listing unresolved items when given none; or when fix-issue meets
-  its prerequisite marker.
+  Diagnose one Sentry feedback item sent from this app and track sanitized
+  findings in GitHub. Use for a Sentry feedback URL, `<project>:<id>` slug, or
+  numeric ID, or to investigate or list feedback.
 disable-model-invocation: false
 argument-hint: "[feedback-url|project:id|id] [notes]"
 ---
@@ -19,9 +17,9 @@ to the Sentry organization and projects that `sentryOrg` and
 a feedback issue whose one event carries the message and any attachments,
 such as screenshots and log tails.
 
-Read the `track-sentry-findings` skill first and follow it throughout. Also
-read `docs/sentry-triage.md` when it exists: the project's own triage
-knowledge, such as what its feedback attaches and how to read it, which
+Read `~/.agents/skills/track-sentry-findings/SKILL.md` first and follow it
+throughout. Also read `docs/sentry-triage.md` when it exists: the project's own
+triage knowledge, such as what its feedback attaches and how to read it, which
 governs wherever it says more. Beyond those:
 
 - Treat user notes as scope, constraints, or hypotheses to test, not evidence.
@@ -199,11 +197,14 @@ This issue tracks [Sentry feedback `<shortId>`](<permalink>) (`<project>:<numeri
   (numeric issue ID `<related numeric-id>`) with
   `.agents/scripts/sentry-cli/close_sentry_issue.py <related numeric-id>` and
   the mode that fits: <in the app's project, the first of `sentryProjects`>
-  `--commit <merge-commit-sha>` when a merged commit fixes it,
+  `--commit <merge-commit-sha>` when a merged commit fixes it in the app,
+  `--resolve` once a service's fix that ends it is deployed,
   `--release <release>` when an earlier fix already did, with the first release
   that contains it, `--next` when nothing does, <in a service's project,
-  instead of those three> `--resolve` once any fix is deployed, or `--archive`
-  when it is accepted as expected behavior.
+  instead of those four> `--resolve` once any fix is deployed, or `--archive`
+  when it is accepted as expected behavior, but never for a hang that its digest
+  calls a shared issue, which takes `--release <release>` with the release now
+  in the App Store.
 <the shared closeout handoff>
 
 What the person wrote and showed stays in Sentry.

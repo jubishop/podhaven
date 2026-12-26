@@ -4,21 +4,24 @@
 ISSUE_ID is the numeric Sentry issue ID, in a project that .project-starter.json's bundles.ios-app lists. Give
 exactly one mode; it fails unless Sentry recorded the closure the mode makes:
 
-  --commit SHA       A merged commit, given as its full SHA, fixes the app's error: resolve the issue in it, so only
-                     builds that contain the fix regress it. Sentry holds back every later event, from any build,
-                     until a release lists the commit. When a release already contains the commit, Sentry records the
-                     first such release instead, which the issue's newest resolution activity must attribute to the
-                     commit. If Sentry rejects the commit, such as one it hasn't received, the issue is resolved in
-                     the next release, and it says so.
+  --commit SHA       A merged commit, given as its full SHA, fixes the app's error in the app itself: resolve the issue
+                     in it, so only builds that contain the fix regress it. Sentry holds back every later event, from
+                     any build, until a release lists the commit. When a release already contains the commit, Sentry
+                     records the first such release instead, which the issue's newest resolution activity must attribute
+                     to the commit. If Sentry rejects the commit, such as one it hasn't received, the issue is resolved
+                     in the next release, and it says so. Never give a service's commit: no app build contains it, but
+                     the app's next release lists it, and then the failure stays hidden on every older build.
   --release VERSION  Resolve the issue in that Sentry release, so only it and later releases regress it, such as a
                      stale-build recurrence in the first release that contains the earlier fix, whether or not Sentry
                      lists the fix's commit in it.
   --next             The work on the app's error closes with no fix at all: resolve the issue in the next release, so no
                      event from the newest release Sentry knows regresses it.
   --archive          The error is accepted as expected behavior: archive the issue until it escalates, so the daily
-                     intake ignores it.
+                     intake ignores it. Never for a hang that fetch_issue_bundle.py calls a shared issue, since that
+                     hides the unrelated hangs that join it: give --release the release now in the App Store.
   --resolve          Resolve the issue plainly, so its next event regresses it: a service's error, once any fix is
-                     deployed, or a feedback item whose work is done, which gets no later events.
+                     deployed; the app's error that a service's fix ends, once that is deployed; or a feedback item
+                     whose work is done, which gets no later events.
 
 --commit and --next work only in the app's project, which sentryProjects must list first. In a service's, they could
 keep a failure that comes back resolved: only the app's releases list commits, and the service's newest release can be

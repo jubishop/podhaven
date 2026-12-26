@@ -7,14 +7,15 @@ JSON; events.json, with a data list, and event_<id>.json for the event; activiti
 list; notes.json; attachments.json, the event's attachment list; and attachments/, every attachment, downloaded as
 download_event_attachments.py does.
 
-The summary gives the submission time, release, environment, commit, device, and OS; whether the event has a user ID,
-without it, which says only that the app set one, not that the person was signed in; whether they left contact details,
+The summary gives the submission time, release, environment, commit, device, and OS; the other tags the app set, without
+those that Sentry derives; the event's user and trace IDs, when it has them; whether the person left contact details,
 without them; the event ID; the attachments; the activity and note counts; the event's last 15 breadcrumbs, after up to
-5 earlier requests that failed, each cut to one short line; and the person's message, quoted line by line. "No requests
-recorded" means that no breadcrumb is a request, as in an app that keeps its requests out of them, not that its requests
-worked. The message is the issue's metadata.message, or else the event's feedback context, or else unavailable, never
-Sentry's title, summary, or AI categories, which only paraphrase it. Activities and notes are optional evidence: one it
-can't fetch prints a warning, leaves its file out, and shows as unavailable.
+5 earlier requests that failed, each cut to one short line; and the person's message, quoted line by line. A user ID
+says only that the app set one, not that the person was signed in. Keep both IDs out of GitHub. "No requests recorded"
+means that no breadcrumb is a request, as in an app that keeps its requests out of them, not that its requests worked.
+The message is the issue's metadata.message, or else the event's feedback context, or else unavailable, never Sentry's
+title, summary, or AI categories, which only paraphrase it. Activities and notes are optional evidence: one it can't
+fetch prints a warning, leaves its file out, and shows as unavailable.
 
 Sentry drops the event before the item, after 30 days on its Developer plan. Then events.json's list is empty,
 attachments.json and attachments/ are left out, and the summary says that the event expired and gives the rest, with the
@@ -31,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bin"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _sentry  # noqa: E402
 from _sentry import EVENT_ID, Failure, oneline  # noqa: E402
-from _sentry_events import breadcrumbs, expired, tags  # noqa: E402
+from _sentry_events import breadcrumbs, expired, identity, mapping, tags  # noqa: E402
 from download_event_attachments import attachments, download  # noqa: E402
 
 
@@ -103,7 +104,10 @@ def main():
     if event:
         print(f"  Release: {tag('release')}  Environment: {tag('environment')}  Commit: {tag('git-commit-hash')}")
         print(f"  Device: {tag('device.model', 'device')}  OS: {tag('os')}")
-        print(f"  User ID: {'present' if (event.get('user') or {}).get('id') else 'none'}  Contact details: {contact}")
+        for line in identity(event):
+            print("  " + line)
+        user = "" if mapping(event.get("user")).get("id") else "User ID: none  "
+        print(f"  {user}Contact details: {contact}")
         print(f"  Event: {event['id']}")
         print(f"  Attachments: {', '.join(oneline(row['name'], 100) for row in rows) or 'none'}")
     else:

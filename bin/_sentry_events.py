@@ -17,12 +17,15 @@ from _sentry import oneline  # noqa: E402
 EVENT_RETENTION = timedelta(days=30)
 STANDARD_CONTEXTS = {"app", "culture", "device", "os", "runtime", "trace"}
 COMMIT_TAG = "git-commit-hash"
-# The keys of the tags that Sentry adds to an event from its other fields.
-DERIVED_TAG = re.compile(r"app\.device|device(?:\..+)?|dist|environment|handled|interface_type|level|mechanism|"
-                         r"os(?:\..+)?|release|user")
+# The keys of the tags that Sentry adds to an event from its other fields, and to feedback, whose user.email is the
+# contact address the person left and whose ai_categorization tags paraphrase the message.
+DERIVED_TAG = re.compile(r"ai_categorization\..+|app\.device|associated_event_id|device(?:\..+)?|dist|environment|"
+                         r"handled|has_linked_error|interface_type|level|mechanism|os(?:\..+)?|release|user(?:\..+)?")
 METRICKIT = re.compile(r"mx_|MX")  # The mechanisms of what MetricKit reports, such as mx_hang_diagnostic.
 METRICKIT_CRASH = "MXCrashDiagnostic"
 APP_HANG = "AppHang"  # The mechanism of the hangs that the SDK's own tracker reports.
+# The app's entry point: main, and the function of the Swift type marked @main, such as SampleApp.$main.
+ENTRY_POINT = re.compile(r"main|(?:.*\.)?\$main(?:\(\))?")
 OWN_LAUNCH_SDK = (9, 31)  # The first sentry-cocoa whose MetricKit reports carry only the failed launch's own evidence.
 SDK_VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.", re.ASCII)
 # A function of the Sentry SDK, such as -[SentryClientInternal captureEvent:] or closure #1 in SentrySDK.capture.
@@ -31,9 +34,13 @@ EXCEPTIONS, INNERMOST, FRAMES, CONTEXTS = 3, 4, 12, 5
 # An event's last breadcrumbs, or when they run past it, those up to it and after it, or when nothing tells which end is
 # nearest the failure, the last and the first; and the failed requests from before the last.
 BREADCRUMBS, UP_TO, AFTER, FAILED_REQUESTS = 15, 10, 5, 5
+# In an iOS kernel's version, the build that only Apple's own devices run, such as App Review's or a test fleet's.
+DEVELOPMENT_KERNEL = "/DEVELOPMENT_"
 FAILED_STATUS = re.compile(r"[4-9][0-9]{2}", re.ASCII)
 # The breadcrumb data to show first, since a long line is cut at its end.
 FIRST_DATA = ("method", "status_code", "reason", "route", "url", "screen", "action", "state")
+SCREEN = "ui.lifecycle"  # The category of the breadcrumbs that the SDK records as screens appear.
+SCREEN_FLAGS = ("beingPresented", "is_window_rootViewController")  # What it says of every screen, usually "false".
 
 
 def mapping(value):
@@ -153,6 +160,17 @@ def from_hang_tracker(event):
     return any(found.get("type") == APP_HANG for found in mechanisms(event))
 
 
+def shares_issue(event):
+    """Whether the hang tracker's event has no frame in the app but its entry point, by which Sentry then groups every
+    such hang of its type, whatever caused each.
+
+    Only the exception's stack, the main thread's, counts: the SDK's own frames, on other threads, are the app's too.
+    """
+    own = [str(frame.get("function")) for exception in entries(event, "exception") for frame in frames(exception)
+           if frame.get("inApp")]
+    return from_hang_tracker(event) and bool(own) and all(map(ENTRY_POINT.fullmatch, own))
+
+
 def sent_by_app(event):
     """Whether the app sent an event itself, rather than the SDK catching a crash or a hang."""
     return not (from_hang_tracker(event) or any(found.get("handled") is False for found in mechanisms(event))
@@ -199,6 +217,8 @@ def state_line(event):
         yes if app[key] else no for key, yes, no in (
             ("in_foreground", "foreground", "background"), ("is_active", "active", "inactive"))
         if isinstance(app.get(key), bool)]
+    if DEVELOPMENT_KERNEL in str(mapping(contexts.get("os")).get("kernel_version")):
+        of_device.append("development kernel, so a device inside Apple")
     if device.get("thermal_state"):
         of_device.append(f"thermal {oneline(device['thermal_state'], 20)}")
     if isinstance(device.get("low_power_mode"), bool):
@@ -286,8 +306,15 @@ def failed_request(crumb):
     return bool(FAILED_STATUS.fullmatch(status)) or crumb.get("level") in ("error", "fatal")
 
 
+def noise(crumb, key, value):
+    """Whether a breadcrumb's value says nothing of a failure, as what the SDK records of every screen's window, which
+    would push the screen's title past the cut."""
+    return crumb.get("category") == SCREEN and (
+        key.startswith("window") or (key in SCREEN_FLAGS and str(value).lower() == "false"))
+
+
 def breadcrumb(crumb):
-    data = mapping(crumb.get("data"))
+    data = {key: value for key, value in mapping(crumb.get("data")).items() if not noise(crumb, key, value)}
     keys = [key for key in FIRST_DATA if key in data] + [key for key in data if key not in FIRST_DATA]
     level = "failed request" if failed_request(crumb) else crumb.get("level")
     values = " ".join(f"{oneline(key, 40)}={oneline(data[key], 100)}" for key in keys if data[key] is not None)
@@ -372,4 +399,7 @@ def digest(event, saved):
     lines += ["Exception: " + described(exception) for exception in exceptions[-EXCEPTIONS:]]
     if len(exceptions) > EXCEPTIONS:
         lines.append(f"Exceptions: {len(exceptions) - EXCEPTIONS} more")
+    if shares_issue(event):
+        lines.append("Shared issue: the stack's only frames in the app are its entry point, by which Sentry groups "
+                     "unrelated hangs too, so never archive it")
     return lines + stacks(event, saved) + app_contexts(event) + breadcrumbs(event)

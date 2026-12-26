@@ -1,11 +1,9 @@
 ---
 name: analyze-sentry-issue
 description: >-
-  Diagnose one of this app's Sentry error issues and record sanitized findings
-  in its GitHub tracking issue through closeout. Use for a Sentry issue URL, a
-  short ID, or a numeric ID; to find what caused a Sentry error, listing
-  unresolved issues when given none; or when fix-issue meets its prerequisite
-  marker.
+  Diagnose one of this app's Sentry error issues and track sanitized findings
+  in GitHub. Use for a Sentry issue URL, short ID, or numeric ID, or to find
+  what caused a Sentry error or list unresolved ones.
 disable-model-invocation: false
 argument-hint: "[issue-url|short-id|id] [notes]"
 ---
@@ -18,10 +16,10 @@ the Sentry organization and projects that `sentryOrg` and `sentryProjects`
 name under `bundles.ios-app` in `.project-starter.json`. Use
 `analyze-sentry-feedback` for Sentry feedback.
 
-Read the `track-sentry-findings` skill first and follow it throughout: it
-holds the rules this skill shares with the other Sentry analysis skills, the
-tracking review Step 2 runs, and the GitHub tracking Step 6 hands off to.
-Also read `docs/sentry-triage.md` when it exists: the project's own triage
+Read `~/.agents/skills/track-sentry-findings/SKILL.md` first and follow it
+throughout: it holds the rules this skill shares with the other Sentry analysis
+skills, the tracking review Step 2 runs, and the GitHub tracking Step 6 hands
+off to. Also read `docs/sentry-triage.md` when it exists: the project's own triage
 knowledge, which governs wherever it says more. Beyond those:
 
 - Treat user notes as scope, constraints, or hypotheses to test, not evidence.
@@ -194,12 +192,18 @@ This issue tracks [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<nu
   with `.agents/scripts/sentry-cli/close_sentry_issue.py <numeric-id>` and the
   mode that fits, which fails unless Sentry recorded the closure:
   - <only in the app's project, the first of `sentryProjects`>
-    `--commit <merge-commit-sha>` when a merged commit fixes it.
+    `--commit <merge-commit-sha>` when a merged commit fixes it in the app.
+  - <only in the app's project> `--resolve` once a fix in a service, which no
+    app build contains, is deployed and ends it.
   - <only in the app's project> `--release <release>` for a stale-build
     recurrence, with the first release that contains the earlier fix.
   - <only in the app's project> `--next` when it closes with no fix at all.
-  - <in a service's project, instead of those three> `--resolve` once any fix
+  - <in a service's project, instead of those four> `--resolve` once any fix
     is deployed, so its next failure reopens it.
+  - <for a hang that the digest calls a shared issue, instead of `--next` and
+    `--archive`> `--release <release>` when no commit fixes it, with the release
+    now in the App Store, or before there is one, the newest its testers have,
+    so a hang in that build or a later one reopens it.
   - `--archive` when the error is accepted as expected behavior.
 <the shared closeout handoff>
 <!-- analyze-sentry-issue-findings:end -->

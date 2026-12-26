@@ -10,15 +10,16 @@ MXDiagnosticPayload, whose lists of diagnostics each hold one.
 It names the thread to read first: for a hang, the main one, whose heaviest path starts in dyld, whichever one
 MetricKit attributes; for a crash or a memory exception, the attributed one. It says so when none qualifies.
 
-For each call stack, one per thread, numbered as in the event's threads, when callStackPerThread is true, it prints
-its samples, the samples in each binary, its heaviest path, and every frame in the app's binary, the one that
-.project-starter.json's bundles.ios-app.appBinary names, with its offset and samples. A frame's samples include its
-callees', and a root frame is the outermost caller. MetricKit roots a crash's and a memory exception's call stacks at
-the frame that was running instead, with each caller nested in the frame it called, so it turns those around: a
-crashed thread's heaviest path then ends at the frame that crashed, which holds the thread's own sample. It reads a
-diagnostic of unknown kind as rooted at the outermost caller. "attributed" marks a stack that MetricKit flagged with
-threadAttributed, which need not be the main thread. Offsets are MetricKit's offsetIntoBinaryTextSegment, in
-hexadecimal. It counts the frames and call stacks it cannot read and skips them.
+For each call stack, one per thread, numbered as in the event's threads, when callStackPerThread is true, it prints its
+samples, the samples in the app's binary and in each other that has samples of its own, with a count of the rest, its
+heaviest path, and every frame in the app's binary, the one that .project-starter.json's bundles.ios-app.appBinary
+names, with its offset and samples. A frame's samples include its callees', and a root frame is the outermost caller.
+MetricKit roots a crash's and a memory exception's call stacks at the frame that was running instead, with each caller
+nested in the frame it called, so it turns those around: a crashed thread's heaviest path then ends at the frame that
+crashed, which holds the thread's own sample. It reads a diagnostic of unknown kind as rooted at the outermost caller.
+"attributed" marks a stack that MetricKit flagged with threadAttributed, which need not be the main thread. Offsets are
+MetricKit's offsetIntoBinaryTextSegment, in hexadecimal. It counts the frames and call stacks it cannot read and skips
+them.
 
 MetricKit sometimes gives a frame's binary, such as the app's, only by UUID. Such a frame takes the name that FILE
 gives the UUID elsewhere, or else is the app's when the app's Sentry project, the first of sentryProjects, holds a
@@ -515,8 +516,14 @@ def summarize(label, roots, functions, binary_name):
     frames, own_by_binary, stack_by_binary, mine = tally(roots, binary_name)
     print(f"  {label}: {plural(sum(root.samples for root in roots), 'sample')}, {plural(frames, 'frame')}")
     print("    Samples by binary, in its own frames and anywhere on the stack:")
-    for binary in sorted(stack_by_binary, key=lambda name: (-own_by_binary[name], -stack_by_binary[name], name)):
+    # Binaries that only call others, mostly system frameworks, say little, and the heaviest path names the main ones.
+    shown = [binary for binary in stack_by_binary if own_by_binary[binary] or binary == binary_name]
+    for binary in sorted(shown, key=lambda name: (-own_by_binary[name], -stack_by_binary[name], name)):
         print(f"      {binary}  {own_by_binary[binary]} own, {stack_by_binary[binary]} on the stack")
+    idle = len(stack_by_binary) - len(shown)
+    if idle:
+        print(f"      {idle} more {'binary' if idle == 1 else 'binaries'} on the stack, with no samples of "
+              f"{'its' if idle == 1 else 'their'} own")
     path = heaviest_path(roots)
     print(f"    Heaviest path, outermost first, {plural(len(path), 'frame')}:")
     for depth, frame in enumerate(path):

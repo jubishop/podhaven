@@ -143,8 +143,8 @@ existed. Each choice, and what it changes for each app:
     address of a bad memory access. When `configureOptions` turns them on, it
     also sends strings that Sentry finds in memory near a crash, in the reason's
     place (`enableMemoryIntrospection`), and iOS's raw diagnostic of a crash,
-    which holds the reason (MetricKit's crash reports). PodHaven, which reports
-    its own messages and error details on purpose, and Health keep crash text.
+    which holds the reason (MetricKit's crash reports). It suits an app that
+    reports its own messages and error details on purpose, as PodHaven does.
   - `.drop` sends none of that. A crash keeps its type, signal, exception code,
     and stacks, which show where it happened, and the `fp` and `sp` registers,
     which hold only addresses of the stack. Any other can hold text, since a
@@ -152,15 +152,14 @@ existed. Each choice, and what it changes for each app:
     of a bad access, when the crash followed text as a pointer. Sentry also puts
     the link register's value in each stack it walks, a hang's included, so a
     stack address outside the code that was loaded goes as zero. MetricKit's
-    report of a crash keeps its numbers and iOS's termination reason. Groceries,
-    Screenr, and Pantry Dates drop crash text.
+    report of a crash keeps its numbers and iOS's termination reason.
 
   The text goes before `processEvent` runs, so that hook never sees it. An
   exception whose mechanism the package doesn't know counts as a crash. What the
   app captures itself, such as an `NSError` with its details, stays the app's to
   scrub, and so do breadcrumbs: Sentry records each screen's title and each
-  tapped button's label, which can show what people typed. The three apps that
-  drop crash text strip both in `processBreadcrumb`.
+  tapped button's label, which can show what people typed. An app that drops
+  crash text strips both in `processBreadcrumb`.
 - **Report choice.** An app can let people turn off what it sends by itself,
   while the feedback they send still goes, as Pantry Dates does. It stores their
   `ReportChoice`, passes it as `reportChoice` at each launch, and calls
