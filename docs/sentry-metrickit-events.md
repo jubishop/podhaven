@@ -22,7 +22,7 @@ instead:
   in that period can be the exit counted, as for
   [PODHAVEN-7C](https://github.com/jubishop/podhaven/issues/1240). Since build
   600, an assertion timeout's `background_executions` context
-  [names the launches to suspect](sentry-termination-diagnostics.md#background-executions).
+  [names the launches to suspect](sentry-launch-contexts.md#background-executions).
 
 ## Crashes
 
@@ -30,7 +30,7 @@ An `MXCrashDiagnostic` event's timestamp, release, and dist are the failing
 launch's, but its `git-commit-hash`, `log-session-id`, and breadcrumbs are the
 sending launch's. A `launch_timeline` context with `attribution` `pid_match`
 names the failing launch's `gitCommitHash` and `sessionID`, and
-[its milestones](sentry-termination-diagnostics.md#launch-timeline) say how far
+[its milestones](sentry-launch-contexts.md#launch-timeline) say how far
 that launch got. A watchdog kill can end a hang, whose
 [operations and layout loops](sentry-hang-events.md) that launch logged.
 PodHaven sends the event itself, with the device's `user.id`, so its issue's

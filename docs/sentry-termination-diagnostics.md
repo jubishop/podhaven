@@ -8,6 +8,8 @@ PodHaven collects evidence automatically after an unexpected foreground exit.
 The user must run the updated app and reopen it after the exit. Sentry can queue
 reports until connectivity returns. MetricKit reports can arrive later. Neither
 system guarantees a useful stack or an exact diagnosis for one termination.
+[MetricKit events](sentry-metrickit-events.md) and
+[launch contexts](sentry-launch-contexts.md) say how to read what reaches Sentry.
 
 ## Recent history and attribution
 
@@ -192,31 +194,15 @@ record of each launch's phases instead.
 Each launch maps one fixed 4 KiB file under `launch-timelines/` in the app's
 documents directory. Its header holds the pid, the kernel's process start time,
 whether iOS prewarmed the process, the log session ID, version, build, git
-commit, and the milestone names in slot order. Recording a milestone stores its
-wall-clock time in that slot, and only the first occurrence counts. The file
-also holds the launch's [background executions](#background-executions). The
-mapping is shared, so the kernel keeps the stores after a SIGKILL, and a
-milestone costs no write, encoding, or queue hop. Creating the file costs a
-directory listing, a pruning pass, and one mapping, once per launch. The
-directory keeps the newest `LaunchTimeline.capacity` launches, counting the
-current one, enough to usually span a MetricKit reporting day and the wait
-until its delivery.
-
-The milestones follow the launch path:
-
-| Milestone | Recorded |
-| --- | --- |
-| `didFinishLaunching` | On entering `application(_:didFinishLaunchingWithOptions:)`, stored once swift-log is bootstrapped |
-| `loggingStarted` | After swift-log is bootstrapped, before the first record opens the log files |
-| `logsOpened`, `logsFlushed` | After that first record, then after the explicit pre-Sentry flush |
-| `sentryStarted` | After `SentrySDK.start` returns |
-| `databaseOpened` | After `initializeAppDB` opens the database, which migrates it through `Schema.lastSettingsMigration` and starts any later pending migrations |
-| `databaseMigrated` | When those later migrations finish on the database writer, before any write they hold runs |
-| `backgroundTasksRegistered` | After every background task is registered |
-| `audioConfigured` | After the synchronous audio session setup, or after scheduling its asynchronous retry when that setup fails |
-| `bootstrapReturned` | At the end of `AppLauncher.bootstrap` |
-| `firstScenePhase`, `firstScenePhaseHandled` | Around `PhoneSceneView`'s handling of its first scene phase |
-| `siriCatalogPublicationStarted`, `siriCatalogPublicationFinished` | From the launch Siri catalog check on the database writer until it keeps the catalog or the republication it hands off the writer installs or fails |
+commit, and the [milestone](sentry-launch-contexts.md#launch-timeline) names in
+slot order. Recording a milestone stores its wall-clock time in that slot, and
+only the first occurrence counts. The file also holds the launch's
+[background executions](#background-executions). The mapping is shared, so the
+kernel keeps the stores after a SIGKILL, and a milestone costs no write,
+encoding, or queue hop. Creating the file costs a directory listing, a pruning
+pass, and one mapping, once per launch. The directory keeps the newest
+`LaunchTimeline.capacity` launches, counting the current one, enough to usually
+span a MetricKit reporting day and the wait until its delivery.
 
 The `didFinishLaunching`, logging, and Sentry milestones are recorded only in
 deployed environments, where `configureLogging` runs that path. The
@@ -228,98 +214,30 @@ When `MetricKitMonitor` forwards an eligible crash diagnostic, it matches the
 diagnostic's `pid` against the retained launches other than the current one. It
 picks the latest launch with that pid that started by the diagnostic's end, so
 a pid reused after a reboot or after the crash doesn't match. The event's
-`launch_timeline` context then holds:
-
-- `attribution`: `pid_match`, `not_retained`, or `unavailable` when the
-  directory can't be listed. `not_retained` means no retained earlier launch
-  has that pid. That launch may have run a build without launch timelines,
-  been killed before its first milestone, failed to create its file, or been
-  pruned.
-- `pid`, `retainedLaunches`, and `unreadableLaunches`.
-- For a match, the launch's `prewarmed` flag, `sessionID`, `appVersion`,
-  `appBuild`, `gitCommitHash`, and `lastMilestone`.
-- For a match, `millisecondsAfterOrigin` maps each reached milestone to its
-  whole milliseconds after `origin`. The origin is the process start, or the
-  first milestone when the start time was unavailable, and `originTimestamp`
-  gives its time. Sentry returns fractional context numbers as strings, so the
-  offsets are integers.
-
-The `sessionID` matches the launch's NDJSON records. The context holds no
-titles, URLs, user or device identifiers, or log contents.
-
-Read a matched timeline against the termination reason's allowance:
-
-- A late `didFinishLaunching` means time before PodHaven's launch code ran,
-  such as pre-main loading and UIKit's launch work.
-- When `prewarmed` is true, iOS started the process ahead of its launch and
-  paused it before `UIApplicationMain`. A late `didFinishLaunching` then
-  includes that pause, which the allowance doesn't count, so read the gaps
-  after it.
-- A late `loggingStarted` after a prompt `didFinishLaunching` points at the
-  start of `bootstrap`: environment detection, swift-log's bootstrap, or
-  creating this launch's timeline file.
-- A late gap between later milestones names the slow bootstrap step.
-- A prompt `bootstrapReturned` with a late or missing `firstScenePhase` points
-  at UIKit and SwiftUI scene setup.
-- The Siri publication milestones show whether that publication overlapped the
-  slow window.
+`launch_timeline` context describes that launch, without titles, URLs, user or
+device identifiers, or log contents. Sentry returns fractional context numbers
+as strings, so the context's milestone offsets are integers.
 
 ### Background executions
 
-MetricKit's background `backgroundTaskAssertionTimeout` count says iOS killed a
-process that still held a background-execution assertion after its time ran
-out, but not which launch or assertion. Each launch's timeline file therefore
-also records its background executions, in slots keyed by name and kind:
+MetricKit's background `backgroundTaskAssertionTimeout` count doesn't say which
+launch or assertion timed out. Each launch's timeline file therefore also
+records its background executions, in slots keyed by name and kind:
 
-- `uiApplication`: each `BackgroundTask`, recorded when `beginBackgroundTask`
-  returns a task, when its expiration handler starts, and when the task ends,
-  from its owner or from that handler.
-- `bgTaskScheduler`: each `BackgroundTaskScheduler` run, named by its
-  identifier's last component, recorded when iOS launches it, when its
+- A `BackgroundTask` records when `beginBackgroundTask` returns a task, when its
+  expiration handler starts, and when the task ends, from its owner or from that
+  handler.
+- A `BackgroundTaskScheduler` run records when iOS launches it, when its
   expiration handler starts, and as it calls `setTaskCompleted`.
 
 A slot counts the executions held and the expirations, and keeps the latest
-begin, expiration, and end times. Beyond `LaunchTimeline.executionCapacity`
-names, a launch counts each further event as dropped.
+begin, expiration, and end times. A file has `LaunchTimeline.executionCapacity`
+slots.
 
 When `MetricKitMonitor` sends a background exit summary whose reasons include
-`backgroundTaskAssertionTimeout`, the event's `background_executions` context
-reads the retained launches other than the current one:
-
-- `coverage`: `complete` when a retained launch started by the period's start,
-  so every launch in the period was retained; `partial` when the oldest one
-  started later; `none` without earlier launches; and `unavailable` when the
-  directory can't be listed.
-- `retainedLaunches`, `unreadableLaunches`, and `oldestRetainedLaunch`.
-- `launchesInPeriod`: the launches whose recorded times overlap the period.
-- `launchesWithExecutions` and, for the newest
-  `LaunchTimeline.reportedLaunchLimit` of them, `launches`: those that exited
-  holding an execution or saw one expire. Each gives its `sessionID`,
-  `appBuild`, `gitCommitHash`, `processStart`, `lastActivity` (the latest time
-  it recorded), any `droppedExecutions`, and every execution's `name`, `kind`,
-  `heldAtExit`, `expirations`, and `lastBegan`, `lastExpired`, and `lastEnded`
-  times.
-
-Read a reported launch whose `lastActivity` falls near the kill:
-
-- A `bgTaskScheduler` execution held after an expiration: that run's work
-  outlived the time left after its cooperative cancellation.
-- A `uiApplication` execution held with no expiration: its handler never ran,
-  which points at a blocked main thread. Look for an App Hang event with the
-  launch's `sessionID`.
-- A `uiApplication` execution held after an expiration: the handler stalled
-  before ending the task, or, when `lastExpired` precedes `lastBegan`, iOS
-  called it before `beginBackgroundTask` returned, which `BackgroundTask.start`
-  logs as a warning.
-- No execution held in the period: an assertion PodHaven doesn't record. In a
-  build whose `AppDB.makeConfiguration` turns off GRDB's
-  `automaticMemoryManagement`, no known code begins one: `databaseMaintenance`
-  releases the pool's memory on backgrounding inside its `BackgroundTask`, so
-  look for a framework or dependency that began one. Earlier builds, which the
-  launch's `gitCommitHash` identifies, kept GRDB's own release, whose
-  `DatabasePool` task has no expiration handler and ends from the writer. A
-  `databaseMaintenance` expiration in such a launch, which queues on the same
-  writer at the same moment, points at that task behind a busy writer.
+`backgroundTaskAssertionTimeout`, it reads the retained launches other than the
+current one into the event's
+[`background_executions` context](sentry-launch-contexts.md#background-executions).
 
 ## PODHAVEN-3J assessment
 
