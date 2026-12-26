@@ -32,7 +32,8 @@ testflightGroup setting names, submitting it for Beta App Review when the group 
    extensions, and uploads the build.
 5. It tags the commit <tagPrefix><version>b<build> with the notes, lists the build's commits on its Sentry
    release, from after the newest earlier tag whose release lists commits, pushes the tag, creates its GitHub
-   release, waits for processing, sets What to Test, and adds the build to the group.
+   release, waits for processing, sets What to Test, adds the build to the group, and invites the group's testers
+   whom TestFlight hasn't, such as those added before it had a build.
 
 Running it again on a tagged commit resumes that build's Sentry commits and distribution, without another
 upload. The tester options change or list the group's testers without a release, and may repeat; adding someone
@@ -52,10 +53,12 @@ def arguments(prog, argv):
     parser.add_argument("--notes", metavar="TEXT", help="use TEXT as What to Test instead of drafting it")
     parser.add_argument("--distribute-only", action="store_true",
                         help="skip the build; retry the newest TestFlight tag's push, GitHub release, processing "
-                             "wait, notes, group, and Beta App Review submission, but not its Sentry commits; the "
-                             "next release lists any that the tag's Sentry release lacks")
+                             "wait, notes, group, Beta App Review submission, and invitations to testers TestFlight "
+                             "hasn't invited, but not its Sentry commits; the next release lists any that the tag's "
+                             "Sentry release lacks")
     parser.add_argument("--add-tester", action="append", default=[], metavar="EMAIL",
-                        help="add EMAIL to the group; TestFlight emails them an invitation")
+                        help="add EMAIL to the group; TestFlight emails them an invitation, or a later release has it "
+                             "do so when the group has no build to test yet")
     parser.add_argument("--remove-tester", action="append", default=[], metavar="EMAIL",
                         help="take EMAIL out of the group; they stay on the team and in other groups")
     parser.add_argument("--testers", action="store_true", help="list the group's testers")
@@ -122,20 +125,21 @@ class Release:
         return rel.checked_notes(rel.clean_notes(rel.tag_notes(tag.name)), f"The {tag.name} tag's message")
 
     def distribute(self, tag, notes):
-        """Publish the tag and bring its build to the group; False when Apple is reviewing an older build of its
-        version."""
+        """Publish the tag, bring its build to the group, and invite the testers who were waiting for one; False when
+        Apple is reviewing an older build of its version."""
         try:
             rel.publish(tag)
             state = asc.distribute(self.client, self.app, self.group, tag.version, tag.build, notes, self.waiting)
+            if state == "next-version":
+                return False
+            log(f'==> {self.app.name} {tag.version} ({tag.build}) is in "{self.group.name}"; {self.group.kind} '
+                f"testing: {state}.")
+            asc.invite_waiting(self.client, self.app, self.group, log)
         except rel.FAILURES as error:
             if self.args.distribute_only:
                 raise
             raise asc.Failure(f"{error}\n{tag.name} is uploaded and tagged. Run bin/testflight --distribute-only "
                               "to retry.") from None
-        if state == "next-version":
-            return False
-        log(f'==> {self.app.name} {tag.version} ({tag.build}) is in "{self.group.name}"; {self.group.kind} testing: '
-            f"{state}.")
         return True
 
     def advance(self, version):

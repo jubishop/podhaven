@@ -1,7 +1,7 @@
 {
-  "version": "4.42.3",
+  "version": "4.42.4",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.42.3",
+  "ref": "v4.42.4",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "bb9ff7dd1ed259c1336efde03f7a573cdbcc7fb075fddd8945993bb802d7d3e5",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "63274d99f6802641ad12a326c5a131693a7eee6aa8cc6b7b30b28bb304d1138b",
@@ -29,7 +29,7 @@
     "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryConfiguration.swift": "4decf048c39ae2ee4b70de65d314d1e2e91cd861fb675aa968caf800934febf4",
     "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryPrivacy.swift": "fc4e70b19614461b01fe17655e30753861f50a37016b2bda5f145c2a453562db",
     "Packages/AppTelemetry/Sources/AppTelemetry/UploadGate.swift": "5420604ec13c328ff9caa256ec48166aeea6bce38aea81b2f9ec4235bc71dc3a",
-    "bin/_app_store_connect.py": "82b88751aefef159c94dc0e62ac6ffe9671632f082df64702068427d6f8ff4dc",
+    "bin/_app_store_connect.py": "4dca270e8cb53d28b06f657e4187950e4450e88a786f33a3c4eee271614071e4",
     "bin/_checks.py": "c18a22270cc6dc832bbf4c1ea4c4e4cce40c600bce61e0459b38cde33554a271",
     "bin/_ios_app.py": "2dc854618c7f7b71b4acbefff4b9297b78df63716dba290de01f7f6e44c13eef",
     "bin/_ios_build_slot.py": "2c7ff597a5afc589910861b792f6ada85849e7e3dc36d52b59a3c315a825c919",
@@ -40,7 +40,7 @@
     "bin/_ios_slots.py": "7b1444527df7f178f53986cdb0a8fa874396a93c4eb69e8fff7316fbff2a74a6",
     "bin/_ios_step.py": "6f279d746cab86e9c0bbb4687f1d84f1aa9a1d7e07750b3dcb5eadc6bdda7161",
     "bin/_ios_stops.py": "eef259714027f3d764325851d6ddc6acc6eff2f780fd4a0b08ed4ed3e9fb423a",
-    "bin/_ios_testflight.py": "6868438c6a496d7c5d78b1a1d6383fe95b599d6d5159e9df38b6855b0a52466a",
+    "bin/_ios_testflight.py": "e3918a2683dcf2c5a1c167507f61f8c0d790543f7c4e893291d77c26905bc07e",
     "bin/_knowledge.py": "09d7e014333bffbca22ed5898e7a76cb636e60f5ec90da1d817134c92178d2a0",
     "bin/_sentry.py": "59f6091a5b11f82be3c4ce9feae487d255ba8b28320fa16a1ab1923c375461d0",
     "bin/_sentry_events.py": "fc3063048598c8f8a45b2cf25388dc62251a4fe5fc1e956047ece5ba82a8743e",

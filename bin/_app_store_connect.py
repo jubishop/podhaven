@@ -4,8 +4,9 @@ Each request carries an ES256 token signed with the API key that ASC_KEY_PATH, A
 through openssl, so the client needs nothing beyond Python's standard library; no request uses an Apple ID. A token
 goes only to Apple's origin, or to the loopback origin ASC_API_URL names, as for a local fake. The functions below
 find the build a TestFlight group's testers have, clear the way for Beta App Review, wait for an upload to finish
-processing, set What to Test, add a build to its group, submit it for Beta App Review, manage the group's testers, and
-bring an App Store version to App Review. Each step can run again safely, which is how a rerun of a release resumes.
+processing, set What to Test, add a build to its group, submit it for Beta App Review, manage and invite the group's
+testers, and bring an App Store version to App Review. Each step can run again safely, which is how a rerun of a
+release resumes.
 """
 
 import base64
@@ -37,6 +38,9 @@ SUBMITTED_BETA = ("WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED", 
 REVIEWING_BETA = ("WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW")
 # An internal group's testers see a processed build without review.
 AVAILABLE_INTERNAL = ("READY_FOR_BETA_TESTING", "IN_BETA_TESTING")
+# Apple's refusal to invite a tester while no group of theirs has a build they can install: before its first build,
+# after every build expired, or, in an external group, until Beta App Review approves one.
+NO_INSTALLABLE_BUILDS = "STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS"
 # App Store version states: those a submission may edit, those whose review it may cancel, those already submitted,
 # the live one, and the review submission states that are still open.
 EDITABLE = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY")
@@ -55,11 +59,11 @@ class Failure(RuntimeError):
 
 
 class AppleError(Failure):
-    """A request App Store Connect refused, with the HTTP status it answered."""
+    """A request App Store Connect refused, with the HTTP status and Apple's error codes it answered."""
 
-    def __init__(self, message, status):
+    def __init__(self, message, status, codes=()):
         super().__init__(message)
-        self.status = status
+        self.status, self.codes = status, codes
 
 
 @dataclass(frozen=True)
@@ -140,6 +144,14 @@ def problem(text):
     return text[:500] or "no details"
 
 
+def problem_codes(text):
+    """The code of each problem that one of Apple's error documents lists, or none for anything else."""
+    try:
+        return tuple(error["code"] for error in json.loads(text)["errors"] if error.get("code"))
+    except (ValueError, AttributeError, TypeError, KeyError):
+        return ()
+
+
 class Client:
     """Requests to App Store Connect, each with a fresh enough token, so a long wait never outlives one."""
 
@@ -178,8 +190,9 @@ class Client:
                     text = response.read().decode()
                 break
             except urllib.error.HTTPError as error:
-                failure = AppleError(f"{where} failed with {error.code}: "
-                                     f"{problem(error.read().decode(errors='replace'))}", error.code)
+                answer = error.read().decode(errors="replace")
+                failure = AppleError(f"{where} failed with {error.code}: {problem(answer)}", error.code,
+                                     problem_codes(answer))
                 transient = error.code in TRANSIENT
             except (urllib.error.URLError, OSError) as error:
                 failure, transient = Failure(f"{where} failed: {getattr(error, 'reason', error)}"), True
@@ -609,9 +622,16 @@ def _join(client, app, group, email, log):
         "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group.id}]}}}})
 
 
+def _invite(client, app, tester):
+    """Have TestFlight email the tester an invitation."""
+    client.post("/v1/betaTesterInvitations", {"data": {"type": "betaTesterInvitations", "relationships": {
+        "app": {"data": {"type": "apps", "id": app.id}},
+        "betaTester": {"data": {"type": "betaTesters", "id": tester.id}}}}})
+
+
 def add_tester(client, app, group, email, log):
     """Add the email to the group. When App Store Connect lists the tester as uninvited, this sends TestFlight's
-    invitation."""
+    invitation, or, while the group has no build to install, leaves that to invite_waiting."""
     found = tester_with_email(client, email, group)
     added = not member(found)
     if added:
@@ -622,14 +642,37 @@ def add_tester(client, app, group, email, log):
                           f"--add-tester {email} again.")
     if found.state in ("NOT_INVITED", "REVOKED"):
         log(f"==> App Store Connect lists {email} as {found.state}, so sending TestFlight's invitation")
-        client.post("/v1/betaTesterInvitations", {"data": {"type": "betaTesterInvitations", "relationships": {
-            "app": {"data": {"type": "apps", "id": app.id}},
-            "betaTester": {"data": {"type": "betaTesters", "id": found.id}}}}})
-        log(f'==> {email} is in "{group.name}" and invited to TestFlight.')
+        try:
+            _invite(client, app, found)
+        except AppleError as error:
+            if NO_INSTALLABLE_BUILDS not in error.codes:
+                raise
+            following = "A release invites them once it has one." if found.state == "NOT_INVITED" else \
+                f"Run bin/testflight --add-tester {email} again once it has one."
+            log(f'==> {email} is in "{group.name}" but not invited yet, since the group has no build ready to test. '
+                + following)
+        else:
+            log(f'==> {email} is in "{group.name}" and invited to TestFlight.')
     elif added:
         log(f'==> {email} is in "{group.name}"; TestFlight lists them as {found.state}.')
     else:
         log(f'==> {email} is already in "{group.name}" as {found.state}; nothing changed.')
+
+
+def invite_waiting(client, app, group, log):
+    """Invite the group's testers who never were, such as those added before it had a build. Apple lists one who left,
+    or was removed from the app, as REVOKED, so only add_tester invites them again. A refusal, as while Beta App Review
+    has the group's only build, is logged, since the release is done and the next one tries again."""
+    for tester in group_testers(client, group):
+        if tester.state != "NOT_INVITED":
+            continue
+        try:
+            _invite(client, app, tester)
+        except AppleError as error:
+            log(f"==> {tester.email} is still not invited: {error} The next release tries again; to try sooner, run "
+                f"bin/testflight --add-tester {tester.email}.")
+        else:
+            log(f"==> Invited {tester.email}, who had no invitation yet, to TestFlight.")
 
 
 def remove_tester(client, group, email, log):
