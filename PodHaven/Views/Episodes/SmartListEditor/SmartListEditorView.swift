@@ -63,8 +63,8 @@ struct SmartListEditorView: View {
           }
           .pickerStyle(.segmented)
 
-          ForEach($viewModel.topGroup.conditions) { $condition in
-            SmartListConditionRow(condition: $condition) {
+          ForEach(viewModel.topGroup.conditions) { condition in
+            SmartListConditionRow(condition: $viewModel.topGroup.conditions[matching: condition]) {
               viewModel.removeTopCondition(condition.id)
             }
           }
@@ -73,8 +73,8 @@ struct SmartListEditorView: View {
           // the rows it appends to; the group views carry their own.
           Button("Add Condition") { viewModel.addTopCondition() }
 
-          ForEach($viewModel.groups) { $group in
-            SmartListGroupView(group: $group) {
+          ForEach(viewModel.groups) { group in
+            SmartListGroupView(group: $viewModel.groups[matching: group]) {
               viewModel.removeGroup(group.id)
             }
           }
