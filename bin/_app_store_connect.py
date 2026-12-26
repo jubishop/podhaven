@@ -568,10 +568,11 @@ def member(found):
     return found is not None and found.state != "REVOKED"
 
 
-def tester_with_email(client, email, group=None):
-    """The team's tester with this email, or the group's when a group is given. Apple ignores case in emails."""
+def tester_with_email(client, email, group=None, app=None):
+    """The team's tester with this email, or the group's or app's when one is given. Apple ignores case in emails."""
     data, _ = client.every("/v1/betaTesters", {"filter[email]": email,
                                                **({"filter[betaGroups]": group.id} if group else {}),
+                                               **({"filter[apps]": app.id} if app else {}),
                                                **TESTER_FIELDS})
     return next((tester for tester in map(_tester, data) if tester.email.lower() == email.lower()), None)
 
@@ -583,22 +584,38 @@ def group_testers(client, group):
                                                           (tester.email or tester.name).lower()))
 
 
+def _join(client, app, group, email, log):
+    """Put the email in the group: the person's tester record in this app joins it, or else their record in another
+    app if Apple allows that, and anyone else gets a new record in it."""
+    own = tester_with_email(client, email, app=app)
+    existing = own or tester_with_email(client, email)
+    if existing:
+        log(f'==> Adding {email}, already a TestFlight tester on the team, to "{group.name}"')
+        try:
+            client.post(f"/v1/betaGroups/{group.id}/relationships/betaTesters",
+                        {"data": [{"type": "betaTesters", "id": existing.id}]})
+            return
+        except AppleError as error:
+            # An internal tester has a record for each app. On 2026-12-25 Apple refused an internal group another
+            # app's record with 409, "Tester(s) cannot be assigned", and created the person a record there.
+            if own or error.status != 409:
+                raise
+        log(f"==> App Store Connect refused {email}'s tester record from another app, so creating one in "
+            f'"{group.name}"')
+    else:
+        log(f'==> Adding {email} to "{group.name}"')
+    client.post("/v1/betaTesters", {"data": {
+        "type": "betaTesters", "attributes": {"email": email},
+        "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group.id}]}}}})
+
+
 def add_tester(client, app, group, email, log):
-    """Add the email to the group: a tester the team already has, such as another app's, joins it, and anyone else
-    is created in it. When App Store Connect lists the tester as uninvited, this sends TestFlight's invitation."""
+    """Add the email to the group. When App Store Connect lists the tester as uninvited, this sends TestFlight's
+    invitation."""
     found = tester_with_email(client, email, group)
     added = not member(found)
     if added:
-        existing = tester_with_email(client, email)
-        if existing:
-            log(f'==> Adding {email}, already a TestFlight tester on the team, to "{group.name}"')
-            client.post(f"/v1/betaGroups/{group.id}/relationships/betaTesters",
-                        {"data": [{"type": "betaTesters", "id": existing.id}]})
-        else:
-            log(f'==> Adding {email} to "{group.name}"')
-            client.post("/v1/betaTesters", {"data": {
-                "type": "betaTesters", "attributes": {"email": email},
-                "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group.id}]}}}})
+        _join(client, app, group, email, log)
         found = tester_with_email(client, email, group)
         if not found:
             raise Failure(f'App Store Connect does not list {email} in "{group.name}". Run bin/testflight '
