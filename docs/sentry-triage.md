@@ -32,21 +32,12 @@ those or its logs.
 
 ## Apple-internal devices
 
-An event whose JSON names a `DEVELOPMENT` kernel in
-`.contexts.os.kernel_version`, which the digest leaves out, comes from a device
-inside Apple, such as App Review's or a UI test fleet's, not a customer's.
-Accept a hang there whose stack and logs show no PodHaven work on the main
-thread as iOS's own work, as in
+An event whose digest names a development kernel comes from a device inside
+Apple, such as App Review's or a UI test fleet's, not a customer's. Accept a
+hang there whose stack and logs show no PodHaven work on the main thread as
+iOS's own work, as in
 [#866](https://github.com/jubishop/podhaven/issues/866). Don't filter these
 devices out, since they can catch the app's own failures too.
-
-Never archive a hang, from any device, whose stack's only in-app frames are
-`PodHavenApp.$main` and `main`. Sentry groups every such hang of its type
-together, so #866's archive later hid
-[three TestFlight hangs](https://github.com/jubishop/podhaven/issues/1331).
-If no commit fixes it, close it with `--release` and the release now in the App
-Store, so that a customer's next hang reopens it. The skill's `--next` would
-hide hangs in the newest build.
 
 ## Attachments and logs
 
