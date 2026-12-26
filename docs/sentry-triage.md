@@ -44,8 +44,9 @@ Never archive a hang, from any device, whose stack's only in-app frames are
 `PodHavenApp.$main` and `main`. Sentry groups every such hang of its type
 together, so #866's archive later hid
 [three TestFlight hangs](https://github.com/jubishop/podhaven/issues/1331).
-Resolve it so that a customer's next hang reopens it, as
-[#1215](https://github.com/jubishop/podhaven/issues/1215) did.
+If no commit fixes it, close it with `--release` and the release now in the App
+Store, so that a customer's next hang reopens it. The skill's `--next` would
+hide hangs in the newest build.
 
 ## Attachments and logs
 
