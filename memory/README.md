@@ -33,7 +33,7 @@ status: active | resolved   # project notes only; omit on other types
 
 The filename must match `name`: `kebab-case-slug.md`. Each page needs a top-level title. Use ordinary relative Markdown links, including `.md`. Quote descriptions that contain YAML punctuation.
 
-This schema applies to memory **pages**. Tool-managed ledgers under `pr_reviews/` are exempt — they keep their owning skills' frontmatter; see [PR review ledgers](#pr-review-ledgers).
+This schema applies to memory **pages**. Review ledgers under `pr_reviews/` are exempt; see [PR review ledgers](#pr-review-ledgers).
 
 Types:
 
@@ -67,7 +67,10 @@ When a note is no longer relevant for day-to-day lookup — resolved incidents, 
 
 ## PR review ledgers
 
-`memory/pr_reviews/<pr-number>.md` files are tool-managed review ledgers written by the `/review`, `/prfix`, and `/team-review` skills. They use those skills' own frontmatter (`pr`, `title`, `branch`, `base`, `repo`) rather than the page schema above, and are excluded from `qmd` indexing — the `memory` collection ignores `pr_reviews/**` alongside `archive/**`. `/team-review` only appends `pending` findings for a later `/review` pass; don't reformat ledgers to the page schema or hand-edit them; the skills own their lifecycle.
+`memory/pr_reviews/<pr-number>.md` files are the `review` skill's ledgers. Its `LEDGER.md` says how they are stored and edited. In this repository:
+
+- They keep that skill's frontmatter; don't reformat them to the page schema above.
+- They are excluded from `qmd` indexing: the `memory` collection ignores `pr_reviews/**` alongside `archive/**`.
 
 ## Sentry history
 
