@@ -35,11 +35,17 @@ those or its logs.
 An event whose JSON names a `DEVELOPMENT` kernel in
 `.contexts.os.kernel_version`, which the digest leaves out, comes from a device
 inside Apple, such as App Review's or a UI test fleet's, not a customer's.
-Accept a hang there that ran no PodHaven code on the main thread as iOS's own
-work, as in [#866](https://github.com/jubishop/podhaven/issues/866), but don't
-archive a Sentry issue that customers' hangs
-[share](https://github.com/jubishop/podhaven/issues/1215). Don't filter these
-devices out, since they catch the app's own failures too.
+Accept a hang there whose stack and logs show no PodHaven work on the main
+thread as iOS's own work, as in
+[#866](https://github.com/jubishop/podhaven/issues/866). Don't filter these
+devices out, since they can catch the app's own failures too.
+
+Never archive a hang, from any device, whose stack's only in-app frames are
+`PodHavenApp.$main` and `main`. Sentry groups every such hang of its type
+together, so #866's archive later hid
+[three TestFlight hangs](https://github.com/jubishop/podhaven/issues/1331).
+Resolve it so that a customer's next hang reopens it, as
+[#1215](https://github.com/jubishop/podhaven/issues/1215) did.
 
 ## Attachments and logs
 
