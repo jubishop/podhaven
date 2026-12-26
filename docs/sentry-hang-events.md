@@ -61,6 +61,15 @@ Compare the hang's start with them and with the operation markers:
 - Time between `contentInserted` and `contentAppeared` with little attributed
   work points to first-use UI construction.
 
+In a build whose `AppLauncher.telemetryHooks` doesn't turn on
+`enableUIUpdateLinkFramesTracking`, first rule out
+[a false hang](sentry-recovered-hang-diagnostics.md#how-the-tracker-measures-a-hang):
+the tracker counted time from before the app was open. Subtract the
+`app.lifecycle` breadcrumb with the state `foreground` from the event's
+timestamp, which is when Sentry detected the hang. Two seconds or less means
+that the hang includes such time. At almost exactly two seconds, with an idle
+main-thread stack, there was no hang at all.
+
 Uptime counts only time the device is awake, so `secondsBeforeCapture`
 understates the age of a milestone from before the device slept, such as
 `launched` after a background launch. Use the timestamps for longer gaps.
