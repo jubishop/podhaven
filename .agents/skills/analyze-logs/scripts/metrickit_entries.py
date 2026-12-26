@@ -26,10 +26,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from log_summary import TIME_FORMATS_HELP, format_timestamp, parse_time_arg
+from log_summary import METRICKIT_DIAGNOSTIC_KEY, TIME_FORMATS_HELP, format_timestamp, parse_time_arg
 
 SUMMARIZER = Path(__file__).resolve().parents[3] / "scripts/sentry-cli/summarize_metrickit_diagnostic.py"
-METADATA_KEY = "metricKitDiagnostic"
 MESSAGE = re.compile(r"MetricKit (\w+) diagnostic received")
 SKIP_MESSAGE = "Skipped a MetricKit payload from a time when problem reports were off"
 # Each category the app logs, and the list a whole MXDiagnosticPayload keeps it in, in the order the summarizer
@@ -69,14 +68,14 @@ def read_entries(path: Path) -> tuple[list[Entry], list[int], list[int]]:
                 skipped.append(number)
                 continue
             # A cut line can lack either one, since the app writes an entry's keys in no fixed order.
-            if not MESSAGE.search(line) and METADATA_KEY not in line:
+            if not MESSAGE.search(line) and METRICKIT_DIAGNOSTIC_KEY not in line:
                 continue
             try:
                 record = json.loads(line)
                 match = MESSAGE.fullmatch(record["message"])
                 if match is None:
                     continue
-                diagnostic = json.loads(record["metadata"][METADATA_KEY])
+                diagnostic = json.loads(record["metadata"][METRICKIT_DIAGNOSTIC_KEY])
                 timestamp = int(record["timestamp"])
             except (KeyError, TypeError, ValueError):
                 unreadable.append(number)

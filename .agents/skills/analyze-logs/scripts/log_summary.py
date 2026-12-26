@@ -48,6 +48,7 @@ URL_ERROR_PATTERN = re.compile(r"NSURLErrorDomain(?:\s+error)?[^-\d]*(?P<code>-\
 ADMISSION_DROP_PATTERN = re.compile(
     r"FileLogHandler admission limit — dropped (?P<count>\d+) entries from this log site"
 )
+METRICKIT_DIAGNOSTIC_KEY = "metricKitDiagnostic"
 PLAYBACK_TICK_PATTERN = re.compile(r"setCurrentTime: (?P<position>\d+(?::\d\d){1,2})")
 # How far back a tick looks for its row: past the app's other tick site and an event between ticks.
 TICK_REACH_ROWS = 3
@@ -326,6 +327,15 @@ def format_counter(counter: Counter[str], limit: int | None = None) -> str:
 
 def indent_block(text: str, prefix: str = "    ") -> str:
     return "\n".join(f"{prefix}{line}" for line in text.splitlines()) if text else f"{prefix}<empty>"
+
+
+def metadata_text(metadata: dict[str, Any]) -> str:
+    """Join an entry's metadata, naming the script that reads a raw MetricKit diagnostic instead of printing it."""
+    shown = dict(metadata)
+    if METRICKIT_DIAGNOSTIC_KEY in shown:
+        length = len(str(shown[METRICKIT_DIAGNOSTIC_KEY]))
+        shown[METRICKIT_DIAGNOSTIC_KEY] = f"<{length:,} characters, which metrickit_entries.py reads>"
+    return ", ".join(f"{key}={value}" for key, value in sorted(shown.items()))
 
 
 def counter_to_dict(counter: Counter[str], limit: int | None = None) -> dict[str, int]:
@@ -847,10 +857,7 @@ def print_issue_groups(issue_groups: list[IssueGroup], top: int) -> None:
             )
 
         if entry.metadata:
-            metadata_text = ", ".join(
-                f"{key}={value}" for key, value in sorted(entry.metadata.items())
-            )
-            print(f"    metadata: {metadata_text}")
+            print(f"    metadata: {metadata_text(entry.metadata)}")
 
         for annotation in decode_network_annotations(entry.message):
             print(
@@ -965,10 +972,7 @@ def print_bursts(bursts: list[EntryBurst], args: argparse.Namespace) -> None:
         print("    message:")
         print(indent_block(entry.message))
         if entry.metadata:
-            metadata_text = ", ".join(
-                f"{key}={value}" for key, value in sorted(entry.metadata.items())
-            )
-            print(f"    metadata: {metadata_text}")
+            print(f"    metadata: {metadata_text(entry.metadata)}")
         for annotation in decode_network_annotations(entry.message):
             print(
                 "    network: "

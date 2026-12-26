@@ -34,6 +34,6 @@ Each line is a standalone JSON object with these fields:
 
 Each MetricKit diagnostic is a `notice` entry in category `MetricKit` with the message `MetricKit <category> diagnostic received` and the diagnostic's raw `jsonRepresentation()`, as a string, in `metadata.metricKitDiagnostic`. Its frames carry only binary UUIDs and offsets, which `scripts/metrickit_entries.py` has the Sentry helper `summarize_metrickit_diagnostic.py` resolve; that helper reads a downloaded diagnostic file itself.
 
-The foreground- and background-exit metrics entries, in the same category, carry flat per-reason counts in metadata, such as `normalAppExit` and `memoryResourceLimit`, instead of a diagnostic payload.
+Foreground- and background-exit metrics entries, in the same category, hold per-reason counts in metadata, such as `normalAppExit`, which `scripts/log_summary.py LOG --category MetricKit` prints.
 
 The log lacks the diagnostics and exit counts of any payload when **Settings → Privacy → Send Problem Reports** was off at some point between the start of its reporting period and its arrival, so an incident from while it was on can be missing too. In a payload's place is the `debug` entry `Skipped a MetricKit payload from a time when problem reports were off`, which `scripts/metrickit_entries.py` counts.

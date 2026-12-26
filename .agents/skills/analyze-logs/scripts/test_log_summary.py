@@ -303,6 +303,23 @@ class TestCallSites(CLITestCase):
         self.assertIn("43  Feed.swift:10  refresh()  (40 dropped)", self.run_cli(path, "--call-sites"))
 
 
+class TestMetadata(CLITestCase):
+    def test_a_raw_metrickit_diagnostic_gives_way_to_its_length(self) -> None:
+        raw = json.dumps({"callStackTree": {"callStacks": [{"offsetIntoBinaryTextSegment": 165304}] * 3}})
+        path = self.write_log(
+            entry(1_000, category="MetricKit", metadata={ls.METRICKIT_DIAGNOSTIC_KEY: raw}),
+            entry(2_000, category="MetricKit", metadata={"appWatchdog": "1", "normalAppExit": "4"}),
+        )
+
+        output = self.run_cli(path, "--category", "MetricKit")
+
+        self.assertNotIn("offsetIntoBinaryTextSegment", output)
+        self.assertIn(f"{len(raw):,} characters", output)
+        self.assertIn("metrickit_entries.py", output)
+        self.assertIn("metadata: appWatchdog=1, normalAppExit=4", output)
+        self.assertIn(json.dumps(raw), self.run_cli(path, "--category", "MetricKit", "--json"))
+
+
 class TestMissingPath(unittest.TestCase):
     def test_missing_path_points_to_locate_logs(self) -> None:
         stderr = io.StringIO()
