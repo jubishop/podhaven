@@ -343,6 +343,9 @@ struct AppLauncher: Sendable {
         return event
       },
       configureOptions: { options in
+        // Sentry's default hang tracking counts gaps between display-link callbacks, which include
+        // the time a process launched in the background waited to be opened.
+        options.experimental.enableUIUpdateLinkFramesTracking = true
         // Attachments added here would reach events too, whatever the attachments hook leaves out.
         options.initialScope = { scope in
           scope.setTag(value: FileLogHandler.sessionID, key: "log-session-id")

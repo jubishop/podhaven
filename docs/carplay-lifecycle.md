@@ -56,13 +56,17 @@ reconnection starts a fresh attempt. No error path depends on a phone alert.
 
 ## Sentry app-hang reporting
 
-Sentry's app-hang detector measures delays between rendered frames while the
-application is in the foreground. A foreground CarPlay scene keeps the
+By default, Sentry's app-hang detector measures delays between rendered frames
+while the application is in the foreground. A foreground CarPlay scene keeps the
 application active while the phone is locked or shows another app, so the phone
 renders no PodHaven frames. The detector then reports an idle main thread as a
 "Fully Blocked" hang with an inflated duration. If the phone never renders
 PodHaven again before the process ends, the next launch reports it as fatal.
 Issue #738 traced false `PODHAVEN-6R` and `PODHAVEN-36` events to this state.
+Since #1331, the detector
+[times the main run loop's work](sentry-recovered-hang-diagnostics.md#how-the-tracker-measures-a-hang)
+instead, under which an idle main thread shouldn't count. The gate stays, since
+no one has checked that with only CarPlay in the foreground.
 
 `AppHangReportingGate` therefore follows the phone scene phase that
 `PhoneSceneView` reports, not the application state. Sentry starts with hang
@@ -77,10 +81,10 @@ active also makes the application inactive, and Sentry already ignores hangs
 in that state.
 
 Pausing only ignores newly detected hangs. A hang detected while the phone
-scene was active is still reported when the phone renders PodHaven again, or on
-the next launch. If CarPlay keeps the application in the foreground after the
-phone scene leaves `.active`, that report's duration includes the CarPlay-only
-time, and the next launch reports the hang as fatal if the process ends first.
+scene was active is still reported once the main thread is free while the
+application is active, or as fatal on the next launch if the process ends first.
+Builds from before #1331 instead report it when the phone renders PodHaven
+again, so with CarPlay in the foreground, its duration includes that wait.
 
 Trade-off: while only CarPlay is in the foreground, Sentry's detector reports
 no hangs, including real main-thread stalls. MetricKit hang diagnostics remain

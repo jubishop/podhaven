@@ -43,6 +43,14 @@ struct AppLauncherTests {
     #expect(configuration.hangReporting == .all)
   }
 
+  @Test("hang tracking times the main run loop's work, not display-link callbacks")
+  func hangTrackingFrameSource() {
+    let options = Options()
+    AppLauncher.telemetryHooks.configureOptions(options)
+
+    #expect(options.experimental.enableUIUpdateLinkFramesTracking)
+  }
+
   @Test("telemetry hooks attach the recent logs and drop disk-write diagnostics")
   func telemetryHooks() throws {
     let hooks = AppLauncher.telemetryHooks

@@ -52,6 +52,31 @@ the owner approved on September 21, 2026
 ([#644](https://github.com/jubishop/podhaven/issues/644)), ended on December 21,
 2026 ([#1264](https://github.com/jubishop/podhaven/issues/1264)).
 
+## How the tracker measures a hang
+
+By default, Sentry 9's hang tracker adds up the gaps between the callbacks of a
+display link, whatever the main thread was doing. It starts with the process
+and starts over only when the app stops being active, so when someone first
+opens an app that iOS launched in the background, it counts time from before
+then. [#1331](https://github.com/jubishop/podhaven/issues/1331) traced three
+hangs of "2.0 to 2.8 seconds" to this, each detected two seconds after the app
+entered the foreground while the main thread was free.
+
+**Decision — December 26, 2026:** `AppLauncher.telemetryHooks` turns on
+`options.experimental.enableUIUpdateLinkFramesTracking`, so the tracker times
+the main run loop's work instead, and idle or suspended time counts as none.
+Sentry v10 removes the option along with this tracker.
+
+- **Trade-off:** the tracker reports fewer hangs made of many separate pieces of
+  work, since each piece may take one frame's time before it counts as a delay.
+  In a test app, seven 0.6-second pieces in a row went unreported, while one
+  3-second block and two 1.5-second pieces were reported. MetricKit's hang
+  reports don't use this tracker.
+- **Rejected:** dropping reports from the first seconds after opening, which also
+  hides real slow openings, and `enableReportNonFullyBlockingAppHangs = false`,
+  under which a false hang still keeps the tracker from detecting a real one.
+- **Set here, not in AppTelemetry:** only PodHaven sends recovered hangs.
+
 ## App Hang tracking deprecation
 
 Sentry 9.29 deprecates its legacy hang detector in favor of MetricKit, with
