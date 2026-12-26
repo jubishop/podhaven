@@ -3,10 +3,10 @@
 Each request carries an ES256 token signed with the API key that ASC_KEY_PATH, ASC_KEY_ID, and ASC_ISSUER_ID name,
 through openssl, so the client needs nothing beyond Python's standard library; no request uses an Apple ID. A token
 goes only to Apple's origin, or to the loopback origin ASC_API_URL names, as for a local fake. The functions below
-find the build a TestFlight group's testers have, clear the way for Beta App Review, wait for an upload to finish
-processing, set What to Test, add a build to its group, submit it for Beta App Review, manage and invite the group's
-testers, and bring an App Store version to App Review. Each step can run again safely, which is how a rerun of a
-release resumes.
+find the build a TestFlight group's testers have, list an app's builds with their expiry and installs, clear the way for
+Beta App Review, wait for an upload to finish processing, set What to Test, add a build to its group, submit it for Beta
+App Review, manage and invite the group's testers, and bring an App Store version to App Review. Each step can run again
+safely, which is how a rerun of a release resumes.
 """
 
 import base64
@@ -52,6 +52,9 @@ LIVE = "READY_FOR_DISTRIBUTION"
 FINISHED = (LIVE, "REPLACED_WITH_NEW_VERSION")
 OPEN_REVIEWS = "READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES,CANCELING,COMPLETING"
 STATE_TRIES = 12
+# Apple refuses every request until someone accepts its new agreement, and says only that one is missing or expired.
+AGREEMENT_REMEDY = (" The Apple Developer account's holder must accept the latest agreement at "
+                    "https://developer.apple.com/account first.")
 
 
 class Failure(RuntimeError):
@@ -138,7 +141,8 @@ def problem(text):
     try:
         errors = json.loads(text).get("errors")
         if errors:
-            return "; ".join(_problems(errors))
+            found = "; ".join(_problems(errors))
+            return found + (AGREEMENT_REMEDY if "agreement" in found.lower() else "")
     except (ValueError, AttributeError, TypeError):
         pass
     return text[:500] or "no details"
@@ -321,6 +325,8 @@ class Build:
     version: str = ""
     submitted: str = ""
     processing: str = ""
+    uploaded: str = ""
+    expires: str = ""
 
     def state(self, group):
         return self.internal if group.internal else self.external
@@ -343,7 +349,8 @@ def _build(resource, included):
     return Build(resource["id"], int(number) if number.isdigit() else 0, bool(attributes.get("expired")),
                  states.get("externalBuildState") or "", states.get("internalBuildState") or "",
                  (version.get("attributes") or {}).get("version") or "",
-                 (review.get("attributes") or {}).get("submittedDate") or "", attributes.get("processingState") or "")
+                 (review.get("attributes") or {}).get("submittedDate") or "", attributes.get("processingState") or "",
+                 attributes.get("uploadedDate") or "", attributes.get("expirationDate") or "")
 
 
 def builds(client, filters, fields=BETA_FIELDS):
@@ -356,6 +363,20 @@ def builds(client, filters, fields=BETA_FIELDS):
 def refreshed(client, build_id):
     found = client.get(f"/v1/builds/{build_id}", BETA_FIELDS)
     return _build(found["data"], found.get("included") or [])
+
+
+def newest_builds(client, app):
+    """Yield every iOS build of the app, the newest upload first, with when Apple got it and when it expires."""
+    return builds(client, {"filter[app]": app.id, "sort": "-uploadedDate", "limit": "50"}, {
+        "include": "preReleaseVersion", "fields[preReleaseVersions]": "version",
+        "fields[builds]": "version,expired,processingState,uploadedDate,expirationDate,preReleaseVersion"})
+
+
+def installs(client, build_id):
+    """How many times testers have installed the build from TestFlight."""
+    usage = client.get(f"/v1/builds/{build_id}/metrics/betaBuildUsages") or {}
+    return sum(int((point.get("values") or {}).get("installCount") or 0)
+               for metric in usage.get("data") or [] for point in metric.get("dataPoints") or [])
 
 
 def tested_build(client, app, group):

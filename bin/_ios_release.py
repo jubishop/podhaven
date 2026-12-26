@@ -1,4 +1,5 @@
-"""What the ios-app bundle's release commands, bin/testflight, bin/appstore, and bin/version, share.
+"""What the ios-app bundle's release commands, bin/testflight, bin/refresh-testflight, bin/appstore, and bin/version,
+share.
 
 The bundle's settings in .project-starter.json name the app: its Xcode project, scheme, and binary, its bundle ID,
 the file that sets its MARKETING_VERSION, the release gate command, the release tags' prefix, its TestFlight group,
@@ -188,9 +189,10 @@ def require_sentry():
 
 
 @contextmanager
-def release_lock(holder):
-    """Hold the release lock of every checkout of this clone, or fail at once naming its holder."""
-    path = common_dir() / LOCK
+def release_lock(holder, path=None):
+    """Hold the release lock of every checkout of this clone, or the one at path, or fail at once naming its holder. It
+    yields the lock's open file, which a command given it holds the lock with too."""
+    path = path or common_dir() / LOCK
     with open(path, "a+") as stream:
         try:
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -202,7 +204,7 @@ def release_lock(holder):
         stream.write(f"pid {os.getpid()} since {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z}: {holder}\n")
         stream.flush()
         try:
-            yield
+            yield stream
         finally:
             stream.truncate(0)
 

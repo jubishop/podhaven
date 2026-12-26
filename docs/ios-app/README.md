@@ -9,7 +9,7 @@ not here. The bundle gives an iOS app built with Xcode and Swift packages:
   `bin/check-ios`, which can run on a second Mac, `bin/check-swift-results`,
   and the push gate `bin/pre-push-ios`.
 - Release commands: `bin/testflight`, its alias `bin/shipit`,
-  `bin/appstore`, and `bin/version`.
+  `bin/refresh-testflight`, `bin/appstore`, and `bin/version`.
 - [Sentry intake and triage](../../.agents/scripts/sentry-cli/README.md):
   a daily intake workflow, `bin/snissue`, `bin/snfeedback`, and their
   analysis skills.
@@ -70,7 +70,9 @@ Besides recording the [settings](#settings), an adopter:
    `ASC_KEY_ID`, and `ASC_ISSUER_ID` for an App Store Connect API key, which
    Xcode also signs with, whose role can upload and submit builds, such as
    App Manager. A release also needs `sentry` and `gh` signed in, and `llm`
-   unless `--notes` is given. `bin/version` needs none of them.
+   unless `--notes` is given. `bin/version` needs none of them. An app that
+   ships only through TestFlight also needs its builds
+   [released again](#a-testflight-only-app) before they expire.
 
 ## Settings
 
@@ -160,3 +162,19 @@ To release without a commit, first set the version in a pull request:
   moves on to 2.0.1. Keep other app changes out of the pull request:
   `bin/appstore` asks before it releases app changes that testers lack, and
   without a terminal it stops.
+
+#### A TestFlight-only app
+
+A TestFlight build expires 90 days after its upload and then no longer opens, so
+an app that ships only through TestFlight needs a new build by then, even when
+nothing changed. `bin/refresh-testflight`, for a schedule to run daily, releases
+`origin/main` once the newest build has 15 days or fewer left. When that commit
+already has a TestFlight build, it first pushes the next patch version to
+`main`. It works in a temporary worktree, so `buildSecrets` must be an absolute
+path or start with `~/`.
+
+`bin/refresh-testflight --dry-run` prints the newest build, when it expires, and
+whether it would release one. Either way, exit status 3 says that the newest
+build still has no install three days after its upload, since phones install one
+by themselves only with TestFlight's Automatic Updates on for the app. `--help`
+gives the rest, such as how to stop one that hangs.

@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Usage: bin/refresh-testflight [--dry-run]
+
+Release a TestFlight-only app again before its newest build expires, for a schedule to run daily. TestFlight builds
+expire 90 days after their upload, and an expired build no longer opens.
+
+It prints the app's newest build and when that expires. Once 15 days or fewer are left, it releases origin/main with
+bin/testflight, from a temporary worktree, so this checkout's branch and changes don't matter. bin/testflight uploads
+nothing from a commit that already has a TestFlight tag, so when origin/main has one, bin/version first pushes the next
+patch version. A newer build that Apple is still processing holds off a release for a day, and an app without any build
+is left alone. With --dry-run, it releases nothing and says whether it would.
+
+It exits with:
+
+0  when nothing is left to do
+1  when it fails
+3  when the newest build has no install three days after its upload, which it reports on standard error; phones install
+   a new build by themselves only with TestFlight's Automatic Updates on for the app
+
+It needs what bin/testflight does except llm, and --dry-run only the App Store Connect key. It sets no time limit of its
+own: a SIGTERM stops the release and removes its worktree, which can take several minutes. One refresh of an app runs at
+a time on this Mac.
+"""
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _app_store_connect as asc  # noqa: E402
+import _checks  # noqa: E402
+import _ios_app as ios  # noqa: E402
+import _ios_release as rel  # noqa: E402
+import _ios_slots as slots  # noqa: E402
+import _ios_stops as stops  # noqa: E402
+
+REFRESH = timedelta(days=15)
+LIFETIME = timedelta(days=90)
+# Apple usually takes minutes to process a build, so one that has taken a day may never replace the newest.
+PROCESSING_GRACE = timedelta(days=1)
+INSTALL_GRACE = timedelta(days=3)
+NO_INSTALL = 3
+# More than the release command gives its own gate to clean up.
+STOP_SECONDS = rel.TOOL_STOP_SECONDS + 60
+NOTES = ("Replaces the last build before TestFlight expires it, so the app keeps opening. Any changes since that build "
+         "are in it too.")
+
+
+@dataclass(frozen=True)
+class Decision:
+    due: bool
+    reason: str
+    # The newest build that testers can install, unless Apple is processing one that is about to replace it.
+    newest: asc.Build | None = None
+
+
+def uploaded(build):
+    return datetime.fromisoformat(build.uploaded)
+
+
+def expires(build):
+    return datetime.fromisoformat(build.expires) if build.expires else uploaded(build) + LIFETIME
+
+
+def when(moment):
+    return f"{moment.astimezone():%Y-%m-%d %H:%M %Z}"
+
+
+def decide(name, builds, now):
+    """Whether to release a build now, from the app's builds, the newest first."""
+    valid = processing = expired = None
+    for build in builds:
+        if build.expired or expires(build) <= now:
+            expired = expired or build
+            # Every older one has expired too, unless someone ended this one early.
+            if now - uploaded(build) >= LIFETIME:
+                break
+        elif build.processing == "VALID":
+            valid = build
+            break
+        elif build.processing == "PROCESSING" and now - uploaded(build) < PROCESSING_GRACE:
+            processing = processing or build
+    if not (valid or processing or expired):
+        return Decision(False, f"{name} has no build in TestFlight to replace. bin/testflight releases its first.")
+    wait = processing and f"Apple is still processing {processing.label()}, uploaded {when(uploaded(processing))}."
+    if not valid:
+        found = f"{name} {expired.label()} expired {when(expires(expired))}." if expired \
+            else f"{name} has no build that opens yet."
+        return Decision(not wait, f"{found} {wait or 'A new build is due.'}")
+    left = expires(valid) - now
+    found = f"{name} {valid.label()} expires {when(expires(valid))}, in {left / timedelta(days=1):.1f} days."
+    if left > REFRESH:
+        return Decision(False, f"{found} A new build is due {REFRESH.days} days before that.",
+                        None if processing else valid)
+    return Decision(not wait, f"{found} {wait or 'A new build is due.'}", None if processing else valid)
+
+
+def without_install(client, name, build, now):
+    """What to tell the app's owner about a build that nobody has installed, or None."""
+    age = now - uploaded(build)
+    if age < INSTALL_GRACE or asc.installs(client, build.id):
+        return None
+    return (f"{name} {build.label()} has no install from TestFlight {age.days} days after its upload, so the app stops "
+            "opening once the build that phones run expires. Install it from TestFlight on each phone, and turn on "
+            "Automatic Updates for the app there, so that later builds install themselves. If TestFlight doesn't offer "
+            "it, run bin/testflight --distribute-only.")
+
+
+def remove(checkout):
+    shutil.rmtree(checkout, ignore_errors=True)
+    if f"worktree {checkout}" in rel.git("worktree", "list", "--porcelain").splitlines():
+        # Twice, since Git locks a worktree while creating it, so a run killed then leaves it locked.
+        rel.git("worktree", "remove", "--force", "--force", str(checkout))
+
+
+@contextmanager
+def newest_main(checkout):
+    """Give the block a clean worktree of the newest origin/main there, first removing one that a killed run left."""
+    remove(checkout)
+    rel.fetch()
+    try:
+        # Without the hooks that prepare a checkout for work, such as its knowledge index.
+        rel.git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", str(checkout),
+                f"origin/{rel.BRANCH}")
+        yield
+    finally:
+        with stops.held():
+            try:
+                remove(checkout)
+            except asc.Failure as error:
+                rel.log(f"Could not remove {checkout}, so the next release will: {error}")
+
+
+def run_there(checkout, lock, *command):
+    """Run a release command of the worktree's. It gets the lock too, so when this process is killed and the command
+    runs on, no other refresh removes the worktree under it."""
+    try:
+        _checks.run_with_cleanup([str(checkout / command[0]), *command[1:]], STOP_SECONDS, cwd=checkout,
+                                 env=ios.environment(), stdin=subprocess.DEVNULL, pass_fds=(lock.fileno(),))
+    except subprocess.CalledProcessError as error:
+        raise asc.Failure(f"{command[0]} failed with status {error.returncode}.") from None
+
+
+def release(found, checkout, lock):
+    with newest_main(checkout):
+        tags = rel.release_tags(found, rel.git("tag", "--points-at", f"origin/{rel.BRANCH}").split())
+        released = [tag for tag in tags if tag.testflight]
+        if released:
+            version = rel.next_patch(rel.read_version(found, (checkout / found.version_file).read_text()))
+            rel.log(f"==> origin/{rel.BRANCH} is already released as {released[-1].name}, so it moves to {version} "
+                    "first")
+            run_there(checkout, lock, "bin/version", version)
+        run_there(checkout, lock, "bin/testflight", "--notes", NOTES)
+
+
+def main():
+    args = sys.argv[1:]
+    if args in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    if args not in ([], ["--dry-run"]):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    dry_run = bool(args)
+    found = rel.settings(sentry=False)
+    if found.secrets and not Path(found.secrets).expanduser().is_absolute():
+        raise asc.Failure(f"The buildSecrets setting must be an absolute path or start with ~/, not {found.secrets}, "
+                          "since a refresh releases from a worktree that lacks this checkout's ignored files.")
+    client = asc.Client(asc.credentials())
+    app = asc.find_app(client, found.bundle_id)
+    folder = slots.directory() / "refresh-testflight"
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def look():
+        now = datetime.now(timezone.utc)
+        decision = decide(app.name, asc.newest_builds(client, app), now)
+        rel.log(f"==> {decision.reason}")
+        return decision, now
+
+    # Held from before the decision, so two refreshes never both release.
+    with nullcontext() if dry_run else rel.release_lock(f"bin/refresh-testflight in {rel.ROOT}",
+                                                        folder / f"{found.bundle_id}.lock") as lock:
+        decision, now = look()
+        if dry_run:
+            what = f"origin/{rel.BRANCH}" if decision.due else "nothing"
+            rel.log(f"==> Dry run: this would release {what} now.")
+        elif decision.due:
+            # A bundle ID can end in .app, which would make the folder look like an app.
+            release(found, folder.resolve() / f"{found.bundle_id}-checkout", lock)
+            decision, now = look()
+            if decision.due:
+                raise asc.Failure("bin/testflight finished, but a new build is still due.")
+    problem = without_install(client, app.name, decision.newest, now) if decision.newest else None
+    if problem:
+        print(problem, file=sys.stderr)
+    return NO_INSTALL if problem else 0
+
+
+if __name__ == "__main__":
+    rel.run(main)
