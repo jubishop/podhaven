@@ -21,8 +21,8 @@ struct SmartListGroupView: View {
       .pickerStyle(.segmented)
     }
 
-    ForEach($group.conditions) { $condition in
-      SmartListConditionRow(condition: $condition) {
+    ForEach(group.conditions) { condition in
+      SmartListConditionRow(condition: $group.conditions[matching: condition]) {
         group.conditions.removeAll { $0.id == condition.id }
       }
       .padding(.leading)
