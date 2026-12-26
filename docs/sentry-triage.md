@@ -30,6 +30,17 @@ Release `com.artisanalsoftware.PodHaven@<version>+<build>` maps to Git tag
 and tags, so read [MetricKit events](sentry-metrickit-events.md) before using
 those or its logs.
 
+## Apple-internal devices
+
+An event whose JSON names a `DEVELOPMENT` kernel in
+`.contexts.os.kernel_version`, which the digest leaves out, comes from a device
+inside Apple, such as App Review's or a UI test fleet's, not a customer's.
+Accept a hang there that ran no PodHaven code on the main thread as iOS's own
+work, as in [#866](https://github.com/jubishop/podhaven/issues/866), but don't
+archive a Sentry issue that customers' hangs
+[share](https://github.com/jubishop/podhaven/issues/1215). Don't filter these
+devices out, since they catch the app's own failures too.
+
 ## Attachments and logs
 
 Every event attaches the device's bounded `recent-log.ndjson` and
@@ -40,8 +51,8 @@ plausible. For an error, start with the warnings and errors around the Sentry
 timestamp in the launch whose `sessionID` is the event's `log-session-id` tag.
 
 The digest's `observationSessionID` is instead the launch that sent the event,
-a later one for a fatal hang. For an event with the mechanism `AppHang`, read
-[hang events](sentry-hang-events.md).
+a later one for a crash or fatal hang. For an event with the mechanism
+`AppHang`, read [hang events](sentry-hang-events.md).
 
 ## Feedback
 
