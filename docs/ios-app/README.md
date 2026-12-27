@@ -185,7 +185,8 @@ commit, and say what production lacks. When they can't tell, they stop too.
   successful production deployment, by the rule that decides whether a push
   deploys, so a commit that skips deployment holds up nothing. Give
   `versionTrailers` the skip trailers that `docs/vps-service/README.md`
-  describes, or a release that fails after its version commit can't go on until
+  describes, or list the app's folder in that bundle's `deploySkipPaths`.
+  Otherwise, a release that fails after its version commit can't go on until
   that commit is deployed.
 - **With a server deployed another way,** the repository adds an executable
   `bin/undeployed-change`. Run without arguments, it prints why production lacks

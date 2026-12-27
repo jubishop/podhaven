@@ -91,8 +91,9 @@ which include probes, and distribute any other tag the diagnosis depends on
 with `--tag <key>`.
 
 The summary digests each event's build, app-set tags, user and trace IDs, app
-and device state, exceptions, stacks, app-specific contexts, and breadcrumbs,
-so open an event's JSON only for what that leaves out. Fetch enough events,
+and device state, exceptions, stacks, app-specific contexts, and breadcrumbs.
+Where it leaves out frames or breadcrumbs, it gives the call that prints them
+all, so open an event's JSON only for what neither shows. Fetch enough events,
 with `--events <n>`, to explain meaningful variation across time, build,
 device, OS, or other dominant clusters, and judge from the distributions and
 events whether the issue is isolated, recurring, or regressing. When a linked
@@ -112,7 +113,8 @@ summarize_metrickit_diagnostic.py --event-json <dir>/issue/event_<event-id>.json
 
 When the summary shows the app's frames as offsets alone, record the reason it
 gives, and never guess a function from an offset. When the event has no raw
-diagnostic, record that and read the stack in its JSON.
+diagnostic, record that and print Sentry's stack with
+`show_event.py --stack <dir>/issue/event_<event-id>.json`.
 
 In an app that sets AppTelemetry's `crashText: .drop`, a crash has no exception
 reason, user info, or bad address, and MetricKit's report of one no raw
@@ -190,21 +192,9 @@ This issue tracks [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<nu
 - When this issue's work is done, or it closes without a fix, close
   [Sentry issue `<shortId>`](<permalink>) (numeric issue ID `<numeric-id>`)
   with `.agents/scripts/sentry-cli/close_sentry_issue.py <numeric-id>` and the
-  mode that fits, which fails unless Sentry recorded the closure:
-  - <only in the app's project, the first of `sentryProjects`>
-    `--commit <merge-commit-sha>` when a merged commit fixes it in the app.
-  - <only in the app's project> `--resolve` once a fix in a service, which no
-    app build contains, is deployed and ends it.
-  - <only in the app's project> `--release <release>` for a stale-build
-    recurrence, with the first release that contains the earlier fix.
-  - <only in the app's project> `--next` when it closes with no fix at all.
-  - <in a service's project, instead of those four> `--resolve` once any fix
-    is deployed, so its next failure reopens it.
-  - `--archive` when the error is accepted as expected behavior.
-  - <for a hang that the digest calls a shared issue, instead of all of these,
-    whatever the verdict> `--release <release>`, with the release now in the App
-    Store, or before there is one, the newest its testers have, so a hang in
-    that build or a later one reopens it.
+  mode that its `--help` gives for what ended the error. It fails unless Sentry
+  recorded the closure. <for a hang that its digest calls a shared issue> Its
+  digest calls it a shared issue.
 <the shared closeout handoff>
 <!-- analyze-sentry-issue-findings:end -->
 ```

@@ -12,8 +12,15 @@ MetricKit attributes; for a crash or a memory exception, the attributed one. It 
 
 For each call stack, one per thread, numbered as in the event's threads, when callStackPerThread is true, it prints its
 samples, the samples in the app's binary and in each other that has samples of its own, with a count of the rest, its
-heaviest path, and every frame in the app's binary, the one that .project-starter.json's bundles.ios-app.appBinary
-names, with its offset and samples. A frame's samples include its callees', and a root frame is the outermost caller.
+call tree, and every frame in the app's binary, the one that .project-starter.json's bundles.ios-app.appBinary names,
+with its offset and samples. A frame's samples include its callees', and a root frame is the outermost caller.
+
+The call tree has each branch that holds at least 10% of the call stack's samples: each frame's depth, binary, offset,
+samples, and function. Where the samples divide between such branches, each is indented under the frame they share, the
+one with the most samples first, so the tree starts with the heaviest path. It leaves out frames with fewer samples,
+and frames between two of the same binary and samples, except the app's, and counts both. A crash's and a memory
+exception's call stacks, and any without samples, have their whole heaviest path instead, frame by frame.
+
 MetricKit roots a crash's and a memory exception's call stacks at the frame that was running instead, with each caller
 nested in the frame it called, so it turns those around: a crashed thread's heaviest path then ends at the frame that
 crashed, which holds the thread's own sample. It reads a diagnostic of unknown kind as rooted at the outermost caller.
@@ -76,6 +83,7 @@ KIND_KEYS = (("exceptionType", "crash"), ("exceptionCode", "crash"), ("signal", 
 # and the other kinds' at the outermost caller.
 INNERMOST_ROOTED = {"crash", "memory exception"}
 MACH_O = {b"\xca\xfe\xba\xbe", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe"}
+BRANCH_SHARE = 10  # The percentage of a call stack's samples that a branch of its call tree must hold to show.
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]+", re.ASCII)
 LONGEST_VALUE = 200
 # The sentry CLI rounds a JSON attachment's integers beyond this, such as a kernel frame's address.
@@ -308,6 +316,34 @@ def heaviest_path(roots):
     return path
 
 
+def call_tree(roots, binary_name):
+    """Follow each branch that holds BRANCH_SHARE of the samples, without recursion, the one with the most first. Return
+    the frames to show, each with its depth and how many times the samples divide above it, and how many frames that
+    leaves out for repeating those around them and for holding too few samples."""
+    total = sum(root.samples for root in roots)
+
+    def branches(frames):
+        held = [frame for frame in frames if frame.samples * 100 >= BRANCH_SHARE * total]
+        return sorted(held, key=lambda frame: -frame.samples)
+
+    def place(frame):
+        return frame.binary, frame.uuid, frame.samples
+
+    shown, followed = [], 0
+    work = [(0, 0, None, root) for root in reversed(branches(roots))]
+    while work:
+        depth, divided, caller, frame = work.pop()
+        followed += 1
+        below = branches(frame.children)
+        # A branch reads from its first frame, its last, and those that enter another binary or lose samples.
+        repeats = (caller is not None and len(below) == 1 and frame.binary != binary_name
+                   and place(caller) == place(frame) == place(below[0]))
+        if not repeats:
+            shown.append((depth, divided, frame))
+        work += [(depth + 1, divided + (len(below) > 1), frame, callee) for callee in reversed(below)]
+    return shown, followed - len(shown), sum(1 for _ in walk(roots)) - followed
+
+
 def dwarf(record):
     """Report whether a Sentry debug file is a dSYM, with debug information, rather than an executable."""
     data = record.get("data") if isinstance(record.get("data"), dict) else {}
@@ -446,11 +482,7 @@ def sentry_address(value):
 
 def read_event(path):
     """Return where an event's binaries were loaded, by UUID, and the functions in its stacks, by address."""
-    try:
-        event = json.loads(path.read_bytes())
-    except (OSError, ValueError, RecursionError):
-        raise Failure(f"{path} is not an event's readable JSON") from None
-    event = _sentry_events.mapping(event)
+    event = _sentry_events.read_event(path)
     loaded, functions = {}, {}
     for entry in _sentry_events.rows(event.get("entries")):
         if entry.get("type") == "debugmeta":
@@ -512,11 +544,12 @@ def without_frames(noun, stacks):
     return [f"  Without frames: {noun}{'' if len(empty) == 1 else 's'} {', '.join(empty)}"] if empty else []
 
 
-def summarize(label, roots, functions, binary_name):
+def summarize(label, roots, functions, binary_name, whole):
+    """Print a call stack's counts and frames, with its whole heaviest path in place of its call tree if asked."""
     frames, own_by_binary, stack_by_binary, mine = tally(roots, binary_name)
     print(f"  {label}: {plural(sum(root.samples for root in roots), 'sample')}, {plural(frames, 'frame')}")
     print("    Samples by binary, in its own frames and anywhere on the stack:")
-    # Binaries that only call others, mostly system frameworks, say little, and the heaviest path names the main ones.
+    # Binaries that only call others, mostly system frameworks, say little, and the frames below name the main ones.
     shown = [binary for binary in stack_by_binary if own_by_binary[binary] or binary == binary_name]
     for binary in sorted(shown, key=lambda name: (-own_by_binary[name], -stack_by_binary[name], name)):
         print(f"      {binary}  {own_by_binary[binary]} own, {stack_by_binary[binary]} on the stack")
@@ -524,12 +557,22 @@ def summarize(label, roots, functions, binary_name):
     if idle:
         print(f"      {idle} more {'binary' if idle == 1 else 'binaries'} on the stack, with no samples of "
               f"{'its' if idle == 1 else 'their'} own")
-    path = heaviest_path(roots)
-    print(f"    Heaviest path, outermost first, {plural(len(path), 'frame')}:")
-    for depth, frame in enumerate(path):
+    if whole:
+        path = heaviest_path(roots)
+        print(f"    Heaviest path, outermost first, {plural(len(path), 'frame')}:")
+        rows, notes = [(depth, 0, frame) for depth, frame in enumerate(path)], []
+    else:
+        print(f"    Call tree, outermost first, each branch with {BRANCH_SHARE}% of the samples or more:")
+        rows, repeated, light = call_tree(roots, binary_name)
+        notes = [f"{plural(number, 'frame')} {why}" for number, why in (
+            (repeated, "with the binary and samples of those around it"),
+            (light, f"with under {BRANCH_SHARE}% of the samples")) if number]
+    for depth, divided, frame in rows:
         function = functions.get((frame.uuid, frame.offset))
-        print(f"      {depth:>3}  {frame.binary or NO_BINARY}  {hexadecimal(frame.offset)}  {frame.samples}"
-              + (f"  {function}" if function else ""))
+        print(f"      {'  ' * divided}{depth:>3}  {frame.binary or NO_BINARY}  {hexadecimal(frame.offset)}  "
+              f"{frame.samples}" + (f"  {function}" if function else ""))
+    if notes:
+        print(f"      Left out: {', and '.join(notes)}")
     if not mine:
         print(f"    {binary_name} frames: none")
         return
@@ -587,7 +630,8 @@ def main():
             if roots:
                 # Sentry numbers a MetricKit event's threads the same way.
                 label = f"{noun.capitalize()} {index}" + (", attributed" if attributed else "")
-                summarize(label, roots, functions, app.binary)
+                whole = kind in INNERMOST_ROOTED or not any(root.samples for root in roots)
+                summarize(label, roots, functions, app.binary, whole)
     return 0
 
 

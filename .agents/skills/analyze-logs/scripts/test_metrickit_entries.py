@@ -63,7 +63,7 @@ def entry(category: str, timestamp_ms: int, payload: dict | str | None) -> dict:
 def heaviest_paths(output: str) -> list[list[str]]:
     """Return each printed heaviest path's binaries and offsets, in the order printed."""
     paths = []
-    for block in output.split("Heaviest path, outermost first")[1:]:
+    for block in re.split("(?:Heaviest path|Call tree), outermost first", output)[1:]:
         frames = re.findall(r"^ +\d+  (\S+  0x[0-9a-f]+)  \d+$", block.split(" frames,")[0], re.MULTILINE)
         paths.append([re.sub(" +", " ", frame) for frame in frames])
     return paths

@@ -94,6 +94,7 @@ Each command's and helper's `--help` gives its contract.
 | `find_tracking_issues.py` | The GitHub issues that track Sentry items, which the intake and commands match the same way |
 | `fetch_issue_bundle.py` | An error issue, representative field events, counts, and tag distributions |
 | `fetch_feedback_bundle.py` | A feedback item, its event, activity, notes, and every attachment |
+| `show_event.py` | An event that either fetch helper saved, of which it prints the whole stack and every breadcrumb |
 | `download_event_attachments.py` | An event's attachment list, and the attachments named |
 | `search_related_errors.py` | Error events across the projects in a window, or near a feedback submission |
 | `summarize_metrickit_diagnostic.py` | The raw MetricKit diagnostic a MetricKit event attaches, the app's dSYM for it in the app's project, which the release commands upload, and the event's JSON, whose stacks name system frames |

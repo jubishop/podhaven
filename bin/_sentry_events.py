@@ -2,16 +2,17 @@
 
 An event holds text that anyone using the app could have written, so a digest shows each value on one line, without
 control characters and cut to a length, and only so many frames, breadcrumbs, and other rows. The whole event stays in
-the file its helper saved.
+the file its helper saved, from which show_event.py prints every frame and breadcrumb in the same form.
 """
 
 from datetime import datetime, timedelta, timezone
+import json
 import re
 import shlex
 import sys
 
 sys.dont_write_bytecode = True
-from _sentry import oneline  # noqa: E402
+from _sentry import Failure, oneline  # noqa: E402
 
 # The shortest time Sentry keeps an event, on its Developer plan; other plans keep one for longer.
 EVENT_RETENTION = timedelta(days=30)
@@ -22,7 +23,7 @@ COMMIT_TAG = "git-commit-hash"
 DERIVED_TAG = re.compile(r"ai_categorization\..+|app\.device|associated_event_id|device(?:\..+)?|dist|environment|"
                          r"handled|has_linked_error|interface_type|level|mechanism|os(?:\..+)?|release|user(?:\..+)?")
 METRICKIT = re.compile(r"mx_|MX")  # The mechanisms of what MetricKit reports, such as mx_hang_diagnostic.
-METRICKIT_CRASH = "MXCrashDiagnostic"
+METRICKIT_CRASH, METRICKIT_HANG = "MXCrashDiagnostic", "mx_hang_diagnostic"
 APP_HANG = "AppHang"  # The mechanism of the hangs that the SDK's own tracker reports.
 # The app's entry point: main, and the function of the Swift type marked @main, such as SampleApp.$main.
 ENTRY_POINT = re.compile(r"main|(?:.*\.)?\$main(?:\(\))?")
@@ -53,6 +54,22 @@ def rows(value):
 
 def counted(number, noun):
     return f"{number} {noun}" + ("" if number == 1 else "s")
+
+
+def read_event(path):
+    """Return the event in a file that a fetch helper saved."""
+    try:
+        event = json.loads(path.read_bytes())
+    except (OSError, ValueError, RecursionError):
+        event = None
+    if not isinstance(event, dict):
+        raise Failure(f"{path} is not an event's readable JSON")
+    return event
+
+
+def show_call(part, saved):
+    """Return the call that prints the whole of an event's stack or breadcrumbs, given the file that holds it."""
+    return f"show_event.py --{part} {shlex.quote(str(saved))}"
 
 
 def moment(value):
@@ -160,15 +177,33 @@ def from_hang_tracker(event):
     return any(found.get("type") == APP_HANG for found in mechanisms(event))
 
 
-def shares_issue(event):
-    """Whether the hang tracker's event has no frame in the app but its entry point, by which Sentry then groups every
-    such hang of its type, whatever caused each.
+def own_functions(event):
+    """Return the functions, None for one without a name, of the frames in the app on the exceptions' stacks, the main
+    thread's for a hang. Other threads' don't count: the SDK's own frames there are the app's too."""
+    return [frame.get("function") for exception in entries(event, "exception") for frame in frames(exception)
+            if frame.get("inApp")]
 
-    Only the exception's stack, the main thread's, counts: the SDK's own frames, on other threads, are the app's too.
+
+def only_entry_point(functions):
+    return bool(functions) and all(ENTRY_POINT.fullmatch(str(function)) for function in functions)
+
+
+def grouping(event):
+    """Return a line on whether unrelated hangs share the issue of a hang with no frame in the app but its entry point,
+    in a list, or an empty one.
+
+    Sentry groups the hang tracker's by that entry point, so every such hang of its type joins one issue, whatever
+    caused each. It groups MetricKit's by their system frames, and marks those without a name as the app's.
     """
-    own = [str(frame.get("function")) for exception in entries(event, "exception") for frame in frames(exception)
-           if frame.get("inApp")]
-    return from_hang_tracker(event) and bool(own) and all(map(ENTRY_POINT.fullmatch, own))
+    own = own_functions(event)
+    if from_hang_tracker(event) and only_entry_point(own):
+        return ["Shared issue: the stack's only frames in the app are its entry point, by which Sentry groups "
+                "unrelated hangs too, so never archive it"]
+    if any(found.get("type") == METRICKIT_HANG for found in mechanisms(event)) and only_entry_point(
+            [function for function in own if function]):
+        return ["Not shared: Sentry groups MetricKit's hangs by their system frames, so only similar hangs join this "
+                "issue"]
+    return []
 
 
 def sent_by_app(event):
@@ -243,8 +278,9 @@ def state_line(event):
     return ["  ".join(parts)] if parts else []
 
 
-def stack(title, found, skip_sdk):
-    """Return a stack's innermost frames, the app's own, and the next innermost ones, up to a cap, in stack order.
+def stack(title, found, skip_sdk=False, saved=None):
+    """Return a stack's frames, or given the file that holds its event, only its innermost frames, the app's own, and
+    the next innermost ones, up to a cap, in stack order, with a count of the rest and the call that prints them all.
 
     With skip_sdk, it starts after the SDK's own frames. They share the app's binary, but Sentry doesn't count them as
     the app's.
@@ -256,7 +292,7 @@ def stack(title, found, skip_sdk):
     own = [index for index, frame in enumerate(found) if frame.get("inApp")]
     rest = range(start, len(found))
     # Each frame once, in order of preference.
-    shown = sorted([*dict.fromkeys([*rest[:INNERMOST], *own, *rest])][:FRAMES])
+    shown = rest if saved is None else sorted([*dict.fromkeys([*rest[:INNERMOST], *own, *rest])][:FRAMES])
     lines = [f"{title}, innermost first, {counted(len(found), 'frame')}, {len(own)} in the app (*)"
              + (f", after {start} of the Sentry SDK's own:" if start else ":")]
     for index in shown:
@@ -266,22 +302,26 @@ def stack(title, found, skip_sdk):
             frame.get("filename") and frame.get("lineNo")) else ""
         lines.append(f"  #{index}{'*' if frame.get('inApp') else ''}  {binary}  "
                      f"{oneline(frame.get('function') or '(no function name)', 100)}{source}")
-    more = len(set(own).difference(shown))
+    more, more_own = len(rest) - len(shown), len(set(own).difference(shown))
     if more:
-        lines.append(f"  ... {more} more in the app")
+        lines.append(f"  ... {counted(more, 'more frame')}" + (f", {more_own} in the app" if more_own else "")
+                     + f"; for all: {show_call('stack', saved)}")
     return lines
 
 
-def stacks(event, saved):
-    """Return the stack of the last exception that has one, and the crashed or else the current thread's, or for
-    MetricKit's event, the call that summarizes them, given the file that holds the event."""
+def stacks(event, saved=None):
+    """Return the stack of the last exception that has one, and the crashed or else the current thread's, each whole, or
+    given the file that holds the event, cut short. Of MetricKit's event, that gives the call that summarizes them."""
+    lines = []
     if from_metrickit(event):
-        return ["Stack: download the raw MetricKit diagnostic the event attaches, then run "
-                f"summarize_metrickit_diagnostic.py --event-json {shlex.quote(str(saved))} FILE"]
+        if saved is not None:
+            return ["Stack: download the raw MetricKit diagnostic the event attaches, then run "
+                    f"summarize_metrickit_diagnostic.py --event-json {shlex.quote(str(saved))} FILE"]
+        lines = ["Sentry keeps at most 250 frames of a MetricKit stack, and marks those without a name as the app's."]
     # The app's own capture starts in the SDK, whose frames say nothing. A crash or hang there is at them.
-    skip_sdk = sent_by_app(event)
+    skip_sdk = saved is not None and sent_by_app(event)
     raised = next((found for found in map(frames, reversed(entries(event, "exception"))) if found), [])
-    lines = stack("Exception's stack", raised, skip_sdk) if raised else []
+    lines += stack("Exception's stack", raised, skip_sdk, saved) if raised else []
     threads = entries(event, "threads")
     for state in ("crashed", "current"):
         thread = next((thread for thread in threads if thread.get(state) and frames(thread)), None)
@@ -289,7 +329,7 @@ def stacks(event, saved):
             name = f" ({oneline(thread['name'], 60)})" if thread.get("name") else ""
             title = f"{state.capitalize()} thread {oneline(thread.get('id'), 20)}'s stack{name}"
             lines += ([f"{title}: the exception's"] if frames(thread) == raised
-                      else stack(title, frames(thread), skip_sdk))
+                      else stack(title, frames(thread), skip_sdk, saved))
             break
     return lines or ["Stack: none recorded"]
 
@@ -318,15 +358,19 @@ def breadcrumb(crumb):
     keys = [key for key in FIRST_DATA if key in data] + [key for key in data if key not in FIRST_DATA]
     level = "failed request" if failed_request(crumb) else crumb.get("level")
     values = " ".join(f"{oneline(key, 40)}={oneline(data[key], 100)}" for key in keys if data[key] is not None)
-    parts = [oneline(str(crumb.get("timestamp") or "no time")[:19]),
+    when = moment(crumb.get("timestamp"))
+    # With its zone, since a triage looks for the time in logs, whose readers can take one without a zone as local.
+    parts = [when.isoformat(timespec="seconds").replace("+00:00", "Z") if when
+             else oneline(crumb.get("timestamp") or "no time", 40),
              oneline(crumb.get("category") or crumb.get("type") or "no category", 40),
              oneline(level, 20) if level and level != "info" else "", oneline(crumb.get("message") or "", 100),
              oneline(values, 160)]
     return "  ".join(part for part in parts if part)
 
 
-def breadcrumbs(event):
-    """Return an event's last breadcrumbs, oldest first, after the latest failed requests from before them.
+def breadcrumbs(event, saved=None):
+    """Return an event's breadcrumbs, oldest first, or given the file that holds the event, only the last of them, after
+    the latest failed requests from before them, with a count of the rest and the call that prints them all.
 
     MetricKit reports a failure after the fact, so its event's breadcrumbs can run on past the failure, or all come
     from a later launch. Then return those around the event's time, or when that is from before Sentry started in the
@@ -340,19 +384,21 @@ def breadcrumbs(event):
                                                if any(map(is_request, crumbs)) else "no requests recorded")
     if dated_before_sentry(event):
         title += ", from the launch that failed, up to when the report was made"
-        if len(crumbs) > BREADCRUMBS:
+        whole = []
+        if saved is not None and len(crumbs) > BREADCRUMBS:
             first, between, last = crumbs[:AFTER], crumbs[AFTER:-UP_TO], crumbs[-UP_TO:]
             failed = list(filter(failed_request, between))[-FAILED_REQUESTS:]
             title += f"; the first {AFTER} and the last {UP_TO}"
             title += f", with {counted(len(failed), 'failed request')} from between them" if failed else ""
             title += f", leaving out {len(between) - len(failed)}" if len(between) > len(failed) else ""
+            whole = [f"  For all: {show_call('breadcrumbs', saved)}"] if len(between) > len(failed) else []
             crumbs = [*first, *failed, *last]
-        return [title, *("  " + breadcrumb(crumb) for crumb in crumbs)]
+        return [title, *("  " + breadcrumb(crumb) for crumb in crumbs), *whole]
 
     later = [crumb for crumb in crumbs if after(event, crumb.get("timestamp"))]
     before = [crumb for crumb in crumbs if not after(event, crumb.get("timestamp"))]
-    most = UP_TO if later else BREADCRUMBS
-    last, first = before[-most:], later[:AFTER]
+    most, least = (UP_TO if later else BREADCRUMBS, AFTER) if saved is not None else (len(crumbs), len(crumbs))
+    last, first = before[-most:], later[:least]
     earlier = [crumb for crumb in before[:-most] if failed_request(crumb)][-FAILED_REQUESTS:]
     failures = f", after {counted(len(earlier), 'earlier failed request')}" if earlier else ""
     left_out = len(before) - len(earlier) - len(last), len(later) - len(first)
@@ -366,8 +412,9 @@ def breadcrumbs(event):
         title += ", from a later launch" if launch else ", perhaps from a later launch" if launch is None else ""
         title += f"; the first {len(first)}, leaving out {left_out[1]}" if left_out[1] else ""
     elif len(crumbs) > len(last):
-        title += f"; the last {len(last)}{failures}"
-    return [title, *("  " + breadcrumb(crumb) for crumb in [*earlier, *last, *first])]
+        title += f"; the last {len(last)}{failures}" + (f", leaving out {left_out[0]}" if left_out[0] else "")
+    whole = [f"  For all: {show_call('breadcrumbs', saved)}"] if any(left_out) else []
+    return [title, *("  " + breadcrumb(crumb) for crumb in [*earlier, *last, *first]), *whole]
 
 
 def app_contexts(event):
@@ -399,7 +446,4 @@ def digest(event, saved):
     lines += ["Exception: " + described(exception) for exception in exceptions[-EXCEPTIONS:]]
     if len(exceptions) > EXCEPTIONS:
         lines.append(f"Exceptions: {len(exceptions) - EXCEPTIONS} more")
-    if shares_issue(event):
-        lines.append("Shared issue: the stack's only frames in the app are its entry point, by which Sentry groups "
-                     "unrelated hangs too, so never archive it")
-    return lines + stacks(event, saved) + app_contexts(event) + breadcrumbs(event)
+    return lines + grouping(event) + stacks(event, saved) + app_contexts(event) + breadcrumbs(event, saved)

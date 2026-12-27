@@ -34,21 +34,23 @@ it has only the Low Power Mode, from the failure itself.
 
 A stack is numbered from the innermost frame, and shows up to 12: the first 4, then the app's own, then the next
 innermost. When the app sent the event itself, it starts after the Sentry SDK's own frames, which only captured the
-event. For what MetricKit reported, it gives a summarize_metrickit_diagnostic.py call in the stack's place, since Sentry
-cuts those stacks short and marks frames without a name as the app's; when the event attaches no raw diagnostic, read
-the stack in its JSON.
+event. Where that leaves out frames, a last line gives how many, how many of those are in the app, and the show_event.py
+call that prints the whole stack. For what MetricKit reported, it gives a summarize_metrickit_diagnostic.py call in the
+stack's place, since Sentry cuts those stacks short and marks frames without a name as the app's; when the event
+attaches no raw diagnostic, print Sentry's stack with show_event.py.
 
 When the hang tracker's stack has no frame in the app but its entry point, such as main, a line says that the issue is
 shared: Sentry groups by the app's frames, so unrelated hangs join the same issue, and archiving it would hide them.
-MetricKit's hangs get no such line, since Sentry groups those by their system frames.
+For a MetricKit hang whose only named frames in the app are its entry point, a line says that the issue isn't shared,
+since Sentry groups those by their system frames.
 
 Each context the app added has a line of its string, number, and boolean values, and of a nested value only the key.
 
-The breadcrumbs are the last 15, after up to 5 earlier requests that failed. "No requests recorded" means that none is
-a request, as in an app that keeps its requests out of them, not that its requests worked. MetricKit reports a failure
-after the fact, so they can run past the event. Then they are the last 10 up to it and the first 5 after it, with how
-many that leaves out, and when all came after it, the summary says so, and whether they are, or can be, from a later
-launch.
+The breadcrumbs are the last 15, after up to 5 earlier requests that failed, with how many that leaves out and the
+show_event.py call that prints them all. "No requests recorded" means that none is a request, as in an app that keeps
+its requests out of them, not that its requests worked. MetricKit reports a failure after the fact, so they can run past
+the event. Then they are the last 10 up to it and the first 5 after it, and when all came after it, the summary says so,
+and whether they are, or can be, from a later launch.
 
 MetricKit's report of a failure is dated from the start of the period that it covers, usually when the app failed,
 though Apple allows a period of up to a day. When that is before Sentry started in the launch that failed, the summary
