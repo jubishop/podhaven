@@ -7,8 +7,9 @@ expire 90 days after their upload, and an expired build no longer opens.
 It prints the app's newest build and when that expires. Once 15 days or fewer are left, it releases origin/main with
 bin/testflight, from a temporary worktree, so this checkout's branch and changes don't matter. bin/testflight uploads
 nothing from a commit that already has a TestFlight tag, so when origin/main has one, bin/version first pushes the next
-patch version. A newer build that Apple is still processing holds off a release for a day, and an app without any build
-is left alone. With --dry-run, it releases nothing and says whether it would.
+patch version. For an app with a server, it fails before either unless production has origin/main's server changes. A
+newer build that Apple is still processing holds off a release for a day, and an app without any build is left alone.
+With --dry-run, it releases nothing and says whether it would.
 
 It exits with:
 
@@ -17,13 +18,14 @@ It exits with:
 3  when the newest build has no install three days after its upload, which it reports on standard error; phones install
    a new build by themselves only with TestFlight's Automatic Updates on for the app
 
-It needs what bin/testflight does except llm, and --dry-run only the App Store Connect key. It sets no time limit of its
-own: a SIGTERM stops the release and removes its worktree, which can take several minutes. One refresh of an app runs at
-a time on this Mac.
+It needs what bin/testflight does except llm. --dry-run needs only the App Store Connect key and, once a build is due,
+Git access to origin and what the check of an app's server needs. It sets no time limit of its own: a SIGTERM stops the
+release and removes its worktree, which can take several minutes. One refresh of an app runs at a time on this Mac.
 """
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -150,6 +152,8 @@ def release(found, checkout, lock):
         tags = rel.release_tags(found, rel.git("tag", "--points-at", f"origin/{rel.BRANCH}").split())
         released = [tag for tag in tags if tag.testflight]
         if released:
+            # bin/testflight checks this too, but only after bin/version's commit.
+            rel.require_deployed(f"origin/{rel.BRANCH}")
             version = rel.next_patch(rel.read_version(found, (checkout / found.version_file).read_text()))
             rel.log(f"==> origin/{rel.BRANCH} is already released as {released[-1].name}, so it moves to {version} "
                     "first")
@@ -166,6 +170,7 @@ def main():
         print(__doc__.strip(), file=sys.stderr)
         return 2
     dry_run = bool(args)
+    os.chdir(rel.ROOT)
     found = rel.settings(sentry=False)
     if found.secrets and not Path(found.secrets).expanduser().is_absolute():
         raise asc.Failure(f"The buildSecrets setting must be an absolute path or start with ~/, not {found.secrets}, "
@@ -186,8 +191,12 @@ def main():
                                                         folder / f"{found.bundle_id}.lock") as lock:
         decision, now = look()
         if dry_run:
-            what = f"origin/{rel.BRANCH}" if decision.due else "nothing"
-            rel.log(f"==> Dry run: this would release {what} now.")
+            would, main = "release nothing now", f"origin/{rel.BRANCH}"
+            if decision.due:
+                rel.fetch()
+                gap = rel.server_gap(main)
+                would = f"refuse to release {main} now, since {gap}" if gap else f"release {main} now"
+            rel.log(f"==> Dry run: this would {would}.")
         elif decision.due:
             # A bundle ID can end in .app, which would make the folder look like an app.
             release(found, folder.resolve() / f"{found.bundle_id}-checkout", lock)

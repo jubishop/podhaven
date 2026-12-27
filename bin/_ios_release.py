@@ -3,12 +3,13 @@ share.
 
 The bundle's settings in .project-starter.json name the app: its Xcode project, scheme, and binary, its bundle ID,
 the file that sets its MARKETING_VERSION, the release gate command, the release tags' prefix, its TestFlight group,
-an optional local file of build-time secrets, the trailers its version commits carry, and its Sentry organization
-and project. A release runs from a clean origin/main and holds one lock for every checkout of the clone, since two
-releases would pick the same build number from the tags. Build numbers count up from the newest
+whether it goes to the App Store, an optional local file of build-time secrets, the trailers its version commits carry,
+and its Sentry organization and project. A release runs from a clean origin/main and holds one lock for every checkout
+of the clone, since two releases would pick the same build number from the tags. Build numbers count up from the newest
 <tagPrefix><version>b<build> tag. App Store versions have zero or one dot, such as 1 or 1.1, and TestFlight versions
 two, such as 1.1.1. A version change commits the version file alone, runs the release gate, and pushes straight to
-main. Each archive and its logs go in .build/xcode/releases/<tag>/, which keeps the newest RELEASES_KEPT.
+main. Each archive and its logs go in .build/xcode/releases/<tag>/, which keeps the newest RELEASES_KEPT. A release of
+an app with a server first requires production to have the server changes of the released commit.
 """
 
 from contextlib import contextmanager, nullcontext
@@ -20,6 +21,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import runpy
 import shlex
 import shutil
 import signal
@@ -43,6 +45,10 @@ RELEASES = app.XCODE_OUTPUT / "releases"
 RELEASES_KEPT = 3
 LOCK = "ios-app-release.lock"
 UPLOAD_RECEIPT = "ios-app-upload.json"
+# The bundle that deploys an app's server, and the command that a repository deploying its server another way adds.
+SERVER_BUNDLE = "vps-service"
+SERVER_CHECK = "bin/undeployed-change"
+SERVER_CHECK_SECONDS = 5 * 60
 # App Store Connect accepts What to Test and What's New text of up to 4,000 characters.
 NOTES_LIMIT = 4000
 TIMEOUT_VARIABLE = "IOS_APP_PROCESSING_TIMEOUT_SECONDS"
@@ -89,6 +95,7 @@ CHECKS = {
                   "a tag prefix that starts with a letter and ends with a letter, _, or -, such as v or ios-v"),
     "testflightGroup": (lambda value: isinstance(value, str) and bool(value.strip()),
                         "the name of the app's TestFlight group"),
+    "appStore": (lambda value: isinstance(value, bool), "true or false"),
     "buildSecrets": (lambda value: isinstance(value, str), 'a local file\'s path, or "" for none'),
     "versionTrailers": (lambda value: isinstance(value, dict) and all(
         isinstance(key, str) and TRAILER.fullmatch(key) and isinstance(text, str) and text.strip()
@@ -107,6 +114,7 @@ class Settings:
     binary: str
     tag_prefix: str
     group: str
+    app_store: bool
     secrets: str
     trailers: dict
     sentry_org: str
@@ -129,7 +137,8 @@ def settings(sentry=True):
         org, project = found_sentry.org, found_sentry.projects[0]
     return Settings(found["project"], found["scheme"], tuple(app.app_pathspecs(found)), raw["bundleId"],
                     raw["versionFile"], tuple(raw["releaseGate"]), raw["appBinary"], raw["tagPrefix"],
-                    raw["testflightGroup"], raw["buildSecrets"], dict(raw["versionTrailers"]), org, project)
+                    raw["testflightGroup"], raw["appStore"], raw["buildSecrets"], dict(raw["versionTrailers"]), org,
+                    project)
 
 
 def log(line):
@@ -324,6 +333,50 @@ def require_main(found):
         raise asc.Failure(f"HEAD {head[:12]} is not origin/{BRANCH} {main[:12]}. Check out {BRANCH} and pull it "
                           "first.")
     return head != main
+
+
+def deployed_since(decision, repository, commit):
+    """Whether production runs a later commit than this one, as when a release distributes an older upload."""
+    try:
+        deployed = decision["last_deployed_revision"](repository)
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, subprocess.SubprocessError):
+        return False
+    return isinstance(deployed, str) and not git("merge-base", "--is-ancestor", commit, deployed,
+                                                 check=False).returncode
+
+
+def server_gap(revision):
+    """Return why production lacks a server change that this revision has, or None when it lacks none or the app has no
+    server. Any doubt counts as a change it lacks. Fetch origin/main first, since a repository's own check compares that
+    with production, and call this from the checkout's root, where the bundle's decision runs Git."""
+    own = ROOT / SERVER_CHECK
+    bundled = SERVER_BUNDLE in json.loads((ROOT / app.MANIFEST).read_text())["bundles"]
+    if not bundled and not own.exists():
+        return None
+    commit = git("rev-parse", "--verify", f"{revision}^{{commit}}")
+    log(f"==> Checking that production has the server changes in {commit[:12]}")
+    if bundled:
+        decision = runpy.run_path(str(ROOT / "bin/deployment-decision"))
+        found = _checks.bundle_settings(SERVER_BUNDLE, "repository", "service")
+        gap = decision["undeployed_change"](commit, found["repository"], decision["trailer_prefix"](found["service"]))
+        return None if gap is None or deployed_since(decision, found["repository"], commit) else gap
+    try:
+        result = subprocess.run([str(own)], cwd=ROOT, env=app.environment(), stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=SERVER_CHECK_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return f"{SERVER_CHECK} can't say what production lacks: {error}"
+    if result.returncode:
+        why = result.stderr.strip() or f"it exited with status {result.returncode}"
+        return f"{SERVER_CHECK} can't say what production lacks: {why}"
+    return result.stdout.strip() or None
+
+
+def require_deployed(revision):
+    """Refuse to release this revision while production lacks a server change that it has."""
+    gap = server_gap(revision)
+    if gap:
+        raise asc.Failure("Production must have every server change in a release first, since an app ahead of its "
+                          f"server can lose what it sends, but {gap}.")
 
 
 GATED = set()

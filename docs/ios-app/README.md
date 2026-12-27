@@ -143,6 +143,7 @@ Besides `project`, `scheme`, `checkedPaths`, `sentryOrg`, and the first of
 | `releaseGate` | The command, as a list, that must pass on a commit before a release pushes or uploads it, such as `["bin/check-ios", "--reuse"]` |
 | `tagPrefix` | What release tags start with, such as `v` |
 | `testflightGroup` | The TestFlight group's name; App Store Connect says whether it is external or internal |
+| `appStore` | `true`, or `false` for an app that ships only through TestFlight, so that `bin/appstore` refuses to release it |
 | `buildSecrets` | A local file of build-time secrets, such as `~/.config/app/build.env`, or `""`; a value can't have `$`, whitespace, or a final backslash, which Xcode would alter; release logs show a value as its setting's name, such as `<APP_KEY>`, so leave out a short ordinary value, such as `1`, which would be replaced throughout |
 | `versionTrailers` | Trailers for version commits, such as a deploy skip, or `{}` |
 
@@ -162,6 +163,26 @@ To release without a commit, first set the version in a pull request:
   moves on to 2.0.1. Keep other app changes out of the pull request:
   `bin/appstore` asks before it releases app changes that testers lack, and
   without a terminal it stops.
+
+#### An app with a server
+
+An app ahead of its server can lose what it sends, so deploy the server first.
+`bin/testflight`, with or without `--distribute-only`, `bin/refresh-testflight`,
+and `bin/appstore` refuse to release until production has every server change
+that the released commit has. They stop before the release gate and any version
+commit, and say what production lacks. When they can't tell, they stop too.
+
+- **With the `vps-service` bundle,** they compare the commit with GitHub's last
+  successful production deployment, by the rule that decides whether a push
+  deploys, so a commit that skips deployment holds up nothing. Give
+  `versionTrailers` the skip trailers that `docs/vps-service/README.md`
+  describes, or a release that fails after its version commit can't go on until
+  that commit is deployed.
+- **With a server deployed another way,** the repository adds an executable
+  `bin/undeployed-change`. Run without arguments, it prints why production lacks
+  a change that `origin/main`, as last fetched, has, or nothing when it lacks
+  none, and exits 1 when it can't tell. It gets five minutes.
+- **With neither,** the app counts as having no server.
 
 #### A TestFlight-only app
 

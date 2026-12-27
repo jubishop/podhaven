@@ -19,7 +19,8 @@ RETRY = ("Run bin/testflight again from its commit to retry, or, once main has m
          "--distribute-only to distribute it; the next release then lists its commits on Sentry.")
 DESCRIPTION = """\
 Release the next TestFlight build of the app from a clean origin/main to the TestFlight group that the
-testflightGroup setting names, submitting it for Beta App Review when the group is external:
+testflightGroup setting names, submitting it for Beta App Review when the group is external. For an app with a
+server, it first refuses unless production has every server change that the released commit has:
 
 1. An App Store version, such as 1.0, first moves to its TestFlight version, 1.0.1, in a commit of the version
    file alone, pushed straight to main once the release gate passes.
@@ -41,10 +42,11 @@ already in the group, or removing someone who isn't, changes nothing."""
 EPILOG = """\
 Needs ASC_KEY_PATH, ASC_KEY_ID, and ASC_ISSUER_ID for the App Store Connect API key, which every request uses. A
 release also needs the sentry CLI and gh signed in, llm unless --notes is given, openssl, and Git access to push to
-origin; --distribute-only needs only the key, gh, and Git, and the tester options only the key. Processing waits
-up to two hours; IOS_APP_PROCESSING_TIMEOUT_SECONDS sets another wait in whole seconds, for bin/appstore too. Only
-one release command runs at a time in this clone. Each release's archive and logs stay in
-.build/xcode/releases/<tag>/, which keeps the newest three."""
+origin; --distribute-only needs only the key, gh, and Git, and the tester options only the key. Both kinds of release
+also need what the repository's own bin/undeployed-change does, if it has one. Processing waits up to two hours;
+IOS_APP_PROCESSING_TIMEOUT_SECONDS sets another wait in whole seconds, for bin/appstore too. Only one release command
+runs at a time in this clone. Each release's archive and logs stay in .build/xcode/releases/<tag>/, which keeps the
+newest three."""
 
 
 def arguments(prog, argv):
@@ -170,6 +172,7 @@ class Release:
                 raise asc.Failure("There is no TestFlight release tag to distribute.")
             tag = latest[0]
             rel.require_uploaded(tag)
+            rel.require_deployed(tag.name)
             log(f"==> Distributing {tag.name}")
             if not self.distribute(tag, given or self.message_of(tag)):
                 raise asc.Failure(f"Apple is reviewing an older build of {tag.version}, so {tag.name} can't go to "
@@ -181,6 +184,8 @@ class Release:
         rel.build_secrets(found)  # Fails now, before anything changes, rather than at the archive.
         rel.require_clean()
         unpushed = rel.require_main(found)
+        # What HEAD can add to origin/main is an unpushed version change, which can't have been deployed.
+        rel.require_deployed(f"origin/{rel.BRANCH}")
         head = rel.git("rev-parse", "HEAD")
         at_head = [tag for tag in rel.release_tags(found, rel.git("tag", "--points-at", "HEAD").split())
                    if tag.testflight]
