@@ -1,7 +1,7 @@
 {
-  "version": "4.49.0",
+  "version": "4.50.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.49.0",
+  "ref": "v4.50.0",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "bb9ff7dd1ed259c1336efde03f7a573cdbcc7fb075fddd8945993bb802d7d3e5",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "fd762e6a3dc23eb004f805aadbdf9af3996c795367d24aee859e4ad197c98634",
@@ -46,7 +46,7 @@
     "bin/_sentry_events.py": "a1d15b247dcbacb36ac574d4c5e529ecff2950bd6116291db468aba658acda2e",
     "bin/appstore": "38a7b40787c0ce80ae2f7f26212fb60591992d10965cce0ac136f6fc91118518",
     "bin/check": "1eb794b0695f4840553f89d5be40060c58a749e9b3a261ac6992b5617c3ab57f",
-    "bin/check-ios": "292a897fc8478b98b99e0d299785c30d45c2c1a9a1dbe25fa81d1406cfcf0c44",
+    "bin/check-ios": "9e2c53b8c118a68666114dd475854f0569863c087495a69dfe7415da19b439dd",
     "bin/check-swift-results": "f66a8bbd9fea5e9726e524b66341706bfabad4cc82fdc91a7dce46e739198350",
     "bin/doctor": "bafccb584f6e9fb9fe161d3021f9d3832dc1e51ccabb9bee5794b0222894b79f",
     "bin/format-swift": "ff5c37604ca144514a832511957cbba22a22b08b41cc232173326585e7b3233b",
@@ -71,7 +71,7 @@
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
     "docs/foundation/engineering-policy.md": "6688cc1631a7af1a8bfd42de1f7e34242271bae710e6a2c22c85b61fd10961ab",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
-    "docs/ios-app/README.md": "2784b9cab411d0d6093d4c3cff304b5c2bb5ca6dc554c4dbcf4677e7a824a1c6"
+    "docs/ios-app/README.md": "c75325b6d48e7e39521c19489b93349064d088884d8184ac79927a3ce3e38ffd"
   },
   "blocks": {
     "AGENTS.md": "3251f8ec9a9e97af8e26ea983163a49d35e748f2b95290b360887ee21bd90adb",

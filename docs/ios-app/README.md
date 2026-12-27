@@ -107,6 +107,11 @@ A script of your own that builds in one of the check's folders, such as
 `.build/xcode/packages/server`, first calls `prepare_builds()` in
 `bin/_ios_app.py`, or the check deletes what it built.
 
+Each step starts with the same soft limit on open files on either Mac,
+1,048,576, so a package's tests that open many at once needn't raise it
+themselves. macOS still stops a process at its own `kern.maxfilesperproc`, which
+can be lower.
+
 A test plan whose tests can run in parallel runs them on as many Simulators
 as `bin/check-ios` allows: its lane's limit on the second Mac, and on this one
 3, or 2 while another check holds a validation slot. The environment variables
@@ -123,6 +128,10 @@ When tests fail only because something stopped their runner, as quitting
 Xcode's Simulator app does, or because a Simulator didn't launch it, the check
 runs those once more, says so, and passes if they pass. Any other failure
 fails the check.
+
+Each step's output goes only to the log that the check names as the step starts.
+Every 10 minutes in which that log grew, the check prints that the step is still
+running, with about how many tests have finished.
 
 When the check stops a test run itself, at its time limit or after 15 minutes
 without output, that takes over half a minute, since Xcode first finishes the

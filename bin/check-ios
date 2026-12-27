@@ -47,9 +47,13 @@ for that slot, it gives its validation slot back. It runs at most its lane's lim
 IOS_APP_SIMULATORS_ALONE, 3 by default, or while another check holds a validation slot,
 IOS_APP_SIMULATORS_BESIDE_ANOTHER, 2 by default; a test plan whose tests can run in parallel uses that many.
 
-Each step runs under a supervisor that stops every process it started when the step outlasts its time limit, prints
-nothing for QUIET_MINUTES, or the check ends, however it ends. At either limit, its xcodebuild first finishes its result
-bundle, which names the test that hung, and that can take over half a minute. Any other stop leaves no bundle.
+Each step starts with a soft limit of OPEN_FILES open files, whichever Mac runs it. It runs under a supervisor that
+stops every process it started when the step outlasts its time limit, prints nothing for QUIET_MINUTES, or the check
+ends, however it ends. At its time limit or the quiet one, its xcodebuild first finishes its result bundle, which names
+the test that hung, and that can take over half a minute. Any other stop leaves no bundle.
+
+A step's output goes only to its log. So that whoever watches the check can tell a long step from a stuck one, the check
+prints a line for a step every PROGRESS_MINUTES in which that log grew.
 """
 
 import argparse
@@ -60,6 +64,7 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import shutil
 import socket
 import subprocess
@@ -89,11 +94,13 @@ WARNINGS_AS_ERRORS = ("SWIFT_TREAT_WARNINGS_AS_ERRORS=$(IOS_APP_ERRORS_WHEN_SILE
                       "IOS_APP_ERRORS_WHEN_SILENCED_NO=YES", "IOS_APP_ERRORS_WHEN_SILENCED_YES=NO")
 RUN_NAME = re.compile(r"\d{8}-\d{6}-\w+")
 RETAINED_RUNS = 3
-# A step that outlasts its limit, or prints nothing for QUIET_MINUTES, is stuck. Tests shorten them.
+# A step that outlasts its limit, or prints nothing for QUIET_MINUTES, is stuck. Tests shorten these times.
 BUILD_MINUTES = float(os.environ.get("IOS_APP_CHECK_BUILD_MINUTES", 60))
 TEST_MINUTES = 120
 QUIET_MINUTES = float(os.environ.get("IOS_APP_CHECK_QUIET_MINUTES", 15))
 BOOT_MINUTES = 10
+# Well under the 30 minutes without output that an agent waiting on the check may take for a stall.
+PROGRESS_MINUTES = float(os.environ.get("IOS_APP_CHECK_PROGRESS_MINUTES", 10))
 # Each try of the second Mac's lane opens SSH connections, so a waiting check tries it less often than a slot here.
 REMOTE_POLL_SECONDS = float(os.environ.get("IOS_APP_CHECK_REMOTE_POLL_SECONDS", 30))
 LANE_POLL_SECONDS = 1
@@ -101,6 +108,10 @@ MY_MAC_DESTINATION = "platform=macOS,name=My Mac"
 # xcodebuild's exit status once its build or tests failed. One that is interrupted ends with another, such as 73, and
 # its result bundle says nothing of the tests that never ran.
 FAILED = 65
+# Each step's soft limit on open files. macOS starts a process with 256, as over SSH on the second Mac, which package
+# tests that all run at once, each with its databases, run out of. This is what a terminal or an agent may set. macOS
+# accepts it, but stops a process at its own kern.maxfilesperproc, which can be lower.
+OPEN_FILES = 1_048_576
 # Runs the tests on the check's own Simulator, those of targets that the test plan runs in parallel too.
 ONE_AT_A_TIME = ("-parallel-testing-enabled", "NO")
 # The second Mac runs its check from the commit, so the check's own files must match HEAD too.
@@ -111,6 +122,11 @@ SWIFT_TESTING_RAN = re.compile(r"Test run with [1-9]\d* tests?\b.* passed")
 # XCTest's count, and a skipped test's own line, as XCTest and Swift Testing end it; a passing test whose name
 # mentions skipping, such as Test "Skipped episodes" passed, doesn't count.
 SKIPPED = re.compile(r"\b[1-9]\d* tests? skipped\b|\b(?:Test|Suite)\b.*\bskipped(?:\.$|: | \(\d)", re.IGNORECASE)
+# The end of a test, as XCTest and Swift Testing print it, and as xcodebuild does for one that a test plan runs in
+# parallel, with its name and whether it ran on My Mac.
+TEST_ENDED = re.compile(r"\bTest (?:Case '.+' (?:passed|failed|skipped) |"
+                        r"(?!run with |case passing ).+ (?:passed|failed) after )")
+PARALLEL_TEST_ENDED = re.compile(r"\bTest case '([^']+)' (?:passed|failed|skipped) on '(My Mac)?")
 # Descriptors of the slots and lock the check holds, which each step inherits so they stay held until it ends.
 held_descriptors = []
 
@@ -123,10 +139,12 @@ def run(label, command, log, minutes, environment=None, builds=None):
     """Run a step with its output in log, failing when it outlasts minutes or prints nothing for QUIET_MINUTES, and
     return its exit status. A warning marks builds, the folder the step builds in, for app.prepare_builds(). The failure
     names the log and any result bundle the stopped step finished, and shows the log as it was before the stop, since an
-    interrupted xcodebuild ends its own with long backtraces."""
+    interrupted xcodebuild ends its own with long backtraces. While the log grows, print the step's progress every
+    PROGRESS_MINUTES."""
     print(f"==> {label}; log: {log}", flush=True)
     expired, silent, stopping, stop_lock = threading.Event(), threading.Event(), threading.Event(), threading.Lock()
-    last_line, shown = time.monotonic(), ""
+    started = last_line = reported = time.monotonic()
+    shown = ""
     with log.open("w", buffering=1) as stream:
         step = steps.Step(command, passed=tuple(held_descriptors), cwd=ROOT,
                           env={**app.environment(), **(environment or {})}, text=True, errors="replace",
@@ -162,8 +180,24 @@ def run(label, command, log, minutes, environment=None, builds=None):
             elif not stopping.is_set() and process.poll() is None:
                 watch(QUIET_MINUTES * 60 - quiet, listen)
 
+        def progress():
+            nonlocal reported
+            # The end of the step waits for the lock, so this prints before the next step does.
+            with stop_lock:
+                if stopping.is_set() or process.poll() is not None:
+                    return
+                if last_line > reported:
+                    reported, finished = last_line, 0
+                    # As in stop_step, the log may be gone.
+                    with suppress(OSError):
+                        finished = finished_tests(log)
+                    simulators.note(f"{label}: still running after {(time.monotonic() - started) / 60:.0f} minutes"
+                                    + (f"; tests finished: {finished}" if finished else ""), sys.stdout)
+                watch(PROGRESS_MINUTES * 60, progress)
+
         watch(minutes * 60, lambda: stop_step(expired))
         watch(QUIET_MINUTES * 60, listen)
+        watch(PROGRESS_MINUTES * 60, progress)
         try:
             for line in process.stdout:
                 last_line = time.monotonic()
@@ -179,7 +213,8 @@ def run(label, command, log, minutes, environment=None, builds=None):
         finally:
             for timer in timers:
                 timer.cancel()
-            # Wait for a timer that is stopping the step, so none writes to the step's closed control pipe.
+            # Wait for a timer that is stopping the step, so none writes to the step's closed control pipe, or that is
+            # printing its progress.
             with stop_lock:
                 pass
             step.close()
@@ -190,6 +225,16 @@ def run(label, command, log, minutes, environment=None, builds=None):
                    if option == "-resultBundlePath" and Path(value, "Info.plist").is_file()]
         raise CheckFailure(f"{shown}\n{label}: stopped after {reason}; see {' and '.join([str(log), *bundles])}")
     return status
+
+
+def finished_tests(log):
+    """Count the tests that a step's log shows finished, or nearly, since processes can write over each other's lines.
+
+    xcodebuild names a test that ran in parallel once for each of its arguments. On My Mac, the log also holds what that
+    test itself printed as it ended."""
+    text = log.read_text(errors="replace")
+    parallel = dict(PARALLEL_TEST_ENDED.findall(text))
+    return len(parallel) + (0 if "My Mac" in parallel.values() else len(TEST_ENDED.findall(text)))
 
 
 def tail(log, lines=40):
@@ -530,6 +575,9 @@ def arguments():
 
 def main():
     args = arguments()
+    # The same whatever this check started with, so tests that pass on one Mac don't run out on the other.
+    hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+    resource.setrlimit(resource.RLIMIT_NOFILE, (min(OPEN_FILES, hard), hard))
     found = app.settings(*app.CHECKS)
     if not shutil.which("xcodebuild", path=app.environment().get("PATH")):
         raise CheckFailure("bin/check-ios needs macOS with Xcode.")
