@@ -33,10 +33,9 @@ those or its logs.
 ## Apple-internal devices
 
 An event whose digest names a development kernel comes from a device inside
-Apple, such as App Review's or a UI test fleet's, not a customer's. Accept a
-hang there whose stack and logs show no PodHaven work on the main thread as
-iOS's own work, as in
-[#866](https://github.com/jubishop/podhaven/issues/866). Don't filter these
+Apple, such as App Review's, not a customer's. Accept a hang there whose stack
+and logs show no PodHaven work on the main thread as iOS's own work, as in
+[#1333](https://github.com/jubishop/podhaven/issues/1333). Don't filter these
 devices out, since they can catch the app's own failures too.
 
 ## Attachments and logs
