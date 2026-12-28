@@ -1,19 +1,20 @@
 """The Simulators that bin/check-ios tests on: each check's own, a clone of a settled template, and xcodebuild's clones
-of that one.
+of that one. bin/new-simulator clones the same templates for work outside a check.
 
 A new Simulator spends minutes of CPU time setting itself up once it boots, and covers its keyboard once with an
 introduction to sliding across the letters. So a check clones a template that booted once, was marked as having shown
 that, settled for TEMPLATE_SETTLE_SECONDS, and was muted, since a Simulator plays its sound through the Mac. A
-template's name gives its device type, runtime, Xcode, and TEMPLATE_VERSION. A check makes one when none fits, holding a
-Mac-wide lock, which each check that clones a template shares. It first deletes the templates of other runtimes and
-Xcodes and of older versions, but keeps newer versions', so checkouts on either side of a new version don't take turns
-making theirs. No test runs on a template.
+template's name gives its device type, runtime, Xcode, and TEMPLATE_VERSION. A command that finds none that fits makes
+one, holding a Mac-wide lock, which each command that clones a template shares. It first deletes the templates of other
+runtimes and Xcodes and of older versions, but keeps newer versions', so checkouts on either side of a new version don't
+take turns making theirs. No test runs on a template.
 
-Each check names its Simulator after its checkout and process ID, and a template that it is still making after its
-process ID, so a later check can delete what a check stopped with SIGKILL left. Any other stop deletes both.
+Each check names its Simulator after its checkout and process ID, and a command names a template after its process ID
+until it is made, so a later check can delete what one stopped with SIGKILL left. Any other stop deletes both. No
+cleanup here matches a name that bin/new-simulator accepts, so its caller deletes the Simulator.
 """
 
-from contextlib import ExitStack, contextmanager, suppress
+from contextlib import ExitStack, contextmanager, nullcontext, suppress
 import fcntl
 import json
 import os
@@ -33,6 +34,8 @@ import _ios_stops as stops
 
 # Simulator tools can hang under heavy load, so each call gets this long.
 TOOL_SECONDS = float(os.environ.get("IOS_APP_CHECK_TOOL_SECONDS", 300))
+# A step that boots a Simulator is stuck past this.
+BOOT_MINUTES = 10
 # xcodebuild names its clones for parallel tests Clone <n> of <name>, in the testing device set.
 SIMULATOR = re.compile(r"(?:Clone \d+ of )?ios-app-check-.+-(?P<pid>\d+)")
 TESTING = ("--set", "testing")
@@ -65,13 +68,13 @@ def call(command, timeout=None):
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
-def capture(*command):
-    """Return a tool's output, failing the check when the tool fails or outlasts TOOL_SECONDS."""
+def capture(*command, timeout=TOOL_SECONDS):
+    """Return a tool's output, raising SimulatorFailure when the tool fails or outlasts timeout."""
     try:
-        result = call(command)
+        result = call(command, timeout)
     except subprocess.TimeoutExpired:
-        raise SimulatorFailure(f"{shlex.join(command)} did not finish within {TOOL_SECONDS:g} seconds, so "
-                               "bin/check-ios stopped it") from None
+        raise SimulatorFailure(f"{shlex.join(command)} did not finish within {timeout:g} seconds, so it was "
+                               "stopped") from None
     if result.returncode:
         raise SimulatorFailure(f"{shlex.join(command)} failed with status {result.returncode}: "
                                f"{(result.stdout + result.stderr).strip()}")
@@ -166,7 +169,7 @@ def delete_own(udid):
 
 
 def delete_unfinished(udid):
-    """Delete a template that the check couldn't finish, even when the check is stopped meanwhile."""
+    """Delete a Simulator that its maker couldn't finish, even when that is stopped meanwhile."""
     with stops.held():
         delete(udid)
 
@@ -181,27 +184,41 @@ def template_lock(exclusive):
         try:
             fcntl.flock(lock, mode | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("Waiting for another bin/check-ios to finish with the Simulator template, as while it makes one.",
+            print("Waiting for another command to finish with the Simulator template, as while it makes one.",
                   flush=True)
             fcntl.flock(lock, mode)
         yield
 
 
-def newest_kind(family):
-    """Return this product family's newest device type on the newest available iOS runtime, and that runtime. simctl
-    lists a runtime's device types newest first."""
+def newest_runtime():
+    """Return the newest available iOS runtime, whose supportedDeviceTypes simctl lists newest first."""
     listing = json.loads(capture("xcrun", "simctl", "list", "--json", "runtimes"))
     runtimes = [runtime for runtime in listing.get("runtimes", [])
                 if runtime.get("platform") == "iOS" and runtime.get("isAvailable")]
-    runtime = max(runtimes, key=lambda runtime: tuple(int(part) for part in runtime["version"].split(".")),
-                  default=None)
-    if runtime is None:
+    if not runtimes:
         raise SimulatorFailure("No iOS Simulator runtime is installed. Install one with: xcodebuild -downloadPlatform "
                                "iOS")
+    return max(runtimes, key=lambda runtime: tuple(int(part) for part in runtime["version"].split(".")))
+
+
+def newest_kind(family):
+    """Return this product family's newest device type on the newest available iOS runtime, and that runtime."""
+    runtime = newest_runtime()
     kinds = [kind for kind in runtime.get("supportedDeviceTypes", []) if kind.get("productFamily") == family]
     if not kinds:
         raise SimulatorFailure(f"{runtime['name']} supports no {family} Simulator.")
     return kinds[0], runtime
+
+
+def named_kind(name):
+    """Return the device type with this name or identifier on the newest available iOS runtime, and that runtime."""
+    runtime = newest_runtime()
+    kinds = runtime.get("supportedDeviceTypes", [])
+    for kind in kinds:
+        if name in (kind["name"], kind["identifier"]):
+            return kind, runtime
+    raise SimulatorFailure(f"{runtime['name']} has no Simulator of the type {name!r}. Choose one of: "
+                           + ", ".join(kind["name"] for kind in kinds))
 
 
 def mute(data):
@@ -223,13 +240,12 @@ def mute(data):
 
 def make_template(kind, runtime, tools, name, boot):
     """Make the template of this name, once those that no longer fit are gone, and return its UDID. The caller holds the
-    template lock exclusively, having found no template of this name that a check can clone."""
+    template lock exclusively, having found no template of this name that can be cloned."""
     for match, device in named(TEMPLATE):
         if (match[0] == name or not match["kind"].endswith(tools) or int(match["version"]) < TEMPLATE_VERSION) \
                 and delete(device["udid"]):
             print(f"Deleted {match[0]} ({device['udid']}), which checks can no longer clone.", flush=True)
-    print(f"Making {name}, which checks clone. It boots once and settles for {TEMPLATE_SETTLE_SECONDS:g} seconds.",
-          flush=True)
+    print(f"Making {name}, to clone. It boots once and settles for {TEMPLATE_SETTLE_SECONDS:g} seconds.", flush=True)
     with ExitStack() as unfinished:
         with stops.held():
             udid = capture("xcrun", "simctl", "create", f"ios-app-check-template-{os.getpid()}", kind["identifier"],
@@ -249,15 +265,16 @@ def make_template(kind, runtime, tools, name, boot):
     return udid
 
 
-def create(family, held, boot):
-    """Clone the check's Simulator from the template of this product family's newest model on the newest available iOS
-    runtime, have the stack held delete it, and return its UDID. boot boots a Simulator, given a label and its UDID."""
-    delete_left_behind()
-    kind, runtime = newest_kind(family)
+def clone_template(kind, runtime, name, held, delete_clone, boot, making=nullcontext()):
+    """Clone the template of this device type and runtime under this name, have the stack held call delete_clone with
+    the clone's UDID, and return that. boot boots a Simulator, given a label and its UDID.
+
+    When no template can be cloned, make one inside the context making, which can wait for a build slot. That comes
+    before the template lock, since a check waits for the lock with a build slot in hand."""
     tools = f", {runtime['name']} ({runtime['buildversion']}), " + " ".join(capture("xcodebuild", "-version").split())
     template, broken = f"ios-app-template {kind['name']}{tools}, v{TEMPLATE_VERSION}", None
     for exclusive in (False, True):
-        with template_lock(exclusive):
+        with making if exclusive else nullcontext(), template_lock(exclusive):
             # simctl can't clone a booted Simulator, and one that someone booted may no longer be as it was made.
             source = next((device["udid"] for match, device in named(TEMPLATE)
                            if match[0] == template and device.get("state") == "Shutdown"), None)
@@ -267,18 +284,25 @@ def create(family, held, boot):
                 continue
             try:
                 with stops.held():
-                    udid = capture("xcrun", "simctl", "clone", source, own_name()).strip()
-                    held.callback(delete_own, udid)
+                    udid = capture("xcrun", "simctl", "clone", source, name).strip()
+                    held.callback(delete_clone, udid)
             except SimulatorFailure as error:
                 if exclusive:
                     raise
                 # So that a damaged template can't fail every check.
-                print(f"{error}\nMaking the template again, unless another check has.", flush=True)
+                print(f"{error}\nMaking the template again, unless another command has.", flush=True)
                 broken = source
                 continue
-        print(f"Cloned {kind['name']} Simulator {own_name()} ({udid}) on {runtime['name']} from its template.",
-              flush=True)
+        print(f"Cloned {kind['name']} Simulator {name} ({udid}) on {runtime['name']} from its template.", flush=True)
         return udid
+
+
+def create(family, held, boot):
+    """Clone the check's Simulator from the template of this product family's newest model on the newest available iOS
+    runtime, have the stack held delete it, and return its UDID. boot boots a Simulator, given a label and its UDID."""
+    delete_left_behind()
+    kind, runtime = newest_kind(family)
+    return clone_template(kind, runtime, own_name(), held, delete_own, boot)
 
 
 def needs_boot(found, limit):

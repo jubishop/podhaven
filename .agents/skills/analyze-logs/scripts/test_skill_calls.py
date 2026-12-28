@@ -19,19 +19,23 @@ SKILL_DIR = SCRIPT_DIR.parent
 PAGES = [SKILL_DIR / "SKILL.md", *sorted((SKILL_DIR / "references").glob("*.md"))]
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 OPTION = re.compile(r"--[a-z][a-z-]*")
+# An option that a value follows, not another option or, in a usage line, a closing bracket.
+VALUED = re.compile(r"(--[a-z][a-z-]*) (?!-)")
 
 
-def options_in_help(script: str, *subcommand: str) -> set[str]:
+def options_in_help(script: str, *subcommand: str) -> tuple[set[str], set[str]]:
+    """Return the script's options, and those of them that can take a value."""
     shown = hang_guard.run(
         [sys.executable, "-B", str(SCRIPT_DIR / script), *subcommand, "--help"],
         capture_output=True, text=True, check=True,
     ).stdout
-    return set(OPTION.findall(shown))
+    usage = " ".join(shown.partition("\n\n")[0].split())
+    return set(OPTION.findall(shown)), set(VALUED.findall(usage))
 
 
 class TestSkillCalls(unittest.TestCase):
     def test_each_call_and_option_is_one_its_script_takes(self) -> None:
-        called, taken = set(), set()
+        called, taken, valued = set(), set(), set()
         spans = [span for page in PAGES for span in CODE_SPAN.findall(page.read_text(encoding="utf-8"))]
         for span in spans:
             if not span.startswith("scripts/"):
@@ -39,14 +43,17 @@ class TestSkillCalls(unittest.TestCase):
             script, *arguments = span.removeprefix("scripts/").split()
             subcommand = arguments[:1] if script == "unified_log.py" else []
             with self.subTest(call=span):
-                options = options_in_help(script, *subcommand)
+                options, with_value = options_in_help(script, *subcommand)
                 self.assertLessEqual(set(OPTION.findall(span)), options)
+                self.assertLessEqual(set(VALUED.findall(span)), with_value)
                 called.add(script)
                 taken |= options
+                valued |= with_value
 
         self.assertEqual(called, {path.name for path in SCRIPT_DIR.glob("*.py") if not path.name.startswith("test_")})
-        named = {option for span in spans if span.startswith("--") for option in OPTION.findall(span)}
-        self.assertLessEqual(named, taken)
+        named = [span for span in spans if span.startswith("--")]
+        self.assertLessEqual({option for span in named for option in OPTION.findall(span)}, taken)
+        self.assertLessEqual({option for span in named for option in VALUED.findall(span)}, valued)
 
 
 if __name__ == "__main__":

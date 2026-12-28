@@ -3,13 +3,13 @@
 
 The driver is one Swift file of XCTestCase tests that launch the app with
 XCUIApplication(bundleIdentifier: "com.artisanalsoftware.PodHaven.dev") and attach screenshots with
-XCTAttachment. The command creates a Simulator of its own, builds the app and the driver into build output of
-their own, installs the app, runs the driver, and prints the result and the exported attachments' paths. Options turn
-on Reduce Motion and set the text size before the driver launches the app, and record the driver's run on video. It
-then deletes the Simulator and the build output, and removes any that an interrupted earlier run left behind. While it
-works, it holds a validation slot, which it gives back while it waits for a build slot, and one of the Mac's build slots
-where a wrapper limits builds. It keeps the logs, result bundle, attachments, video, and result.json of its newest runs
-under .cache/simulator-check."""
+XCTAttachment. The command has bin/new-simulator make it a muted Simulator, builds the app and the driver into build
+output of their own, installs the app, runs the driver, and prints the result and the exported attachments' paths.
+Options turn on Reduce Motion and set the text size before the driver launches the app, and record the driver's run on
+video. It then deletes the Simulator and the build output, and removes any that an interrupted earlier run left behind.
+While it works, it holds a validation slot, which it gives back while it waits for a build slot, and one of the Mac's
+build slots where a wrapper limits builds. It keeps the logs, result bundle, attachments, video, and result.json of its
+newest runs under .cache/simulator-check."""
 
 import argparse
 from contextlib import contextmanager, nullcontext
@@ -70,6 +70,22 @@ def choose_device(name):
         raise LookupError(f"iOS {runtime['version']} has no iPhone Simulator named {name!r}; choose one of: "
                           + ", ".join(kind["name"] for kind in iphones))
     return runtime, matches[0]
+
+
+def new_simulator(name, device_type):
+    """Make a shut-down Simulator that plays no sound on the Mac, on the newest iOS runtime, and return its UDID."""
+    # Passes on the build slot that main() made inheritable, which the command needs when it has to make a template.
+    with subprocess.Popen([ROOT / "bin/new-simulator", name, "--device-type", device_type], stdout=subprocess.PIPE,
+                          text=True, close_fds=False) as process:
+        try:
+            udid = process.communicate()[0].strip()
+        except BaseException:
+            # It deletes what it was making before it ends.
+            process.terminate()
+            raise
+    if process.returncode:
+        raise RuntimeError(f"bin/new-simulator failed with status {process.returncode}")
+    return udid
 
 
 def delete_simulator(udid):
@@ -259,7 +275,7 @@ def check(driver, packages, runtime, device_type, run, work, evidence, options):
     """Return the run's result, deleting its Simulator before returning."""
     udid = None
     try:
-        udid = simctl("create", SIMULATOR_PREFIX + run, device_type["identifier"], runtime["identifier"]).strip()
+        udid = new_simulator(SIMULATOR_PREFIX + run, device_type["identifier"])
         print(f"Created the Simulator {udid}: {device_type['name']}, iOS {runtime['version']}", flush=True)
         destination = "id=" + udid
         project = driver_project(work / "Driver", driver, runtime["version"])
