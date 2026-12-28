@@ -90,3 +90,20 @@ A driver can confirm the settings took effect, since the runner reads the same
 system settings as the app: assert `UIAccessibility.isReduceMotionEnabled` and
 `UIApplication.shared.preferredContentSizeCategory`. Comparing a setting on
 with off takes two runs; no option changes a setting partway through one.
+
+## Settings and the iPhone Duo in a driver
+
+- A launch argument can set a stored setting for one launch. The app stores
+  each as JSON data, so pass its bytes as a property-list value: `["-showNowPlayingInUpNext", "<74727565>"]`,
+  the bytes of `true`, shows the On Deck card in Up Next.
+- With `--device-type "iPhone Duo"`, a driver opens the device with
+  `XCUIDevice.shared.hinge?.angle = .pi` and closes it with `0`; `hinge` is
+  nil on every other iPhone. Allow about 1.5 seconds before a screenshot. On
+  iOS 27.3 on 2026-12-27, the window measured 466 × 678 points closed and
+  951 × 669 open, and `XCUIDevice.shared.orientation = .landscapeRight` turned
+  the open one to 669 × 951.
+- Screenshots of the open device come out turned a quarter: rotate them 90°
+  clockwise.
+- After a fold on Podcast Detail, each tap waited 60 seconds for an animation
+  that XCUITest never saw end. Capture a screen folded and unfolded after the
+  driver's last tap there.
