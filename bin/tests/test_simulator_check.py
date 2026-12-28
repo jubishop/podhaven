@@ -235,13 +235,16 @@ class SimulatorCheckTests(unittest.TestCase):
                         SIMULATOR_CHECK_FIXTURE=str(self.base), SDKROOT="iphoneos", GIT_CONFIG_NOSYSTEM="1",
                         GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1")
         self.git("init", "--quiet", "--initial-branch=main")
-        self.git("add", ".")
-        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
-                 "commit", "--quiet", "-m", "fixture")
+        self.commit()
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True,
                               text=True).stdout.strip()
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+                 "commit", "--quiet", "-m", "fixture")
 
     def write_devices(self, devices):
         (self.base / "devices.json").write_text(json.dumps(devices))
@@ -336,6 +339,22 @@ class SimulatorCheckTests(unittest.TestCase):
                                                  "Took validation slot 1\nCreated the Simulator "), result.stdout)
         self.assert_every_xcodebuild_call_holds(slot)
         self.assert_left_nothing_behind()
+
+    def test_a_checkout_that_changes_during_the_wait_is_recorded_as_built(self):
+        with self.limit_builds().open("w") as slot:
+            fcntl.flock(slot, fcntl.LOCK_EX)
+            process = hang_guard.start(self.command(self.driver), cwd=self.base, env=self.env, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, text=True)
+            self.addCleanup(hang_guard.stop, process)
+            self.assertIn("while waiting for a build slot", process.stdout.readline())
+            (self.repo / "Committed.swift").write_text("")
+            self.commit()
+            (self.repo / "Uncommitted.swift").write_text("")
+        stdout, stderr = hang_guard.finish(process)
+        self.assertEqual(process.returncode, 0, stdout + stderr)
+        evidence = next((self.repo / ".cache/simulator-check").iterdir())
+        report = json.loads((evidence / "result.json").read_text())
+        self.assertEqual((report["revision"], report["cleanCheckout"]), (self.git("rev-parse", "HEAD"), False))
 
     def test_every_xcodebuild_call_inherits_a_build_slot_its_caller_holds(self):
         with self.limit_builds().open("w") as slot:

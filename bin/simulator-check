@@ -361,10 +361,6 @@ def main():
     try:
         packages = package_folder(ROOT)
         runtime, device_type = choose_device(args.device_type)
-        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True,
-                                  text=True).stdout.strip()
-        clean = not subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, check=True, capture_output=True,
-                                   text=True).stdout
         holder = f"bin/simulator-check {driver.name} in {ROOT}"
         place = Place(holder)
         with (validation_slot(holder, place) as slot, build_slot(os.environ, ROOT, place) as build,
@@ -372,6 +368,11 @@ def main():
             for held in (slot, build):
                 if held is not None:
                     os.set_inheritable(held, True)
+            # The checkout can change during a long wait for the slots, so this describes it as the build starts.
+            revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True,
+                                      text=True).stdout.strip()
+            clean = not subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, check=True, capture_output=True,
+                                       text=True).stdout
             evidence = start_evidence(run)
             outcome = check(driver, packages, runtime, device_type, run, work, evidence, args)
     except (LookupError, NoBuildSlot, OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
