@@ -43,12 +43,15 @@ the recommendation final.
 
 | Queue | Evidence | Reading |
 | --- | --- | --- |
-| Embeddings, `NLContextualEmbedding` | A 4-second sample of a macOS 27.0.1 process computing embeddings held 469 frames in BNNS, Apple's CPU library, and none in the Neural Engine framework | In PodHaven's process, on the CPU |
-| Transcription, `SpeechAnalyzer` | iOS 27.3's `Speech.framework` holds its recognizer as a separate service, `localspeechrecognition.xpc` | In Apple's process |
+| Embeddings, `NLContextualEmbedding` | Sampled for 4 seconds, a process computing embeddings held 469 frames in BNNS, Apple's CPU library, and none in the Neural Engine framework | In the app's process, on the CPU |
+| Transcription, `SpeechAnalyzer` | Transcribing 159 seconds of audio took the calling process 0.2 seconds of CPU time and no model frames. The `localspeechrecognition` service that started for it held the BNNS and Neural Engine frames | In Apple's process, partly on the Neural Engine |
 
-Both are inferences for an iPhone: the sample is from a Mac, and the service
-is from the Simulator's iOS 27.3 runtime. The iPhone batches below agree about
-embeddings: none failed, as canceled Neural Engine requests would have.
+Both samples are from a Mac with macOS 27.0.1, so for an iPhone they are
+inferences. iOS 27.3's `Speech.framework` holds the same service, and the
+iPhone batches below agree about embeddings: none failed, as canceled Neural
+Engine requests would have. Apple doesn't say whether iOS holds its speech
+service to the background limits of the app that uses it, which only the
+transcription speeds can show.
 
 ## Speeds measured so far
 
