@@ -214,10 +214,11 @@ struct EpisodeDetailView: View {
   }
 
   private var wideHeaderView: some View {
-    HStack(spacing: 16) {
+    HStack(alignment: .top, spacing: 16) {
       artwork(size: Self.wideArtworkSize)
 
       statusIcons
+        .frame(height: Self.wideArtworkSize)
 
       VStack(alignment: .leading, spacing: 16) {
         titleText
