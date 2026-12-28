@@ -20,6 +20,16 @@ import UIKit
     #expect(try await contentSize(ofBarAt: .accessibility5) == .accessibilityMedium)
   }
 
+  @Test("the stopped play bar keeps its label on one line when it is narrow")
+  func stoppedPlayBarKeepsItsLabelOnOneLine() async throws {
+    sharedState.$playbackStatus.new(.stopped)
+
+    let narrow = try await height(ofBarIn: 180)
+    let wide = try await height(ofBarIn: 390)
+
+    #expect(narrow <= wide)
+  }
+
   @Test("the play sheet's small controls take a second row when one is too wide")
   func playSheetControlsWrapInANarrowSheet() async throws {
     let podcastEpisode = try await Create.podcastEpisode()
@@ -80,6 +90,14 @@ import UIKit
         "The loading play bar shows no spinner"
       )
       return spinner.traitCollection.preferredContentSizeCategory
+    }
+  }
+
+  private func height(ofBarIn width: CGFloat) async throws -> CGFloat {
+    let host = TestHostingController(rootView: PlayBar(viewModel: PlayBarViewModel()))
+    let size = CGSize(width: width, height: 200)
+    return try await withHostedTestWindow(host, size: size) { _ in
+      host.sizeThatFits(in: size).height
     }
   }
 
