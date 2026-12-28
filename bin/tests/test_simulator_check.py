@@ -105,6 +105,13 @@ elif name == "new-simulator":
     # As the bundle's command, which makes a muted Simulator on the newest iOS runtime.
     if os.environ.get("TEST_FAIL") == "simulator":
         sys.exit("bin/new-simulator: no such template")
+    if outcome == "hang-simulator":
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+        with open(base / "started", "w") as started:
+            started.write("started")
+        signal.sigwait({signal.SIGTERM})
+        (base / "simulator-stopped").touch()
+        sys.exit(130)
     udid = str(uuid.uuid4()).upper()
     devices.append({"name": args[0], "udid": udid, "type": args[2], "state": "Shutdown", "apps": [],
                     "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-27-0"})
@@ -521,26 +528,36 @@ class SimulatorCheckTests(unittest.TestCase):
         self.assertEqual(self.devices(), [self.mine, kept])
         self.assertEqual(sorted(path.name for path in root.iterdir()), [".sweep.lock", LIVE, f"{LIVE}.lock"])
 
-    def test_interrupted_run_stops_its_recording_and_deletes_its_simulator_and_build_output(self):
-        # The fake test run opens this pipe once it runs, and the open waits for this test to read it.
+    def interrupt(self, outcome, *options):
+        """Stop a run with SIGTERM once the fake command that this outcome hangs has started."""
+        # That command opens this pipe once it runs, and the open waits for this test to read it.
         os.mkfifo(self.base / "started")
-        process = hang_guard.start(self.command(self.driver, "--record-video"), cwd=self.base,
-                                   env={**self.env, "TEST_OUTCOME": "hang"}, stdout=subprocess.PIPE,
+        process = hang_guard.start(self.command(self.driver, *options), cwd=self.base,
+                                   env={**self.env, "TEST_OUTCOME": outcome}, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True)
         self.addCleanup(hang_guard.stop, process)
 
         def release():
-            # A command that exits before its driver runs never opens the pipe, so open it to end this test's wait.
+            # A run that exits before that command starts never opens the pipe, so open it to end this test's wait.
             process.wait()
             with contextlib.suppress(OSError):
                 os.close(os.open(self.base / "started", os.O_WRONLY | os.O_NONBLOCK))
 
         threading.Thread(target=release, daemon=True).start()
         with open(self.base / "started") as started:
-            self.assertEqual(started.read(), "started", "the command exited before its driver ran")
+            self.assertEqual(started.read(), "started", "the run exited before the command that hangs started")
         process.send_signal(signal.SIGTERM)
         stdout, stderr = hang_guard.finish(process)
         self.assertEqual(process.returncode, 128 + signal.SIGTERM, stdout + stderr)
+
+    def test_run_interrupted_while_its_simulator_is_made_stops_the_command_making_it(self):
+        self.interrupt("hang-simulator")
+        self.assertTrue((self.base / "simulator-stopped").exists())
+        self.assertEqual(self.steps(), ["simctl list", "simctl list", "new-simulator"])
+        self.assert_left_nothing_behind()
+
+    def test_interrupted_run_stops_its_recording_and_deletes_its_simulator_and_build_output(self):
+        self.interrupt("hang", "--record-video")
         self.assertEqual(self.steps()[-2:], ["simctl shutdown", "simctl delete"])
         self.assertFalse((self.base / "recording").exists())
         self.assertTrue((next((self.repo / ".cache/simulator-check").iterdir()) / "video.mov").is_file())
