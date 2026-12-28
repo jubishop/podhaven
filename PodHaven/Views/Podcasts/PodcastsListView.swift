@@ -39,7 +39,7 @@ struct PodcastsListView: View {
           prompt: "Filter podcasts",
           searchIcon: .search
         )
-        .padding(.horizontal)
+        .listMargins()
       }
       .padding(.top, 4)
     }
@@ -126,7 +126,8 @@ struct PodcastsListView: View {
         )
         .buttonStyle(.plain)
       }
-      .padding()
+      .listMargins()
+      .padding(.vertical)
     }
   }
 
