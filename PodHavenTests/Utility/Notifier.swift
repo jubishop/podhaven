@@ -39,7 +39,7 @@ final class Notifier: NotificationObserving, Sendable {
 
   private let channels = ThreadSafe<[Notification.Name: Channel]>([:])
   private let observers = ThreadSafe<
-    [Notification.Name: [@Sendable () -> Void]]
+    [Notification.Name: [@Sendable (Notification) -> Void]]
   >([:])
 
   fileprivate init() {}
@@ -62,7 +62,7 @@ final class Notifier: NotificationObserving, Sendable {
   @discardableResult
   func observe(
     _ name: Notification.Name,
-    using action: @escaping @Sendable () -> Void
+    using action: @escaping @Sendable (Notification) -> Void
   ) -> any NSObjectProtocol {
     observers { observers in
       observers[name, default: []].append(action)
@@ -70,9 +70,10 @@ final class Notifier: NotificationObserving, Sendable {
     return NSObject()
   }
 
-  func post(_ name: Notification.Name) {
+  func post(_ name: Notification.Name, userInfo: [AnyHashable: Any]? = nil) {
+    let notification = Notification(name: name, userInfo: userInfo)
     for observer in observers()[name] ?? [] {
-      observer()
+      observer(notification)
     }
   }
 

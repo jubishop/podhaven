@@ -106,16 +106,7 @@ enum PlayHelpers {
 
   static func beginAudioInterruption() async throws {
     let pauseCount = avPlayer.pauseCallCount
-    Container.shared.notifier()
-      .continuation(for: AVAudioSession.interruptionNotification)
-      .yield(
-        Notification(
-          name: AVAudioSession.interruptionNotification,
-          userInfo: [
-            AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue
-          ]
-        )
-      )
+    deactivateAudioSession(source: .system)
     try await Wait.until(
       { @MainActor in avPlayer.pauseCallCount > pauseCount },
       { "Expected the interruption to pause playback" }
@@ -123,17 +114,24 @@ enum PlayHelpers {
   }
 
   static func endAudioInterruption(shouldResume: Bool) {
-    let options: AVAudioSession.InterruptionOptions = shouldResume ? .shouldResume : []
     Container.shared.notifier()
-      .continuation(for: AVAudioSession.interruptionNotification)
-      .yield(
-        Notification(
-          name: AVAudioSession.interruptionNotification,
-          userInfo: [
-            AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
-            AVAudioSessionInterruptionOptionKey: options.rawValue,
-          ]
-        )
+      .post(
+        AVAudioSession.resumptionRecommendationNotification,
+        userInfo: [
+          AVAudioSession.resumptionContextKey: FakeAudioResumptionContext(
+            recommendation: shouldResume ? .shouldResume : .shouldNotResume
+          )
+        ]
+      )
+  }
+
+  static func deactivateAudioSession(source: AVAudioSession.DeactivationSource) {
+    Container.shared.notifier()
+      .post(
+        AVAudioSession.didBecomeInactiveNotification,
+        userInfo: [
+          AVAudioSession.deactivationContextKey: FakeAudioDeactivationContext(source: source)
+        ]
       )
   }
 

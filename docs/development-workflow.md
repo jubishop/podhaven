@@ -54,7 +54,7 @@ settings when adapting setup; remove an obsolete QMD-only file.
 
 Local development and tests require macOS 27 or later, Xcode 27 or later,
 and Swift 6.4 or later, as declared in the [README](../README.md#prerequisites).
-The app and its extensions share one iOS 26 deployment target, since the
+The app and its extensions share one iOS 27 deployment target, since the
 system won't load an extension that targets a newer iOS than the device runs.
 New Xcode targets default to the newest SDK, so match theirs to the app's;
 `bin/tests/test_xcode_project.py` fails when any build configuration differs.
@@ -84,8 +84,8 @@ and swift-tagged, deliberately track each project's development branch,
 `main` or GRDB's `master`, instead of release versions. Fixes and support for
 new toolchains, such as Swift 6.4 and Xcode 27, arrive as soon as they land
 rather than with the next release. Version ranges from the newest releases and
-exact release pins were considered and rejected. Only Swift Collections and
-Sentry differ, as described below.
+exact release pins were considered and rejected. Only Sentry differs, as
+described below.
 
 These safeguards make branch tracking safe:
 
@@ -93,10 +93,8 @@ These safeguards make branch tracking safe:
   reproducible until someone updates packages.
 - Every package update is a reviewed change that passes `bin/check --full`.
 - A package whose development branch breaks the app's deployment target gets
-  an exact release pin. Swift Collections uses release 1.6.0 because its
-  development branch introduced a Swift runtime symbol that prevented the app
-  from launching on OS 26. Keep dependency runtime requirements compatible
-  with the app's deployment target.
+  an exact release pin until the target or the branch changes. Keep dependency
+  runtime requirements compatible with the app's deployment target.
 
 Project Starter sets the Sentry SDK's version: the bundle's
 [AppTelemetry](../Packages/AppTelemetry/README.md) package pins one exact

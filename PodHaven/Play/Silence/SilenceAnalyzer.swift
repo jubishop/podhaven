@@ -148,8 +148,8 @@ enum SilenceAnalyzer {
     _ url: URL,
     progress: @Sendable (_ processedSeconds: Double, _ totalSeconds: Double) -> Void
   ) async throws -> SilenceMap {
-    // copyNextSampleBuffer needs a free cooperative-pool thread to make progress, so decoding on
-    // the pool deadlocks once every pool thread is blocked.
+    // Reading the next sample buffer blocks its thread until a free cooperative-pool thread makes
+    // progress, so decoding on the pool deadlocks once every pool thread is blocked.
     try await withTaskExecutorPreference(DispatchQueue(label: "podhaven.silence.analysis")) {
       try await decode(url, progress: progress)
     }
@@ -179,53 +179,36 @@ enum SilenceAnalyzer {
         AVLinearPCMIsBigEndianKey: false,
       ]
     )
-    output.alwaysCopiesSampleData = false
     guard reader.canAdd(output) else { throw SilenceAnalysisError.invalidAudio }
-    reader.add(output)
-    guard reader.startReading() else { throw reader.error ?? SilenceAnalysisError.invalidAudio }
+    let provider = reader.outputProvider(for: output)
+    try reader.start()
     defer { reader.cancelReading() }
     var detector = QuietDetector()
     var readFrames = 0
     var processedSeconds = 0.0
-    while reader.status == .reading {
+    while let sampleBuffer = try await provider.next() {
       try Task.checkCancellation()
-      let consumed: Bool = try autoreleasepool {
-        guard let buffer = output.copyNextSampleBuffer() else { return false }
-        guard CMSampleBufferDataIsReady(buffer),
-          let format = CMSampleBufferGetFormatDescription(buffer),
-          let audioFormat = unsafe CMAudioFormatDescriptionGetStreamBasicDescription(format)?
-            .pointee,
-          let block = CMSampleBufferGetDataBuffer(buffer)
-        else { throw SilenceAnalysisError.invalidAudio }
-        let channels = Int(audioFormat.mChannelsPerFrame)
-        let count = CMSampleBufferGetNumSamples(buffer)
-        guard channels > 0, channels <= 32, count > 0, count * channels <= 262_144,
-          audioFormat.mBitsPerChannel == 32,
-          CMBlockBufferGetDataLength(block) == count * channels * MemoryLayout<Float>.size
-        else { throw SilenceAnalysisError.invalidAudio }
-        var samples = [Float](repeating: 0, count: count * channels)
-        let status = samples.withUnsafeMutableBytes { bytes in
-          guard let address = bytes.baseAddress else { return OSStatus(-1) }
-          return unsafe CMBlockBufferCopyDataBytes(
-            block,
-            atOffset: 0,
-            dataLength: bytes.count,
-            destination: address
-          )
-        }
-        guard status == kCMBlockBufferNoErr else { throw SilenceAnalysisError.invalidAudio }
-        try detector.consume(
-          samples: samples,
-          channels: channels,
-          sampleRate: audioFormat.mSampleRate,
-          time: CMSampleBufferGetPresentationTimeStamp(buffer).seconds
-        )
-        readFrames += count
-        processedSeconds += Double(count) / audioFormat.mSampleRate
-        progress(min(processedSeconds, duration), duration)
-        return true
-      }
-      if !consumed { break }
+      guard let buffer = CMReadySampleBuffer<CMReadOnlyDataBlockBuffer>(sampleBuffer),
+        let audioFormat = buffer.formatDescription.audioStreamBasicDescription
+      else { throw SilenceAnalysisError.invalidAudio }
+      let channels = Int(audioFormat.mChannelsPerFrame)
+      let count = buffer.sampleCount
+      guard channels > 0, channels <= 32, count > 0, count * channels <= 262_144,
+        audioFormat.mBitsPerChannel == 32,
+        buffer.content.count == count * channels * MemoryLayout<Float>.size
+      else { throw SilenceAnalysisError.invalidAudio }
+      var samples = [Float](repeating: 0, count: count * channels)
+      let copiedBytes = samples.withUnsafeMutableBytes { unsafe buffer.content.copyBytes(to: $0) }
+      guard copiedBytes == buffer.content.count else { throw SilenceAnalysisError.invalidAudio }
+      try detector.consume(
+        samples: samples,
+        channels: channels,
+        sampleRate: audioFormat.mSampleRate,
+        time: buffer.presentationTimeStamp.seconds
+      )
+      readFrames += count
+      processedSeconds += Double(count) / audioFormat.mSampleRate
+      progress(min(processedSeconds, duration), duration)
     }
     try Task.checkCancellation()
     guard reader.status == .completed, readFrames > 0 else {
