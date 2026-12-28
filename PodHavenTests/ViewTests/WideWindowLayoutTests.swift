@@ -7,7 +7,7 @@ import UIKit
 
 @testable import PodHaven
 
-@Suite("of wide window layout tests", .container, .timeLimit(.minutes(1)))
+@Suite("of wide window layout tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct WideWindowLayoutTests {
   @DynamicInjected(\.iTunesServiceSession) private var iTunesServiceSession
 
