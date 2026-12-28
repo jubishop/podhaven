@@ -13,6 +13,7 @@ import tempfile
 import threading
 import unittest
 
+import fake_build_slots
 import hang_guard
 import service_guard
 
@@ -41,7 +42,7 @@ RUNTIMES = [
          "productFamily": "iPhone"}]},
 ]
 FAKE = r'''
-import json, os, pathlib, plistlib, signal, sys, uuid
+import fcntl, json, os, pathlib, plistlib, signal, sys, uuid
 name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 base = pathlib.Path(os.environ["SIMULATOR_CHECK_FIXTURE"])
@@ -54,10 +55,31 @@ def build_slot():
         return None
 
 
+def inherits_validation_slot():
+    """Report whether this call has its run's validation slot open, still locked."""
+    path = os.environ.get("IOS_APP_VALIDATION_SLOT", "").partition(":")[2]
+    if not path:
+        return False
+    with open(path) as probe:
+        try:
+            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return False
+        except BlockingIOError:
+            pass
+    for descriptor in range(3, 256):
+        try:
+            if os.path.samestat(os.fstat(descriptor), os.stat(path)):
+                return True
+        except OSError:
+            pass
+    return False
+
+
 with (base / "events").open("a") as stream:
     stream.write(json.dumps([name, args, {"SDKROOT": os.environ.get("SDKROOT"),
                                           "slot": os.environ.get("IOS_APP_VALIDATION_SLOT"),
                                           "buildSlot": build_slot(),
+                                          "inheritsValidationSlot": inherits_validation_slot(),
                                           "recording": (base / "recording").exists()}]) + "\n")
 registry = base / "devices.json"
 devices = json.loads(registry.read_text())
@@ -192,7 +214,8 @@ class SimulatorCheckTests(unittest.TestCase):
         self.home = self.base / "home"
         self.home.mkdir()
         (self.repo / "bin").mkdir(parents=True)
-        for name in ("simulator-check", "_ios_lane_host.py", "_ios_slots.py", "_worktrees.py", "_knowledge.py"):
+        for name in ("simulator-check", "_ios_build_slot.py", "_ios_lane_host.py", "_ios_slots.py", "_ios_step.py",
+                     "_worktrees.py", "_knowledge.py"):
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
         (self.repo / ".gitignore").write_text(".cache/\n")
         commands = self.base / "commands"
@@ -292,16 +315,46 @@ class SimulatorCheckTests(unittest.TestCase):
                           "contentSize": None})
         self.assertEqual([attachment["path"] for attachment in report["attachments"]], [str(shot) for shot in shots])
 
+    def limit_builds(self):
+        """Limit builds as this Mac's own wrapper does, and return the path of the one build slot."""
+        limits, slot = self.base / "limits", self.base / "slot-1.lock"
+        fake_build_slots.install(limits, slot)
+        self.env.update(PATH=str(limits) + os.pathsep + self.env["PATH"], IOS_APP_CHECK_LEND_SECONDS="0")
+        return slot
+
+    def assert_every_xcodebuild_call_holds(self, slot):
+        calls = {args[0]: (environment["buildSlot"], environment["inheritsValidationSlot"])
+                 for name, args, environment in self.events() if name == "xcodebuild"}
+        self.assertEqual(calls, dict.fromkeys(("build-for-testing", "build", "test-without-building"),
+                                              (slot.stat().st_ino, True)))
+
+    def test_a_wait_for_a_build_slot_lends_the_validation_slot_and_every_xcodebuild_call_holds_both(self):
+        slot = self.limit_builds()
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.startswith("Gave back validation slot 1 while waiting for a build slot\n"
+                                                 "Took validation slot 1\nCreated the Simulator "), result.stdout)
+        self.assert_every_xcodebuild_call_holds(slot)
+        self.assert_left_nothing_behind()
+
     def test_every_xcodebuild_call_inherits_a_build_slot_its_caller_holds(self):
-        with (self.base / "slot-1.lock").open("w") as slot:
+        with self.limit_builds().open("w") as slot:
+            # A run that asked for a slot of its own would wait for this one.
+            fcntl.flock(slot, fcntl.LOCK_EX)
             descriptor = slot.fileno()
             result = hang_guard.run(self.command(self.driver), cwd=self.base, pass_fds=(descriptor,),
                                     env={**self.env, "BUILD_SLOT_FD": str(descriptor)}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            inherited = {args[0]: environment["buildSlot"] for name, args, environment in self.events()
-                         if name == "xcodebuild"}
-            self.assertEqual(inherited, dict.fromkeys(("build-for-testing", "build", "test-without-building"),
-                                                      os.fstat(descriptor).st_ino))
+            self.assert_every_xcodebuild_call_holds(Path(slot.name))
+
+    def test_a_wait_for_a_build_slot_that_gives_up_stops_before_creating_a_simulator(self):
+        self.limit_builds()
+        result = self.check(FAKE_NO_SLOT="1")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("got no build slot", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(self.steps(), ["simctl list"])
+        self.assertFalse(self.work_root().exists())
 
     def test_failing_driver_prints_its_failures_and_still_exports_screenshots(self):
         result = self.check(TEST_OUTCOME="failed")
