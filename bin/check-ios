@@ -100,7 +100,6 @@ RETAINED_RUNS = 3
 BUILD_MINUTES = float(os.environ.get("IOS_APP_CHECK_BUILD_MINUTES", 60))
 TEST_MINUTES = 120
 QUIET_MINUTES = float(os.environ.get("IOS_APP_CHECK_QUIET_MINUTES", 15))
-BOOT_MINUTES = 10
 # Well under the 30 minutes without output that an agent waiting on the check may take for a stall.
 PROGRESS_MINUTES = float(os.environ.get("IOS_APP_CHECK_PROGRESS_MINUTES", 10))
 # Each try of the second Mac's lane opens SSH connections, so a waiting check tries it less often than a slot here.
@@ -349,7 +348,7 @@ def test_destination(found, name, output, minutes, report, limit):
         else:
             def boot(label, udid):
                 checked(label, ["xcrun", "simctl", "bootstatus", udid, "-b"], output / f"{slug(label)}.log",
-                        BOOT_MINUTES)
+                        simulators.BOOT_MINUTES)
 
             udid = simulators.create(name, held, boot)
             start_simulator = functools.partial(boot, udid=udid)
