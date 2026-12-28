@@ -65,12 +65,14 @@ struct AppDB {
   }()
   #endif
 
-  private static let sqlitePath: String =
-    AppInfo.documentsDirectory.appendingPathComponent("db.sqlite").path
+  static var onDiskURL: URL { AppInfo.documentsDirectory.appendingPathComponent("db.sqlite") }
 
   fileprivate static let _onDisk = {
     do {
-      return try launch(path: sqlitePath, siriCatalogFile: Container.shared.siriCatalogFile())
+      return try launch(
+        path: onDiskURL.path,
+        siriCatalogFile: Container.shared.siriCatalogFile()
+      )
     } catch {
       Assert.fatal("Failed to initialize onDisk AppDB pool: \(ErrorKit.message(for: error))")
     }

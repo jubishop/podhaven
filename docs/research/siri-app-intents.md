@@ -35,16 +35,16 @@ verification first.
 Follow-up work: [#1348](https://github.com/jubishop/podhaven/issues/1348) adds
 the actions and the logging, and
 [#1349](https://github.com/jubishop/podhaven/issues/1349) uses the logs to
-decide what can be deleted. For those logs to show SiriKit on a locked phone,
-[#1351](https://github.com/jubishop/podhaven/issues/1351) must first lift
-[today's restriction](#not-running-and-locked).
+decide what can be deleted. Those logs can show SiriKit on a locked phone only
+from builds with [#1351](https://github.com/jubishop/podhaven/issues/1351),
+which [lifted the restriction](#not-running-and-locked) on it.
 
 ## Answers
 
 | Question | Answer | Basis |
 | --- | --- | --- |
 | Works when the app isn't running? | Yes, called directly. Through Siri: unverified | Measured, Simulator |
-| Works when the phone is locked? | App Intents: unverified. It ran from the Simulator's lock screen, which has no passcode and never locks its files. SiriKit: [not as configured today](#not-running-and-locked), by Apple's documentation | Measured, Simulator; documented |
+| Works when the phone is locked? | App Intents: unverified. It ran from the Simulator's lock screen, which has no passcode and never locks its files. SiriKit: it [should](#not-running-and-locked) since #1351, by Apple's documentation | Measured, Simulator; documented |
 | Does CarPlay's assistant button still need `INPlayMediaIntent`? | Yes, by Apple's documentation. Untested | Documented |
 | Can both systems coexist? | Yes with the older Siri, which uses only SiriKit. With Siri AI: probably, through App Intents, but untested with audio | Measured; one developer's report |
 | What must ship together? | `playAudio` and the search query that finds its audio | Documented |
@@ -70,14 +70,16 @@ readable. Apple says
 actions run while the device is locked. Before the first unlock after a
 restart, the library is unreadable and any route must fail.
 
-SiriKit requests, today's included, should need an unlock first. The app and the
-extension both restrict `INPlayMediaIntent` while protected data is unavailable,
-and Apple
+When this was researched, SiriKit requests should have needed an unlock first.
+The app and the extension both restricted `INPlayMediaIntent` while protected
+data was unavailable, and Apple
 [says](https://developer.apple.com/documentation/bundleresources/information-property-list/inintentsrestrictedwhileprotecteddataunavailable)
 an app can't handle such an intent while the phone is locked. Its page covers the
 app's key, not the extension's, and this hasn't been seen on a phone. Playback
 doesn't need the restriction, since the library stays readable after the first
-unlock, so [#1351](https://github.com/jubishop/podhaven/issues/1351) removes it.
+unlock, so [#1351](https://github.com/jubishop/podhaven/issues/1351) removed it.
+[Locked phones](../siri-media-playback.md#locked-phones) says how requests behave
+now.
 
 ## The older Siri
 
@@ -191,8 +193,8 @@ bounded record with no titles or queries:
 - whether another route's request arrived within a few seconds
 
 Protected data unavailable at the time of a success shows that a request worked
-on a locked phone. Until #1351 ships, no SiriKit request should be able to show
-that, so a lack of them says nothing about SiriKit itself.
+on a locked phone. No SiriKit request from a build without #1351 should be able
+to show that, so a lack of them there says nothing about SiriKit itself.
 
 ## What could be deleted
 
@@ -230,6 +232,5 @@ handed over.
 In the app, name lookup can read the database, which is what makes the catalog
 unnecessary. This route works with the older Siri, so it could arrive years
 before App Intents only. It stays a candidate, not a recommendation, until a
-request is seen reaching the app while it isn't running and, once #1351 ships,
-while the phone is locked, and until CarPlay's assistant cell is known to accept
-it.
+request is seen reaching the app while it isn't running and while the phone is
+locked, and until CarPlay's assistant cell is known to accept it.

@@ -21,6 +21,7 @@ final class FakeFileManager: FileManaging, Sendable {
     let error: any Error & Sendable
   }
   private let fileSizeErrorRules = ThreadSafe<[URL: FileSizeErrorRule]>([:])
+  private let readAccessErrors = ThreadSafe<[URL: any Error & Sendable]>([:])
   private let writeErrors = ThreadSafe<[URL: any Error & Sendable]>([:])
 
   // MARK: - Initialization
@@ -70,6 +71,12 @@ final class FakeFileManager: FileManaging, Sendable {
     else { throw Self.cocoaError(.fileReadNoSuchFile, .ENOENT, at: url) }
 
     return data
+  }
+
+  func checkReadAccess(to url: URL) throws {
+    if let error = readAccessErrors[url] { throw error }
+    guard inMemoryFiles[url] != nil
+    else { throw Self.cocoaError(.fileReadNoSuchFile, .ENOENT, at: url) }
   }
 
   // MARK: - File Management Operations
@@ -228,6 +235,10 @@ final class FakeFileManager: FileManaging, Sendable {
     fileSizeErrorRules {
       $0[url] = FileSizeErrorRule(successfulCallsRemaining: afterSuccessfulCalls, error: error)
     }
+  }
+
+  func setReadAccessError(_ error: any Error & Sendable, for url: URL) {
+    readAccessErrors { $0[url] = error }
   }
 
   func setWriteError(_ error: any Error & Sendable, for url: URL) {
