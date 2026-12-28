@@ -24,6 +24,8 @@ struct RecordedNotificationRequest: Sendable {
 }
 
 struct FakeUserNotificationCenter: NotifyingCenter {
+  let authorizationStatusHold = CallHold()
+
   private let _authorizationStatus = ThreadSafe<UNAuthorizationStatus>(.authorized)
   private let _requestAuthorizationResult = ThreadSafe<Bool>(true)
   private let _requestAuthorizationError = ThreadSafe<(any Error)?>(nil)
@@ -42,8 +44,11 @@ struct FakeUserNotificationCenter: NotifyingCenter {
     }
   }
 
+  // A held answer is as old as its request, as a slow one from iOS can be.
   func authorizationStatus() async -> UNAuthorizationStatus {
-    _authorizationStatus()
+    let status = _authorizationStatus()
+    await authorizationStatusHold.park()
+    return status
   }
 
   func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
