@@ -45,7 +45,7 @@ struct FlowLayout: Layout {
     var y: CGFloat = 0
     var rowHeight: CGFloat = 0
     var maxLineWidth: CGFloat = 0
-    let maxWidth = proposal.width ?? .greatestFiniteMagnitude
+    let maxWidth = proposal.width ?? .infinity
 
     for subview in subviews {
       var subviewProposal = ProposedViewSize.unspecified
@@ -66,7 +66,7 @@ struct FlowLayout: Layout {
     }
 
     maxLineWidth = max(maxLineWidth, x - horizontalSpacing)
-    let finalWidth = proposal.width ?? max(maxLineWidth, 0)
+    let finalWidth = maxWidth.isFinite ? maxWidth : max(maxLineWidth, 0)
     return (placements: placements, size: CGSize(width: finalWidth, height: y + rowHeight))
   }
 }
