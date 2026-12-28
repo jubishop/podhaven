@@ -38,6 +38,26 @@ import UIKit
     }
   }
 
+  @Test("neither the built app nor its Siri extension needs an unlock to play")
+  func builtLockedPhoneAccess() throws {
+    let app = try #require(Bundle.main.infoDictionary)
+    #expect(app["INIntentsSupported"] as? [String] == ["INPlayMediaIntent"])
+    #expect(app["INIntentsRestrictedWhileLocked"] as? [String] == [])
+    #expect(app["INIntentsRestrictedWhileProtectedDataUnavailable"] as? [String] == [])
+
+    let plugIns = try #require(Bundle.main.builtInPlugInsURL)
+    let siriExtension = try #require(
+      Bundle(url: plugIns.appendingPathComponent("PodHavenIntents.appex"))
+    )
+    let declaration = try #require(
+      siriExtension.object(forInfoDictionaryKey: "NSExtension") as? [String: Any]
+    )
+    let attributes = try #require(declaration["NSExtensionAttributes"] as? [String: Any])
+    #expect(attributes["IntentsSupported"] as? [String] == ["INPlayMediaIntent"])
+    #expect(attributes["IntentsRestrictedWhileLocked"] as? [String] == [])
+    #expect(attributes["IntentsRestrictedWhileProtectedDataUnavailable"] as? [String] == [])
+  }
+
   @Test("a named saved episode starts through shared cold playback without CarPlay")
   func coldPlayback() async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "A named episode")])

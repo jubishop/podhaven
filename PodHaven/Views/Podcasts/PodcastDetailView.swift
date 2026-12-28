@@ -46,7 +46,7 @@ struct PodcastDetailView: View {
         headerView
           .padding()
           .glassEffect(in: RoundedRectangle(cornerRadius: 24))
-          .padding(.horizontal)
+          .listMargins()
           .dynamicTypeSize(.small ... .xxxLarge)
       }
   }
@@ -218,7 +218,7 @@ struct PodcastDetailView: View {
         searchIcon: .search
       )
       .padding(.top, 4)
-      .padding(.horizontal)
+      .listMargins()
     }
     .refreshable(action: viewModel.refreshSeries)
     .motionAnimation(.default, value: viewModel.episodeList.filteredEntries)
@@ -277,10 +277,8 @@ struct PodcastDetailView: View {
     ScrollView {
       VStack(spacing: 16) {
         metadataRow
-          .padding(.horizontal)
 
         Divider()
-          .padding(.horizontal)
 
         if viewModel.saved {
           TagsView(
@@ -289,10 +287,8 @@ struct PodcastDetailView: View {
             onAdd: viewModel.addTag,
             onRemove: viewModel.removeTag
           )
-          .padding(.horizontal)
 
           Divider()
-            .padding(.horizontal)
         }
 
         VStack(alignment: .leading, spacing: 16) {
@@ -313,8 +309,8 @@ struct PodcastDetailView: View {
           descriptionText
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal)
       }
+      .listMargins()
     }
     .task(id: viewModel.podcast.description) {
       await viewModel.prepareDescription(font: .body)

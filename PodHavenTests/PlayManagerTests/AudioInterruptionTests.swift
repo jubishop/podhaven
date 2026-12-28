@@ -347,32 +347,63 @@ import Testing
     #expect(await playManager.settledOnDeckID == onDeckEpisode.id)
   }
 
-  @Test("interruption notifications missing their type or options are ignored")
-  func interruptionNotificationsMissingKeysAreIgnored() async throws {
+  @Test("PodHaven's own session deactivation isn't an interruption")
+  func appDeactivationIsNotAnInterruption() async throws {
     await playManager.start()
     let podcastEpisode = try await Create.podcastEpisode()
     try await playManager.load(podcastEpisode)
     try await PlayHelpers.play()
-    try await PlayHelpers.beginAudioInterruption()
-    try await PlayHelpers.waitFor(.paused)
-    let playCount = avPlayer.playCallCount
 
-    let continuation = notifier.continuation(for: AVAudioSession.interruptionNotification)
-    continuation.yield(Notification(name: AVAudioSession.interruptionNotification))
-    continuation.yield(
-      Notification(
-        name: AVAudioSession.interruptionNotification,
-        userInfo: [
-          AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue
-        ]
-      )
-    )
-    // Notifications are handled in order, so a later interruption's pause shows
-    // the malformed ones were handled.
-    try await PlayHelpers.beginAudioInterruption()
-    #expect(avPlayer.playCallCount == playCount)
+    let pauses = try await pausesBeforeNextPlay {
+      PlayHelpers.deactivateAudioSession(source: .app)
+      PlayHelpers.deactivateAudioSession(source: .system)
+      PlayHelpers.endAudioInterruption(shouldResume: true)
+    }
+    #expect(pauses == 1)
+  }
 
-    PlayHelpers.endAudioInterruption(shouldResume: true)
-    try await PlayHelpers.waitFor(.playing)
+  @Test("an interruption and its resumption posted together still resume playback")
+  func burstOfNotificationsKeepsItsOrder() async throws {
+    await playManager.start()
+    let podcastEpisode = try await Create.podcastEpisode()
+    try await playManager.load(podcastEpisode)
+    try await PlayHelpers.play()
+
+    // A suspended app receives everything it missed at once when it runs again.
+    let pauses = try await pausesBeforeNextPlay {
+      PlayHelpers.deactivateAudioSession(source: .system)
+      PlayHelpers.endAudioInterruption(shouldResume: true)
+    }
+    #expect(pauses == 1)
+    try await PlayHelpers.awaitStatus(.playing)
+  }
+
+  @Test("interruption notifications missing their context are ignored")
+  func interruptionNotificationsMissingContextAreIgnored() async throws {
+    await playManager.start()
+    let podcastEpisode = try await Create.podcastEpisode()
+    try await playManager.load(podcastEpisode)
+    try await PlayHelpers.play()
+
+    let pauses = try await pausesBeforeNextPlay {
+      notifier.post(AVAudioSession.didBecomeInactiveNotification)
+      PlayHelpers.deactivateAudioSession(source: .system)
+      notifier.post(AVAudioSession.resumptionRecommendationNotification)
+      PlayHelpers.deactivateAudioSession(source: .system)
+      PlayHelpers.endAudioInterruption(shouldResume: true)
+    }
+    #expect(pauses == 2)
+  }
+
+  // Notifications are handled in order, so the count covers every one before the resumption.
+  private func pausesBeforeNextPlay(_ postNotifications: () -> Void) async throws -> Int {
+    let player = avPlayer
+    let pauseCount = player.pauseCallCount
+    let pauses = AsyncLatch<Int>()
+    player.beforeNextPlay = { [unowned player] in
+      pauses.open(player.pauseCallCount - pauseCount)
+    }
+    postNotifications()
+    return try await pauses.wait()
   }
 }

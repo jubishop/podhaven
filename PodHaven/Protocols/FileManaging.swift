@@ -17,6 +17,7 @@ protocol FileManaging {
   func readData(from url: URL) async throws -> Data
   func writeDataSynchronously(_ data: Data, to url: URL) throws
   func readDataSynchronously(from url: URL) throws -> Data
+  func checkReadAccess(to url: URL) throws
 
   // MARK: - File Management Operations
 
@@ -64,6 +65,11 @@ extension FileManaging {
 
   func readDataSynchronously(from url: URL) throws -> Data {
     try Data(contentsOf: url)
+  }
+
+  // Opens the file, since a file iOS has locked still exists and has the right permissions.
+  func checkReadAccess(to url: URL) throws {
+    try FileHandle(forReadingFrom: url).close()
   }
 
   func writeData(_ data: Data, to url: URL) async throws {

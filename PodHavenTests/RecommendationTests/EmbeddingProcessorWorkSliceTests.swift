@@ -19,6 +19,43 @@ class EmbeddingProcessorWorkSliceTests {
     bgTaskScheduler as! FakeBGTaskScheduler
   }
 
+  @Test("a background grant reports how fast it embedded")
+  func backgroundGrantReportsSpeed() async throws {
+    let clock = Container.shared.fakeContinuousClock()
+    clock.freeze()
+    Container.shared.useEmbeddable(
+      ScriptedEmbeddable { _ in
+        clock.advance(by: .milliseconds(100))
+        return [1, 0, 0]
+      }
+    )
+    let (_, episodes) = try await RecommendationHelpers.createPodcastWithEpisodes(count: 3)
+    let fakeBGTaskScheduler = self.fakeBGTaskScheduler
+    let processor = Container.shared.embeddingProcessor()
+
+    try await LogCapture.withSink { sink in
+      processor.register()
+      let task = try #require(
+        fakeBGTaskScheduler.launchTask(
+          withIdentifier: "\(AppInfo.bundleIdentifier).embeddingComputation"
+        )
+      )
+      try await task.completed.wait()
+      #expect(task.completionResults == [true])
+
+      let summaries = sink.captured().filter { $0.message.contains("event=queueSpeed") }
+      let summary = try #require(summaries.first)
+      #expect(summaries.count == 1)
+      #expect(summary.level == .warning)
+      #expect(
+        summary.message.contains(
+          "queue=embeddings appState=background episodes=\(Double(episodes.count)) wallSeconds="
+        )
+      )
+      #expect(!summary.message.contains("wallSeconds=0.0 "))
+    }
+  }
+
   @Test("background grant processes one bounded work slice")
   func backgroundGrantProcessesOneBoundedWorkSlice() async throws {
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler

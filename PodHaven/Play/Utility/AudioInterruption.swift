@@ -4,37 +4,53 @@ import AVFoundation
 import Foundation
 import Logging
 
-enum AudioInterruption {
+enum AudioInterruption: Sendable {
+  static let notificationNames = [
+    AVAudioSession.didBecomeInactiveNotification,
+    AVAudioSession.resumptionRecommendationNotification,
+  ]
+
   private static let log = Log.as(LogSubsystem.Play.audioInterruption)
 
-  case began
+  case began(reason: AVAudioSession.InterruptionReason?)
   case ended(shouldResume: Bool)
-  case ignore
 
-  static func parse(_ notification: Notification) -> AudioInterruption {
-    guard notification.name == AVAudioSession.interruptionNotification,
-      let userInfo = notification.userInfo,
-      let typeValue = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt,
-      let type = AVAudioSession.InterruptionType(rawValue: typeValue)
-    else {
-      log.warning("Ignoring invalid interruption notification: \(notification)")
-      return .ignore
-    }
-
-    switch type {
-    case .began:
-      return .began
-    case .ended:
-      guard let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt else {
-        log.warning("Ignoring interruption end without options: \(userInfo)")
-        return .ignore
+  init?(_ notification: Notification) {
+    switch notification.name {
+    case AVAudioSession.didBecomeInactiveNotification:
+      guard
+        let context = notification.userInfo?[AVAudioSession.deactivationContextKey]
+          as? any AudioDeactivationContext
+      else {
+        Self.log.warning("Ignoring audio session deactivation without a context: \(notification)")
+        return nil
       }
 
-      let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
-      return .ended(shouldResume: options.contains(.shouldResume))
-    @unknown default:
-      log.warning("Unknown notification type: \(type)")
-      return .ignore
+      switch context.source {
+      case .system:
+        self = .began(reason: context.interruptionReason)
+      case .app:
+        Self.log.debug("Ignoring audio session deactivation that PodHaven requested")
+        return nil
+      @unknown default:
+        Self.log.warning(
+          "Ignoring audio session deactivation from source: \(context.source.rawValue)"
+        )
+        return nil
+      }
+    case AVAudioSession.resumptionRecommendationNotification:
+      guard
+        let context = notification.userInfo?[AVAudioSession.resumptionContextKey]
+          as? any AudioResumptionContext
+      else {
+        Self.log.warning("Ignoring resumption recommendation without a context: \(notification)")
+        return nil
+      }
+
+      self = .ended(shouldResume: context.recommendation == .shouldResume)
+    default:
+      Self.log.warning("Ignoring notification that isn't an interruption: \(notification)")
+      return nil
     }
   }
 }

@@ -6,6 +6,11 @@ import NukeUI
 import SwiftUI
 
 struct EpisodeDetailView: View {
+  private static let wideArtworkSize: CGFloat = 200
+  // Leaves room for the title beside the artwork. A sheet this wide still has a compact width
+  // class, so that can't decide.
+  private static let minWideWidth: CGFloat = 600
+
   @DynamicInjected(\.alert) private var alert
   @Environment(\.colorScheme) private var colorScheme
 
@@ -17,44 +22,55 @@ struct EpisodeDetailView: View {
   }
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 16) {
-        headerView
+    GeometryReader { geometry in
+      let isWide = geometry.size.width >= Self.minWideWidth
+      ScrollView {
+        VStack(spacing: 16) {
+          Group {
+            if isWide {
+              wideHeaderView
+            } else {
+              stackedHeaderView
+            }
+          }
           .frame(maxWidth: .infinity)
 
-        Divider()
+          Divider()
 
-        if let displayedScore = viewModel.displayedScore {
-          switch displayedScore {
-          case .recommendation(let score):
-            recommendationSection(score: score)
-          case .similarity(let value):
-            similaritySection(value: value)
-          case .pending:
-            pendingSection
+          if let displayedScore = viewModel.displayedScore {
+            switch displayedScore {
+            case .recommendation(let score):
+              recommendationSection(score: score)
+            case .similarity(let value):
+              similaritySection(value: value)
+            case .pending:
+              pendingSection
+            }
+
+            Divider()
           }
 
-          Divider()
+          if !isWide {
+            metadataRow
+
+            Divider()
+          }
+
+          if viewModel.episode.isSaved {
+            TagsView(
+              tags: viewModel.tags,
+              allTags: Container.shared.sharedState().tags,
+              onAdd: viewModel.addTag,
+              onRemove: viewModel.removeTag
+            )
+
+            Divider()
+          }
+
+          textContentView
         }
-
-        metadataRow
-
-        Divider()
-
-        if viewModel.episode.isSaved {
-          TagsView(
-            tags: viewModel.tags,
-            allTags: Container.shared.sharedState().tags,
-            onAdd: viewModel.addTag,
-            onRemove: viewModel.removeTag
-          )
-
-          Divider()
-        }
-
-        textContentView
+        .padding()
       }
-      .padding()
     }
     .toolbar { toolbar }
     .toolbarRole(.editor)
@@ -177,49 +193,84 @@ struct EpisodeDetailView: View {
 
   // MARK: - Header
 
-  private var headerView: some View {
+  private var stackedHeaderView: some View {
     VStack(alignment: .center, spacing: 16) {
       HStack(spacing: 16) {
         Spacer()
 
         GeometryReader { geometry in
-          SquareImage(
-            image: viewModel.episode.image,
-            cornerRadius: 16,
-            size: geometry.size.width
-          )
-          .onTapGesture {
-            showingImageOverlay = true
-          }
+          artwork(size: geometry.size.width)
         }
         .aspectRatio(1, contentMode: .fit)
 
         Spacer()
           .overlay(alignment: .leading) {
-            StatusIconColumn(
-              episode: viewModel.episode,
-              iconSpacing: 48,
-              iconSize: 28
-            )
+            statusIcons
           }
       }
       .padding(.horizontal, 42)
 
-      HTMLText(viewModel.episode.title)
-        .font(.title2)
-        .multilineTextAlignment(.center)
-
-      Button(action: {
-        viewModel.showPodcast()
-      }) {
-        Text(viewModel.episode.podcastTitle)
-          .font(.headline)
-          .foregroundColor(.accentColor)
-          .multilineTextAlignment(.center)
-          .underline()
-      }
-      .buttonStyle(PlainButtonStyle())
+      titleText
+      podcastButton
     }
+    .multilineTextAlignment(.center)
+  }
+
+  private var wideHeaderView: some View {
+    HStack(alignment: .top, spacing: 16) {
+      artwork(size: Self.wideArtworkSize)
+
+      statusIcons
+        .frame(height: Self.wideArtworkSize)
+
+      VStack(alignment: .leading, spacing: 16) {
+        titleText
+        podcastButton
+
+        Spacer(minLength: 0)
+
+        metadataRow
+      }
+      .multilineTextAlignment(.leading)
+      .frame(maxWidth: .infinity, minHeight: Self.wideArtworkSize, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private func artwork(size: CGFloat) -> some View {
+    SquareImage(
+      image: viewModel.episode.image,
+      cornerRadius: 16,
+      size: size
+    )
+    .onTapGesture {
+      showingImageOverlay = true
+    }
+  }
+
+  private var statusIcons: some View {
+    StatusIconColumn(
+      episode: viewModel.episode,
+      iconSpacing: 48,
+      iconSize: 28
+    )
+  }
+
+  private var titleText: some View {
+    HTMLText(viewModel.episode.title)
+      .font(.title2)
+  }
+
+  private var podcastButton: some View {
+    Button(action: {
+      viewModel.showPodcast()
+    }) {
+      Text(viewModel.episode.podcastTitle)
+        .font(.headline)
+        .foregroundColor(.accentColor)
+        .underline()
+    }
+    .buttonStyle(PlainButtonStyle())
   }
 
   // MARK: - Recommendation

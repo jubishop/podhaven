@@ -9,8 +9,10 @@ know about PodHaven. [Sentry tooling](sentry-tooling.md) covers the tools'
 upkeep.
 
 - PodHaven has no accounts: an event's `user.id` is its device's vendor
-  identifier. It has no user when iOS gave its launch no identifier, as between
-  a restart and the first unlock.
+  identifier. It has no user when iOS gave its launch no identifier. In builds
+  from before [#1351](https://github.com/jubishop/podhaven/issues/1351), 604
+  included, that could be a launch between a restart and the first unlock, which
+  later builds [quit](carplay-lifecycle.md#before-the-first-unlock).
 - PodHaven is on Sentry's Developer plan, so its events, attachments, and logs
   last 30 days.
 

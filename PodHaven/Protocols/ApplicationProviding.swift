@@ -5,6 +5,7 @@ import UIKit
 
 @MainActor protocol ApplicationProviding: Sendable {
   var applicationState: UIApplication.State { get }
+  var isProtectedDataAvailable: Bool { get }
 
   func beginBackgroundTask(
     withName taskName: String?,

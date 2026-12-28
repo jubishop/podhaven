@@ -296,34 +296,36 @@ struct BackgroundTaskScheduler: Sendable {
         return
       }
 
+      let earliestBeginDate = Date.now.advanced(by: cadence.asTimeInterval)
       let request = taskType.makeRequest(identifier: identifier)
-      request.earliestBeginDate = Date.now.advanced(by: cadence.asTimeInterval)
+      request.earliestBeginDate = earliestBeginDate
 
-      do {
-        try bgTaskScheduler.submit(request)
-      } catch {
-        Self.log.caughtError(
-          "scheduleNext: failed to submit background task '\(identifier)'",
-          error
-        )
-        return
-      }
+      bgTaskScheduler.submitTaskRequest(request) { error in
+        if let error {
+          Self.log.caughtError(
+            "scheduleNext: failed to submit background task '\(identifier)'",
+            error
+          )
+          return
+        }
 
-      if !shouldSchedule {
-        bgTaskScheduler.cancel(taskRequestWithIdentifier: identifier)
+        // A cancel sent before the submission landed may have found nothing to cancel.
+        guard shouldSchedule else {
+          bgTaskScheduler.cancel(taskRequestWithIdentifier: identifier)
+          Self.log.debug(
+            "scheduleNext: work cleared while submitting \(identifier), cancelled request"
+          )
+          return
+        }
+
         Self.log.debug(
-          "scheduleNext: work cleared while submitting \(identifier), cancelled request"
+          """
+          scheduled next background task: \(identifier)
+            cadence: \(cadence)
+            earliest begin date: \(earliestBeginDate)
+          """
         )
-        return
       }
-
-      Self.log.debug(
-        """
-        scheduled next background task: \(identifier)
-          cadence: \(cadence)
-          earliest begin date: \(request.earliestBeginDate?.description ?? "nil")
-        """
-      )
     }
   }
 }

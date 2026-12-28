@@ -23,6 +23,7 @@ extension PlayManager {
   func setStatus(_ status: PlaybackStatus) {
     Self.log.debug("setStatus: \(status)")
     sharedState.setPlaybackStatus(status)
+    queueSpeedDiagnostics.handlePlaybackStatusChange(to: status)
     settleAutoAdvancePlayback(status)
 
     if status == .stopped {
@@ -335,37 +336,27 @@ extension PlayManager {
   nonisolated func notificationTracking() {
     let longLivedTasks = Container.shared.longLivedTasks()
 
+    // One stream keeps the order the notifications were posted in, so a resumption
+    // can't overtake the interruption it follows.
+    let (interruptions, continuation) = AsyncStream.makeStream(of: AudioInterruption.self)
+    let notificationObserver = Container.shared.notificationObserver()
+    for name in AudioInterruption.notificationNames {
+      notificationObserver.observe(name) { notification in
+        guard let interruption = AudioInterruption(notification) else { return }
+        continuation.yield(interruption)
+      }
+    }
     longLivedTasks.run { @PlayActor [weak self] in
       guard let self else { return }
-      for await notification in notifications(AVAudioSession.interruptionNotification) {
-        let parsedNotification = AudioInterruption.parse(notification)
-        let userInfo = notification.userInfo ?? [:]
-        let typeRaw = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt
-        let optionsRaw = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt
-        let reasonRaw = userInfo[AVAudioSessionInterruptionReasonKey] as? UInt
-        let reasonDescription: String
-        if let reasonRaw, let reason = AVAudioSession.InterruptionReason(rawValue: reasonRaw) {
-          reasonDescription = String(describing: reason)
-        } else {
-          reasonDescription = "nil"
-        }
-        Self.log.info(
-          """
-          Audio interruption notification
-            parsed: \(parsedNotification)
-            typeRaw: \(String(describing: typeRaw))
-            optionsRaw: \(String(describing: optionsRaw))
-            reason: \(reasonDescription)
-          """
-        )
-
-        switch parsedNotification {
-        case .began:
+      for await interruption in interruptions {
+        switch interruption {
+        case .began(let reason):
+          Self.log.info(
+            "Audio session interrupted, reason: \(String(describing: reason?.rawValue))"
+          )
           await beginAudioInterruption()
         case .ended(let shouldResume):
           await endAudioInterruption(shouldResume: shouldResume)
-        case .ignore:
-          break
         }
       }
     }
@@ -483,7 +474,8 @@ extension PlayManager {
           continue
         }
 
-        guard let errorLog = item.errorLog(), let event = errorLog.events.last else {
+        let episodeID = sharedState.onDeck?.id
+        guard let errorLog = await item.errorLog, let event = errorLog.events.last else {
           Self.log.warning("Ignoring newErrorLogEntryNotification without an error log entry")
           continue
         }
@@ -491,7 +483,7 @@ extension PlayManager {
         Self.log.warning(
           """
           Error log event \(errorLog.events.count) for episode \
-          \(String(describing: sharedState.onDeck?.id)): \
+          \(String(describing: episodeID)): \
           \(event.errorDomain) \(event.errorStatusCode) \
           \(String(describing: event.errorComment))
           """

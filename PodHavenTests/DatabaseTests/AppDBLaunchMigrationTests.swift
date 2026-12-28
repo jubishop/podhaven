@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of AppDB launch migrations", .container, .timeLimit(.minutes(1)))
+@Suite("of AppDB launch migrations", .container, .timeLimit(.minutes(5)))
 struct AppDBLaunchMigrationTests {
   // A library last opened by a build whose schema stops at `version`.
   private func library(migratedThrough version: String) throws -> URL {

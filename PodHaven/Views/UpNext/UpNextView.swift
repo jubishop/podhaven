@@ -54,7 +54,7 @@ struct UpNextView: View {
           .dynamicTypeSize(.small ... .xxxLarge)
           .padding()
           .glassEffect(in: RoundedRectangle(cornerRadius: 12))
-          .padding(.horizontal)
+          .listMargins()
           .contentShape(Rectangle())
           .onTapGesture { navigation.presentOnDeckEpisodeDetail() }
           .episodeContextMenu(viewModel: onDeckViewModel, episode: onDeck)

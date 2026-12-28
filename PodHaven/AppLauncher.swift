@@ -14,6 +14,10 @@ extension Container {
   var appLauncher: Factory<AppLauncher> {
     Factory(self) { AppLauncher() }.scope(.cached)
   }
+
+  var exitProcess: Factory<@Sendable () -> Void> {
+    Factory(self) { { exit(EXIT_SUCCESS) } }
+  }
 }
 
 struct AppLauncher: Sendable {
@@ -53,6 +57,13 @@ struct AppLauncher: Sendable {
   // MARK: - Bootstrap
 
   @MainActor func bootstrap(didFinishLaunchingAt: Date) {
+    // Quits before logging, settings, or Sentry can replace files this launch can't read. iOS
+    // launches the app again when it is next needed.
+    guard !isBeforeFirstUnlock() else {
+      Container.shared.exitProcess()()
+      return
+    }
+
     AppInfo.initializeEnvironment()
     configureLogging(didFinishLaunchingAt: didFinishLaunchingAt)
     Self.removeRetiredChartDiagnostics()
@@ -128,6 +139,24 @@ struct AppLauncher: Sendable {
     }
     launchTimeline.record(.audioConfigured)
     launchTimeline.record(.bootstrapReturned)
+  }
+
+  // Siri and other background launches can arrive after a restart and before the first unlock.
+  // Must run before the database opens: closing another handle on its file drops SQLite's locks.
+  @MainActor private func isBeforeFirstUnlock() -> Bool {
+    // Also false on any locked phone, whose files stay readable after the first unlock.
+    guard !Container.shared.uiApplication().isProtectedDataAvailable else { return false }
+
+    do {
+      try Container.shared.fileManager().checkReadAccess(to: AppDB.onDiskURL)
+      return false
+    } catch {
+      guard ErrorKit.isPermissionDenied(error) else { return false }
+      // Logging hasn't started, so only the system log can hold this.
+      Logger(label: Self.log.label, factory: OSLogHandler.init)
+        .caughtError("Quitting a launch before the first unlock", error, level: .notice)
+      return true
+    }
   }
 
   // MARK: - Shared Data

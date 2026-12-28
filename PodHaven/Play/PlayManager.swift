@@ -79,6 +79,7 @@ final class PlayManager {
   @DynamicInjected(\.imagePipeline) var imagePipeline
   @DynamicInjected(\.notifications) var notifications
   @DynamicInjected(\.queue) var queue
+  @DynamicInjected(\.queueSpeedDiagnostics) var queueSpeedDiagnostics
   @DynamicInjected(\.repo) var repo
   @DynamicInjected(\.sharedState) var sharedState
   @DynamicInjected(\.sleeper) var sleeper

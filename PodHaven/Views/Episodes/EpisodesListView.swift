@@ -34,7 +34,7 @@ struct EpisodesListView: View {
           prompt: "Filter episodes",
           searchIcon: .search
         )
-        .padding(.horizontal)
+        .listMargins()
       }
       .padding(.top, 4)
     }
