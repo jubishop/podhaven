@@ -7,7 +7,7 @@ import UIKit
 
 @testable import PodHaven
 
-@Suite("of play bar layout tests", .container)
+@Suite("of play bar layout tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct PlayBarLayoutTests {
   @DynamicInjected(\.sharedState) private var sharedState
 
@@ -18,6 +18,53 @@ import UIKit
     #expect(try await contentSize(ofBarAt: .large) == .large)
     #expect(try await contentSize(ofBarAt: .accessibility1) == .accessibilityMedium)
     #expect(try await contentSize(ofBarAt: .accessibility5) == .accessibilityMedium)
+  }
+
+  @Test("the play sheet's small controls take a second row when one is too wide")
+  func playSheetControlsWrapInANarrowSheet() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    sharedState.$onDeck.new(OnDeck(from: podcastEpisode))
+    sharedState.$playbackStatus.new(.paused)
+
+    let roomy = try await contentWidth(ofSheetIn: 390)
+    let narrow = try await contentWidth(ofSheetIn: 280)
+
+    #expect(roomy <= 390)
+    #expect(narrow <= 280)
+  }
+
+  @Test("the small play sheet grows when half the screen can't hold its controls")
+  func smallPlaySheetFitsItsControls() async throws {
+    try await showEpisodeWithChapters()
+
+    let short = try await heightAfterGrowing(inWindowOfHeight: 480)
+    let taller = try await heightAfterGrowing(inWindowOfHeight: 540)
+
+    #expect(abs(short - taller) <= 1, "The sheet grew to \(short) and \(taller) points")
+  }
+
+  @Test("the small play sheet keeps its height through a moment without room, as in a fold")
+  func smallPlaySheetIgnoresAMomentWithoutRoom() async throws {
+    try await showEpisodeWithChapters()
+
+    let room = SheetRoom()
+    let (opened, restored) = try await withPlaySheet(inWindowOfHeight: 1200, room: room) { heights in
+      let opened = try await firstHeight(in: heights) { $0 > 0 }
+      room.height = 150
+      _ = try await firstHeight(in: heights) { $0 <= 150 }
+      room.height = nil
+      return (opened, try await firstHeight(in: heights) { $0 > 150 })
+    }
+
+    #expect(abs(opened - restored) <= 1, "The sheet went from \(opened) to \(restored) points")
+  }
+
+  private func showEpisodeWithChapters() async throws {
+    let podcastEpisode = try await Create.podcastEpisode(
+      Create.unsavedEpisode(duration: .minutes(10), description: "1:00 Start 3:00 Middle")
+    )
+    sharedState.$onDeck.new(OnDeck(from: podcastEpisode))
+    sharedState.$playbackStatus.new(.paused)
   }
 
   // My Mac renders text at the default size, so read the size that reaches the bar's spinner.
@@ -36,7 +83,69 @@ import UIKit
     }
   }
 
+  private func contentWidth(ofSheetIn width: CGFloat) async throws -> CGFloat {
+    let host = TestHostingController(rootView: PlayBarSheet(viewModel: PlayBarViewModel()))
+    let size = CGSize(width: width, height: 844)
+    return try await withHostedTestWindow(host, size: size) { _ in
+      host.sizeThatFits(in: size).width
+    }
+  }
+
+  private func heightAfterGrowing(inWindowOfHeight height: CGFloat) async throws -> CGFloat {
+    try await withPlaySheet(inWindowOfHeight: height, room: SheetRoom()) { heights in
+      let opened = try await firstHeight(in: heights) { $0 > 0 }
+      return try await firstHeight(in: heights) { $0 > opened }
+    }
+  }
+
+  // Presents the play sheet in a narrow window and passes on each height it takes.
+  private func withPlaySheet<Value>(
+    inWindowOfHeight height: CGFloat,
+    room: SheetRoom,
+    _ body: @MainActor (AsyncStream<CGFloat>) async throws -> Value
+  ) async throws -> Value {
+    let (heights, continuation) = AsyncStream.makeStream(of: CGFloat.self)
+    let viewModel = PlayBarViewModel()
+    let root = Color.clear.sheet(isPresented: .constant(true)) {
+      SqueezablePlaySheet(viewModel: viewModel, room: room) { continuation.yield($0) }
+    }
+    let size = CGSize(width: 280, height: height)
+    return try await withHostedTestWindow(TestHostingController(rootView: root), size: size) {
+      window in
+      defer { window.rootViewController?.dismiss(animated: false) }
+      return try await body(heights)
+    }
+  }
+
+  private func firstHeight(
+    in heights: AsyncStream<CGFloat>,
+    where matches: (CGFloat) -> Bool
+  ) async throws -> CGFloat {
+    for await height in heights where matches(height) { return height }
+    throw CancellationError()
+  }
+
   private func descendants(of view: UIView) -> [UIView] {
     [view] + view.subviews.flatMap(descendants)
+  }
+}
+
+@Observable @MainActor private final class SheetRoom {
+  var height: CGFloat?
+}
+
+private struct SqueezablePlaySheet: View {
+  let viewModel: PlayBarViewModel
+  let room: SheetRoom
+  let onHeightChange: (CGFloat) -> Void
+
+  var body: some View {
+    PlayBarSheet(viewModel: viewModel)
+      .onGeometryChange(for: CGFloat.self) { proxy in
+        proxy.size.height
+      } action: { height in
+        onHeightChange(height)
+      }
+      .frame(height: room.height)
   }
 }
