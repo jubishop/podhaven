@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Hold one of the Mac's build slots for a whole bin/check-ios run, where wrappers limit heavy Xcode and Swift jobs.
+"""Hold one of the Mac's build slots for a whole command, such as bin/check-ios, where wrappers limit heavy Xcode and
+Swift jobs.
 
 On such a Mac, xcodebuild and swift on PATH link to a script named build-slots. A call that builds or tests takes a
 build slot, a file lock, and becomes the next xcodebuild or swift on PATH, which inherits the lock's descriptor, named
@@ -52,18 +53,18 @@ def inherited(environment):
     return (descriptor,)
 
 
-def join(line, wrapper, environment, root, passed):
-    """Stand in the wrapper's line for a slot until the stack line unwinds, which also gives back a slot it handed over.
-    Return the step that waits, and the socket that gets the slot, or ends when the wrapper gives up."""
+def join(line, wrapper, name, environment, root, passed):
+    """Stand in the wrapper's line for a slot under this name until the stack line unwinds, which also gives back a slot
+    it handed over. Return the step that waits, and the socket that gets the slot, or ends when the wrapper gives up."""
     channel, theirs = socket.socketpair()
     line.enter_context(channel)
     folder = line.enter_context(tempfile.TemporaryDirectory(prefix="ios-app-build-slot-"))
     os.symlink(os.path.abspath(__file__), os.path.join(folder, TOOL))
     environment = {key: value for key, value in environment.items() if passed or key != DESCRIPTOR}
     environment.update({"PATH": folder + os.pathsep + environment["PATH"], CHANNEL: str(theirs.fileno())})
-    # The slot's record shows this command. The wrapper reports its wait on the check's standard error.
+    # The slot's record shows this name, then the checkout. The wrapper reports its wait on the check's standard error.
     with theirs:
-        step = steps.Step([wrapper, "bin/check-ios"], passed=(theirs.fileno(), *passed), cwd=root, env=environment,
+        step = steps.Step([wrapper, name], passed=(theirs.fileno(), *passed), cwd=root, env=environment,
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     line.callback(step.close)
     line.callback(step.stop)
@@ -80,11 +81,14 @@ def held(environment, root, place=None, elsewhere=None):
     elsewhere, when given, about once a second. That may find the run another place to work, and then first calls its
     argument, which leaves the line, gives back a slot the wrapper handed over meanwhile, and lends the validation slot.
     When it returns true, the run is done, and held() yields None at once. Otherwise the run is back in line, at its end
-    if it had left. Exports DESCRIPTOR, so the wrappers run each step that inherits the slot at once."""
+    if it had left. Exports DESCRIPTOR, so the wrappers run each step that inherits the slot at once.
+
+    The slot's record and NoBuildSlot name the run as its place's holder does, or without a place, by its program."""
     wrapper = shutil.which(TOOL, path=environment.get("PATH"))
     if not wrapper or os.path.basename(os.path.realpath(wrapper)) != WRAPPER:
         yield None
         return
+    name = place.holder.removesuffix(f" in {root}") if place else os.path.relpath(sys.argv[0], root)
     # Read before anything opens here, which could take the number of a descriptor that was named but never passed.
     passed = inherited(environment)
     with ExitStack() as line:
@@ -93,7 +97,7 @@ def held(environment, root, place=None, elsewhere=None):
             if place:
                 place.lend()
 
-        step, channel = join(line, wrapper, environment, root, passed)
+        step, channel = join(line, wrapper, name, environment, root, passed)
         lend_at = time.monotonic() + LEND_SECONDS if place else math.inf
         while not select.select([channel], [], [], max(0, min(POLL_SECONDS, lend_at - time.monotonic())))[0]:
             if time.monotonic() >= lend_at:
@@ -103,14 +107,13 @@ def held(environment, root, place=None, elsewhere=None):
                 yield None
                 return
             if channel.fileno() < 0:
-                step, channel = join(line, wrapper, environment, root, passed)
+                step, channel = join(line, wrapper, name, environment, root, passed)
         message, descriptors, _, _ = socket.recv_fds(channel, 1, 1)
         if not descriptors:
             # No slot to hold: the wrapper gave up or took none.
             line.close()
         if not message:
-            raise NoBuildSlot(f"bin/check-ios got no build slot: {wrapper} exited with status "
-                              f"{step.process.returncode}")
+            raise NoBuildSlot(f"{name} got no build slot: {wrapper} exited with status {step.process.returncode}")
         if descriptors:
             line.callback(os.close, descriptors[0])
         if place:

@@ -237,5 +237,5 @@ existed. Each choice, and what it changes for each app:
 - **SDK version.** `sentry-cocoa` is pinned exactly, so every app ships the
   version these tests passed with. An app that also depends on it directly
   accepts that version, which ends PodHaven's tracking of the `v9.x` branch.
-- **Platforms.** iOS 26, PodHaven's deployment target, and macOS 26, so a
-  package an app tests on the Mac can depend on it.
+- **Platforms.** iOS 26 and macOS 26, so an app that targets either or newer can
+  depend on it, and so can a package that the app tests on the Mac.
