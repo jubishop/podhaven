@@ -23,14 +23,18 @@ tests. The command:
   errors, and the paths of the attachments it exported;
 - deletes the Simulator and the build output, also when interrupted.
 
-It exits 0 only when at least one test ran and every test passed. Each run
-holds a [validation slot](swift-validation.md#validation-slots-and-the-my-mac-test-lock) and a
-lock of its own under `~/.cache/podhaven/simulator-check`. Before creating its Simulator, a run
-deletes each Simulator named `PodHaven simulator-check <run>` and each build
-folder there whose run holds no lock, so a killed run's leftovers go with the
-next run from any checkout. Logs, the result bundle, attachments, any video,
-and `result.json` stay under `.cache/simulator-check/<run>`, for the newest
-`RETAINED_RUNS` runs. On this Mac on 2026-12-01, a one-test run took about
+It exits 0 only when at least one test ran and every test passed.
+
+Each run takes a
+[validation slot](swift-validation.md#validation-slots-and-the-my-mac-test-lock),
+then one of the Mac's build slots where a wrapper limits builds, giving the
+validation slot back while it waits, and holds both until it ends. It also holds
+a lock of its own under `~/.cache/podhaven/simulator-check`. Before creating its
+Simulator, a run deletes each Simulator named `PodHaven simulator-check <run>`
+and each build folder there whose run holds no lock, so a killed run's leftovers
+go with the next run from any checkout. Logs, the result bundle, attachments,
+any video, and `result.json` stay under `.cache/simulator-check/<run>`, for the
+newest `RETAINED_RUNS` runs. On this Mac on 2026-12-01, a one-test run took about
 two minutes, one of them for the app build.
 
 Write the driver as below. Name each screenshot attachment and keep it with

@@ -6,9 +6,10 @@ XCUIApplication(bundleIdentifier: "com.artisanalsoftware.PodHaven.dev") and atta
 XCTAttachment. The command creates a Simulator of its own, builds the app and the driver into build output of
 their own, installs the app, runs the driver, and prints the result and the exported attachments' paths. Options turn
 on Reduce Motion and set the text size before the driver launches the app, and record the driver's run on video. It
-then deletes the Simulator and the build output, and removes any that an interrupted earlier run left behind. It holds
-a validation slot while it works, and keeps the logs, result bundle, attachments, video, and result.json of its newest
-runs under .cache/simulator-check."""
+then deletes the Simulator and the build output, and removes any that an interrupted earlier run left behind. While it
+works, it holds a validation slot, which it gives back while it waits for a build slot, and one of the Mac's build slots
+where a wrapper limits builds. It keeps the logs, result bundle, attachments, video, and result.json of its newest runs
+under .cache/simulator-check."""
 
 import argparse
 from contextlib import contextmanager, nullcontext
@@ -27,7 +28,8 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from _ios_slots import locked, validation_slot
+from _ios_build_slot import NoBuildSlot, held as build_slot
+from _ios_slots import Place, locked, validation_slot
 from _worktrees import package_folder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -192,7 +194,7 @@ def xcodebuild(log, *args):
     print(f"  log: {log}", flush=True)
     environment = {key: value for key, value in os.environ.items() if key != "SDKROOT"}
     with log.open("w") as stream:
-        # Keeps a build slot its caller holds open for xcodebuild, which would otherwise wait for another.
+        # Passes on the slots that main() made inheritable. Without the build slot, xcodebuild would wait for another.
         return subprocess.run(["xcodebuild", *args[:1], "-hideShellScriptEnvironment", *map(str, args[1:])],
                               cwd=ROOT, env=environment, stdout=stream, stderr=subprocess.STDOUT,
                               close_fds=False).returncode
@@ -359,14 +361,21 @@ def main():
     try:
         packages = package_folder(ROOT)
         runtime, device_type = choose_device(args.device_type)
-        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True,
-                                  text=True).stdout.strip()
-        clean = not subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, check=True, capture_output=True,
-                                   text=True).stdout
-        with validation_slot(f"bin/simulator-check {driver.name} in {ROOT}"), registered_run() as (run, work):
+        holder = f"bin/simulator-check {driver.name} in {ROOT}"
+        place = Place(holder)
+        with (validation_slot(holder, place) as slot, build_slot(os.environ, ROOT, place) as build,
+              registered_run() as (run, work)):
+            for held in (slot, build):
+                if held is not None:
+                    os.set_inheritable(held, True)
+            # The checkout can change during a long wait for the slots, so this describes it as the build starts.
+            revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True,
+                                      text=True).stdout.strip()
+            clean = not subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, check=True, capture_output=True,
+                                       text=True).stdout
             evidence = start_evidence(run)
             outcome = check(driver, packages, runtime, device_type, run, work, evidence, args)
-    except (LookupError, OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+    except (LookupError, NoBuildSlot, OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         detail = getattr(error, "stderr", None)
         print(f"simulator-check: {error}" + (f"\n{detail.strip()}" if detail else ""), file=sys.stderr)
         sys.exit(1)

@@ -172,12 +172,16 @@ also works without a CarPlay scene.
 
 ## System configuration and validation
 
-The extension supports `INPlayMediaIntent` and podcast media categories, with
-no restriction while locked after first unlock. It remains restricted while
-protected data is unavailable. The main app declares Siri usage and requests
-authorization during phone foreground startup. CarPlay never requests permission
-or tells the driver to unlock the phone. One assistant affordance belongs on
-the Up Next root, with native system visibility and authorization gating.
+The extension supports `INPlayMediaIntent` and podcast media categories. It is
+meant to work on a locked phone after the first unlock, but the extension and
+the app restrict the intent while protected data is unavailable, which Apple
+documents as covering any locked phone; see
+[locked requests](research/siri-app-intents.md#not-running-and-locked) and
+[#1351](https://github.com/jubishop/podhaven/issues/1351). The main app declares
+Siri usage and requests authorization during phone foreground startup. CarPlay
+never requests permission or tells the driver to unlock the phone. One assistant
+affordance belongs on the Up Next root, with native system visibility and
+authorization gating.
 
 Automated matching, catalog, delegate, playback, callback, and template tests
 cover the app-owned behavior. The accepted delivery evidence consists of these
@@ -186,14 +190,15 @@ app groups, and Siri capability. The exact final revision must pass
 `bin/check --full`, including the existing CarPlay suites.
 
 Real Siri-driven handoff across the extension and app processes is deferred
-and remains unverified. The Simulator media request did not launch the main
-app despite authorization and a valid catalog. A generic Siri query also failed,
-while the network control passed. These observations do not establish the cause
-or prove the app's system integration correct. The user explicitly accepted the
-existing automated and signed configuration evidence; a successful real Siri
-handoff is not a delivery, merge, after-merge, or issue-closing requirement.
-Known app defects and failures in the required automated app suite still block
-acceptance.
+and remains unverified. In the iOS 27.3 Simulator, Siri recognizes PodHaven and
+offers it for a named episode, but the request then times out before it reaches
+the extension or the app; see
+[the older Siri](research/siri-app-intents.md#the-older-siri). That neither
+establishes the cause nor proves the app's system integration correct. The user
+explicitly accepted the existing automated and signed configuration evidence; a
+successful real Siri handoff is not a delivery, merge, after-merge, or
+issue-closing requirement. Known app defects and failures in the required
+automated app suite still block acceptance.
 
 Spoken Siri, native assistant-cell activation, locked installed-file access,
 vehicle audio, and hardware accessibility/input remain unverified unless
