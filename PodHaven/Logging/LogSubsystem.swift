@@ -24,6 +24,7 @@ enum LogSubsystem {
     case navigation = "Navigation"
     case problemReports = "ProblemReports"
     case processActivationDiagnostics = "ProcessActivationDiagnostics"
+    case queueSpeedDiagnostics = "QueueSpeedDiagnostics"
     case sentryEventProcessor = "SentryEventProcessor"
     case sheet = "Sheet"
     case userSettings = "UserSettings"

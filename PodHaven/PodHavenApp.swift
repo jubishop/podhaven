@@ -28,6 +28,7 @@ struct PhoneSceneView: View {
   @DynamicInjected(\.databaseMaintainer) private var databaseMaintainer
   @DynamicInjected(\.embeddingProcessor) private var embeddingProcessor
   @DynamicInjected(\.launchTimeline) private var launchTimeline
+  @DynamicInjected(\.queueSpeedDiagnostics) private var queueSpeedDiagnostics
   @DynamicInjected(\.silenceProcessor) private var silenceProcessor
   @DynamicInjected(\.publisherTranscriptProcessor) private var publisherTranscriptProcessor
   @DynamicInjected(\.transcriptionProcessor) private var transcriptionProcessor
@@ -108,6 +109,7 @@ struct PhoneSceneView: View {
 
   private func notifyScenePhaseChange(_ phase: ScenePhase) {
     appDelegate.handleScenePhaseChange(to: phase)
+    queueSpeedDiagnostics.handleScenePhaseChange(to: phase)
     refreshScheduler.handleScenePhaseChange(to: phase)
     cachePurger.handleScenePhaseChange(to: phase)
     databaseMaintainer.handleScenePhaseChange(to: phase)

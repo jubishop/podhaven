@@ -19,6 +19,46 @@ class EmbeddingProcessorWorkSliceTests {
     bgTaskScheduler as! FakeBGTaskScheduler
   }
 
+  @Test("a background grant reports how fast it embedded")
+  func backgroundGrantReportsSpeed() async throws {
+    let clock = Container.shared.fakeContinuousClock()
+    clock.freeze()
+    Container.shared.useEmbeddable(
+      ScriptedEmbeddable { _ in
+        clock.advance(by: .milliseconds(100))
+        return [1, 0, 0]
+      }
+    )
+    let (_, episodes) = try await RecommendationHelpers.createPodcastWithEpisodes(count: 3)
+    let fakeBGTaskScheduler = self.fakeBGTaskScheduler
+    let processor = Container.shared.embeddingProcessor()
+
+    try await LogCapture.withSink { sink in
+      processor.register()
+      try await Wait.until(
+        { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
+        { "Embedding work did not schedule its background request" }
+      )
+      let identifier = try #require(fakeBGTaskScheduler.pendingIdentifiers.first)
+      let task = try #require(fakeBGTaskScheduler.launchTask(withIdentifier: identifier))
+      try await Wait.until(
+        { task.completionResults == [true] },
+        { "Embedding background task did not complete" }
+      )
+
+      let summaries = sink.captured().filter { $0.message.contains("event=queueSpeed") }
+      let summary = try #require(summaries.first)
+      #expect(summaries.count == 1)
+      #expect(summary.level == .warning)
+      #expect(
+        summary.message.contains(
+          "queue=embeddings appState=background episodes=\(Double(episodes.count)) wallSeconds="
+        )
+      )
+      #expect(!summary.message.contains("wallSeconds=0.0 "))
+    }
+  }
+
   @Test("background grant processes one bounded work slice")
   func backgroundGrantProcessesOneBoundedWorkSlice() async throws {
     let fakeBGTaskScheduler = self.fakeBGTaskScheduler
