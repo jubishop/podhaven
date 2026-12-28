@@ -35,16 +35,13 @@ class EmbeddingProcessorWorkSliceTests {
 
     try await LogCapture.withSink { sink in
       processor.register()
-      try await Wait.until(
-        { fakeBGTaskScheduler.pendingIdentifiers.count == 1 },
-        { "Embedding work did not schedule its background request" }
+      let task = try #require(
+        fakeBGTaskScheduler.launchTask(
+          withIdentifier: "\(AppInfo.bundleIdentifier).embeddingComputation"
+        )
       )
-      let identifier = try #require(fakeBGTaskScheduler.pendingIdentifiers.first)
-      let task = try #require(fakeBGTaskScheduler.launchTask(withIdentifier: identifier))
-      try await Wait.until(
-        { task.completionResults == [true] },
-        { "Embedding background task did not complete" }
-      )
+      try await task.completed.wait()
+      #expect(task.completionResults == [true])
 
       let summaries = sink.captured().filter { $0.message.contains("event=queueSpeed") }
       let summary = try #require(summaries.first)

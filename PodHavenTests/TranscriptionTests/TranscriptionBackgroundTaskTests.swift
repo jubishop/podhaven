@@ -199,10 +199,8 @@ struct TranscriptionBackgroundTaskTests {
       let task = try #require(
         scheduler.launchTask(withIdentifier: "\(AppInfo.bundleIdentifier).transcription")
       )
-      try await Wait.until(
-        { task.completionResults == [true] },
-        { "background task did not complete: \(task.completionResults)" }
-      )
+      try await task.completed.wait()
+      #expect(task.completionResults == [true])
 
       let summaries = sink.captured().filter { $0.message.contains("event=queueSpeed") }
       let summary = try #require(summaries.first)
