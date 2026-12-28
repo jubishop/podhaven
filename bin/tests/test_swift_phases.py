@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 
+import fake_build_slots
 import fake_caffeinate
 import hang_guard
 import service_guard
@@ -238,30 +239,6 @@ else:
 '''
 
 
-# Limits builds as this Mac's own wrapper does, with a slot that frees only once no run holds the validation slot.
-WRAPPER = r'''
-import fcntl, os, pathlib, sys, time
-if "bin/check-ios" in sys.argv:
-    deadline = time.monotonic() + 60
-    with (pathlib.Path.home() / ".cache/ios-app/validation-slot-1.lock").open() as probe:
-        while True:
-            try:
-                fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() > deadline:
-                    sys.exit(75)
-                time.sleep(0.05)
-    lock = os.open(os.environ["PHASES_FIXTURE"] + "/slot-1.lock", os.O_RDWR | os.O_CREAT)
-    os.set_inheritable(lock, True)
-    os.environ["BUILD_SLOT_FD"] = str(lock)
-tool = next(path for folder in os.environ["PATH"].split(os.pathsep)
-            if (path := os.path.join(folder, "xcodebuild")) and os.path.exists(path)
-            and os.path.basename(os.path.realpath(path)) != "build-slots")
-os.execv(tool, [tool, *sys.argv[1:]])
-'''
-
-
 @unittest.skipUnless(sys.platform == "darwin", "The Swift phases run only on a Mac")
 class SwiftPhasesTests(unittest.TestCase):
     def setUp(self):
@@ -382,10 +359,7 @@ class SwiftPhasesTests(unittest.TestCase):
 
     def test_a_wait_for_a_build_slot_lends_the_validation_slot_and_the_phases_hold_one_again(self):
         limits = self.base / "limits"
-        limits.mkdir()
-        (limits / "build-slots").write_text(f"#!{sys.executable}\n{WRAPPER}")
-        (limits / "build-slots").chmod(0o755)
-        (limits / "xcodebuild").symlink_to("build-slots")
+        fake_build_slots.install(limits, self.base / "slot-1.lock")
         self.env.update(PATH=str(limits) + os.pathsep + self.env["PATH"], IOS_APP_CHECK_LEND_SECONDS="0")
         result, calls = self.check()
         self.assert_passed(result)
