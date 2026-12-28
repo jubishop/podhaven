@@ -139,8 +139,8 @@ between pin changes, which are rare, but was rejected, since Xcode builds and
 builds outside the lock would still fail. The shared cache,
 `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`, stays
 within the 60 GB that the project's `COMPILATION_CACHE_LIMIT_SIZE` sets.
-Xcode's default, half the disk's free space, let it reach 208 GB on
-2026-12-07.
+Under Xcode's default, half the disk's free space, it held 147 GB on
+2026-12-27; the first full check with the limit left 35 GB.
 
 ## Validation checkout isolation
 
