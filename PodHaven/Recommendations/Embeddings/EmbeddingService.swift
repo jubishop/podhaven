@@ -267,6 +267,7 @@ enum EmbeddingService {
       )
     }
 
+    let queueSpeedDiagnostics = Container.shared.queueSpeedDiagnostics()
     let recommendationRepo = Container.shared.recommendationRepo()
     var state = initialState
     state.metrics.episodeCount += episodes.count
@@ -407,31 +408,33 @@ enum EmbeddingService {
         defer {
           state.metrics.embeddingDuration += clockNow() - embeddingStartedAt
         }
-        let podcastVector: [Float]?
-        if let cached = state.podcastVectors[episode.podcastID] {
-          podcastVector = cached
-        } else {
-          let resolved = try await resolvePodcastVector(
-            podcast: podcast,
-            cleanedPodcast: cleanedPodcast,
-            embedding: embedding,
-            cachedEmbedding: podcastEmbeddings[id: episode.podcastID]
-          )
-          podcastVector = resolved.vector
-          if let fresh = resolved.fresh {
-            pendingPodcastEmbeddings.append(fresh)
+        let unsavedEpisode = try await queueSpeedDiagnostics.measure(.embeddings, work: 1) {
+          let podcastVector: [Float]?
+          if let cached = state.podcastVectors[episode.podcastID] {
+            podcastVector = cached
+          } else {
+            let resolved = try await resolvePodcastVector(
+              podcast: podcast,
+              cleanedPodcast: cleanedPodcast,
+              embedding: embedding,
+              cachedEmbedding: podcastEmbeddings[id: episode.podcastID]
+            )
+            podcastVector = resolved.vector
+            if let fresh = resolved.fresh {
+              pendingPodcastEmbeddings.append(fresh)
+            }
+            state.podcastVectors[episode.podcastID] = podcastVector
           }
-          state.podcastVectors[episode.podcastID] = podcastVector
-        }
 
-        let unsavedEpisode = try await buildUnsavedEpisodeEmbedding(
-          episode,
-          cleanedEpisode: cleanedEpisode,
-          hash: hash,
-          embedding: embedding,
-          podcastVector: podcastVector,
-          verificationDate: verificationDate
-        )
+          return try await buildUnsavedEpisodeEmbedding(
+            episode,
+            cleanedEpisode: cleanedEpisode,
+            hash: hash,
+            embedding: embedding,
+            podcastVector: podcastVector,
+            verificationDate: verificationDate
+          )
+        }
         pendingEpisodeEmbeddings.append(unsavedEpisode)
         succeededEpisodeIDs.append(episode.id)
       } catch let error as CancellationError {

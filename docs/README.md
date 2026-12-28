@@ -61,6 +61,7 @@ Preserve decision reasons and evidence. Follow the
 
 - [Siri requests through App Intents](research/siri-app-intents.md): why iOS 27's audio actions go beside the Intents extension, what the Simulator showed, and what TestFlight must log
 - [UserDefaults Storage Audit](research/userdefaults-storage-audit.md): key-by-key standard/app-group inventory, measured size and cadence, wrapper policy, and deferred transcription-queue follow-up
+- [Background inference on iOS 27](research/background-inference.md): whether background transcription and embeddings need the Background Inference entitlement, and how to read their speed summaries
 - [Embedding Model Alternatives](research/embedding-model-alternatives.md): on-device replacements for `NLContextualEmbedding`
 - [SQLite Smart List Optimizer Maintenance](research/sqlite-smart-list-optimizer-maintenance.md): SQLite `PRAGMA optimize`, planner stats, and GRDB connection behavior behind Smart List performance maintenance
 - [Swift Backtrace API for Telemetry](research/swift-backtrace-telemetry.md): SE-0419 `Backtrace` for logs
