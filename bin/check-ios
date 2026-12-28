@@ -18,12 +18,14 @@ packages resolve to other versions than the last build's, whose modules then fai
 
 When xcodebuild finished a test run whose every failure came from outside its tests, the check names what failed so and
 runs only that once more, and passes if it passes: each test whose runner SIGTERM or SIGKILL ended, as when something
-shuts its Simulator down, and each UI test whose app answered a query past XCTest's 30-second limit, as a starved Mac
-can make one, one at a time on the check's own Simulator once that has booted; and each test bundle whose runner a
-Simulator didn't install or launch, whole, with any such tests, on as many Simulators as before. A bundle that fails to
-launch again runs a last time on the check's own Simulator. The report and the recorded pass list what ran again. A UI
-test whose app's log doesn't show it at work on the query all along fails the check instead, with the end of that log,
-since the app may have hung.
+shuts its Simulator down, and each UI test whose app answered a query past XCTest's 30-second limit, or whose
+accessibility audit ran out of time, as a starved Mac can make either, one at a time on the check's own Simulator once
+that has booted; and each test bundle whose runner a Simulator didn't install or launch, whole, with any such tests, on
+as many Simulators as before. A bundle that fails to launch again runs a last time on the check's own Simulator. The
+report and the recorded pass list what ran again. A UI test whose app's log doesn't show it at work on the query all
+along fails the check instead, with the end of that log, since the app may have hung. So does one whose audit may never
+finish, as the contrast check doesn't at some layouts: one that names that check, or names none, unless the test
+runner's log shows that it finished late.
 
 A pass on a checkout whose covered files, those the checkedPaths setting names and the bundle's .swift-format and
 AppTelemetry Package.swift and sources, match HEAD is recorded in the clone's Git directory for those files, the

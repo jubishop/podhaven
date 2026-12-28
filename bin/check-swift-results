@@ -9,11 +9,13 @@ to scan. It keeps what it read beside the bundle, in a folder named like it with
 
 With --outside FILE, a run whose every problem is a failure from outside its tests exits with status 3 instead, once
 FILE holds each such failure's text, as JSON, by the name that xcodebuild's -only-testing takes: under "tests", a test
-whose runner something stopped, or a UI test whose app answered a query past XCTest's 30-second limit and was at work on
-it all along, as its log shows, and under "bundles", a test bundle whose runner a Simulator didn't install or launch, so
-that not all of its tests ran. Any other UI test whose app left a query unanswered is a problem, printed last with the
-end of that log. With --ran NAME, the run also fails unless that test, or a test of that bundle, passed, failed as
-expected, or is one of those failures, and a run whose tests all failed as expected needs no pass.
+whose runner something stopped, a UI test whose app answered a query past XCTest's 30-second limit and was at work on it
+all along, as its log shows, or one whose accessibility audit ran out of time in a check that doesn't hang, as its
+failure or the runner's log shows, and under "bundles", a test bundle whose runner a Simulator didn't install or launch,
+so that not all of its tests ran. Any other UI test whose app left a query unanswered, or whose audit ran out of time,
+is a problem, printed last, with the end of the app's log for a query. With --ran NAME, the run also fails unless that
+test, or a test of that bundle, passed, failed as expected, or is one of those failures, and a run whose tests all
+failed as expected needs no pass.
 """
 
 import argparse
@@ -57,6 +59,21 @@ QUERY_SECONDS = 30
 # An app silent for longer amid a query may have hung, even if it answered in the end. In the run of
 # jubishop/screenr#981, whose app answered 8,826 queries, the longest silence was 12 seconds.
 SILENT_SECONDS = 15
+# What the failure text says of an accessibility audit that ran out of time, by the audit's own limit of 15 seconds or by
+# XCTest's of 65, which a starved Mac can reach without the first.
+AUDIT_TIMEOUT = re.compile(r"Audit failed to complete in time|Timed out while running accessibility audit\b")
+# How an app's audit helper names the check that failed, as Screenr's does, and one that failed a first attempt, and
+# whether that check ran out of time.
+AUDIT_CHECK = re.compile(rf"failed in its ([^:]+) check: ({AUDIT_TIMEOUT.pattern})?")
+# The checks that only a slow Mac keeps from finishing. The contrast check never finishes at some layouts, whatever the
+# load, so a rerun could hide it (jubishop/screenr#630).
+FINISHING_CHECKS = ("clipped-text", "Dynamic Type", "hit-region")
+# What a UI test runner's session log says of each audit: that it began, that XCTest gave up on it, and its answer with
+# any error, which still comes when the audit finishes after that. The audit's own limit is such an error, and nothing
+# says whether that audit ever finished.
+AUDIT_EVENT = re.compile(r"(Creating future for ')running accessibility audit|"
+                         r"(reporting timed out failure with )running accessibility audit|"
+                         r"Got accessibility audit response .*, error: (.*)")
 # A test runner's own output. The exported diagnostics keep each app's log beside it, with -<bundle ID> in its name.
 RUNNER_OUTPUT = "StandardOutputAndStandardError.txt"
 # How each step of a test begins there, with its seconds into the test. Between a step that fails and its failure,
@@ -91,13 +108,13 @@ def test_name(url):
 
 def outside_failures(summary):
     """Return the texts of the failures that came from outside the tests, by name, under tests and bundles, or None
-    unless that is what every failed test is. Whether a late answer did is for test_problems to say.
+    unless that is what every failed test is. Whether a late answer or a slow audit did is for test_problems to say.
 
     An unlaunched bundle counts as one failed test without a URL on each Simulator that didn't launch it."""
     tests, bundles, unlaunched = {}, {}, 0
     for failure in summary.get("testFailures") or []:
         url, text = failure.get("testIdentifierURL"), failure.get("failureText") or ""
-        if url and (STOPPED.fullmatch(text) or LATE.fullmatch(text)):
+        if url and (STOPPED.fullmatch(text) or LATE.fullmatch(text) or AUDIT_TIMEOUT.search(text)):
             tests[test_name(url)] = text
         elif not url and failure.get("targetName") and UNLAUNCHED.match(text):
             bundles.setdefault(failure["targetName"], []).append(text)
@@ -129,7 +146,7 @@ def only_missing_coverage(build):
 
 def build_problems(build, log, outside=None):
     counts = {key: build.get(key, "missing") for key in ("errorCount", "warningCount", "analyzerWarningCount")}
-    # A late answer ends no runner, so it explains neither.
+    # A late answer or a slow audit ends no runner, so it explains neither.
     ended = outside and (outside["bundles"] or any(STOPPED.fullmatch(text) for text in outside["tests"].values()))
     if ended and launch_errors(build, outside["bundles"]):
         counts["errorCount"] = 0
@@ -184,6 +201,11 @@ def unfinished_queries(log, lines, start, end):
     return found + [(query["start"], query["since"], "never answered a query") for query in evaluating.values()]
 
 
+def test_case(name):
+    """Return the pattern of how a runner's output names a test, before it says that it started or how it ended."""
+    return r"^Test Case '-\[(?:\w+\.)?" + re.escape(name.partition("/")[2].replace("/", " ")) + r"\]' "
+
+
 def query_problem(name, texts, outputs):
     """Return the problem of a UI test with these failure texts, which its app left by not answering a query within
     XCTest's limit, with the end of the app's log during the test, or None when that log shows the app at work on each
@@ -192,7 +214,7 @@ def query_problem(name, texts, outputs):
     XCTest asks for most queries again, twice, before it fails the test, so a query answered late may have done no harm.
     It excuses only a failure of the step it began in, since an app that has hung may not begin the next query at all,
     and only when the app was at work on queries from when XCTest first asked, since one that hung then may recover."""
-    test = r"^Test Case '-\[(?:\w+\.)?" + re.escape(name.partition("/")[2].replace("/", " ")) + r"\]' "
+    test = test_case(name)
     runs = re.compile(test + r"started[^\n]*\n(.*?)" + test + r"\w+ \((\d+\.\d+) seconds\)", re.DOTALL | re.MULTILINE)
     failures, unexplained, problems, ends = 0, False, [], []
     for path, output in outputs.items():
@@ -226,11 +248,45 @@ def query_problem(name, texts, outputs):
     return "\n".join([f"{name} failed: {texts[0].rstrip('.')}. {problem}", *ends])
 
 
-def test_problems(summary, tests, outputs, outside=None, ran=()):
+def finished_late(name, count, sessions):
+    """Report whether the runners' session logs show this many audits in this test that XCTest gave up on, and that each
+    of the test's audits finished, at once or, before another began, late, even once the test had ended."""
+    late = 0
+    for log in sessions:
+        for run in re.finditer(test_case(name) + r"started\.", log, re.MULTILINE):
+            ended = re.compile(test_case(name) + r"(?:passed|failed) \(", re.MULTILINE).search(log, run.end())
+            unfinished = None
+            for event in AUDIT_EVENT.finditer(log, run.end()):
+                if ended and event.start() > ended.start() and not unfinished:
+                    break
+                began, gave_up, error = event.groups()
+                if began and unfinished or error not in (None, "(null)"):
+                    return False
+                late += unfinished == "late" and not gave_up
+                unfinished = "late" if gave_up else "begun" if began else None
+            if unfinished:
+                return False
+    return late >= count
+
+
+def audit_problem(name, texts, sessions):
+    """Return the problem of a UI test with these failure texts, each from an audit that ran out of time, or None when
+    none of those audits can have hung: each names only checks that always finish, or the log shows that it finished."""
+    checks = [check for text in texts for check in AUDIT_CHECK.findall(text)]
+    unnamed = sum(not AUDIT_CHECK.search(text) for text in texts)
+    problem = next((f"Its {check} check " + ("may have hung." if timeout else "failed otherwise.")
+                    for check, timeout in checks if check not in FINISHING_CHECKS or not timeout), None)
+    if not problem and unnamed and not finished_late(name, unnamed, sessions()):
+        problem = ("It doesn't name the audit's check, as docs/ios-app/README.md#accessibility-audits has it do, and no "
+                   "log shows that the audit finished late.")
+    return problem and f"{name} failed: {texts[0].rstrip('.')}. {problem}"
+
+
+def test_problems(summary, tests, outputs, outside=None, ran=(), sessions=list):
     """Return the problems of a test run, other than the failures in outside. Those run again, so a run with them may
     have passed no test, and then has no output to scan. With ran, a run whose tests all failed as expected needs no
-    pass either."""
-    problems, succeeded, unanswered = [], set(), defaultdict(list)
+    pass either. sessions returns the UI test runners' session logs, which are long, so only a slow audit reads them."""
+    problems, succeeded, unanswered, audits = [], set(), defaultdict(list), defaultdict(list)
     results = SUCCEEDED if ran else ("Passed",)
     if not outside and (summary.get("result") not in results or summary.get("failedTests") != 0):
         problems.append(f"the test result is {summary.get('result')} with {summary.get('failedTests')} failed test(s)")
@@ -255,6 +311,8 @@ def test_problems(summary, tests, outputs, outside=None, ran=()):
                 text = node.get("name", "")
                 if UNANSWERED.search(text):
                     unanswered[name].append(text)
+                elif AUDIT_TIMEOUT.search(text):
+                    audits[name].append(text)
                 elif outside and not STOPPED.fullmatch(text) and not UNLAUNCHED.match(text):
                     problems.append(f"{test} failed: {text}")
             if node.get("nodeType") == "Runtime Warning":
@@ -277,13 +335,17 @@ def test_problems(summary, tests, outputs, outside=None, ran=()):
         problems += [f"{path}:{number}: {line}" for number, line in enumerate(text.splitlines(), 1)
                      if RUNTIME_DIAGNOSTIC.search(line)]
     for failure in summary["testFailures"] if outside else ():
-        # The app's log must excuse a late answer even if the test tree doesn't give it, or its whole bundle runs again.
+        # A log must excuse a late answer or a slow audit even if the test tree doesn't give it, or its whole bundle runs
+        # again.
         name, text = test_name(failure.get("testIdentifierURL") or ""), failure.get("failureText") or ""
         if LATE.fullmatch(text) and name not in unanswered:
             unanswered[name].append(text)
+        elif AUDIT_TIMEOUT.search(text) and name not in audits:
+            audits[name].append(text)
     # Last, since bin/check-ios prints only the end of these.
-    queries = [query_problem(name, texts, outputs) for name, texts in unanswered.items()]
-    return problems + [problem for problem in queries if problem]
+    waits = [audit_problem(name, texts, sessions) for name, texts in audits.items()]
+    waits += [query_problem(name, texts, outputs) for name, texts in unanswered.items()]
+    return problems + [problem for problem in waits if problem]
 
 
 def xcresult(bundle, output, name, *command):
@@ -331,7 +393,8 @@ def main():
                            stdout=subprocess.DEVNULL)
             outputs = {str(path): path.read_text(errors="replace")
                        for path in sorted(diagnostics.rglob("StandardOutputAndStandardError*.txt"))}
-            problems += test_problems(summary, tests, outputs, outside, args.ran)
+            problems += test_problems(summary, tests, outputs, outside, args.ran, lambda: [
+                path.read_text(errors="replace") for path in sorted(diagnostics.rglob("Session-*.log"))])
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"check-swift-results: could not read {args.bundle}: {error}", file=sys.stderr)
         return 1

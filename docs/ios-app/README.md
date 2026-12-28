@@ -126,8 +126,9 @@ replaces one that has been booted, and deletes those it no longer clones.
 
 When tests fail only because something stopped their runner, as quitting
 Xcode's Simulator app does, or because a Simulator didn't launch it, the check
-runs those once more, says so, and passes if they pass. Any other failure
-fails the check.
+runs those once more, says so, and passes if they pass. It does the same for a
+UI test that only a starved Mac made late, in a query or an
+[accessibility audit](#accessibility-audits). Any other failure fails the check.
 
 Each step's output goes only to the log that the check names as the step starts.
 Every 10 minutes in which that log grew, the check prints that the step is still
@@ -138,6 +139,35 @@ without output, that takes over half a minute, since Xcode first finishes the
 result bundle beside the run's log. The bundle names the test that hung, and has
 why others failed and their attachments. Ctrl-C stops a run at once, without a
 bundle.
+
+#### Accessibility audits
+
+A starved Mac can make a UI test's accessibility audit run out of time, and the
+contrast check never finishes at some layouts on any Mac. XCTest reports both
+alike, so `bin/check-ios` runs such a test again only when the failure names a
+check that always finishes, or the test's log shows that the audit finished
+late. Have the app's audit helper run one check at a time, and name the one
+that fails as `contrast`, `clipped-text`, `Dynamic Type`, or `hit-region`,
+before the audit's own error:
+
+```swift
+struct AuditFailure: Error, CustomStringConvertible {
+  let check: String
+  let reason: String
+  var description: String { "The audit failed in its \(check) check: \(reason)" }
+}
+
+do {
+  try performAccessibilityAudit(for: .textClipped, handler)
+} catch {
+  throw AuditFailure(check: "clipped-text", reason: error.localizedDescription)
+}
+```
+
+XCTest reports an error by its `description`, so an `errorDescription` alone
+doesn't name the check. When the contrast check runs out of time, move what the
+audit sees a few points, such as by scrolling to where every run stops the same
+way, instead of skipping it.
 
 ### Releases
 
