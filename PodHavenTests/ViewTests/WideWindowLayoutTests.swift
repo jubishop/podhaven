@@ -41,26 +41,53 @@ import UIKit
     }
   }
 
+  struct DetailSpace: CustomTestStringConvertible {
+    let testDescription: String
+    let size: CGSize
+    let sizeClass: UIUserInterfaceSizeClass
+    var sideInset: CGFloat = 0
+    let fitsBesideArtwork: Bool
+  }
+
   @Test(
-    "episode details fit in a window of regular width without scrolling past the artwork",
-    arguments: [UIUserInterfaceSizeClass.regular, .compact]
+    "episode details sit beside the artwork wherever there is width for both",
+    arguments: [
+      DetailSpace(
+        testDescription: "a wide window with a side toolbar",
+        size: windowSize,
+        sizeClass: .regular,
+        sideInset: sideToolbarWidth,
+        fitsBesideArtwork: true
+      ),
+      DetailSpace(
+        testDescription: "a wide window's sheet, whose width class is compact",
+        size: CGSize(width: 653, height: 661),
+        sizeClass: .compact,
+        fitsBesideArtwork: true
+      ),
+      DetailSpace(
+        testDescription: "a portrait iPhone's width",
+        size: CGSize(width: 440, height: 400),
+        sizeClass: .compact,
+        fitsBesideArtwork: false
+      ),
+    ]
   )
-  func episodeDetailsFitBesideArtwork(sizeClass: UIUserInterfaceSizeClass) async throws {
+  func episodeDetailsFitBesideArtwork(space: DetailSpace) async throws {
     let episode = UnsavedPodcastEpisode(
       unsavedPodcast: try Create.unsavedPodcast(),
       unsavedEpisode: try Create.unsavedEpisode()
     )
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(episode))
     let host = TestHostingController(rootView: EpisodeDetailView(viewModel: viewModel))
-    host.traitOverrides.horizontalSizeClass = sizeClass
-    host.additionalSafeAreaInsets.right = Self.sideToolbarWidth
-    try await withHostedTestWindow(host, size: Self.windowSize) { window in
+    host.traitOverrides.horizontalSizeClass = space.sizeClass
+    host.additionalSafeAreaInsets.right = space.sideInset
+    try await withHostedTestWindow(host, size: space.size) { window in
       let scrollView = try #require(Self.scrollViews(in: window).first)
       let height = scrollView.contentSize.height
-      switch sizeClass {
-      case .regular:
+      if space.fitsBesideArtwork {
         #expect(height < window.bounds.height, "The details take \(height) points")
-      default:
+      } else {
         #expect(height > window.bounds.height, "The artwork isn't above the details")
       }
     }

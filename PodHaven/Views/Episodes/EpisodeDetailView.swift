@@ -7,10 +7,12 @@ import SwiftUI
 
 struct EpisodeDetailView: View {
   private static let wideArtworkSize: CGFloat = 200
+  // Leaves room for the title beside the artwork. A sheet this wide still has a compact width
+  // class, so that can't decide.
+  private static let minWideWidth: CGFloat = 600
 
   @DynamicInjected(\.alert) private var alert
   @Environment(\.colorScheme) private var colorScheme
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   @State private var showingImageOverlay = false
   @State private var viewModel: EpisodeDetailViewModel
@@ -19,55 +21,56 @@ struct EpisodeDetailView: View {
     self.viewModel = viewModel
   }
 
-  private var isWide: Bool { horizontalSizeClass == .regular }
-
   var body: some View {
-    ScrollView {
-      VStack(spacing: 16) {
-        Group {
-          if isWide {
-            wideHeaderView
-          } else {
-            stackedHeaderView
+    GeometryReader { geometry in
+      let isWide = geometry.size.width >= Self.minWideWidth
+      ScrollView {
+        VStack(spacing: 16) {
+          Group {
+            if isWide {
+              wideHeaderView
+            } else {
+              stackedHeaderView
+            }
           }
-        }
-        .frame(maxWidth: .infinity)
+          .frame(maxWidth: .infinity)
 
-        Divider()
+          Divider()
 
-        if let displayedScore = viewModel.displayedScore {
-          switch displayedScore {
-          case .recommendation(let score):
-            recommendationSection(score: score)
-          case .similarity(let value):
-            similaritySection(value: value)
-          case .pending:
-            pendingSection
+          if let displayedScore = viewModel.displayedScore {
+            switch displayedScore {
+            case .recommendation(let score):
+              recommendationSection(score: score)
+            case .similarity(let value):
+              similaritySection(value: value)
+            case .pending:
+              pendingSection
+            }
+
+            Divider()
           }
 
-          Divider()
+          if !isWide {
+            metadataRow
+
+            Divider()
+          }
+
+          if viewModel.episode.isSaved {
+            TagsView(
+              tags: viewModel.tags,
+              allTags: Container.shared.sharedState().tags,
+              onAdd: viewModel.addTag,
+              onRemove: viewModel.removeTag
+            )
+
+            Divider()
+          }
+
+          textContentView
         }
-
-        if !isWide {
-          metadataRow
-
-          Divider()
-        }
-
-        if viewModel.episode.isSaved {
-          TagsView(
-            tags: viewModel.tags,
-            allTags: Container.shared.sharedState().tags,
-            onAdd: viewModel.addTag,
-            onRemove: viewModel.removeTag
-          )
-
-          Divider()
-        }
-
-        textContentView
+        .padding()
       }
-      .padding()
     }
     .toolbar { toolbar }
     .toolbarRole(.editor)
