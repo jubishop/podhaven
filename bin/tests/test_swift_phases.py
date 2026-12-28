@@ -88,7 +88,8 @@ def stop_check():
 
 
 # Hangs as Xcode's does in a hung test: only a SIGINT has it write its bundle, and it then ends its log with backtraces.
-# It waits once, since macOS's bash drops a SIGINT that comes just as a foreground command ends.
+# macOS's bash can drop a SIGINT that comes just as a foreground command ends, and one that comes just before a wait
+# begins runs its trap only once that wait ends, so this waits in a loop for short background commands.
 INTERRUPTED = """
 finish() {
     mkdir "$1"
@@ -98,7 +99,7 @@ finish() {
 }
 trap 'finish "$1"' INT
 echo "Test hangs() started"
-sleep 300 & wait
+while :; do sleep 0.1 & wait; done
 """
 
 
