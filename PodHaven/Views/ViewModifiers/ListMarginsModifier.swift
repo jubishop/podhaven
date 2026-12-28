@@ -2,19 +2,28 @@
 
 import SwiftUI
 
+// Pads by the container's margins because the contentMargins(for:) modifier measures its content
+// before insetting it, so content that wraps would outgrow the height it reported.
 @available(iOS 27.1, *)
 private struct ListMarginsModifier: ViewModifier {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
 
-  private var followsContainer: Bool {
-    horizontalSizeClass == .regular || toolbarVerticalEdge != nil
+  @State private var containerMargins: EdgeInsets?
+
+  private var margins: EdgeInsets? {
+    horizontalSizeClass == .regular || toolbarVerticalEdge != nil ? containerMargins : nil
   }
 
   func body(content: Content) -> some View {
     content
-      .contentMargins(for: .container, edges: followsContainer ? .horizontal : [])
-      .padding(.horizontal, followsContainer ? 0 : nil)
+      .padding(.leading, margins?.leading)
+      .padding(.trailing, margins?.trailing)
+      .onGeometryChange(for: EdgeInsets.self) { geometry in
+        geometry.contentMargins(for: .container, edges: .horizontal)
+      } action: { newMargins in
+        containerMargins = newMargins
+      }
   }
 }
 
