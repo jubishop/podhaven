@@ -583,4 +583,46 @@ struct TranscriberTests {
 
     #expect(segments.isEmpty)
   }
+
+  @Test("a background run reports how fast it transcribed")
+  func backgroundRunReportsSpeed() async throws {
+    let clock = Container.shared.fakeContinuousClock()
+    clock.freeze()
+    TranscriptionHelpers.stubSpeech(durationSeconds: 60)
+    Container.shared.speechAnalyzer.register {
+      { _, _ in
+        FakeSpeechAnalyzer { _, endTime in
+          clock.advance(by: .seconds(20))
+          return CMTime(seconds: endTime, preferredTimescale: 600)
+        }
+      }
+    }
+    let episode = try await CacheHelpers.createCachedEpisode(
+      title: "Measured",
+      cachedFilename: "measured.mp3",
+      dataSize: 1
+    )
+    let processor = Container.shared.transcriptionProcessor()
+    let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
+    try await Container.shared.transcriptionQueue().enqueue(episode.id)
+
+    try await LogCapture.withSink { sink in
+      processor.register()
+      let task = try #require(
+        scheduler.launchTask(withIdentifier: "\(AppInfo.bundleIdentifier).transcription")
+      )
+      try await task.completed.wait()
+      #expect(task.completionResults == [true])
+
+      let summaries = sink.captured().filter { $0.message.contains("event=queueSpeed") }
+      let summary = try #require(summaries.first)
+      #expect(summaries.count == 1)
+      #expect(summary.level == .warning)
+      #expect(
+        summary.message.contains(
+          "queue=transcription appState=background audioSeconds=60.0 wallSeconds=20.0"
+        )
+      )
+    }
+  }
 }
