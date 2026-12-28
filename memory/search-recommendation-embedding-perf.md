@@ -37,7 +37,9 @@ Measuring: `SearchPipelineRunner` emits a `perf:` debug line per feed (subsystem
 counts. Use it to confirm the network-vs-embed split before further work.
 
 Next lever if still slow (deferred pending measurement): a small pool of
-`NLContextualEmbedding` instances so embedding fans out across cores/ANE. Apple
+`NLContextualEmbedding` instances so embedding fans out across cores (a
+[Mac sample](../docs/research/background-inference.md#where-each-model-runs)
+found it running on the CPU, not the Neural Engine). Apple
 does not document single-instance `NLContextualEmbedding` as thread-safe, so a
 pool (each instance loads model weights → memory cost) is safer than concurrent
 calls on one instance. See `docs/initiatives/search-recommendations.md`

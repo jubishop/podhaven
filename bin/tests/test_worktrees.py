@@ -654,5 +654,11 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(report["issues"], [])
 
 
+class BuildActivityTests(unittest.TestCase):
+    def test_a_process_listing_that_outlasts_its_limit_counts_as_a_build(self):
+        with patch.object(caches.subprocess, "run", side_effect=subprocess.TimeoutExpired("ps", 15)):
+            self.assertTrue(caches.build_activity())
+
+
 if __name__ == "__main__":
     unittest.main()
