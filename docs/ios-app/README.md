@@ -124,6 +124,11 @@ name starts with `ios-app-template`, which the first check after an Xcode or
 iOS runtime update makes in about two minutes. Leave templates alone: a check
 replaces one that has been booted, and deletes those it no longer clones.
 
+The check's Simulators are muted, so VoiceOver isn't heard on the Mac, and a
+test can still read its speech. Each system sound ends at once, and an app's
+audio plays silently, at an output volume of 0, once the app activates its
+`AVAudioSession`. Audio that an app plays without that is still heard.
+
 When tests fail only because something stopped their runner, as quitting
 Xcode's Simulator app does, or because a Simulator didn't launch it, the check
 runs those once more, says so, and passes if they pass. It does the same for a
