@@ -10,7 +10,7 @@ import UserNotifications
 
 @testable import PodHaven
 
-@Suite("of UserNotificationManager tests", .container)
+@Suite("of UserNotificationManager tests", .container, .timeLimit(.minutes(5)))
 actor UserNotificationManagerTests {
   @DynamicInjected(\.userNotificationCenter) private var userNotificationCenter
   @DynamicInjected(\.userNotificationManager) private var userNotificationManager
@@ -253,6 +253,32 @@ actor UserNotificationManagerTests {
     )
 
     #expect(fakeCenter.addedRequests.isEmpty)
+  }
+
+  @Test("scheduleNewEpisodeNotification waits for a status that hasn't arrived since launch")
+  func scheduleNewEpisodeNotificationWaitsForFirstStatus() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    fakeCenter.setAuthorizationStatus(.authorized)
+    let hold = fakeCenter.authorizationStatusHold
+    hold.hold()
+    defer { hold.release() }
+    let manager = userNotificationManager
+
+    let launch = Task { await manager.initialize() }
+    let schedule = Task {
+      await manager.scheduleNewEpisodeNotification(
+        podcast: podcastEpisode.podcast,
+        episodes: [podcastEpisode.episode]
+      )
+    }
+    try await hold.awaitParked(count: 2)
+    #expect(manager.isNotDetermined)
+    #expect(fakeCenter.addedRequests.isEmpty)
+
+    hold.release()
+    await launch.value
+    await schedule.value
+    #expect(fakeCenter.addedRequests.count == 1)
   }
 
   @Test("scheduleNewEpisodeNotification uses episode title for single episode")

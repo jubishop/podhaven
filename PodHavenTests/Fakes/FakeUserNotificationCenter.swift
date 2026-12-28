@@ -24,6 +24,8 @@ struct RecordedNotificationRequest: Sendable {
 }
 
 struct FakeUserNotificationCenter: NotifyingCenter {
+  let authorizationStatusHold = CallHold()
+
   private let _authorizationStatus = ThreadSafe<UNAuthorizationStatus>(.authorized)
   private let _requestAuthorizationResult = ThreadSafe<Bool>(true)
   private let _requestAuthorizationError = ThreadSafe<(any Error)?>(nil)
@@ -43,7 +45,8 @@ struct FakeUserNotificationCenter: NotifyingCenter {
   }
 
   func authorizationStatus() async -> UNAuthorizationStatus {
-    _authorizationStatus()
+    await authorizationStatusHold.park()
+    return _authorizationStatus()
   }
 
   func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
