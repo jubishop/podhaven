@@ -233,7 +233,7 @@ class TestOneline(CLITestCase):
             write(1_000, "acquired", " after 0.0002 seconds"),
             write(1_000, "completed", " total=0.001 seconds wait=0.0002 seconds"),
             write(2_000, "requested"),
-            write(2_000, "failed", " after 0.003 seconds"),
+            write(2_000, "failed", " after 0.001 seconds"),
             write(3_000, "requested"),
             write(3_000, "acquired", " after 0.0002 seconds", label="Queue.swift:clear()"),
             write(4_000, "requested"),
@@ -243,11 +243,49 @@ class TestOneline(CLITestCase):
 
         self.assertEqual([row.split("  ", 1)[1] for row in self.rows(path)], [
             "db write completed: Repo.swift:save total=0.001 seconds wait=0.0002 seconds (3 steps)",
-            "db write failed: Repo.swift:save after 0.003 seconds (2 steps)",
+            "db write failed: Repo.swift:save after 0.001 seconds (2 steps)",
             "db write requested: Repo.swift:save",
             "db write acquired: Queue.swift:clear after 0.0002 seconds",
             "db write requested: Repo.swift:save (2x burst)",
             "db write acquired: Repo.swift:save after 0.2 seconds",
+        ])
+
+    def test_concurrent_writes_from_one_caller_keep_their_own_steps(self) -> None:
+        def write(timestamp: int, step: str, detail: str = "") -> dict[str, Any]:
+            return entry(timestamp, SESSION_A, message=f"db write {step}: PodHaven/Repo.swift:save(_:){detail}")
+
+        path = self.write_log(
+            write(1_000, "requested"),
+            write(3_000, "requested"),
+            write(3_100, "acquired", " after 2.1 seconds"),
+            write(3_150, "requested"),
+            write(3_200, "completed", " total=2.2 seconds wait=2.1 seconds"),
+            write(3_200, "acquired", " after 0.2 seconds"),
+            write(3_300, "completed", " total=0.3 seconds wait=0.2 seconds"),
+            write(3_300, "acquired", " after 0.15 seconds"),
+            write(3_301, "failed", " after 0.151 seconds"),
+            # Two writes requested together, so only their waits differ.
+            write(5_000, "requested"),
+            write(5_000, "requested"),
+            write(5_000, "acquired", " after 0.0001 seconds"),
+            write(5_100, "acquired", " after 0.1 seconds"),
+            write(5_100, "completed", " total=0.1 seconds wait=0.0001 seconds"),
+            write(5_200, "completed", " total=0.2 seconds wait=0.1 seconds"),
+        )
+
+        self.assertEqual([row.split("db write ", 1)[1] for row in self.rows(path)], [
+            "requested: Repo.swift:save",
+            "requested: Repo.swift:save",
+            "acquired: Repo.swift:save after 2.1 seconds",
+            "requested: Repo.swift:save",
+            "completed: Repo.swift:save total=2.2 seconds wait=2.1 seconds",
+            "completed: Repo.swift:save total=0.3 seconds wait=0.2 seconds (2 steps to 16:00:03.300)",
+            "failed: Repo.swift:save after 0.151 seconds (2 steps to 16:00:03.301)",
+            "requested: Repo.swift:save (2x burst)",
+            "acquired: Repo.swift:save after 0.0001 seconds",
+            "acquired: Repo.swift:save after 0.1 seconds",
+            "completed: Repo.swift:save total=0.1 seconds wait=0.0001 seconds",
+            "completed: Repo.swift:save total=0.2 seconds wait=0.1 seconds",
         ])
 
     def test_steady_playback_ticks_fold_around_an_event(self) -> None:

@@ -50,9 +50,14 @@ ADMISSION_DROP_PATTERN = re.compile(
 )
 METRICKIT_DIAGNOSTIC_KEY = "metricKitDiagnostic"
 PLAYBACK_TICK_PATTERN = re.compile(r"setCurrentTime: (?P<position>\d+(?::\d\d){1,2})")
-DATABASE_WRITE_PATTERN = re.compile(r"db write (?P<step>[a-z]+): (?P<label>.+?)(?: (?:after |total=).+)?")
+DATABASE_WRITE_PATTERN = re.compile(
+    r"db write (?P<step>[a-z]+): (?P<label>.+?)"
+    r"(?: (?:after |total=)(?P<elapsed>[\d.e-]+) seconds(?: wait=(?P<wait>[\d.e-]+) .+)?)?"
+)
 # The steps that an operation or database write logs, by their place in its order.
 STEP_PLACES = {"started": 0, "requested": 0, "encoded": 1, "acquired": 1, "completed": 2, "failed": 2}
+# How far apart two steps of one database write can put its start: each logs just after it reads the clock.
+WRITE_START_SLACK_MS = 2
 ROW_LENGTH = 110
 # An error usually names its cause last.
 PROBLEM_ROW_LENGTH = 240
@@ -929,19 +934,38 @@ def logged_step(entry: Entry) -> tuple[str, int] | None:
     return (name, STEP_PLACES[step]) if step in STEP_PLACES else None
 
 
+def same_write(earlier: Entry, later: Entry) -> bool:
+    """Report whether two database steps with one label log one write, as concurrent writes can share a label."""
+    before, after = DATABASE_WRITE_PATTERN.fullmatch(earlier.message), DATABASE_WRITE_PATTERN.fullmatch(later.message)
+    if before is None or after is None:
+        return False
+    if before["step"] == "acquired" and after["wait"]:
+        # A completed step repeats the wait that its acquired step logged.
+        return after["wait"] == before["elapsed"]
+    start = earlier.timestamp_ms - float(before["elapsed"] or 0) * 1000
+    later_start = later.timestamp_ms - float(after["elapsed"] or 0) * 1000
+    return abs(later_start - start) <= WRITE_START_SLACK_MS
+
+
+def continues_steps(row: EntryBurst, burst: EntryBurst) -> bool:
+    """Report whether a burst logs a later step of the operation or database write whose step ends a row."""
+    before, step = logged_step(row.last_entry), logged_step(burst.first_entry)
+    if before is None or step is None or before[0] != step[0] or before[1] >= step[1]:
+        return False
+    # A burst of first steps is several writes, so none of them can claim the next step.
+    if row.count > 1 and before[1] == 0:
+        return False
+    return "operationID" in (burst.first_entry.metadata or {}) or same_write(row.last_entry, burst.first_entry)
+
+
 def fold_steps(bursts: list[EntryBurst]) -> list[EntryBurst]:
     """Fold the steps of an operation or database write into one row, unless another entry comes between them."""
     rows: list[EntryBurst] = []
     for burst in bursts:
-        step = logged_step(burst.first_entry)
-        before = logged_step(rows[-1].last_entry) if rows else None
-        if step is not None and before is not None and step[0] == before[0] and step[1] > before[1]:
-            row = rows[-1]
-            # A burst of first steps is several writes, so none of them can claim the next step.
-            if row.count == 1 or before[1] > 0:
-                rows[-1] = EntryBurst(row.first_entry, burst.last_entry, row.count + burst.count)
-                continue
-        rows.append(burst)
+        if rows and continues_steps(rows[-1], burst):
+            rows[-1] = EntryBurst(rows[-1].first_entry, burst.last_entry, rows[-1].count + burst.count)
+        else:
+            rows.append(burst)
     return rows
 
 
