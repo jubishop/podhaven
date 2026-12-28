@@ -50,7 +50,7 @@ struct PodcastListView<Podcast: PodcastListable>: View {
       Spacer(minLength: 4)
 
       // Metadata Row
-      HStack {
+      HStack(spacing: 0) {
         if let mostRecentEpisodeDate = podcastWithMetadata.mostRecentEpisodeDate {
           if let cadence = podcastWithMetadata.resolvedFreshnessCadence {
             FreshnessMetadataItem(
@@ -63,7 +63,7 @@ struct PodcastListView<Podcast: PodcastListable>: View {
           }
         }
 
-        Spacer()
+        Spacer(minLength: 4)
 
         CompactMetadataItem(appIcon: .episodeCount, value: "\(podcastWithMetadata.episodeCount) Ep")
       }
