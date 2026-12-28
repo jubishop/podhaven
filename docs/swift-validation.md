@@ -214,10 +214,14 @@ count. Besides `bin/check-ios`, these take a slot:
 - `bin/check-application`, for its tooling checks and again for PodHaven's
   Swift phases. It holds none while `bin/check-ios` runs, which takes its own
   only when it runs here.
-- [Simulator checks](simulator-checks.md) with `bin/simulator-check`.
+- [Simulator checks](simulator-checks.md) with `bin/simulator-check`, which
+  then takes one of the Mac's build slots.
 - Focused runs under `bin/with-my-mac-lock COMMAND [ARG...]`, which then takes
   one of the Mac's build slots and the My Mac test lock, and keeps the display
   awake until the command exits.
+
+A run that waits for a build slot gives its validation slot back meanwhile, so
+another run can use it, and takes one again once it has the build slot.
 
 A run that needs the My Mac test lock takes its build slot first. If it waited
 for one while it held the lock, it could deadlock with a run that holds the
