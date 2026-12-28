@@ -107,6 +107,7 @@ final class FakeBGTaskScheduler: BGTaskScheduling, Sendable {
   private let _submitError = ThreadSafe<(any Error)?>(nil)
   private let _deliverPendingRequestsAsynchronously = ThreadSafe<Bool>(false)
   private let _pendingRequestDeliveryGate = ThreadSafe<AsyncSemaphore?>(nil)
+  private let _heldSubmissions = ThreadSafe<[@Sendable () -> Void]?>(nil)
 
   // MARK: - Protocol Methods
 
@@ -133,18 +134,29 @@ final class FakeBGTaskScheduler: BGTaskScheduling, Sendable {
     return true
   }
 
-  func submit(_ taskRequest: BGTaskRequest) throws {
-    guard _launchHandlers()[taskRequest.identifier] != nil else {
-      Issue.record(
-        "Background task submitted before handler registration: \(taskRequest.identifier)"
-      )
-      throw SubmissionError.unregisteredIdentifier(taskRequest.identifier)
-    }
-    if let error = _submitError() { throw error }
-
+  func submitTaskRequest(
+    _ taskRequest: BGTaskRequest,
+    completionHandler: @escaping @Sendable ((any Error)?) -> Void
+  ) {
     let recordedRequest = RecordedBGTaskRequest(from: taskRequest)
-    _submissions { $0.append(recordedRequest) }
-    _pendingRequests { $0[recordedRequest.identifier] = recordedRequest }
+    let land: @Sendable () -> Void = { completionHandler(self.land(recordedRequest)) }
+    let isHeld = _heldSubmissions { heldSubmissions in
+      heldSubmissions?.append(land)
+      return heldSubmissions != nil
+    }
+    if !isHeld { land() }
+  }
+
+  private func land(_ request: RecordedBGTaskRequest) -> (any Error)? {
+    guard _launchHandlers()[request.identifier] != nil else {
+      Issue.record("Background task submitted before handler registration: \(request.identifier)")
+      return SubmissionError.unregisteredIdentifier(request.identifier)
+    }
+    if let error = _submitError() { return error }
+
+    _submissions { $0.append(request) }
+    _pendingRequests { $0[request.identifier] = request }
+    return nil
   }
 
   func cancel(taskRequestWithIdentifier identifier: String) {
@@ -231,6 +243,19 @@ final class FakeBGTaskScheduler: BGTaskScheduling, Sendable {
     _pendingRequestDeliveryGate(gate)
   }
 
+  // The system lands a submission some time after the call that made it.
+  func holdSubmissions() {
+    _heldSubmissions([])
+  }
+
+  func landHeldSubmissions() {
+    let heldSubmissions = _heldSubmissions { heldSubmissions in
+      defer { heldSubmissions = nil }
+      return heldSubmissions ?? []
+    }
+    for land in heldSubmissions { land() }
+  }
+
   // MARK: - Test Helpers
 
   func launchTask(
@@ -258,5 +283,6 @@ final class FakeBGTaskScheduler: BGTaskScheduling, Sendable {
     _submitError { $0 = nil }
     _deliverPendingRequestsAsynchronously(false)
     _pendingRequestDeliveryGate(nil)
+    _heldSubmissions(nil)
   }
 }

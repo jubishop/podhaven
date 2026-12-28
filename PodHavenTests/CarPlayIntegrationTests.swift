@@ -216,21 +216,12 @@ import Testing
     let item = player.current
     let coordinator = Container.shared.carPlayCoordinator()
     let nowPlaying = Container.shared.carPlayNowPlaying() as! FakeCarPlayNowPlaying
-    let interruptions = Container.shared.notifier()
-      .continuation(for: AVAudioSession.interruptionNotification)
     for _ in 0..<3 {
       let controller = FakeCarPlayInterfaceController()
       coordinator.connect(controller)
       controller.completions[0](true, nil)
       #expect(nowPlaying.observers.count == 1)
-      interruptions.yield(
-        Notification(
-          name: AVAudioSession.interruptionNotification,
-          userInfo: [
-            AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue
-          ]
-        )
-      )
+      try await PlayHelpers.beginAudioInterruption()
       try await PlayHelpers.waitFor(.paused)
       let calls = Container.shared.fakeAudioSession().activeCalls
       coordinator.disconnect(controller)
@@ -239,16 +230,7 @@ import Testing
       #expect(controller.delegate == nil)
       #expect(player.current === item)
       #expect(Container.shared.fakeAudioSession().activeCalls == calls)
-      interruptions.yield(
-        Notification(
-          name: AVAudioSession.interruptionNotification,
-          userInfo: [
-            AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
-            AVAudioSessionInterruptionOptionKey: AVAudioSession.InterruptionOptions.shouldResume
-              .rawValue,
-          ]
-        )
-      )
+      PlayHelpers.endAudioInterruption(shouldResume: true)
       try await PlayHelpers.waitFor(.playing)
       #expect(player.current === item)
       #expect(controller.pushed.isEmpty)

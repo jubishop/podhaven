@@ -17,7 +17,10 @@ protocol BGTaskScheduling: Sendable {
     launchHandler: @escaping @Sendable (any BGTaskHandling) -> Void
   ) -> Bool
 
-  func submit(_ taskRequest: BGTaskRequest) throws
+  func submitTaskRequest(
+    _ taskRequest: BGTaskRequest,
+    completionHandler: @escaping @Sendable ((any Error)?) -> Void
+  )
 
   func cancel(taskRequestWithIdentifier identifier: String)
 
@@ -59,8 +62,11 @@ struct SystemBGTaskScheduler: BGTaskScheduling {
     )
   }
 
-  func submit(_ taskRequest: BGTaskRequest) throws {
-    try BGTaskScheduler.shared.submit(taskRequest)
+  func submitTaskRequest(
+    _ taskRequest: BGTaskRequest,
+    completionHandler: @escaping @Sendable ((any Error)?) -> Void
+  ) {
+    BGTaskScheduler.shared.submitTaskRequest(taskRequest, completionHandler: completionHandler)
   }
 
   func cancel(taskRequestWithIdentifier identifier: String) {

@@ -78,7 +78,7 @@ struct TranscriptionProcessor: Sendable {
 
     notificationObserver.observe(
       AVAudioSession.mediaServicesWereLostNotification
-    ) {
+    ) { _ in
       mediaServicesState { state in
         guard case .available = state else { return }
         state = .lost(AsyncLatch<Void>())
@@ -92,7 +92,7 @@ struct TranscriptionProcessor: Sendable {
 
     notificationObserver.observe(
       AVAudioSession.mediaServicesWereResetNotification
-    ) {
+    ) { _ in
       let resumeLatch = mediaServicesState { state -> AsyncLatch<Void>? in
         guard case .lost(let latch) = state else { return nil }
         state = .available

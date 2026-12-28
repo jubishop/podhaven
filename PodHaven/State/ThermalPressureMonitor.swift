@@ -54,7 +54,7 @@ struct ThermalPressureMonitor: Sendable {
 
       let initialPressure = currentThermalPressure()
       applyPressure(initialPressure)
-      notificationObserver.observe(ProcessInfo.thermalStateDidChangeNotification) {
+      notificationObserver.observe(ProcessInfo.thermalStateDidChangeNotification) { _ in
         applyChange(currentThermalPressure())
       }
 
