@@ -75,6 +75,7 @@ struct Transcriber: Sendable {
   @DynamicInjected(\.audioFileProvider) private var audioFileProvider
   @DynamicInjected(\.audioFileHasher) private var audioFileHasher
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
+  @DynamicInjected(\.queueSpeedDiagnostics) private var queueSpeedDiagnostics
   @DynamicInjected(\.speechAnalyzer) private var speechAnalyzer
   @DynamicInjected(\.speechModelManager) private var speechModelManager
   @DynamicInjected(\.speechTranscriber) private var speechTranscriber
@@ -101,6 +102,7 @@ struct Transcriber: Sendable {
     onCheckpoint: @Sendable (TranscriptionCheckpoint) async throws -> Void = { _ in }
   ) async throws -> [TranscriptSegment] {
     let sessionStartedAt = continuousClockNow()
+    defer { queueSpeedDiagnostics.logSummary(for: .transcription) }
     Self.log.info(
       """
       transcriptionTelemetry event=sessionPreparing \(logContext.fields) \
@@ -190,18 +192,23 @@ struct Transcriber: Sendable {
         analyzer = speechAnalyzer(transcriber, analysisOptions)
       }
 
-      let segments = try await transcribeChunk(
-        fileURL: fileURL,
-        transcriber: transcriber,
-        analyzer: analyzer,
-        durationSeconds: durationSeconds,
-        committedAudioTime: workingCheckpoint.audioTime,
-        startTime: startTime,
-        endTime: endTime,
-        initialProgress: workingCheckpoint.progress,
-        logContext: logContext,
-        onProgress: onProgress
-      )
+      let segments = try await queueSpeedDiagnostics.measure(
+        .transcription,
+        work: endTime - startTime
+      ) {
+        try await transcribeChunk(
+          fileURL: fileURL,
+          transcriber: transcriber,
+          analyzer: analyzer,
+          durationSeconds: durationSeconds,
+          committedAudioTime: workingCheckpoint.audioTime,
+          startTime: startTime,
+          endTime: endTime,
+          initialProgress: workingCheckpoint.progress,
+          logContext: logContext,
+          onProgress: onProgress
+        )
+      }
       try Task.checkCancellation()
       workingCheckpoint = workingCheckpoint.merging(
         segments,

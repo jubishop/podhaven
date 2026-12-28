@@ -21,6 +21,7 @@ struct EmbeddingProcessor: Sendable {
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
   @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.observatory) private var observatory
+  @DynamicInjected(\.queueSpeedDiagnostics) private var queueSpeedDiagnostics
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.sleeper) private var sleeper
   @DynamicInjected(\.taskPriority) private var taskPriority
@@ -344,6 +345,7 @@ struct EmbeddingProcessor: Sendable {
       )
     }
     defer {
+      if mode == .background { queueSpeedDiagnostics.logSummary(for: .embeddings) }
       let needsForegroundRetry = drainOwnership { ownership in
         switch ownership {
         case .held:

@@ -32,6 +32,22 @@ struct FileManagingTests {
     #expect(try await fileManager.readData(from: url) == replacement)
   }
 
+  @Test("the system file manager tells a file it may not read from a missing or readable one")
+  func systemFileManagerChecksReadAccess() throws {
+    let url = TestFiles.uniqueURL()
+    #expect { try fileManager.checkReadAccess(to: url) } throws: {
+      ErrorKit.isMissingFile($0) && !ErrorKit.isPermissionDenied($0)
+    }
+
+    try fileManager.writeDataSynchronously(Data("library".utf8), to: url)
+    #expect(throws: Never.self) { try fileManager.checkReadAccess(to: url) }
+
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+    #expect { try fileManager.checkReadAccess(to: url) } throws: {
+      ErrorKit.isPermissionDenied($0) && !ErrorKit.isMissingFile($0)
+    }
+  }
+
   @Test("the system file manager dates a copied file from its copy, not from its source")
   func systemFileManagerDatesCopyFromArrival() throws {
     let source = TestFiles.uniqueURL()

@@ -67,6 +67,28 @@ enum ErrorKit {
     return false
   }
 
+  // Foundation can report a denied read with its code for a denied write.
+  static func isPermissionDenied(_ error: any Error) -> Bool {
+    if let cocoaError = error as? CocoaError,
+      cocoaError.code == .fileReadNoPermission || cocoaError.code == .fileWriteNoPermission
+    {
+      return true
+    }
+
+    let nsError = error as NSError
+    if nsError.domain == NSPOSIXErrorDomain,
+      nsError.code == EPERM || nsError.code == EACCES
+    {
+      return true
+    }
+
+    if let underlying = underlyingError(for: error) {
+      return isPermissionDenied(underlying)
+    }
+
+    return false
+  }
+
   // MARK: - Private Formatting Helpers
 
   private static func underlyingError(for error: any Error) -> (any Error)? {

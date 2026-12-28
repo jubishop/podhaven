@@ -3,10 +3,11 @@ of that one.
 
 A new Simulator spends minutes of CPU time setting itself up once it boots, and covers its keyboard once with an
 introduction to sliding across the letters. So a check clones a template that booted once, was marked as having shown
-that, and settled for TEMPLATE_SETTLE_SECONDS. A template's name gives its device type, runtime, Xcode, and
-TEMPLATE_VERSION. A check makes one when none fits, holding a Mac-wide lock, which each check that clones a template
-shares. It first deletes the templates of other runtimes and Xcodes and of older versions, but keeps newer versions', so
-checkouts on either side of a new version don't take turns making theirs. No test runs on a template.
+that, settled for TEMPLATE_SETTLE_SECONDS, and was muted, since a Simulator plays its sound through the Mac. A
+template's name gives its device type, runtime, Xcode, and TEMPLATE_VERSION. A check makes one when none fits, holding a
+Mac-wide lock, which each check that clones a template shares. It first deletes the templates of other runtimes and
+Xcodes and of older versions, but keeps newer versions', so checkouts on either side of a new version don't take turns
+making theirs. No test runs on a template.
 
 Each check names its Simulator after its checkout and process ID, and a template that it is still making after its
 process ID, so a later check can delete what a check stopped with SIGKILL left. Any other stop deletes both.
@@ -16,6 +17,8 @@ from contextlib import ExitStack, contextmanager, suppress
 import fcntl
 import json
 import os
+from pathlib import Path
+import plistlib
 import re
 import shlex
 import subprocess
@@ -36,7 +39,7 @@ TESTING = ("--set", "testing")
 # What simctl says for a device set whose folder doesn't exist, as the testing set's doesn't before any clone.
 MISSING_SET = "Provided set path does not exist"
 # Raise this when a template is made differently, so checks make theirs again.
-TEMPLATE_VERSION = 1
+TEMPLATE_VERSION = 2
 TEMPLATE = re.compile(r"ios-app-template (?P<kind>.+), v(?P<version>\d+)")
 # Twice the 45 seconds a new Simulator took to settle after its boot (jubishop/screenr#853). Tests shorten it.
 TEMPLATE_SETTLE_SECONDS = float(os.environ.get("IOS_APP_CHECK_TEMPLATE_SETTLE_SECONDS", 90))
@@ -201,6 +204,23 @@ def newest_kind(family):
     return kinds[0], runtime
 
 
+def mute(data):
+    """Have the shut-down Simulator with this data folder, and each clone of it, play nothing on the Mac but the audio of
+    an app that hasn't activated its audio session, which takes no volume from the Simulator.
+
+    Each boot, and each change of the Mac's audio devices, replaces the file that sets the Simulator's volume, so this
+    makes that file's folder read-only; simctl still deletes it. System sounds, such as VoiceOver's clicks, play at any
+    volume, so a launch daemon removes their server as the Simulator boots, and each then ends at once, unheard."""
+    settings = data / "var/run/simulatoraudio/audiosettings.plist"
+    settings.write_bytes(plistlib.dumps({**plistlib.loads(settings.read_bytes()), "sim_volume": 0}))
+    settings.parent.chmod(0o555)
+    label = "ios-app-check.no-system-sounds"
+    # On a busy Mac, launchd took 10 seconds to run it as anything but interactive.
+    (data / "Library/LaunchDaemons" / f"{label}.plist").write_bytes(plistlib.dumps({
+        "Label": label, "RunAtLoad": True, "ProcessType": "Interactive",
+        "ProgramArguments": ["/bin/launchctl", "bootout", "user/foreground/com.apple.audio.systemsoundserver-simd"]}))
+
+
 def make_template(kind, runtime, tools, name, boot):
     """Make the template of this name, once those that no longer fit are gone, and return its UDID. The caller holds the
     template lock exclusively, having found no template of this name that a check can clone."""
@@ -215,12 +235,14 @@ def make_template(kind, runtime, tools, name, boot):
             udid = capture("xcrun", "simctl", "create", f"ios-app-check-template-{os.getpid()}", kind["identifier"],
                            runtime["identifier"]).strip()
             unfinished.callback(delete_unfinished, udid)
+        ((_, made),) = named(re.compile(rf"ios-app-check-template-{os.getpid()}"))
         boot(f"{kind['name']} template boot", udid)
         capture("xcrun", "simctl", "spawn", udid, "defaults", "write", "com.apple.keyboard.preferences",
                 "DidShowContinuousPathIntroduction", "-bool", "true")
         time.sleep(TEMPLATE_SETTLE_SECONDS)
         with stops.held():
             capture("xcrun", "simctl", "shutdown", udid)
+            mute(Path(made["dataPath"]))
             # Its name is what makes it a template, so it comes last.
             capture("xcrun", "simctl", "rename", udid, name)
             unfinished.pop_all()
