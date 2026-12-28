@@ -39,7 +39,7 @@ Preserve decision reasons and evidence. Follow the
 - [CarPlay scene lifecycle](carplay-lifecycle.md): startup ownership, connection cleanup, Sentry app-hang gating, protected storage audit, and validation boundaries
 - [CarPlay browsing and playback](carplay-playback.md): live Up Next rows, bounded paging, shared selection ownership, and Now Playing controls
 - [CarPlay MVP automated acceptance](carplay-validation.md): integration evidence matrix, signed builds, reproducible checks, and native/device limits
-- [Siri media playback](siri-media-playback.md): extension catalog, background handoff, playback ownership, and assistant cells
+- [Siri media playback](siri-media-playback.md): SiriKit and App Intents routes, extension catalog, playback ownership, assistant cells, and request records
 - [Silence diagnostics](silence-diagnostics.md): local telemetry fields, notice bounds, and the real-world assessment that found pacing unsupported
 - [Foreground termination diagnostics](sentry-termination-diagnostics.md): prior-session log retention, MetricKit exit summaries and crash events, how launches record their timelines, attribution, and validation limits
 - [Recovered-hang diagnostic delivery](sentry-recovered-hang-diagnostics.md): bounded attachments, the App Hang tracking deprecation, and the controlled probe

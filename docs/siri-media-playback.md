@@ -4,6 +4,43 @@ status: current
 
 # Siri media playback
 
+## Two routes
+
+Siri can reach PodHaven two ways, and the system picks which. Both find saved
+podcasts and episodes by the same name matching and play through the same
+`PlaybackHandoff`, so a request that arrives on both plays once: the newer one
+supersedes the older.
+
+| | SiriKit | App Intents |
+| --- | --- | --- |
+| Entry point | The Intents extension, or the app itself, handling `INPlayMediaIntent` | `AudioSearchQuery` and `PlayAudioIntent` in the app, on iOS 27's `.audio` schema |
+| Used by | The older Siri, and CarPlay's assistant cell | Siri AI, by Apple's documentation, and Shortcuts |
+| Looks names up in | The [catalog](#process-boundary) | The database |
+| "Play next" and "play last" | Refused | Added to Up Next, without interrupting |
+| Shuffle and repeat | Refused | Refused |
+
+[The research](research/siri-app-intents.md) says why both exist. How Siri splits
+requests between them is unknown until the [request records](#request-records)
+show it.
+
+### App Intents
+
+Siri needs both halves: the query that finds audio for a spoken name and the
+action that plays it. Xcode doesn't warn when one is missing, so
+`SiriRoutesTests` checks the built app's metadata for both.
+
+`SiriLibrary` narrows the library with the title search index, then ranks those
+titles with the catalog's own rules. It lists podcasts first, then the newest
+episodes, up to a limit. A search that names nothing, or gives a URL, finds
+nothing. The whole phrase must match a title, so "an episode by a podcast"
+doesn't.
+
+An action plays a podcast's current unfinished episode, or else its newest, as
+SiriKit does. Queueing a podcast adds its newest unfinished episode other than
+the current one. The action runs on a locked phone without an unlock, needs no
+Siri authorization, and says why when it can't play. A request that a newer one
+superseded ends quietly.
+
 ## Process boundary
 
 The main app owns the library database and player. The Intents extension reads
@@ -179,8 +216,8 @@ never requests permission or tells the driver to unlock the phone. One assistant
 affordance belongs on the Up Next root, with native system visibility and
 authorization gating.
 
-Automated matching, catalog, delegate, playback, callback, and template tests
-cover the app-owned behavior. The accepted delivery evidence consists of these
+Automated matching, catalog, delegate, playback, callback, App Intents, and
+template tests cover the app-owned behavior. The accepted delivery evidence consists of these
 tests and signed artifact checks for extension embedding, bundle identities,
 app groups, and Siri capability. The exact final revision must pass
 `bin/check --full`, including the existing CarPlay suites.
@@ -216,7 +253,9 @@ is unavailable, which Apple
 as covering any locked phone. Builds from before
 [#1351](https://github.com/jubishop/podhaven/issues/1351), 604 included, had the
 second restriction. This comes from Apple's documentation and hasn't been seen
-on a phone; the Simulator can't show it, because it has no passcode.
+on a phone; the Simulator can't show it, because it has no passcode. The App
+Intents action sets `alwaysAllowed` for the same reason. A `played`
+[record](#request-records) with `protectedData=false` would show either working.
 
 Before the first unlock, nothing can be read, so a request fails. The extension
 can't read the catalog. The app
@@ -287,6 +326,59 @@ absence of the private sentinel metadata. Evidence stays in ignored
 `.cache/sentry-siri-smoke/`, within the [smoke evidence
 bound](sentry-recovered-hang-diagnostics.md#controlled-ios-verification). It
 never installs on a physical device.
+
+## Request records
+
+Resolution diagnostics report only slow and failed lookups. So that Siri's use
+and success rate can be counted, every request, successes included, also sends
+Sentry Logs one bounded `siriRequest` record. It names no title, query, or ID.
+
+| Field | Meaning |
+| --- | --- |
+| `route` | `sirikitExtension` or `sirikitApp`, whichever process resolved it; `sirikitUnknown` when the app was asked to play with no resolution found in either; or `appIntents` |
+| `outcome` | `played`, `queued`, or why not. `abandoned` means Siri went no further after a match; `interrupted`, that the process ended first; `handoffLost`, that the extension handed over a request the app never got |
+| `matches` | How many titles matched before Siri asked anyone to choose |
+| `queue` | `now`, `next`, or `last` |
+| `launchedApp`, `launchToPlayMs` | Whether the request launched the app, and if it then played, the time from launch to playing |
+| `durationMs` | From the request's start to its outcome, any questions Siri asked included |
+| `appState`, `protectedData`, `carPlay` | When the request reached the app: its UIKit state, whether protected data was available, and whether a CarPlay scene was connected |
+| `otherRoute` | A route that another request took within five seconds |
+| `deferred` | Whether a later launch sent it |
+| `build`, `startedAt` | The build and time of the request itself |
+
+A field reads `unknown` when nothing could tell, such as the app's state for a
+request that ended in the extension.
+
+- **One record per request.** Siri resolves, confirms, and plays in separate
+  calls. `SiriRequestDiagnostics` joins them when each follows the last within a
+  minute, and joins an extension's to the app's through the extension's journal.
+- **Late records.** An unfinished request is saved, so one that the app didn't
+  live to finish goes out at the next launch. So do requests that ended in the
+  extension, which can't send its own; its journal keeps only the last 16 calls.
+  One that Siri abandons goes out with the next request or launch.
+- **`otherRoute` is one-sided.** Only a request that ends after the other began
+  can name it, so count a pair when either has it. In it, `sirikitApp` means any
+  SiriKit request that reached the app.
+- **Searches aren't all for PodHaven.** Siri may run the audio search for a
+  request it then gives to another app, which would look like `noMatch` or
+  `abandoned`.
+- **Background sends can be lost.** Sentry holds logs for a few seconds before
+  sending. If iOS suspends the app first and then ends it, the record goes with
+  it, most likely for a request that played nothing.
+
+`SentryLogHandler` forwards only warnings, so these go through its separate
+`send`, at info level. Turning off
+[Send Problem Reports](problem-reports-switch.md) stops them, and requests made
+while it was off are never sent. To read them, search Sentry Logs for
+`message:"siriRequest*"`.
+
+Run `bin/sentry-siri-request-smoke --device <iOS-Simulator-UDID>` with Sentry CLI
+access. Its isolated probe seeds a private sentinel library, plays an episode by
+name through the App Intents route, and searches for a name that isn't there. The
+helper reads both records back and verifies their fields, bounds, build and
+session attribution, and the absence of sentinel metadata. Evidence stays in
+ignored `.cache/sentry-siri-request-smoke/`, within the
+[smoke evidence bound](sentry-recovered-hang-diagnostics.md#controlled-ios-verification).
 
 ## Catalog size
 

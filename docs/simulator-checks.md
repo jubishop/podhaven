@@ -66,6 +66,18 @@ final class HubCheck: XCTestCase {
   `AppIcon.delete`, not the `AppIcon` title.
 - A fresh install seeds the default Smart Lists, so hub checks need no
   fixture data; checks that need subscriptions or a queue need seeded data.
+- To seed data, launch and terminate the app so it creates its database, then
+  open `Documents/PodHavenDev/db.sqlite` in its container with `SQLite3`. The
+  runner can find that container among the folders beside its own
+  `NSHomeDirectory()`. The app won't decode an episode without a `duration`.
+- A fresh install asks for Siri permission shortly after its first launch, and
+  the app's elements don't exist for the driver while that prompt is up.
+- In an `async` test, a tap on a missing element can hang the run in teardown,
+  so wait for the element and throw when it never appears.
+- `print` output isn't kept, so attach any text the driver should report.
+- The app writes its file log at background priority, so on a loaded Mac the
+  driver may not see a line for over 20 seconds. To read what the app logged,
+  run `simctl spawn <udid> log stream` from the Mac during the run instead.
 
 ## Simulator check settings
 

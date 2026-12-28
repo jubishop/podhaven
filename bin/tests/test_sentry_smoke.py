@@ -159,11 +159,13 @@ class SentrySmokeTests(unittest.TestCase):
 
     def read_logs(self):
         """Return, for each smoke that reads its probe's log, that read with the query and fields it must ask for."""
-        hang, publication = (_sentry_smoke.load(name.replace("-", "_"), ROOT / "bin" / name)
-                             for name in ("sentry-hang-smoke", "sentry-siri-publication-smoke"))
+        hang, publication, request = (
+            _sentry_smoke.load(name.replace("-", "_"), ROOT / "bin" / name)
+            for name in ("sentry-hang-smoke", "sentry-siri-publication-smoke", "sentry-siri-request-smoke"))
         return [(lambda: hang.logged_loops("SESSION", timeout=-1),
                  f'logSessionID:SESSION message:"{hang.LOOP_DETECTED}"', [*hang.LOOP_FIELDS, "observed_timestamp"]),
-                (lambda: publication.fetch_logs("RUN"), "diagnostic-run:RUN", publication.FIELDS)]
+                (lambda: publication.fetch_logs("RUN"), "diagnostic-run:RUN", publication.FIELDS),
+                (lambda: request.fetch_logs("RUN"), "diagnostic-run:RUN", request.FIELDS)]
 
     def test_smokes_read_their_probes_log_from_every_log_rather_than_a_sample(self):
         for read, query, fields in self.read_logs():

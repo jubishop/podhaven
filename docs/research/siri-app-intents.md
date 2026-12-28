@@ -32,8 +32,9 @@ A [third route](#handling-sirikit-in-the-app) could delete more, sooner: handle
 `INPlayMediaIntent` in the app, with no extension. It needs the same
 verification first.
 
-Follow-up work: [#1348](https://github.com/jubishop/podhaven/issues/1348) adds
-the actions and the logging, and
+[#1348](https://github.com/jubishop/podhaven/issues/1348) added the actions and
+the logging, which [Siri media playback](../siri-media-playback.md#two-routes)
+describes, and
 [#1349](https://github.com/jubishop/podhaven/issues/1349) uses the logs to
 decide what can be deleted. Those logs can show SiriKit on a locked phone only
 from builds with [#1351](https://github.com/jubishop/podhaven/issues/1351),
@@ -181,9 +182,10 @@ so it needs no committed UI test target.
 
 ### What a TestFlight build should log
 
-Today only slow and failed Siri requests reach Sentry, so how often anyone uses
-Siri with PodHaven is unknown. Each request, successes included, needs one
-bounded record with no titles or queries:
+When this was researched, only slow and failed Siri requests reached Sentry, so
+how often anyone used Siri with PodHaven was unknown. Each request, successes
+included, needed one bounded record with no titles or queries, now its
+[request record](../siri-media-playback.md#request-records):
 
 - the route: resolved in the extension, by SiriKit in the app, or App Intents
 - whether the request launched the app, and the time from launch to playing

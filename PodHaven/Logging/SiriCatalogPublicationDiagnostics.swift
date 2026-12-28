@@ -44,14 +44,7 @@ struct SiriCatalogPublicationDiagnostics: Sendable {
   fileprivate init() {}
 
   func launching(applicationState: UIApplication.State) {
-    let name =
-      switch applicationState {
-      case .active: "active"
-      case .inactive: "inactive"
-      case .background: "background"
-      @unknown default: "unknown"
-      }
-    state { $0.applicationState = name }
+    state { $0.applicationState = applicationState.name }
   }
 
   func record(_ publication: Publication) {

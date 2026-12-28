@@ -45,12 +45,16 @@ final class PlaybackHandoff<Outcome> {
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.sleeper) private var sleeper
   private let failure: Outcome
+  private let superseded: Outcome
+  private let timedOut: Outcome
   private(set) var request: Request?
 
   // `failure` completes a request that ends without its front end choosing
-  // an outcome.
-  init(failure: Outcome) {
+  // an outcome, unless one of the others says why it ended.
+  init(failure: Outcome, superseded: Outcome? = nil, timedOut: Outcome? = nil) {
     self.failure = failure
+    self.superseded = superseded ?? failure
+    self.timedOut = timedOut ?? failure
   }
 
   // Cancels any current request, then starts one bound to the current
@@ -68,7 +72,7 @@ final class PlaybackHandoff<Outcome> {
       for await changed in changes {
         guard !Task.isCancelled, let self, let request, self.request === request else { return }
         if changed != request.revision && changed != request.playbackID {
-          finish(request)
+          finish(request, superseded)
           replaced()
           return
         }
@@ -77,7 +81,7 @@ final class PlaybackHandoff<Outcome> {
     request.deadline = Task { [weak self, weak request, sleeper] in
       do { try await sleeper.sleep(for: Self.deadline) } catch { return }
       guard !Task.isCancelled, let self, let request, self.request === request else { return }
-      finish(request)
+      finish(request, self.timedOut)
       timedOut()
     }
     return request
@@ -117,6 +121,6 @@ final class PlaybackHandoff<Outcome> {
 
   func cancel() {
     guard let request else { return }
-    finish(request)
+    finish(request, superseded)
   }
 }

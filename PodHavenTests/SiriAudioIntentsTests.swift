@@ -1,0 +1,226 @@
+// Copyright Justin Bishop, 2026
+
+import FactoryKit
+import FactoryTesting
+import Foundation
+import Intents
+import MediaIntents
+import Testing
+import UIKit
+
+@testable import PodHaven
+
+@Suite("of Siri's App Intents audio playback", .container, .timeLimit(.minutes(5)))
+@MainActor struct SiriAudioIntentsTests {
+  private var repo: FakeRepo { Container.shared.repo() as! FakeRepo }
+  private var sharedState: SharedState { Container.shared.sharedState() }
+
+  private func seed(_ episodes: [UnsavedEpisode]) async throws -> [PodcastEpisode] {
+    Container.shared.appDB().startSiriCatalog(Container.shared.siriCatalogFile())
+    let series = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(title: "A saved show"),
+        unsavedEpisodes: episodes
+      )
+    )
+    return series.episodes.map { PodcastEpisode(podcast: series.podcast, episode: $0) }
+  }
+
+  // Finds the one match for a name, then plays it, as Siri does.
+  private func play(
+    _ name: String,
+    at location: AudioQueueLocation? = nil,
+    attributes: Set<AudioPlaybackAttribute> = []
+  ) async throws {
+    let found = try await AudioSearchQuery()
+      .values(for: AudioSearch(criteria: .searchQuery(name)))
+    try #require(found.count == 1)
+    try await play(found[0], at: location, attributes: attributes)
+  }
+
+  private func play(
+    _ audio: PlayableAudio,
+    at location: AudioQueueLocation? = nil,
+    attributes: Set<AudioPlaybackAttribute> = []
+  ) async throws {
+    let intent = PlayAudioIntent()
+    intent.audioEntity = audio
+    intent.playbackAttributes = attributes
+    intent.queueLocation = location
+    _ = try await intent.perform()
+  }
+
+  private func responseCount(_ episode: PodcastEpisode) async -> Int {
+    await Container.shared.fakeEpisodeAssetLoader().responseCount(for: episode.episode.mediaURL)
+  }
+
+  // MARK: - Finding
+
+  @Test("a search lists podcasts and episodes, and nothing without a usable name")
+  func search() async throws {
+    let episodes = try await seed([Create.unsavedEpisode(title: "A saved show")])
+    let found = try await AudioSearchQuery()
+      .values(for: AudioSearch(criteria: .searchQuery("a saved show")))
+    try #require(found.count == 2)
+    guard case .podcast(let podcast) = found[0], case .episode(let episode) = found[1] else {
+      Issue.record("Expected a podcast, then an episode")
+      return
+    }
+    #expect(podcast.title == "A saved show")
+    #expect(episode.id == Int(episodes[0].id.rawValue))
+    #expect(episode.showName == "A saved show")
+
+    let url = try #require(URL(string: "https://example.com/feed"))
+    for criteria: AudioSearch.Criteria in [.unspecified, .searchQuery("missing"), .url([url])] {
+      #expect(try await AudioSearchQuery().values(for: AudioSearch(criteria: criteria)).isEmpty)
+    }
+  }
+
+  @Test("entities are found again by ID, in order, without deleted ones")
+  func entitiesByID() async throws {
+    let episodes = try await seed([
+      Create.unsavedEpisode(title: "First"), Create.unsavedEpisode(title: "Second"),
+    ])
+    let ids = episodes.map { Int($0.id.rawValue) }
+    let found = try await PodcastEpisodeQuery().entities(for: [ids[1], 9_999, ids[0]])
+    #expect(found.map(\.id) == [ids[1], ids[0]])
+    let podcastID = Int(episodes[0].podcast.id.rawValue)
+    #expect(try await PodcastShowQuery().entities(for: [9_999, podcastID]).map(\.id) == [podcastID])
+    #expect(try await PodcastShowQuery().entities(matching: "first").isEmpty)
+    #expect(try await PodcastEpisodeQuery().entities(matching: "first").map(\.id) == [ids[0]])
+  }
+
+  // MARK: - Playing
+
+  @Test("a named episode starts from a cold launch")
+  func coldEpisode() async throws {
+    let episodes = try await seed([Create.unsavedEpisode(title: "A named episode")])
+    try await play("a named episode")
+    #expect(sharedState.currentEpisodeID == episodes[0].id)
+    #expect(sharedState.playbackStatus.playing)
+    #expect(await Container.shared.playManager().settledOnDeckID == episodes[0].id)
+  }
+
+  @Test("a podcast plays its newest unfinished episode")
+  func podcastNewest() async throws {
+    let episodes = try await seed([
+      Create.unsavedEpisode(title: "Older", pubDate: Date(timeIntervalSince1970: 1)),
+      Create.unsavedEpisode(title: "Newer", pubDate: Date(timeIntervalSince1970: 2)),
+      Create.unsavedEpisode(
+        title: "Finished",
+        pubDate: Date(timeIntervalSince1970: 3),
+        finishDate: Date()
+      ),
+    ])
+    try await play("a saved show")
+    #expect(sharedState.currentEpisodeID == episodes.first { $0.title == "Newer" }?.id)
+  }
+
+  @Test("a podcast resumes its current unfinished episode over a newer one")
+  func podcastResume() async throws {
+    let episodes = try await seed([
+      Create.unsavedEpisode(title: "Older", pubDate: Date(timeIntervalSince1970: 1)),
+      Create.unsavedEpisode(title: "Newer", pubDate: Date(timeIntervalSince1970: 2)),
+    ])
+    let older = try #require(episodes.first { $0.title == "Older" })
+    await Container.shared.appLauncher().prepareForPlayback()
+    try await Container.shared.playManager().load(older)
+    try await play("a saved show")
+    #expect(sharedState.currentEpisodeID == older.id)
+  }
+
+  @Test("what can't play says why")
+  func failures() async throws {
+    let episodes = try await seed([Create.unsavedEpisode(title: "Finished", finishDate: Date())])
+    let podcast = PlayableAudio.podcast(
+      PodcastShowEntity(.init(id: episodes[0].podcast.id, title: "A saved show"))
+    )
+    await #expect(throws: PlayAudioFailure.noUnplayedEpisode) { try await play(podcast) }
+    await #expect(throws: PlayAudioFailure.noUnplayedEpisode) {
+      try await play(podcast, at: .next)
+    }
+    await #expect(throws: PlayAudioFailure.unsupported) {
+      try await play("Finished", attributes: [.shuffle])
+    }
+    try await repo.deletePodcast(episodes[0].podcast.id)
+    await #expect(throws: PlayAudioFailure.missing) { try await play(podcast) }
+    await #expect(throws: PlayAudioFailure.missing) { try await play(podcast, at: .tail) }
+    #expect(sharedState.currentEpisodeID == nil)
+  }
+
+  // MARK: - Up Next
+
+  @Test("play next and play last add to Up Next without interrupting")
+  func queueLocations() async throws {
+    let episodes = try await seed([
+      Create.unsavedEpisode(title: "Playing"), Create.unsavedEpisode(title: "Queued"),
+      Create.unsavedEpisode(title: "Sooner"), Create.unsavedEpisode(title: "Later"),
+    ])
+    func id(_ title: String) -> Episode.ID? { episodes.first { $0.title == title }?.id }
+    try await play("playing")
+    try await Container.shared.queue().append(try #require(id("Queued")))
+    try await play("sooner", at: .next)
+    try await play("later", at: .tail)
+
+    let queued = try await repo.podcastEpisodes(episodes.map(\.id))
+      .filter { $0.queueOrder != nil }.sorted { ($0.queueOrder ?? 0) < ($1.queueOrder ?? 0) }
+    #expect(queued.map(\.title) == ["Sooner", "Queued", "Later"])
+    #expect(sharedState.currentEpisodeID == id("Playing"))
+    #expect(sharedState.playbackStatus.playing)
+  }
+
+  @Test("queueing a podcast skips the episode already playing")
+  func queuePodcast() async throws {
+    let episodes = try await seed([
+      Create.unsavedEpisode(title: "Older", pubDate: Date(timeIntervalSince1970: 1)),
+      Create.unsavedEpisode(title: "Newer", pubDate: Date(timeIntervalSince1970: 2)),
+    ])
+    try await play("newer")
+    try await play("a saved show", at: .next)
+    let queued = try await repo.podcastEpisodes(episodes.map(\.id)).filter { $0.queueOrder != nil }
+    #expect(queued.map(\.title) == ["Older"])
+    #expect(sharedState.playbackStatus.playing)
+  }
+
+  // MARK: - Both Routes
+
+  @Test("a request arriving on both routes plays once, for the later one", arguments: [true, false])
+  func bothRoutes(appIntentsFirst: Bool) async throws {
+    let episodes = try await seed([Create.unsavedEpisode(title: "Asked for twice")])
+    await Container.shared.appLauncher().prepareForPlayback()
+    let entity = PodcastEpisodeEntity(
+      try #require(
+        try await Container.shared.siriLibrary().episodes([episodes[0].id]).first
+      )
+    )
+    let handler = try #require(
+      AppDelegate().application(UIApplication.shared, handlerFor: INPlayMediaIntent())
+        as? SiriMediaIntentHandler
+    )
+    func siriKit() async -> INPlayMediaIntentResponseCode {
+      await withCheckedContinuation { continuation in
+        handler.handle(intent: SiriTestIntent.named("Asked for twice")) {
+          continuation.resume(returning: $0.code)
+        }
+      }
+    }
+
+    repo.podcastEpisodeFetchHold.holdNext()
+    if appIntentsFirst {
+      async let first: Void = play(.episode(entity))
+      try await repo.podcastEpisodeFetchHold.awaitParked()
+      #expect(await siriKit() == .success)
+      // Siri has nothing to say about a request that another one replaced.
+      try await first
+    } else {
+      async let first = siriKit()
+      try await repo.podcastEpisodeFetchHold.awaitParked()
+      try await play(.episode(entity))
+      #expect(await first == .failure)
+    }
+    repo.podcastEpisodeFetchHold.release()
+    #expect(sharedState.currentEpisodeID == episodes[0].id)
+    #expect(sharedState.playbackStatus.playing)
+    #expect(await responseCount(episodes[0]) == 1)
+  }
+}
