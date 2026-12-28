@@ -141,6 +141,8 @@ builds outside the lock would still fail. The shared cache,
 within the 60 GB that the project's `COMPILATION_CACHE_LIMIT_SIZE` sets.
 Under Xcode's default, half the disk's free space, it held 147 GB on
 2026-12-27; the first full check with the limit left 35 GB.
+`xcodebuild -showBuildSettings` still prints the limit as 0, the value Xcode
+gives build scripts so that a nested build never prunes the cache.
 
 ## Validation checkout isolation
 
