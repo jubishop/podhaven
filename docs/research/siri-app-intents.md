@@ -15,8 +15,10 @@ extension and a catalog file? Researched December 27, 2026 for
 **Add App Intents beside the extension. Don't replace it.**
 
 - The older Siri ignores the new actions. An app that offers only them doesn't
-  exist to it, and the older Siri still serves iOS 26 and everyone without Siri
-  AI. App Intents can't replace the extension while PodHaven supports either.
+  exist to it, and it still serves everyone without Siri AI, on iOS 27 too. App
+  Intents therefore can't replace the extension, even once
+  [#1338](https://github.com/jubishop/podhaven/issues/1338) makes PodHaven
+  require iOS 27.
 - CarPlay's assistant button is documented to need `INPlayMediaIntent`, and
   nothing found says App Intents satisfies it.
 - The new actions are small and need no catalog. They played a saved podcast
@@ -205,8 +207,8 @@ For scale, the extension, catalog, publisher, handler, and diagnostics are about
 which cover playback that stays. The `siriCatalogRevision` table and its triggers
 came in shipped migrations, so dropping them takes a new one.
 
-App Intents only becomes possible once PodHaven requires iOS 27 and the older
-Siri no longer matters.
+App Intents only becomes possible once the older Siri no longer matters.
+Requiring iOS 27 isn't enough, since it also runs on phones without Siri AI.
 
 ### Handling SiriKit in the app
 
@@ -226,8 +228,8 @@ log must tell a request resolved in the app from one the extension resolved and
 handed over.
 
 In the app, name lookup can read the database, which is what makes the catalog
-unnecessary. This route works on iOS 26 and with the older Siri, so it could
-arrive years before App Intents only. It stays a candidate, not a
-recommendation, until a request is seen reaching the app while it isn't running
-and, once #1351 ships, while the phone is locked, and until CarPlay's assistant
-cell is known to accept it.
+unnecessary. This route works with the older Siri, so it could arrive years
+before App Intents only. It stays a candidate, not a recommendation, until a
+request is seen reaching the app while it isn't running and, once #1351 ships,
+while the phone is locked, and until CarPlay's assistant cell is known to accept
+it.
