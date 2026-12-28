@@ -34,6 +34,8 @@ gives its kind, ID, uptime, elapsed time, and thread. Print a launch's with
 - A podcast detail phase, `detail.*`, with the episode count. Phases past their
   warning threshold also log a `podcastDetailPerf` warning.
 - A foreground, playback, or background feed-refresh startup step, `startup.*`.
+  Foreground startup doesn't wait for `startup.userNotificationManager`, which
+  can still be pending after the first screen appears.
 
 A `started` marker that nothing ends shows work still pending when the log was
 attached, or an end that was rate-limited or outside the retained history. It

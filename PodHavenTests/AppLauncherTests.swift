@@ -4,12 +4,13 @@ import AppTelemetry
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Observation
 import Sentry
 import Testing
 
 @testable import PodHaven
 
-@Suite("of AppLauncher tests", .container)
+@Suite("of AppLauncher tests", .container, .timeLimit(.minutes(5)))
 struct AppLauncherTests {
   @Test("the initial Sentry scope names the log session and holds no attachments")
   func initialSentryScope() async throws {
@@ -343,6 +344,33 @@ struct AppLauncherTests {
         "startup.cacheManager": ["started", "completed"],
       ]
     )
+  }
+
+  @Test("foreground startup finishes before the notification status arrives")
+  func foregroundStartupPrecedesNotificationStatus() async throws {
+    AppInfo.environment = .macDev
+    let center = try #require(
+      Container.shared.userNotificationCenter() as? FakeUserNotificationCenter
+    )
+    let manager = Container.shared.userNotificationManager()
+    let launcher = Container.shared.appLauncher()
+    center.setAuthorizationStatus(.authorized)
+    center.authorizationStatusHold.hold()
+    defer { center.authorizationStatusHold.release() }
+
+    let startup = Task { await launcher.prepareForForeground() }
+    try await startup.valueUnlessCancelled()
+
+    let (changes, continuation) = AsyncStream.makeStream(of: Void.self)
+    withObservationTracking {
+      #expect(manager.authorizationStatus == nil)
+    } onChange: {
+      continuation.finish()
+    }
+    try await center.authorizationStatusHold.awaitParked()
+    center.authorizationStatusHold.release()
+    for await _ in changes {}
+    #expect(manager.authorizationStatus == .authorized)
   }
 
   @Test("background playback startup caches episodes queued without a foreground")
