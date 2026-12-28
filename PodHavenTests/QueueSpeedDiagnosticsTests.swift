@@ -26,7 +26,7 @@ struct QueueSpeedDiagnosticsTests {
 
   @Test("each app state's work is summed on its own")
   func separatesAppStates() async throws {
-    try await LogCapture.withSink { sink in
+    await LogCapture.withSink { sink in
       await work(.transcription, 120, seconds: 40)
       await work(.transcription, 130, seconds: 60)
       Container.shared.sharedState().$playbackStatus.new(.playing)

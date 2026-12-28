@@ -87,7 +87,7 @@ work since the queue's last summary:
 | Field | Meaning |
 | --- | --- |
 | `queue` | `transcription` or `embeddings` |
-| `appState` | `foreground`, `background`, or `backgroundPlaying` while an episode plays. It is the app's real state, unlike `mode` in `transcriptionTelemetry`, which names the drain that started the work |
+| `appState` | `foreground`, `background`, or `backgroundPlaying` while an episode plays. It follows the phone's scene, so CarPlay alone counts as background, and differs from `mode` in `transcriptionTelemetry`, which names the drain that started the work |
 | `audioSeconds` or `episodes` | Finished work. Audio counts the overlap between ranges, which is analyzed twice |
 | `wallSeconds` | Time spent on the finished work alone |
 | `items`, `slowestItemSeconds` | Audio ranges or episodes finished, and the longest one's time, which shows when a suspended app inflated the total |
