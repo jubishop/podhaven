@@ -6,8 +6,11 @@ import NukeUI
 import SwiftUI
 
 struct EpisodeDetailView: View {
+  private static let wideArtworkSize: CGFloat = 200
+
   @DynamicInjected(\.alert) private var alert
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   @State private var showingImageOverlay = false
   @State private var viewModel: EpisodeDetailViewModel
@@ -16,11 +19,19 @@ struct EpisodeDetailView: View {
     self.viewModel = viewModel
   }
 
+  private var isWide: Bool { horizontalSizeClass == .regular }
+
   var body: some View {
     ScrollView {
       VStack(spacing: 16) {
-        headerView
-          .frame(maxWidth: .infinity)
+        Group {
+          if isWide {
+            wideHeaderView
+          } else {
+            stackedHeaderView
+          }
+        }
+        .frame(maxWidth: .infinity)
 
         Divider()
 
@@ -37,9 +48,11 @@ struct EpisodeDetailView: View {
           Divider()
         }
 
-        metadataRow
+        if !isWide {
+          metadataRow
 
-        Divider()
+          Divider()
+        }
 
         if viewModel.episode.isSaved {
           TagsView(
@@ -177,49 +190,83 @@ struct EpisodeDetailView: View {
 
   // MARK: - Header
 
-  private var headerView: some View {
+  private var stackedHeaderView: some View {
     VStack(alignment: .center, spacing: 16) {
       HStack(spacing: 16) {
         Spacer()
 
         GeometryReader { geometry in
-          SquareImage(
-            image: viewModel.episode.image,
-            cornerRadius: 16,
-            size: geometry.size.width
-          )
-          .onTapGesture {
-            showingImageOverlay = true
-          }
+          artwork(size: geometry.size.width)
         }
         .aspectRatio(1, contentMode: .fit)
 
         Spacer()
           .overlay(alignment: .leading) {
-            StatusIconColumn(
-              episode: viewModel.episode,
-              iconSpacing: 48,
-              iconSize: 28
-            )
+            statusIcons
           }
       }
       .padding(.horizontal, 42)
 
-      HTMLText(viewModel.episode.title)
-        .font(.title2)
-        .multilineTextAlignment(.center)
-
-      Button(action: {
-        viewModel.showPodcast()
-      }) {
-        Text(viewModel.episode.podcastTitle)
-          .font(.headline)
-          .foregroundColor(.accentColor)
-          .multilineTextAlignment(.center)
-          .underline()
-      }
-      .buttonStyle(PlainButtonStyle())
+      titleText
+      podcastButton
     }
+    .multilineTextAlignment(.center)
+  }
+
+  private var wideHeaderView: some View {
+    HStack(spacing: 16) {
+      artwork(size: Self.wideArtworkSize)
+
+      statusIcons
+
+      VStack(alignment: .leading, spacing: 16) {
+        titleText
+        podcastButton
+
+        Spacer(minLength: 0)
+
+        metadataRow
+      }
+      .multilineTextAlignment(.leading)
+      .frame(maxWidth: .infinity, minHeight: Self.wideArtworkSize, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private func artwork(size: CGFloat) -> some View {
+    SquareImage(
+      image: viewModel.episode.image,
+      cornerRadius: 16,
+      size: size
+    )
+    .onTapGesture {
+      showingImageOverlay = true
+    }
+  }
+
+  private var statusIcons: some View {
+    StatusIconColumn(
+      episode: viewModel.episode,
+      iconSpacing: 48,
+      iconSize: 28
+    )
+  }
+
+  private var titleText: some View {
+    HTMLText(viewModel.episode.title)
+      .font(.title2)
+  }
+
+  private var podcastButton: some View {
+    Button(action: {
+      viewModel.showPodcast()
+    }) {
+      Text(viewModel.episode.podcastTitle)
+        .font(.headline)
+        .foregroundColor(.accentColor)
+        .underline()
+    }
+    .buttonStyle(PlainButtonStyle())
   }
 
   // MARK: - Recommendation

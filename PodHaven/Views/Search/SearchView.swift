@@ -7,6 +7,7 @@ import SwiftUI
 struct SearchView: View {
   @DynamicInjected(\.navigation) private var navigation
 
+  @Environment(\.pixelLength) private var pixelLength
   @ScaledMetric(relativeTo: .largeTitle) private var placeholderIconSize: CGFloat = 48
   @State private var viewModel: SearchViewModel
 
@@ -82,6 +83,8 @@ struct SearchView: View {
       }
       .padding(.horizontal)
     }
+    // Flush with the safe area, the chips would scroll on under a toolbar beside it.
+    .padding(.horizontal, pixelLength)
   }
 
   @ViewBuilder
@@ -249,7 +252,7 @@ struct SearchView: View {
           .glassEffect()
       }
     }
-    .padding(.horizontal)
+    .listMargins()
     .padding(.top, 2)
     .padding(.bottom, 6)
   }
