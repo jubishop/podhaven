@@ -59,6 +59,7 @@ Preserve decision reasons and evidence. Follow the
 - [File logging cost and admission](research/logging-cost.md): measured caller blocking, bounded admission, crash evidence, and playback-timing limits.
 - [Deferred transcription research](research/transcription-futures.md): autonomous work, speaker diarization, global search, summaries, and locale support
 
+- [Siri requests through App Intents](research/siri-app-intents.md): why iOS 27's audio actions go beside the Intents extension, what the Simulator showed, and what TestFlight must log
 - [UserDefaults Storage Audit](research/userdefaults-storage-audit.md): key-by-key standard/app-group inventory, measured size and cadence, wrapper policy, and deferred transcription-queue follow-up
 - [Background inference on iOS 27](research/background-inference.md): whether background transcription and embeddings need the Background Inference entitlement, and how to read their speed summaries
 - [Embedding Model Alternatives](research/embedding-model-alternatives.md): on-device replacements for `NLContextualEmbedding`
