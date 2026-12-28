@@ -101,10 +101,13 @@ elif name == "xcrun" and args[:3] == ["simctl", "list", "devices"]:
     for entry in devices:
         grouped.setdefault(entry["runtime"], []).append({key: entry[key] for key in ("name", "udid", "state")})
     print(json.dumps({"devices": grouped}))
-elif name == "xcrun" and args[:2] == ["simctl", "create"]:
+elif name == "new-simulator":
+    # As the bundle's command, which makes a muted Simulator on the newest iOS runtime.
+    if os.environ.get("TEST_FAIL") == "simulator":
+        sys.exit("bin/new-simulator: no such template")
     udid = str(uuid.uuid4()).upper()
-    devices.append({"name": args[2], "udid": udid, "type": args[3], "runtime": args[4], "state": "Shutdown",
-                    "apps": []})
+    devices.append({"name": args[0], "udid": udid, "type": args[2], "state": "Shutdown", "apps": [],
+                    "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-27-0"})
     save()
     print(udid)
 elif name == "xcrun" and args[:2] == ["simctl", "boot"]:
@@ -223,6 +226,7 @@ class SimulatorCheckTests(unittest.TestCase):
         for name in ("xcodebuild", "xcrun"):
             (commands / name).write_text(f"#!{sys.executable}\n{hang_guard.limited(FAKE)}")
             (commands / name).chmod(0o755)
+        shutil.copy2(commands / "xcrun", self.repo / "bin/new-simulator")
         (self.base / "runtimes.json").write_text(json.dumps(RUNTIMES))
         self.mine = {"name": "iPhone 17 (mine)", "udid": "MINE", "runtime": IOS, "state": "Booted", "apps": []}
         self.write_devices([self.mine])
@@ -271,13 +275,14 @@ class SimulatorCheckTests(unittest.TestCase):
         self.assertEqual([path.name for path in self.work_root().iterdir()], [".sweep.lock"])
 
     def steps(self):
-        return [" ".join(args[:2]) if name == "xcrun" else args[0] for name, args, _ in self.events()]
+        return [" ".join(args[:2]) if name == "xcrun" else name if name == "new-simulator" else args[0]
+                for name, args, _ in self.events()]
 
     def test_passing_driver_prints_its_result_and_screenshots_and_leaves_nothing_behind(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.steps(), [
-            "simctl list", "simctl list", "simctl create", "build-for-testing", "build", "simctl boot",
+            "simctl list", "simctl list", "new-simulator", "build-for-testing", "build", "simctl boot",
             "simctl bootstatus", "simctl install", "test-without-building", "xcresulttool get",
             "xcresulttool export", "simctl shutdown", "simctl delete"])
         events = {args[0]: (args, environment) for name, args, environment in self.events() if name == "xcodebuild"}
@@ -297,8 +302,8 @@ class SimulatorCheckTests(unittest.TestCase):
             self.assertTrue(environment["slot"].endswith("/.cache/ios-app/validation-slot-1.lock"))
         test = events["test-without-building"][0]
         self.assertEqual(test[test.index("-parallel-testing-enabled") + 1], "NO")
-        created = next(args for name, args, _ in self.events() if args[:2] == ["simctl", "create"])
-        self.assertEqual(created[3:], ["com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", IOS])
+        created = next(args for name, args, _ in self.events() if name == "new-simulator")
+        self.assertEqual(created[1:], ["--device-type", "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"])
         self.assertEqual(json.loads((self.base / "driver-project.json").read_text()), {
             "sources": ["HubCheck.swift"], "productTypes": ["com.apple.product-type.bundle.ui-testing"],
             "deploymentTargets": ["27.0"]})
@@ -325,10 +330,11 @@ class SimulatorCheckTests(unittest.TestCase):
         self.env.update(PATH=str(limits) + os.pathsep + self.env["PATH"], IOS_APP_CHECK_LEND_SECONDS="0")
         return slot
 
-    def assert_every_xcodebuild_call_holds(self, slot):
-        calls = {args[0]: (environment["buildSlot"], environment["inheritsValidationSlot"])
-                 for name, args, environment in self.events() if name == "xcodebuild"}
-        self.assertEqual(calls, dict.fromkeys(("build-for-testing", "build", "test-without-building"),
+    def assert_every_heavy_call_holds(self, slot):
+        calls = {name if name == "new-simulator" else args[0]: (environment["buildSlot"],
+                                                                 environment["inheritsValidationSlot"])
+                 for name, args, environment in self.events() if name != "xcrun"}
+        self.assertEqual(calls, dict.fromkeys(("new-simulator", "build-for-testing", "build", "test-without-building"),
                                               (slot.stat().st_ino, True)))
 
     def test_a_wait_for_a_build_slot_lends_the_validation_slot_and_every_xcodebuild_call_holds_both(self):
@@ -337,7 +343,7 @@ class SimulatorCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(result.stdout.startswith("Gave back validation slot 1 while waiting for a build slot\n"
                                                  "Took validation slot 1\nCreated the Simulator "), result.stdout)
-        self.assert_every_xcodebuild_call_holds(slot)
+        self.assert_every_heavy_call_holds(slot)
         self.assert_left_nothing_behind()
 
     def test_a_checkout_that_changes_during_the_wait_is_recorded_as_built(self):
@@ -364,7 +370,7 @@ class SimulatorCheckTests(unittest.TestCase):
             result = hang_guard.run(self.command(self.driver), cwd=self.base, pass_fds=(descriptor,),
                                     env={**self.env, "BUILD_SLOT_FD": str(descriptor)}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assert_every_xcodebuild_call_holds(Path(slot.name))
+            self.assert_every_heavy_call_holds(Path(slot.name))
 
     def test_a_wait_for_a_build_slot_that_gives_up_stops_before_creating_a_simulator(self):
         self.limit_builds()
@@ -374,6 +380,14 @@ class SimulatorCheckTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(self.steps(), ["simctl list"])
         self.assertFalse(self.work_root().exists())
+
+    def test_a_simulator_that_cannot_be_made_stops_the_run_with_the_reason(self):
+        result = self.check(TEST_FAIL="simulator")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("bin/new-simulator: no such template\nsimulator-check: bin/new-simulator failed with status 1\n",
+                      result.stderr)
+        self.assertEqual(self.steps(), ["simctl list", "simctl list", "new-simulator"])
+        self.assert_left_nothing_behind()
 
     def test_failing_driver_prints_its_failures_and_still_exports_screenshots(self):
         result = self.check(TEST_OUTCOME="failed")
@@ -409,15 +423,15 @@ class SimulatorCheckTests(unittest.TestCase):
                 result = self.check(TEST_FAIL=failure)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f"Simulator check failed: the {failure} build failed.\n{message}\n", result.stdout)
-                self.assertEqual(self.steps(), ["simctl list", "simctl list", "simctl create", *steps,
+                self.assertEqual(self.steps(), ["simctl list", "simctl list", "new-simulator", *steps,
                                                 "simctl shutdown", "simctl delete"])
                 self.assert_left_nothing_behind()
 
     def test_chooses_the_requested_iphone_on_the_newest_available_ios_runtime(self):
         result = self.check(self.driver, "--device-type", "iPhone 17")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        created = next(args for name, args, _ in self.events() if args[:2] == ["simctl", "create"])
-        self.assertEqual(created[3:], ["com.apple.CoreSimulator.SimDeviceType.iPhone-17", IOS])
+        created = next(args for name, args, _ in self.events() if name == "new-simulator")
+        self.assertEqual(created[1:], ["--device-type", "com.apple.CoreSimulator.SimDeviceType.iPhone-17"])
         udid = next(args[2] for name, args, _ in self.events() if args[:2] == ["simctl", "delete"])
         self.assertIn(f"Created the Simulator {udid}: iPhone 17, iOS 27.0\n", result.stdout)
 
@@ -426,7 +440,7 @@ class SimulatorCheckTests(unittest.TestCase):
         result = self.check(self.driver, "--reduce-motion", "--content-size", size)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.steps(), [
-            "simctl list", "simctl list", "simctl create", "build-for-testing", "build", "simctl boot",
+            "simctl list", "simctl list", "new-simulator", "build-for-testing", "build", "simctl boot",
             "simctl bootstatus", "simctl spawn", "simctl spawn", "simctl ui", "simctl install",
             "test-without-building", "xcresulttool get", "xcresulttool export", "simctl shutdown", "simctl delete"])
         udid = next(args[2] for name, args, _ in self.events() if args[:2] == ["simctl", "delete"])
@@ -444,7 +458,7 @@ class SimulatorCheckTests(unittest.TestCase):
         result = self.check(self.driver, "--record-video")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.steps(), [
-            "simctl list", "simctl list", "simctl create", "build-for-testing", "build", "simctl boot",
+            "simctl list", "simctl list", "new-simulator", "build-for-testing", "build", "simctl boot",
             "simctl bootstatus", "simctl install", "simctl io", "test-without-building", "xcresulttool get",
             "xcresulttool export", "simctl shutdown", "simctl delete"])
         self.assertTrue(next(state["recording"] for name, args, state in self.events()
