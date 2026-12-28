@@ -404,9 +404,9 @@ struct SiriRequestDiagnostics: Sendable {
   }
 
   private func send(_ record: SiriRequestRecord) {
-    if problemReports.choice.covers(record.startedAt) {
-      SentryLogHandler.send("\(record.summary)", from: Self.log)
-    }
+    // Not even logged otherwise, since a later report attaches the log.
+    guard problemReports.choice.covers(record.startedAt) else { return }
+    SentryLogHandler.send("\(record.summary)", from: Self.log)
     Self.log.info("\(record.summary)")
   }
 }

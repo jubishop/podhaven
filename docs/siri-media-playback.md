@@ -368,9 +368,10 @@ request that ended in the extension.
 
 `SentryLogHandler` forwards only warnings, so these go through its separate
 `send`, at info level. Turning off
-[Send Problem Reports](problem-reports-switch.md) stops them, and requests made
-while it was off are never sent. To read them, search Sentry Logs for
-`message:"siriRequest*"`.
+[Send Problem Reports](problem-reports-switch.md) stops them. A request made
+while it was off is neither sent nor logged, even if it ends after reports are on
+again, because a later report attaches the log. To read them, search Sentry Logs
+for `message:"siriRequest*"`.
 
 Run `bin/sentry-siri-request-smoke --device <iOS-Simulator-UDID>` with Sentry CLI
 access. Its isolated probe seeds a private sentinel library, plays an episode by

@@ -285,20 +285,24 @@ import UIKit
   @Test("turning problem reports off stops records, even of requests made before turning it on")
   func switchedOff() async throws {
     let problemReports = Container.shared.problemReports()
-    freeze(at: now)
-    try problemReports.turn(on: false)
-    diagnostics.finish(diagnostics.beginPlayback(.appIntents), .played)
-    await diagnostics.sendFinished()
-    let earlier = diagnostics.beginPlayback(.appIntents)
-    freeze(at: now.addingTimeInterval(1))
-    try problemReports.turn(on: true)
-    diagnostics.finish(earlier, .played)
-    await diagnostics.sendFinished()
-    #expect(reports.isEmpty)
+    try await LogCapture.withSink { sink in
+      freeze(at: now)
+      try problemReports.turn(on: false)
+      diagnostics.finish(diagnostics.beginPlayback(.appIntents), .played)
+      await diagnostics.sendFinished()
+      let earlier = diagnostics.beginPlayback(.appIntents)
+      freeze(at: now.addingTimeInterval(1))
+      try problemReports.turn(on: true)
+      diagnostics.finish(earlier, .played)
+      await diagnostics.sendFinished()
+      #expect(reports.isEmpty)
+      // A later report attaches the log.
+      #expect(!sink.captured().contains { $0.message.hasPrefix("siriRequest ") })
 
-    diagnostics.finish(diagnostics.beginPlayback(.appIntents), .played)
-    await diagnostics.sendFinished()
-    #expect(reports.count == 1)
+      diagnostics.finish(diagnostics.beginPlayback(.appIntents), .played)
+      await diagnostics.sendFinished()
+      #expect(reports.count == 1)
+    }
   }
 
   @Test("a record stays short, whatever its fields hold")

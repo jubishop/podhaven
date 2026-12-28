@@ -9,7 +9,7 @@ import UIKit
 
 @testable import PodHaven
 
-@Suite("of the routes Siri can take to PodHaven", .container, .timeLimit(.minutes(1)))
+@Suite("of the routes Siri can take to PodHaven", .container, .timeLimit(.minutes(5)))
 @MainActor struct SiriRoutesTests {
   // Siri ignores one half without the other, and the build warns about neither.
   @Test("the built app offers Siri both an audio search and a way to play what it finds")

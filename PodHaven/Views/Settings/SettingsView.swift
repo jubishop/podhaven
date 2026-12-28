@@ -555,8 +555,11 @@ struct SettingsView: View {
           SettingsRow(
             infoText: """
               When enabled, PodHaven automatically reports its crashes, hangs, slowdowns, \
-              and errors to its developer, along with its recent logs. \
-              It also reports how each Siri request performed, but not what you asked for. \
+              and errors to its developer, along with its recent logs, \
+              which can name what you play. \
+              It also sends a record of each Siri request, such as when you made it, \
+              how long it took, whether it worked, and whether CarPlay was connected. \
+              That record never says what you asked for. \
               Turning this off takes effect right away and deletes reports \
               that are still waiting to be sent. \
               Messages you write in Send Feedback are sent either way.
