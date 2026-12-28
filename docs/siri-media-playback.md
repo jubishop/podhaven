@@ -172,12 +172,16 @@ also works without a CarPlay scene.
 
 ## System configuration and validation
 
-The extension supports `INPlayMediaIntent` and podcast media categories, with
-no restriction while locked after first unlock. It remains restricted while
-protected data is unavailable. The main app declares Siri usage and requests
-authorization during phone foreground startup. CarPlay never requests permission
-or tells the driver to unlock the phone. One assistant affordance belongs on
-the Up Next root, with native system visibility and authorization gating.
+The extension supports `INPlayMediaIntent` and podcast media categories. It is
+meant to work on a locked phone after the first unlock, but the extension and
+the app restrict the intent while protected data is unavailable, which Apple
+documents as covering any locked phone; see
+[locked requests](research/siri-app-intents.md#not-running-and-locked) and
+[#1351](https://github.com/jubishop/podhaven/issues/1351). The main app declares
+Siri usage and requests authorization during phone foreground startup. CarPlay
+never requests permission or tells the driver to unlock the phone. One assistant
+affordance belongs on the Up Next root, with native system visibility and
+authorization gating.
 
 Automated matching, catalog, delegate, playback, callback, and template tests
 cover the app-owned behavior. The accepted delivery evidence consists of these
