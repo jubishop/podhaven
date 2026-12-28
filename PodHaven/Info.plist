@@ -9,7 +9,7 @@
 	<key>INIntentsRestrictedWhileLocked</key>
 	<array/>
 	<key>INIntentsRestrictedWhileProtectedDataUnavailable</key>
-	<array><string>INPlayMediaIntent</string></array>
+	<array/>
 	<key>AppGroupID</key>
 	<string>$(APP_GROUP_ID)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>

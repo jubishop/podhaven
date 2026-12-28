@@ -172,13 +172,9 @@ also works without a CarPlay scene.
 
 ## System configuration and validation
 
-The extension supports `INPlayMediaIntent` and podcast media categories. It is
-meant to work on a locked phone after the first unlock, but the extension and
-the app restrict the intent while protected data is unavailable, which Apple
-documents as covering any locked phone; see
-[locked requests](research/siri-app-intents.md#not-running-and-locked) and
-[#1351](https://github.com/jubishop/podhaven/issues/1351). The main app declares
-Siri usage and requests authorization during phone foreground startup. CarPlay
+The extension supports `INPlayMediaIntent` and podcast media categories. See
+[locked phones](#locked-phones) for when it may run. The main app declares Siri
+usage and requests authorization during phone foreground startup. CarPlay
 never requests permission or tells the driver to unlock the phone. One assistant
 affordance belongs on the Up Next root, with native system visibility and
 authorization gating.
@@ -208,6 +204,24 @@ See [CarPlay validation](carplay-validation.md) and Apple's
 [Intents extension configuration](https://developer.apple.com/documentation/sirikit/creating-an-intents-app-extension),
 [audio handoff](https://developer.apple.com/documentation/intents/inplaymediaintenthandling/handle(intent:completion:)),
 and [Siri authorization](https://developer.apple.com/documentation/sirikit/requesting-authorization-to-use-siri).
+
+### Locked phones
+
+A request should play on a locked phone once it has been unlocked since its
+last restart, because the library, the catalog, and downloads all stay readable
+from then on. The app's and the extension's `Info.plist` therefore restrict
+`INPlayMediaIntent` neither while the phone is locked nor while protected data
+is unavailable, which Apple
+[describes](https://developer.apple.com/documentation/bundleresources/information-property-list/inintentsrestrictedwhileprotecteddataunavailable)
+as covering any locked phone. Builds from before
+[#1351](https://github.com/jubishop/podhaven/issues/1351), 604 included, had the
+second restriction. This comes from Apple's documentation and hasn't been seen
+on a phone; the Simulator can't show it, because it has no passcode.
+
+Before the first unlock, nothing can be read, so a request fails. The extension
+can't read the catalog. The app
+[quits as it launches](carplay-lifecycle.md#before-the-first-unlock), without a
+crash.
 
 ## Resolution diagnostics and performance
 

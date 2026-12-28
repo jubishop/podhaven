@@ -138,7 +138,11 @@ compile still takes about 7 seconds. Resetting the caches in
 between pin changes, which are rare, but was rejected, since Xcode builds and
 builds outside the lock would still fail. The shared cache,
 `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`, stays
-within Xcode's default limit, half the disk's free space.
+within the 60 GB that the project's `COMPILATION_CACHE_LIMIT_SIZE` sets.
+Under Xcode's default, half the disk's free space, it held 147 GB on
+2026-12-27; the first full check with the limit left 35 GB.
+`xcodebuild -showBuildSettings` still prints the limit as 0, the value Xcode
+gives build scripts so that a nested build never prunes the cache.
 
 ## Validation checkout isolation
 

@@ -435,6 +435,25 @@ struct BackgroundTaskSchedulerTests {
     #expect(fake.submissions.isEmpty)
   }
 
+  @Test("work cleared while a submission is in flight cancels it once it lands")
+  func onDemandSchedulingCancelsSubmissionInFlight() {
+    let hasWork = ThreadSafe(true)
+    let scheduler = makeScheduler(schedulingMode: .onDemand { hasWork() })
+    registerWithoutSubmitting(scheduler)
+    fake.holdSubmissions()
+
+    scheduler.scheduleNext()
+    hasWork(false)
+    scheduler.scheduleNext()
+    #expect(fake.cancelledIdentifiers == [Self.testIdentifier])
+    #expect(fake.submissions.isEmpty)
+
+    fake.landHeldSubmissions()
+    #expect(fake.submissions.count == 1)
+    #expect(fake.cancelledIdentifiers == [Self.testIdentifier, Self.testIdentifier])
+    #expect(fake.pendingIdentifiers.isEmpty)
+  }
+
   // MARK: - Task Type
 
   @Test("scheduling a processing task submits a processing request")

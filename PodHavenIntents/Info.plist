@@ -15,7 +15,7 @@
       <key>IntentsRestrictedWhileLocked</key>
       <array/>
       <key>IntentsRestrictedWhileProtectedDataUnavailable</key>
-      <array><string>INPlayMediaIntent</string></array>
+      <array/>
       <key>SupportedMediaCategories</key>
       <array><string>INMediaCategoryPodcasts</string></array>
     </dict>

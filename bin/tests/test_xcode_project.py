@@ -17,8 +17,8 @@ class XcodeProjectTests(unittest.TestCase):
         self.assertTrue(targets, "No IPHONEOS_DEPLOYMENT_TARGET found")
         self.assertEqual(len(set(targets)), 1, f"Mixed iOS deployment targets: {sorted(set(targets))}")
 
-    def assert_project_sets(self, setting):
-        """Require every one of the project's own configurations to set setting to YES, and no target to override it."""
+    def assert_project_sets(self, setting, value="YES"):
+        """Require every one of the project's own configurations to set setting to value, and no target to override it."""
         text = PROJECT.read_text()
         project_list = re.search(r"buildConfigurationList = (\w+) /\* Build configuration list for PBXProject ", text)
         self.assertIsNotNone(project_list, "No project build configuration list found")
@@ -30,15 +30,19 @@ class XcodeProjectTests(unittest.TestCase):
             with self.subTest(configuration=identifier):
                 block = re.search(rf"(?ms)^\s*{identifier} /\* (\w+) \*/ = \{{.*?^\s*name = \1;", text)
                 self.assertIsNotNone(block, f"No build configuration {identifier} found")
-                self.assertTrue(f"{setting} = YES;" in block[0],
+                self.assertTrue(f"{setting} = {value};" in block[0],
                                 f"The project's {block[1]} configuration must set {setting}")
         values = set(re.findall(rf"(?m)^\s*{setting}\s*=\s*\"?([^\";]+)\"?;", text))
-        self.assertEqual(values, {"YES"}, f"A target must not override the project's {setting}")
+        self.assertEqual(values, {value}, f"A target must not override the project's {setting}")
 
     def test_every_target_inherits_compilation_caching(self):
         # Without the compilation cache, Xcode keeps an explicit module whose inputs look older than it, as a binary
         # package's headers do after its pin changes, so the target compiles against the other pin's module and fails.
         self.assert_project_sets("COMPILATION_CACHE_ENABLE_CACHING")
+
+    def test_every_target_bounds_the_compilation_cache(self):
+        # Without a limit, Xcode lets the cache that every checkout shares grow to half the disk's free space.
+        self.assert_project_sets("COMPILATION_CACHE_LIMIT_SIZE", "60G")
 
     def test_a_swift_warning_fails_every_target_s_build(self):
         # An incremental build compiles only what changed, so its log misses a warning in a file an earlier build
