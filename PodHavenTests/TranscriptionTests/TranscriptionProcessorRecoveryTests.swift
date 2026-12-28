@@ -25,7 +25,12 @@ struct TranscriptionProcessorRecoveryTests {
     let completedAudioTime = 120.0
     TranscriptionHelpers.stubSpeech(durationSeconds: durationSeconds)
     let outputFormat = try #require(
-      AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)
+      AVAudioFormat(
+        commonFormat: .pcmFormatInt16,
+        sampleRate: 16_000,
+        channels: 1,
+        interleaved: true
+      )
     )
     let transcriberCreations = ThreadSafe(0)
     Container.shared.speechTranscriber.register {
@@ -76,7 +81,7 @@ struct TranscriptionProcessorRecoveryTests {
             guard invocation == 1 else { return }
             firstConvertedInputConsumed.signal()
             await firstConvertedInputRelease.wait()
-            throw SpeechAnalyzerInputError.conversionFailed(nil)
+            throw FakeSpeechError.failed
           }
         )
       }
