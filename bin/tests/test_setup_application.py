@@ -41,6 +41,15 @@ class SetupApplicationTests(unittest.TestCase):
                                 env={**self.env, **env}, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_help_and_unknown_arguments_change_nothing(self):
+        for argument, code in (("--help", 0), ("--hepl", 2), ("extra", 2)):
+            with self.subTest(argument):
+                result = subprocess.run([str(self.repo / "bin/setup-application"), argument], cwd=self.repo,
+                                        env=self.env, text=True, capture_output=True)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn("usage: bin/setup-application", result.stderr if code else result.stdout)
+                self.assertEqual(self.local_ssh_command(), "")
+
     def local_ssh_command(self):
         return self.git("config", "--local", "--get", "core.sshCommand", check=False)
 

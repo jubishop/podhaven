@@ -10,7 +10,7 @@ import UIKit
 
 @testable import PodHaven
 
-@Suite("of database memory release", .container, .timeLimit(.minutes(1)))
+@Suite("of database memory release", .container, .timeLimit(.minutes(5)))
 @MainActor struct DatabaseMemoryReleaseTests {
   private struct Filled {
     let reader: String

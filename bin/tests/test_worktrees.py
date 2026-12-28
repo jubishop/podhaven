@@ -615,6 +615,43 @@ class CacheTests(unittest.TestCase):
         launchctl.chmod(0o755)
         return {**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]}
 
+    def test_the_agent_installer_refuses_arguments_before_installing(self):
+        (self.repo / "bin").mkdir()
+        for name in ("install-cleanup-agent", "_worktrees.py", "_knowledge.py"):
+            shutil.copy2(SOURCE / name, self.repo / "bin" / name)
+        home = self.base / "home"
+        python = home / ".local/bin/python3"
+        python.parent.mkdir(parents=True)
+        python.symlink_to(sys.executable)
+        environment = {**self.unloaded_agent(), "HOME": str(home)}
+        for argument, code in (("--help", 0), ("--hepl", 2), ("extra", 2)):
+            with self.subTest(argument):
+                result = subprocess.run([str(self.repo / "bin/install-cleanup-agent"), argument], cwd=self.repo,
+                                        env=environment, text=True, capture_output=True)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn("usage: bin/install-cleanup-agent", result.stderr if code else result.stdout)
+                self.assertFalse((home / "Library").exists())
+
+    def test_the_removal_callback_accepts_only_the_removed_worktrees_path(self):
+        (self.repo / "bin").mkdir()
+        shutil.copy2(SOURCE / "post-worktree-remove", self.repo / "bin/post-worktree-remove")
+        calls = self.base / "prune calls"
+        prune = self.repo / "bin/prune-worktree-caches"
+        prune.write_text(f"#!/bin/sh\necho \"$@\" >> '{calls}'\n")
+        prune.chmod(0o755)
+        for arguments, code in (((), 0), ((str(self.base / "removed worktree"),), 0), (("--help",), 0),
+                                (("--dry-run",), 2), (("one", "two"), 2)):
+            with self.subTest(arguments):
+                calls.unlink(missing_ok=True)
+                result = subprocess.run([str(self.repo / "bin/post-worktree-remove"), *arguments], cwd=self.repo,
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                if code or arguments == ("--help",):
+                    self.assertIn("Usage: bin/post-worktree-remove", result.stderr if code else result.stdout)
+                    self.assertFalse(calls.exists())
+                else:
+                    self.assertEqual(calls.read_text(), "--apply\n")
+
     @unittest.skipUnless(sys.platform == "darwin", "Xcode diagnostics are macOS-only")
     def test_health_reports_shared_packages_and_cleanup_failures_as_issues_and_the_rest_as_notices(self):
         (self.repo / "PodHaven.xcodeproj").mkdir()
@@ -652,6 +689,12 @@ class CacheTests(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertTrue(report["packages_private"])
         self.assertEqual(report["issues"], [])
+
+
+class BuildActivityTests(unittest.TestCase):
+    def test_a_process_listing_that_outlasts_its_limit_counts_as_a_build(self):
+        with patch.object(caches.subprocess, "run", side_effect=subprocess.TimeoutExpired("ps", 15)):
+            self.assertTrue(caches.build_activity())
 
 
 if __name__ == "__main__":

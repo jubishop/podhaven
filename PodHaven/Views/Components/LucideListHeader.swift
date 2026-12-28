@@ -23,6 +23,6 @@ struct LucideListHeader: View {
     .padding(.horizontal)
     .padding(.vertical, 8)
     .glassEffect(in: RoundedRectangle(cornerRadius: 12))
-    .padding(.horizontal)
+    .listMargins()
   }
 }

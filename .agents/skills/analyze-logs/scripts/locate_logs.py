@@ -26,18 +26,38 @@ class LogCandidate:
     notes: str
 
 
-def _simctl_container(bundle_id: str, container: str) -> Path | None:
+@dataclass(frozen=True)
+class Simulator:
+    name: str
+    udid: str
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.udid})"
+
+
+class SimctlError(Exception):
+    pass
+
+
+def _simctl(*arguments: str) -> str:
     try:
-        completed = subprocess.run(
-            ["xcrun", "simctl", "get_app_container", "booted", bundle_id, container],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return None
-    text = completed.stdout.strip()
-    return Path(text) if text else None
+        completed = subprocess.run(["xcrun", "simctl", *arguments], capture_output=True, text=True)
+    except FileNotFoundError as error:
+        raise SimctlError(str(error)) from error
+    output = completed.stdout.strip()
+    if completed.returncode or not output:
+        raise SimctlError(" ".join(completed.stderr.split()) or f"simctl {arguments[0]} printed nothing")
+    return output
+
+
+def booted_simulators() -> list[Simulator]:
+    listing = json.loads(_simctl("list", "--json", "devices"))
+    return [
+        Simulator(name=device["name"], udid=device["udid"])
+        for devices in listing["devices"].values()
+        for device in devices
+        if device["state"] == "Booted"
+    ]
 
 
 def _my_mac_containers(bundle_id: str) -> tuple[list[Path], int]:
@@ -69,6 +89,10 @@ def _stat_candidate(label: str, path: Path, notes: str) -> LogCandidate:
             modified_utc=datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
             notes=notes,
         )
+    return _missing_candidate(label, notes, path)
+
+
+def _missing_candidate(label: str, notes: str, path: Path | None = None) -> LogCandidate:
     return LogCandidate(
         label=label,
         path=path,
@@ -79,11 +103,36 @@ def _stat_candidate(label: str, path: Path, notes: str) -> LogCandidate:
     )
 
 
+def _simulator_candidates(
+    *, bundle: str, container: str, log: str, notes: str, label_suffix: str = ""
+) -> list[LogCandidate]:
+    """Return the log of each booted Simulator, since simctl's own `booted` picks any one of several."""
+    try:
+        simulators = booted_simulators()
+    except SimctlError as error:
+        return [_missing_candidate("simulator", f"simctl couldn't list the Simulators: {error}")]
+    if not simulators:
+        return [_missing_candidate("simulator", "No Simulator is booted.")]
+
+    candidates: list[LogCandidate] = []
+    for simulator in simulators:
+        label = f"simulator {simulator}{label_suffix}"
+        try:
+            root = Path(_simctl("get_app_container", simulator.udid, bundle, container))
+        except SimctlError as error:
+            candidates.append(
+                _missing_candidate(
+                    label, f"simctl found no container for {bundle}, as when it isn't installed: {error}"
+                )
+            )
+        else:
+            candidates.append(_stat_candidate(label, root / log, notes))
+    return candidates
+
+
 def app_log_candidates(*, variant: str) -> list[LogCandidate]:
     if variant not in {"dev", "release"}:
         raise ValueError(f"variant must be dev or release, got {variant!r}")
-
-    candidates: list[LogCandidate] = []
 
     if variant == "dev":
         bundle = DEV_APP_BUNDLE
@@ -94,27 +143,12 @@ def app_log_candidates(*, variant: str) -> list[LogCandidate]:
 
     rel = f"Documents/{subdir}/log.ndjson" if subdir else "Documents/log.ndjson"
 
-    sim_data = _simctl_container(bundle, "data")
-    if sim_data is not None:
-        candidates.append(
-            _stat_candidate(
-                "simulator (booted)",
-                sim_data / rel,
-                "Settings → Debug → Share Logs saves it to ~/Desktop on this Mac; "
-                f"or run `xcrun simctl get_app_container booted {bundle} data`.",
-            )
-        )
-    else:
-        candidates.append(
-            LogCandidate(
-                label="simulator (booted)",
-                path=Path(f"<booted-sim>/{bundle}/Documents/.../log.ndjson"),
-                exists=False,
-                size_bytes=None,
-                modified_utc=None,
-                notes="No booted simulator or app not installed on it.",
-            )
-        )
+    candidates = _simulator_candidates(
+        bundle=bundle,
+        container="data",
+        log=rel,
+        notes="Settings → Debug → Share Logs saves it to ~/Desktop on this Mac.",
+    )
 
     mac_label = "my mac (Designed for iPhone)"
     mac_containers, unreadable = _my_mac_containers(bundle)
@@ -130,16 +164,7 @@ def app_log_candidates(*, variant: str) -> list[LogCandidate]:
         notes = f"The My Mac app has no container for {bundle}, so it has no log here."
         if unreadable:
             notes = f"No container found for {bundle}, but {unreadable} here couldn't be read."
-        candidates.append(
-            LogCandidate(
-                label=mac_label,
-                path=None,
-                exists=False,
-                size_bytes=None,
-                modified_utc=None,
-                notes=notes,
-            )
-        )
+        candidates.append(_missing_candidate(mac_label, notes))
 
     return candidates
 
@@ -150,34 +175,20 @@ def widget_log_candidates(*, variant: str) -> list[LogCandidate]:
 
     group = DEV_APP_GROUP if variant == "dev" else PROD_APP_GROUP
     bundle = DEV_APP_BUNDLE if variant == "dev" else PROD_APP_BUNDLE
-    candidates: list[LogCandidate] = []
-
-    sim_group = _simctl_container(bundle, group)
-    if sim_group is not None:
-        candidates.append(
-            _stat_candidate(
-                "simulator (booted) app group",
-                sim_group / "widget-log.ndjson",
-                f"Run `xcrun simctl get_app_container booted {bundle} {group}`.",
-            )
-        )
-    else:
-        candidates.append(
-            LogCandidate(
-                label="simulator (booted) app group",
-                path=Path(f"<booted-sim>/{group}/widget-log.ndjson"),
-                exists=False,
-                size_bytes=None,
-                modified_utc=None,
-                notes="No booted simulator or app not installed on it.",
-            )
-        )
+    notes = "Widget process; separate from app log.ndjson."
+    candidates = _simulator_candidates(
+        bundle=bundle,
+        container=group,
+        log="widget-log.ndjson",
+        notes=notes,
+        label_suffix=" app group",
+    )
 
     candidates.append(
         _stat_candidate(
             "my mac app group",
             Path.home() / "Library/Group Containers" / group / "widget-log.ndjson",
-            "Widget process; separate from app log.ndjson.",
+            notes,
         )
     )
 

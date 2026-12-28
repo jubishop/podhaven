@@ -3,6 +3,7 @@
 
 Unless Git already has an SSH command, it sets the repository's core.sshCommand to send keepalives, so an SSH
 connection Git opens before its pre-push hook survives the tooling pre-push gate. Then it prepares Xcode caches."""
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -12,6 +13,10 @@ from _worktrees import prepare_xcode
 
 ROOT = Path(__file__).resolve().parents[1]
 KEEPALIVE = "ssh -o ServerAliveInterval=30"
+
+# It takes no arguments, so this only prints the help or refuses what it was given.
+argparse.ArgumentParser(prog="bin/setup-application", description=__doc__,
+                        formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
 
 try:
     # Git reads its SSH command from GIT_SSH_COMMAND, core.sshCommand in any scope, or GIT_SSH.

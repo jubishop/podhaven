@@ -1,4 +1,17 @@
 #!/bin/sh
-# Called from the primary checkout after a successful worktree removal.
+# Called from the primary checkout after a successful worktree removal. Callers may pass the removed worktree's path,
+# which it ignores, since the cleanup finds every removed checkout's caches itself.
+usage='Usage: bin/post-worktree-remove [REMOVED_WORKTREE]'
+case "$#:${1-}" in
+    1:-h | 1:--help)
+        printf '%s\n\n%s\n' "$usage" "Delete the Xcode caches of removed worktrees, whichever one is named."
+        exit 0
+        ;;
+    0: | 1:[!-]*) ;;
+    *)
+        echo "$usage" >&2
+        exit 2
+        ;;
+esac
 repo_root=$(git rev-parse --show-toplevel) || exit 1
 exec "$repo_root/bin/prune-worktree-caches" --apply

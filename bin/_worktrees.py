@@ -118,7 +118,10 @@ def registered_worktrees(root):
 
 
 def build_activity(include_ide=False):
-    result = subprocess.run(["ps", "-axo", "comm="], text=True, capture_output=True, timeout=15)
+    try:
+        result = subprocess.run(["ps", "-axo", "comm="], text=True, capture_output=True, timeout=15)
+    except subprocess.TimeoutExpired:
+        return True
     if result.returncode:
         return True
     names = {"xcodebuild", "swift-build", "swift-package", "swift-frontend", "clang", "clang++", "ld"}

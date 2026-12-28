@@ -79,6 +79,11 @@ developer, and the shell's as "sh" from an unidentified one. The installer
 refuses to write the agent until `uv python install --default` has created that
 interpreter.
 
+A change to the agent's code goes live at its next hourly run once the primary
+checkout has it, so it ships as production code, through a pull request.
+[`.agents/production_paths.py`](../.agents/production_paths.py) names that code,
+and says why it leaves out the module that Project Starter manages.
+
 Cleanup only removes a DerivedData folder when its plist and path hash identify
 an absent checkout owned by this clone, or, before Xcode has written that plist,
 when its name is the path hash of a recorded checkout that is gone. Its private
@@ -138,7 +143,11 @@ compile still takes about 7 seconds. Resetting the caches in
 between pin changes, which are rare, but was rejected, since Xcode builds and
 builds outside the lock would still fail. The shared cache,
 `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`, stays
-within Xcode's default limit, half the disk's free space.
+within the 60 GB that the project's `COMPILATION_CACHE_LIMIT_SIZE` sets.
+Under Xcode's default, half the disk's free space, it held 147 GB on
+2026-12-27; the first full check with the limit left 35 GB.
+`xcodebuild -showBuildSettings` still prints the limit as 0, the value Xcode
+gives build scripts so that a nested build never prunes the cache.
 
 ## Validation checkout isolation
 

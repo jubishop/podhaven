@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
+import argparse
 import sys
 from pathlib import Path
 sys.dont_write_bytecode = True
 from _worktrees import install_agent
 
+# It takes no arguments, so this only prints the help or refuses what it was given.
+argparse.ArgumentParser(prog="bin/install-cleanup-agent",
+                        description="Install the LaunchAgent that removes orphan Xcode caches every hour. "
+                                    "Run it from the primary checkout.").parse_args()
 try:
     install_agent(Path(__file__).resolve().parents[1])
 except Exception as error:

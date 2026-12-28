@@ -75,7 +75,7 @@ struct TranscriptionQueueView: View {
           TranscriptionQueueRow(entry: activeEntry)
             .padding()
             .glassEffect(in: RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal)
+            .listMargins()
         }
         .buttonStyle(.plain)
       }
