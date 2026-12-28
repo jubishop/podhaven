@@ -28,6 +28,7 @@ struct PhoneSceneView: View {
   @DynamicInjected(\.databaseMaintainer) private var databaseMaintainer
   @DynamicInjected(\.embeddingProcessor) private var embeddingProcessor
   @DynamicInjected(\.launchTimeline) private var launchTimeline
+  @DynamicInjected(\.queueSpeedDiagnostics) private var queueSpeedDiagnostics
   @DynamicInjected(\.silenceProcessor) private var silenceProcessor
   @DynamicInjected(\.publisherTranscriptProcessor) private var publisherTranscriptProcessor
   @DynamicInjected(\.transcriptionProcessor) private var transcriptionProcessor
@@ -60,6 +61,7 @@ struct PhoneSceneView: View {
       launchTimeline.record(.firstScenePhase)
       sharedState.$scenePhase.new(newPhase)
       appHangReportingGate.handleScenePhaseChange(to: newPhase)
+      queueSpeedDiagnostics.handleScenePhaseChange(to: newPhase)
 
       switch newPhase {
       case .active:
