@@ -7,12 +7,14 @@ private struct ListMarginsModifier: ViewModifier {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
 
+  private var followsContainer: Bool {
+    horizontalSizeClass == .regular || toolbarVerticalEdge != nil
+  }
+
   func body(content: Content) -> some View {
-    if horizontalSizeClass == .regular || toolbarVerticalEdge != nil {
-      content.contentMargins(for: .container, edges: .horizontal)
-    } else {
-      content.padding(.horizontal)
-    }
+    content
+      .contentMargins(for: .container, edges: followsContainer ? .horizontal : [])
+      .padding(.horizontal, followsContainer ? 0 : nil)
   }
 }
 
