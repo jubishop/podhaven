@@ -186,14 +186,15 @@ app groups, and Siri capability. The exact final revision must pass
 `bin/check --full`, including the existing CarPlay suites.
 
 Real Siri-driven handoff across the extension and app processes is deferred
-and remains unverified. The Simulator media request did not launch the main
-app despite authorization and a valid catalog. A generic Siri query also failed,
-while the network control passed. These observations do not establish the cause
-or prove the app's system integration correct. The user explicitly accepted the
-existing automated and signed configuration evidence; a successful real Siri
-handoff is not a delivery, merge, after-merge, or issue-closing requirement.
-Known app defects and failures in the required automated app suite still block
-acceptance.
+and remains unverified. In the iOS 27.3 Simulator, Siri recognizes PodHaven and
+offers it for a named episode, but the request then times out before it reaches
+the extension or the app; see
+[the older Siri](research/siri-app-intents.md#the-older-siri). That neither
+establishes the cause nor proves the app's system integration correct. The user
+explicitly accepted the existing automated and signed configuration evidence; a
+successful real Siri handoff is not a delivery, merge, after-merge, or
+issue-closing requirement. Known app defects and failures in the required
+automated app suite still block acceptance.
 
 Spoken Siri, native assistant-cell activation, locked installed-file access,
 vehicle audio, and hardware accessibility/input remain unverified unless

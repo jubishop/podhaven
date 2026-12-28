@@ -1,0 +1,210 @@
+---
+status: current
+---
+
+# Siri requests through App Intents
+
+Can iOS 27's App Intents audio actions take over the requests that
+[Siri media playback](../siri-media-playback.md) serves with an Intents
+extension and a catalog file? Researched December 27, 2026 for
+[#1344](https://github.com/jubishop/podhaven/issues/1344), with Xcode 27.3
+(27C47) and the iOS 27.3 Simulator.
+
+## Recommendation
+
+**Add App Intents beside the extension. Don't replace it.**
+
+- The older Siri ignores the new actions. An app that offers only them doesn't
+  exist to it, and the older Siri still serves iOS 26 and everyone without Siri
+  AI. App Intents can't replace the extension while PodHaven supports either.
+- CarPlay's assistant button is documented to need `INPlayMediaIntent`, and
+  nothing found says App Intents satisfies it.
+- The new actions are small and need no catalog. They played a saved podcast
+  and an episode by name with the app not running.
+- App Intents is the route Apple documents for Siri AI. Whether Siri AI uses it
+  in an app that also has the extension is [unverified](#coexistence), so the
+  first TestFlight build must log the route each request takes.
+
+A [third route](#handling-sirikit-in-the-app) could delete more, sooner: handle
+`INPlayMediaIntent` in the app, with no extension. It needs the same
+verification first.
+
+Follow-up work: [#1348](https://github.com/jubishop/podhaven/issues/1348) adds
+the actions and the logging, and
+[#1349](https://github.com/jubishop/podhaven/issues/1349) uses the logs to
+decide what can be deleted.
+
+## Answers
+
+| Question | Answer | Basis |
+| --- | --- | --- |
+| Works when the app isn't running? | Yes, called directly. Through Siri: unverified | Measured, Simulator |
+| Works when the phone is locked? | Unverified. It ran from the Simulator's lock screen, which has no passcode and never locks its files | Measured, Simulator |
+| Does CarPlay's assistant button still need `INPlayMediaIntent`? | Yes, by Apple's documentation. Untested | Documented |
+| Can both systems coexist? | Yes with the older Siri, which uses only SiriKit. With Siri AI: unverified | Measured; inferred |
+| What must ship together? | `playAudio` and the search query that finds its audio | Documented |
+| What could be deleted now? | Nothing | Follows from the above |
+
+## Not running and locked
+
+The throwaway prototype was one 300-line file: podcast and episode entities, an
+`IntentValueQuery` for `AudioSearch`, and a `playAudio` action that looked names
+up in the app's database and played through `PlayManager`. A UI test called it
+from another process with `AppIntentsTesting`. Each row is one run:
+
+| Start | Search began, from process launch | Playing | App state |
+| --- | ---: | ---: | --- |
+| App open | already running | 0.6 s after search | foreground |
+| Not running, episode by name | 1.2 s | 1.8 s | background, no scene |
+| Not running, lock screen showing, podcast by name | 1.2 s | 1.7 s | background, no scene |
+
+The lock screen showed the episode in its player. On a phone, two things could
+still differ: whether Siri asks for an unlock, and whether the files are
+readable. Apple says
+[`alwaysAllowed`](https://developer.apple.com/documentation/appintents/intentauthenticationpolicy)
+actions run while the device is locked. Before the first unlock after a
+restart, the library is unreadable and any route must fail.
+
+## The older Siri
+
+The Simulator runs only the older Siri; it logged Siri AI as unavailable. A UI
+test sent it "Play the episode … in PodHaven" as text. Siri's audio component
+logs the apps it considers for `INPlayMediaIntent`:
+
+| Build | Apps Siri considered | Siri's reply |
+| --- | --- | --- |
+| Today's extension | PodHaven | Asked which app to use, offering PodHaven |
+| Extension and App Intents | PodHaven, through SiriKit | The same |
+| SiriKit in the app, no extension | PodHaven | The same |
+| App Intents only | None; it fell back to Apple Music | Never offered PodHaven |
+
+Two runs of each build agreed. For roughly the first minute after an install,
+Siri said it found no app; then the first three builds were recognized.
+
+No build got further, today's included. After PodHaven was tapped, or named by
+text, Siri's next request timed out, and neither the extension nor the app was
+called. The Simulator can therefore show which apps Siri recognizes, but not a
+request arriving.
+
+## CarPlay
+
+Apple's
+[assistant cell page](https://developer.apple.com/documentation/carplay/cpassistantcellconfiguration)
+says CarPlay expects the Intents extension to implement `INPlayMediaIntent` and
+"raises an exception" otherwise. The SDK header says audio apps must support it.
+PodHaven shows that cell on Up Next, so removing the extension could crash the
+app in a car, not just lose the button.
+
+This couldn't be tested here. CarPlay started in the Simulator without its
+window, but it reported the added screen as not a car display and drew nothing.
+
+The app gets no callback when someone selects the cell, so logs can show a Siri
+request arriving during a CarPlay connection, but not that the cell started it.
+Only a build without the extension can show whether the cell needs it.
+
+## Coexistence
+
+With both systems installed, the older Siri considered PodHaven only through
+SiriKit. No request reached the app, so handling a request twice was neither
+seen nor ruled out.
+
+For Siri AI there is only indirect evidence, and it conflicts:
+
+- Its audio tool, in the iOS 27.3 Simulator's private binaries, has an App
+  Intents strategy, a SiriKit fallback, and a check named
+  `appSupportsUseCaseOverAppIntents`. That suggests one route per request,
+  with App Intents first. It also suggests Siri AI can already reach apps that
+  have only SiriKit. This is inferred from names, not observed.
+- A developer [reported](https://developer.apple.com/forums/tags/sirikit) on iOS
+  27 beta 4 that an app with both a SiriKit reminder intent and the matching
+  schema got only SiriKit requests. The replies couldn't be read.
+
+If SiriKit wins whenever both exist, the new actions add nothing to Siri until
+the extension is gone. Either way, both routes should go through the existing
+`PlaybackHandoff`, where a newer request supersedes an older one, so a duplicate
+can't start two playbacks.
+
+Siri AI is an opt-in beta with
+[device, language, and region limits](https://support.apple.com/en-us/148218).
+The older Siri still serves everyone else.
+
+## Actions that ship together
+
+Apple's
+[audio domain page](https://developer.apple.com/documentation/appintents/app-schema-domain-audio)
+defines one group for playback: `playAudio` and the `IntentValueQuery` that
+returns its audio. It says Xcode warns when an app has one without the other.
+Xcode 27.3 didn't. Five small apps, with the action alone, the query alone, both,
+a follow action alone, and all three, built without that warning, although the
+action was in the built metadata. Don't rely on the build to catch a missing
+half; test for both.
+
+`playAudio` also needs the `playbackAttributes` and `queueInsertionLocation`
+enums and a `warmupAudioQueueResult` entity to compile. Its queue location
+covers "play next" and "play last". Following a podcast is a separate action,
+`addToLibrary`, which can come later.
+
+## What each kind of check can show
+
+| Behavior | Unit tests | Simulator, `AppIntentsTesting` | Simulator's Siri | TestFlight logs |
+| --- | --- | --- | --- | --- |
+| Name matching, episode choice, superseding | Yes | Yes | No | No |
+| System finds and runs the actions | No | Yes | No | Yes |
+| Launch in the background | No | Yes | No | Yes |
+| The older Siri recognizes the app | No | No | Yes | Yes |
+| Phone locked with a passcode | No | No | No | Yes |
+| Siri AI's choice of route | No | No | No | Yes |
+| Requests during a CarPlay connection | No | No | No | Yes |
+| CarPlay's assistant cell without the extension | No | No | No | Only in a build without it |
+
+`AppIntentsTesting` works in a [Simulator check](../simulator-checks.md) driver,
+so it needs no committed UI test target.
+
+### What a TestFlight build should log
+
+Today only slow and failed Siri requests reach Sentry, so how often anyone uses
+Siri with PodHaven is unknown. Each request, successes included, needs one
+bounded record with no titles or queries:
+
+- the route: extension, SiriKit in the app, or App Intents
+- whether the request launched the app, and the time from launch to playing
+- application state, whether protected data was available, and whether a CarPlay
+  scene was connected
+- match count and outcome
+- whether another route's request arrived within a few seconds
+
+Protected data unavailable at the time of a success shows that a request worked
+on a locked phone.
+
+## What could be deleted
+
+| Choice | Deletes | Keeps |
+| --- | --- | --- |
+| App Intents beside the extension | Nothing | Everything |
+| SiriKit in the app | The extension, the catalog file, its publisher, and publication diagnostics | Name matching, the SiriKit handler, playback, and resolution diagnostics |
+| App Intents only | All of those, the SiriKit handler, resolution diagnostics, and the assistant cell unless CarPlay accepts App Intents | Playback, adapted |
+
+For scale, the extension, catalog, publisher, handler, and diagnostics are about
+1,540 lines, and their tests, fakes, and Sentry smokes about 3,000 more, some of
+which cover playback that stays. The `siriCatalogRevision` table and its triggers
+came in shipped migrations, so dropping them takes a new one.
+
+App Intents only becomes possible once PodHaven requires iOS 27 and the older
+Siri no longer matters.
+
+### Handling SiriKit in the app
+
+Since iOS 14, an app that supports multiple scenes can
+[resolve and handle](https://developer.apple.com/documentation/sirikit/dispatching-intents-to-handlers)
+a SiriKit intent itself. PodHaven already has multiple scenes, declares
+`INPlayMediaIntent`, and returns a full handler from its app delegate. The only
+missing piece was `INSupportedMediaCategories` in the app's `Info.plist`. With
+it added and the extension removed, the older Siri offered PodHaven exactly as
+it does today.
+
+In the app, name lookup can read the database, which is what makes the catalog
+unnecessary. This route works on iOS 26 and with the older Siri, so it could
+arrive years before App Intents only. It stays a candidate, not a
+recommendation, until a request is seen reaching the app while it isn't running
+and while the phone is locked, and until CarPlay's assistant cell is known to
+accept it.
