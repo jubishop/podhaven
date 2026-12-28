@@ -773,7 +773,7 @@ import Testing
     let firstClear = Task {
       try await cacheManager.clearCache(for: episode.id)
     }
-    try await fakeRepo.episodeFetchHold.waitForParked()
+    try await fakeRepo.episodeFetchHold.awaitParked()
 
     _ = try await cacheManager.clearCache(for: episode.id)
     fakeRepo.episodeFetchHold.release()
