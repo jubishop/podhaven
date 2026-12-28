@@ -63,7 +63,8 @@ struct RangedAudioInputSequence: AsyncSequence, Sendable {
       endTime: TimeInterval
     ) {
       self.file = file
-      converter = AnalyzerInputConverter(analyzerFormat: outputFormat)
+      // Without a downmix, only the first channel reaches a mono analyzer.
+      converter = AnalyzerInputConverter(analyzerFormat: outputFormat) { $0.downmix = true }
 
       let sampleRate = file.processingFormat.sampleRate
       let startFrame = Swift.max(

@@ -21,6 +21,7 @@ final class FakeAudioFileProvider: AudioFileProviding, Sendable {
     var durationSeconds: TimeInterval = 60
     var sampleRate = 44_100.0
     var channelCount: AVAudioChannelCount = 1
+    var channelLevels: [Float] = []
   }
 
   private let configuration = ThreadSafe(Configuration())
@@ -34,6 +35,11 @@ final class FakeAudioFileProvider: AudioFileProviding, Sendable {
       $0.sampleRate = sampleRate
       $0.channelCount = channelCount
     }
+  }
+
+  // Channels without a level are silent.
+  func setChannelLevels(_ channelLevels: [Float]) {
+    configuration { $0.channelLevels = channelLevels }
   }
 
   func audioFile(forReading url: URL) throws -> any AudioFileReading {
@@ -50,7 +56,8 @@ final class FakeAudioFileProvider: AudioFileProviding, Sendable {
       format: format,
       length: AVAudioFramePosition(
         (configuration.durationSeconds * configuration.sampleRate).rounded()
-      )
+      ),
+      channelLevels: configuration.channelLevels
     )
   }
 }
@@ -59,6 +66,7 @@ private final class FakeAudioFile: AudioFileReading, Sendable {
   let length: AVAudioFramePosition
   let processingFormat: AVAudioFormat
 
+  private let channelLevels: [Float]
   private let position = ThreadSafe<AVAudioFramePosition>(0)
 
   var framePosition: AVAudioFramePosition {
@@ -66,9 +74,10 @@ private final class FakeAudioFile: AudioFileReading, Sendable {
     set { position(newValue) }
   }
 
-  init(format: AVAudioFormat, length: AVAudioFramePosition) {
+  init(format: AVAudioFormat, length: AVAudioFramePosition, channelLevels: [Float]) {
     processingFormat = format
     self.length = length
+    self.channelLevels = channelLevels
   }
 
   func read(
@@ -86,7 +95,8 @@ private final class FakeAudioFile: AudioFileReading, Sendable {
     buffer.frameLength = framesRead
     if let channelData = buffer.floatChannelData {
       for channel in 0..<Int(buffer.format.channelCount) {
-        channelData[channel].update(repeating: 0, count: Int(framesRead))
+        let level = channel < channelLevels.count ? channelLevels[channel] : 0
+        channelData[channel].update(repeating: level, count: Int(framesRead))
       }
     }
   }
