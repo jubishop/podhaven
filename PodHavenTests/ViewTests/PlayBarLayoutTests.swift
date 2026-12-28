@@ -58,7 +58,8 @@ import UIKit
     try await showEpisodeWithChapters()
 
     let room = SheetRoom()
-    let (opened, restored) = try await withPlaySheet(inWindowOfHeight: 1200, room: room) { heights in
+    let (opened, restored) = try await withPlaySheet(inWindowOfHeight: 1200, room: room) {
+      _, heights in
       let opened = try await firstHeight(in: heights) { $0 > 0 }
       room.height = 150
       _ = try await firstHeight(in: heights) { $0 <= 150 }
@@ -67,6 +68,41 @@ import UIKit
     }
 
     #expect(abs(opened - restored) <= 1, "The sheet went from \(opened) to \(restored) points")
+  }
+
+  @Test("the small play sheet grows when it settles too short for its controls, as after a fold")
+  func smallPlaySheetGrowsOnceItSettlesShorter() async throws {
+    Container.shared.sleeper.context(.test) { NoWaitSleeper() }
+    try await showEpisodeWithChapters()
+
+    let (shortened, grown) = try await withPlaySheet(inWindowOfHeight: 1200, room: SheetRoom()) {
+      window, heights in
+      let opened = try await firstHeight(in: heights) { $0 > 0 }
+      window.frame.size.height = 480
+      let shortened = try await firstHeight(in: heights) { $0 < opened }
+      return (shortened, try await firstHeight(in: heights) { $0 > shortened })
+    }
+
+    #expect(grown > shortened)
+  }
+
+  // Layout can round the controls and the sheet they fill apart at fractional heights.
+  @Test(
+    "the small play sheet stays half the screen when its controls fit",
+    arguments: stride(from: 440.1, to: 441.3, by: 0.1).map { CGFloat($0) }
+  )
+  func smallPlaySheetStaysHalfTheScreen(openingHeight: CGFloat) async throws {
+    try await showEpisodeWithChapters()
+
+    let room = SheetRoom()
+    room.height = openingHeight
+    let released = try await withPlaySheet(inWindowOfHeight: 1200, room: room) { _, heights in
+      _ = try await firstHeight(in: heights) { $0 > 0 }
+      room.height = nil
+      return try await firstHeight(in: heights) { $0 > openingHeight + 1 }
+    }
+
+    #expect(released > openingHeight + 1)
   }
 
   private func showEpisodeWithChapters() async throws {
@@ -110,7 +146,7 @@ import UIKit
   }
 
   private func heightAfterGrowing(inWindowOfHeight height: CGFloat) async throws -> CGFloat {
-    try await withPlaySheet(inWindowOfHeight: height, room: SheetRoom()) { heights in
+    try await withPlaySheet(inWindowOfHeight: height, room: SheetRoom()) { _, heights in
       let opened = try await firstHeight(in: heights) { $0 > 0 }
       return try await firstHeight(in: heights) { $0 > opened }
     }
@@ -120,7 +156,7 @@ import UIKit
   private func withPlaySheet<Value>(
     inWindowOfHeight height: CGFloat,
     room: SheetRoom,
-    _ body: @MainActor (AsyncStream<CGFloat>) async throws -> Value
+    _ body: @MainActor (UIWindow, AsyncStream<CGFloat>) async throws -> Value
   ) async throws -> Value {
     let (heights, continuation) = AsyncStream.makeStream(of: CGFloat.self)
     let viewModel = PlayBarViewModel()
@@ -131,7 +167,7 @@ import UIKit
     return try await withHostedTestWindow(TestHostingController(rootView: root), size: size) {
       window in
       defer { window.rootViewController?.dismiss(animated: false) }
-      return try await body(heights)
+      return try await body(window, heights)
     }
   }
 
@@ -146,6 +182,10 @@ import UIKit
   private func descendants(of view: UIView) -> [UIView] {
     [view] + view.subviews.flatMap(descendants)
   }
+}
+
+private struct NoWaitSleeper: Sleepable {
+  func sleep(for duration: Duration) async throws {}
 }
 
 @Observable @MainActor private final class SheetRoom {

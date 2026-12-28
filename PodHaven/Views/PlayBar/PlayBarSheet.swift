@@ -20,6 +20,7 @@ struct PlayBarSheet: View {
   @State private var compactDetent = PresentationDetent.medium
   @State private var openingHeight: CGFloat?
   @State private var selectedDetent = PresentationDetent.medium
+  @State private var sheetFit: SheetFit?
 
   init(viewModel: PlayBarViewModel) {
     self.viewModel = viewModel
@@ -79,7 +80,7 @@ struct PlayBarSheet: View {
             sheetHeight: proxy.bounds(of: .named(Self.sheetSpace))?.height ?? 0
           )
         } action: { fit in
-          growCompactDetent(toFit: fit)
+          sheetFit = fit
         }
         .motionAnimation(.easeInOut(duration: 0.25), value: selectedDetent)
       }
@@ -87,6 +88,9 @@ struct PlayBarSheet: View {
       .coordinateSpace(.named(Self.sheetSpace))
       .presentationDetents(availableDetents, selection: $selectedDetent)
       .presentationDragIndicator(viewModel.canExpandTranscript ? .visible : .automatic)
+      .task(id: sheetFit) {
+        await growCompactDetent()
+      }
       .task(id: sharedState.onDeck?.id) {
         await viewModel.observeTranscriptionCheckpoint()
       }
@@ -108,13 +112,17 @@ struct PlayBarSheet: View {
   }
 
   // Large text can need more than half the screen to show every control. Folding an iPhone shortens
-  // the sheet for a moment, so controls that fit the height it opened at don't need more.
-  private func growCompactDetent(toFit fit: SheetFit) {
-    guard selectedDetent != .large, fit.sheetHeight > 0 else { return }
-    let openingHeight = openingHeight ?? fit.sheetHeight
+  // the sheet for a moment, so a sheet shorter than it opened grows only once its height settles.
+  private func growCompactDetent() async {
+    guard let sheetFit, selectedDetent != .large, sheetFit.sheetHeight > 0 else { return }
+    let openingHeight = openingHeight ?? sheetFit.sheetHeight
     self.openingHeight = openingHeight
-    guard fit.controlsHeight > max(fit.sheetHeight, openingHeight) else { return }
-    compactDetent = .height(fit.controlsHeight)
+    guard sheetFit.overflows else { return }
+    if sheetFit.sheetHeight < openingHeight {
+      await viewModel.waitForSheetToSettle()
+      guard !Task.isCancelled, selectedDetent != .large else { return }
+    }
+    compactDetent = .height(sheetFit.controlsHeight)
     selectedDetent = compactDetent
   }
 
@@ -374,6 +382,9 @@ struct PlayBarSheet: View {
 private struct SheetFit: Equatable {
   let controlsHeight: CGFloat
   let sheetHeight: CGFloat
+
+  // Controls that fill the sheet can measure a rounding error taller than it.
+  var overflows: Bool { controlsHeight > sheetHeight + 1 }
 }
 
 private struct PlaybackTopBarButtonStyle: ButtonStyle {
