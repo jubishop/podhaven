@@ -10,7 +10,7 @@ protocol NotificationObserving: Sendable {
   @discardableResult
   func observe(
     _ name: Notification.Name,
-    using action: @escaping @Sendable () -> Void
+    using action: @escaping @Sendable (Notification) -> Void
   ) -> any NSObjectProtocol
 }
 
@@ -20,15 +20,14 @@ struct NotificationObserver: NotificationObserving {
   @discardableResult
   func observe(
     _ name: Notification.Name,
-    using action: @escaping @Sendable () -> Void
+    using action: @escaping @Sendable (Notification) -> Void
   ) -> any NSObjectProtocol {
     NotificationCenter.default.addObserver(
       forName: name,
       object: nil,
-      queue: nil
-    ) { _ in
-      action()
-    }
+      queue: nil,
+      using: action
+    )
   }
 }
 

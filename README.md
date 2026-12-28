@@ -2,7 +2,7 @@
 
 [![Swift Version](https://img.shields.io/badge/Swift-6.4-orange.svg)](https://swift.org)
 [![Xcode Version](https://img.shields.io/badge/Xcode-27-blue.svg)](https://developer.apple.com/xcode/)
-[![Platform](https://img.shields.io/badge/iOS-26-lightblue.svg)](https://developer.apple.com/ios/)
+[![Platform](https://img.shields.io/badge/iOS-27-lightblue.svg)](https://developer.apple.com/ios/)
 [![License](https://img.shields.io/badge/License-Source%20Available-lightgrey.svg)](LICENSE)
 
 PodHaven is a modern podcast application for iOS, built with Swift and SwiftUI. It provides a clean and intuitive interface for discovering, subscribing to, and listening to your favorite podcasts.

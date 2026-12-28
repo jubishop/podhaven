@@ -20,17 +20,19 @@ enum ShareLauncher {
 
       for attachment in attachments {
         // Handle file URL attachments
-        if attachment.hasItemConformingToTypeIdentifier("public.file-url") {
-          let sourceURL = try await loadURL(from: attachment, typeIdentifier: "public.file-url")
-          log.debug("Shared file URL: \(sourceURL, privacy: .public)")
-          let shareURL = try await copyFileToSharedContainer(sourceURL)
+        if attachment.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+          let shareURL = try await SharedAttachment.copyFile(
+            from: attachment,
+            to: try sharedContainer()
+          )
+          log.debug("Copied file to shared container: \(shareURL, privacy: .public)")
           try await launchPodHaven(from: application, with: shareURL)
           return
         }
 
         // Handle http URL attachments
         if attachment.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-          let url = try await loadURL(from: attachment, typeIdentifier: UTType.url.identifier)
+          let url = try await SharedAttachment.loadURL(from: attachment)
           log.debug("Shared URL: \(url, privacy: .public)")
           try await launchPodHaven(from: application, with: url)
           return
@@ -41,27 +43,7 @@ enum ShareLauncher {
     throw ShareExtensionError.noURLFound
   }
 
-  private static func loadURL(from attachment: NSItemProvider, typeIdentifier: String) async throws
-    -> URL
-  {
-    try await withCheckedThrowingContinuation { continuation in
-      attachment.loadItem(forTypeIdentifier: typeIdentifier, options: nil) { item, error in
-        if let error = error {
-          continuation.resume(throwing: ShareExtensionError.urlLoadingFailed(error))
-          return
-        }
-
-        guard let url = item as? URL else {
-          continuation.resume(throwing: ShareExtensionError.itemNotURL)
-          return
-        }
-
-        continuation.resume(returning: url)
-      }
-    }
-  }
-
-  private static func copyFileToSharedContainer(_ sourceURL: URL) async throws -> URL {
+  private static func sharedContainer() throws -> URL {
     guard let appGroupID = Bundle.main.infoDictionary?["AppGroupID"] as? String
     else { throw ShareExtensionError.appGroupIDMissing }
 
@@ -71,18 +53,7 @@ enum ShareLauncher {
       )
     else { throw ShareExtensionError.appGroupContainerUnavailable(appGroupID) }
 
-    guard let fileSize = try sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
-    else { throw ShareExtensionError.fileSizeUnavailable }
-    guard fileSize <= ShareExtensionContract.opmlByteLimit
-    else { throw ShareExtensionError.fileTooLarge(fileSize) }
-
-    let filename = ShareExtensionContract.sharedFileName(pathExtension: sourceURL.pathExtension)
-    let shareURL = sharedContainer.appendingPathComponent(filename)
-
-    try FileManager.default.copyItem(at: sourceURL, to: shareURL)
-
-    log.debug("Successfully copied file to shared container: \(shareURL, privacy: .public)")
-    return shareURL
+    return sharedContainer
   }
 
   private static func launchPodHaven(from application: UIApplication, with url: URL) async throws {
