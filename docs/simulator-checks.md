@@ -102,6 +102,9 @@ with off takes two runs; no option changes a setting partway through one.
 - A launch argument can set a stored setting for one launch. The app stores
   each as JSON data, so pass its bytes as a property-list value: `["-showNowPlayingInUpNext", "<74727565>"]`,
   the bytes of `true`, shows the On Deck card in Up Next.
+- For dark mode, launch with `["-appearanceMode", "<224461726b22>"]`, the bytes
+  of `"Dark"`. On iOS 27.3 on 2026-12-28, setting
+  `XCUIDevice.shared.appearance = .dark` while the app ran left it light.
 - With `--device-type "iPhone Duo"`, a driver opens the device with
   `XCUIDevice.shared.hinge?.angle = .pi` and closes it with `0`; `hinge` is
   nil on every other iPhone. Allow about 1.5 seconds before a screenshot. On
@@ -110,6 +113,9 @@ with off takes two runs; no option changes a setting partway through one.
   the open one to 669 × 951.
 - Screenshots of the open device come out turned a quarter: rotate them 90°
   clockwise.
+- On the open device, a drag between two coordinates of the app opened no swipe
+  actions, on a list row either, on iOS 27.3 on 2026-12-28. An element's
+  `swipeLeft()` and `swipeRight()` did.
 - After a fold on Podcast Detail, each tap waited 60 seconds for an animation
   that XCUITest never saw end. Capture a screen folded and unfolded after the
   driver's last tap there.
