@@ -15,8 +15,10 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 sys.path.append(str(SCRIPT_DIR.parents[3] / "bin/tests"))
 
+import locate_logs  # noqa: E402
 import service_guard  # noqa: E402,F401
 import unified_log  # noqa: E402
+from test_locate_logs import PAD, PHONE, FakeSimctl  # noqa: E402
 
 ALL_PROCESSES = (
     '(process == "PodHaven" OR process == "PodHavenWidget" OR process == "PodHavenShare" '
@@ -68,10 +70,11 @@ class CLITestCase(unittest.TestCase):
         self.assertEqual(self.option(argv, "--start"), "2026-12-03 09:00:00-0800")
         self.assertNotIn("--end", argv)
 
-    def test_stream_on_the_simulator_applies_filters(self) -> None:
+    def test_stream_on_a_named_simulator_applies_filters(self) -> None:
         argv, _ = self.run_cli(
             "stream",
             "--simulator",
+            PHONE[1],
             "--process",
             "PodHavenWidget",
             "--system",
@@ -85,7 +88,7 @@ class CLITestCase(unittest.TestCase):
 
         self.assertEqual(
             argv[:8],
-            ["xcrun", "simctl", "spawn", "booted", "log", "stream", "--info", "--debug"],
+            ["xcrun", "simctl", "spawn", PHONE[1], "log", "stream", "--info", "--debug"],
         )
         self.assertEqual(self.option(argv, "--style"), "ndjson")
         self.assertEqual(
@@ -95,6 +98,41 @@ class CLITestCase(unittest.TestCase):
             'AND (category == "AppLauncher")',
         )
         self.assertNotIn("--start", argv)
+
+    def test_simulator_without_a_udid_reads_the_only_booted_one(self) -> None:
+        for simulator in (["--simulator"], ["--simulator", "booted"]):
+            with (
+                self.subTest(simulator=simulator),
+                patch.object(locate_logs.subprocess, "run", FakeSimctl(booted=[PHONE], shut_down=[PAD])),
+            ):
+                argv, _ = self.run_cli("show", *simulator, "--after", "2026-12-03 09:00")
+                self.assertEqual(argv[:6], ["xcrun", "simctl", "spawn", PHONE[1], "log", "show"])
+
+    def test_simulator_without_a_udid_fails_unless_one_is_booted(self) -> None:
+        several = "\n".join(f"  {name} ({udid})" for name, udid in (PHONE, PAD))
+        cases = (
+            (FakeSimctl(shut_down=[PHONE]), "No Simulator is booted."),
+            (
+                FakeSimctl(booted=[PHONE, PAD]),
+                f"Several Simulators are booted. Name one with --simulator UDID:\n{several}",
+            ),
+            (
+                FakeSimctl(list_error="Connection interrupted"),
+                "simctl couldn't list the Simulators: Connection interrupted",
+            ),
+        )
+        for simctl, message in cases:
+            with (
+                self.subTest(message=message),
+                patch.object(locate_logs.subprocess, "run", simctl),
+                patch.object(sys, "argv", ["unified_log.py", "stream", "--simulator"]),
+                patch.object(unified_log.os, "execvp") as execvp,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                with self.assertRaises(SystemExit) as raised:
+                    unified_log.main()
+                self.assertEqual(raised.exception.code, message)
+                execvp.assert_not_called()
 
     def test_show_requires_a_start(self) -> None:
         with (
