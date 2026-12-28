@@ -47,14 +47,29 @@ struct QueueSpeedDiagnostics: Sendable {
   }
 
   private struct Storage: Sendable {
-    var scene = Scene.background
+    private(set) var scene = Scene.background
+    private(set) var playing = false
+    private(set) var stateChanges = 0
     var totals: [Queue: [AppState: Totals]] = [:]
     var windowStartedAt: ContinuousClock.Instant?
     var windowWarnings = 0
+
+    var appState: AppState {
+      switch scene {
+      case .foreground: .foreground
+      case .background: playing ? .backgroundPlaying : .background
+      }
+    }
+
+    mutating func move(to scene: Scene, playing: Bool) {
+      let previousState = appState
+      self.scene = scene
+      self.playing = playing
+      if appState != previousState { stateChanges += 1 }
+    }
   }
 
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
-  @DynamicInjected(\.sharedState) private var sharedState
 
   private static let log = Log.as(LogSubsystem.App.queueSpeedDiagnostics)
   private static let warningWindow: Duration = .minutes(15)
@@ -64,14 +79,7 @@ struct QueueSpeedDiagnostics: Sendable {
 
   fileprivate init() {}
 
-  private var appState: AppState {
-    switch storage().scene {
-    case .foreground: .foreground
-    case .background: sharedState.playbackStatus.playing ? .backgroundPlaying : .background
-    }
-  }
-
-  // MARK: - Scene Phase
+  // MARK: - App State
 
   func handleScenePhaseChange(to scenePhase: ScenePhase) {
     let scene: Scene
@@ -82,12 +90,16 @@ struct QueueSpeedDiagnostics: Sendable {
     }
     let changed = storage { storage in
       guard storage.scene != scene else { return false }
-      storage.scene = scene
+      storage.move(to: scene, playing: storage.playing)
       return true
     }
     guard changed else { return }
     logSummary(for: .transcription)
     logSummary(for: .embeddings)
+  }
+
+  func handlePlaybackStatusChange(to status: PlaybackStatus) {
+    storage { $0.move(to: $0.scene, playing: status.playing) }
   }
 
   // MARK: - Measuring
@@ -99,10 +111,10 @@ struct QueueSpeedDiagnostics: Sendable {
     operation: () async throws -> Result
   ) async rethrows -> Result {
     let startedAt = continuousClockNow()
-    let startState = appState
+    let stateChanges = storage().stateChanges
     do {
       let result = try await operation()
-      record(queue, startedAt: startedAt, startState: startState) { totals, duration in
+      record(queue, startedAt: startedAt, stateChanges: stateChanges) { totals, duration in
         totals.work += work
         totals.items += 1
         totals.duration += duration
@@ -110,7 +122,7 @@ struct QueueSpeedDiagnostics: Sendable {
       }
       return result
     } catch {
-      record(queue, startedAt: startedAt, startState: startState) { totals, duration in
+      record(queue, startedAt: startedAt, stateChanges: stateChanges) { totals, duration in
         totals.unfinishedItems += 1
         totals.unfinishedDuration += duration
       }
@@ -121,13 +133,14 @@ struct QueueSpeedDiagnostics: Sendable {
   private func record(
     _ queue: Queue,
     startedAt: ContinuousClock.Instant,
-    startState: AppState,
+    stateChanges: Int,
     update: (inout Totals, Duration) -> Void
   ) {
     let duration = continuousClockNow() - startedAt
-    guard appState == startState else { return }
     storage { storage in
-      update(&storage.totals[queue, default: [:]][startState, default: Totals()], duration)
+      guard storage.stateChanges == stateChanges else { return }
+      let appState = storage.appState
+      update(&storage.totals[queue, default: [:]][appState, default: Totals()], duration)
     }
   }
 

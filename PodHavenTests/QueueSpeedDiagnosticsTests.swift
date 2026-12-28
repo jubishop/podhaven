@@ -11,6 +11,7 @@ import Testing
 struct QueueSpeedDiagnosticsTests {
   private let diagnostics = Container.shared.queueSpeedDiagnostics()
   private let clock = Container.shared.fakeContinuousClock()
+  private let playManager = Container.shared.playManager()
 
   init() {
     clock.freeze()
@@ -29,7 +30,7 @@ struct QueueSpeedDiagnosticsTests {
     await LogCapture.withSink { sink in
       await work(.transcription, 120, seconds: 40)
       await work(.transcription, 130, seconds: 60)
-      Container.shared.sharedState().$playbackStatus.new(.playing)
+      await playManager.setStatus(.playing)
       await work(.transcription, 130, seconds: 10)
       diagnostics.logSummary(for: .transcription)
       #expect(
@@ -79,6 +80,49 @@ struct QueueSpeedDiagnosticsTests {
       diagnostics.handleScenePhaseChange(to: .background)
       diagnostics.logSummary(for: .transcription)
       #expect(sink.queueSpeedSummaries().isEmpty)
+    }
+  }
+
+  @Test("work that spans a trip out of the foreground and back is left out")
+  func leavesOutWorkAcrossSceneRoundTrip() async throws {
+    diagnostics.handleScenePhaseChange(to: .active)
+    await LogCapture.withSink { sink in
+      await diagnostics.measure(.transcription, work: 120) {
+        diagnostics.handleScenePhaseChange(to: .background)
+        clock.advance(by: .minutes(60))
+        diagnostics.handleScenePhaseChange(to: .active)
+      }
+      diagnostics.logSummary(for: .transcription)
+      #expect(sink.queueSpeedSummaries().isEmpty)
+    }
+  }
+
+  @Test("work that spans a pause in the background is left out")
+  func leavesOutWorkAcrossBackgroundPause() async throws {
+    await playManager.setStatus(.playing)
+    await LogCapture.withSink { sink in
+      await diagnostics.measure(.transcription, work: 120) {
+        await playManager.setStatus(.paused)
+        clock.advance(by: .minutes(60))
+        await playManager.setStatus(.playing)
+      }
+      diagnostics.logSummary(for: .transcription)
+      #expect(sink.queueSpeedSummaries().isEmpty)
+    }
+  }
+
+  @Test("work that spans a pause in the foreground still counts")
+  func countsWorkAcrossForegroundPause() async throws {
+    diagnostics.handleScenePhaseChange(to: .active)
+    await playManager.setStatus(.playing)
+    try await LogCapture.withSink { sink in
+      await diagnostics.measure(.transcription, work: 120) {
+        clock.advance(by: .seconds(30))
+        await playManager.setStatus(.paused)
+      }
+      diagnostics.logSummary(for: .transcription)
+      let summary = try #require(sink.queueSpeedSummaries().first)
+      #expect(summary.contains("appState=foreground audioSeconds=120.0 wallSeconds=30.0"))
     }
   }
 

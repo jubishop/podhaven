@@ -61,6 +61,7 @@ struct PhoneSceneView: View {
       launchTimeline.record(.firstScenePhase)
       sharedState.$scenePhase.new(newPhase)
       appHangReportingGate.handleScenePhaseChange(to: newPhase)
+      queueSpeedDiagnostics.handleScenePhaseChange(to: newPhase)
 
       switch newPhase {
       case .active:
@@ -109,7 +110,6 @@ struct PhoneSceneView: View {
 
   private func notifyScenePhaseChange(_ phase: ScenePhase) {
     appDelegate.handleScenePhaseChange(to: phase)
-    queueSpeedDiagnostics.handleScenePhaseChange(to: phase)
     refreshScheduler.handleScenePhaseChange(to: phase)
     cachePurger.handleScenePhaseChange(to: phase)
     databaseMaintainer.handleScenePhaseChange(to: phase)
