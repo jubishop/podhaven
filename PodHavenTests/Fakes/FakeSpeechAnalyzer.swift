@@ -2,6 +2,7 @@
 
 import AVFoundation
 import Foundation
+import Speech
 
 @testable import PodHaven
 
@@ -10,35 +11,33 @@ struct FakeSpeechAnalyzer: SpeechAnalyzing {
     (@Sendable (_ startTime: TimeInterval, _ endTime: TimeInterval) async throws -> CMTime?)?
   var cancelAudio: (@Sendable () async -> Void)?
   var outputFormat: AVAudioFormat?
-  var consumeInput: (@Sendable (RangedAudioInput) async throws -> Void)?
+  var consumeInput: (@Sendable (AnalyzerInput) async throws -> Void)?
 
   func bestAvailableAudioFormat(
     considering inputFormat: AVAudioFormat
   ) async -> AVAudioFormat? {
-    outputFormat ?? inputFormat
+    // AnalyzerInput traps on samples that aren't 16-bit integers.
+    outputFormat
+      ?? AVAudioFormat(
+        commonFormat: .pcmFormatInt16,
+        sampleRate: inputFormat.sampleRate,
+        channels: 1,
+        interleaved: true
+      )
   }
 
   func analyze(_ inputSequence: RangedAudioInputSequence) async throws -> CMTime? {
     var startTime: CMTime?
-    var analyzedFrameCount: Int64 = 0
-    var sampleRate: Double?
+    var analyzedThrough = CMTime.zero
     for try await input in inputSequence {
       if let consumeInput {
         try await consumeInput(input)
       }
-      if let bufferStartTime = input.bufferStartTime {
-        startTime = bufferStartTime
-      }
-      analyzedFrameCount += Int64(input.buffer.frameLength)
-      sampleRate = input.buffer.format.sampleRate
+      let inputStartTime = input.bufferStartTime ?? analyzedThrough
+      if startTime == nil { startTime = inputStartTime }
+      analyzedThrough = inputStartTime + input.bufferDuration
     }
-    guard let startTime, let sampleRate else { return nil }
-    let analyzedThrough =
-      startTime
-      + CMTime(
-        value: analyzedFrameCount,
-        timescale: CMTimeScale(sampleRate)
-      )
+    guard let startTime else { return nil }
     if let analyzeAudio {
       return try await analyzeAudio(startTime.seconds, analyzedThrough.seconds)
     }

@@ -37,7 +37,7 @@ extension SpeechAnalyzer: SpeechAnalyzing {
   }
 
   func analyze(_ inputSequence: RangedAudioInputSequence) async throws -> CMTime? {
-    try await analyzeSequence(SpeechAnalyzerInputSequence(inputSequence: inputSequence))
+    try await analyzeSequence(inputSequence)
   }
 
   func finalize(through time: CMTime) async throws {
@@ -46,27 +46,5 @@ extension SpeechAnalyzer: SpeechAnalyzing {
 
   func cancel() async {
     await cancelAndFinishNow()
-  }
-}
-
-private struct SpeechAnalyzerInputSequence: AsyncSequence, Sendable {
-  typealias Element = AnalyzerInput
-
-  struct AsyncIterator: AsyncIteratorProtocol {
-    var iterator: RangedAudioInputSequence.AsyncIterator
-
-    mutating func next() async throws -> AnalyzerInput? {
-      guard let input = try await iterator.next() else { return nil }
-      return AnalyzerInput(
-        buffer: input.buffer,
-        bufferStartTime: input.bufferStartTime
-      )
-    }
-  }
-
-  let inputSequence: RangedAudioInputSequence
-
-  func makeAsyncIterator() -> AsyncIterator {
-    AsyncIterator(iterator: inputSequence.makeAsyncIterator())
   }
 }
