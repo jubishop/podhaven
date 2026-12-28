@@ -190,6 +190,66 @@ class TestOneline(CLITestCase):
             "D AppDB.swift:264 write  writes are off",
         ])
 
+    def test_a_row_flattens_its_message(self) -> None:
+        path = self.write_log(
+            entry(1_000, SESSION_A, message="handleQueueChange:\n  onDeck: nil\n  queued: 4"),
+            entry(5_000, SESSION_A, message="x" * 111),
+            entry(9_000, SESSION_A, level=5, levelName="error", message=f"submit failed\n{'x' * 150}\n[Denied: 1]"),
+        )
+
+        self.assertEqual(self.rows(path), [
+            "D Feed.swift:10 refresh  handleQueueChange: onDeck: nil queued: 4",
+            f"D Feed.swift:10 refresh  {'x' * 109}…",
+            f"E Feed.swift:10 refresh  submit failed {'x' * 150} [Denied: 1]",
+        ])
+
+    def operation(self, timestamp: int, name: str, state: str, elapsed_ms: float) -> dict[str, Any]:
+        metadata = {"operationID": f"id-{name}", "operationKind": name, "operationState": state,
+                    "elapsedMs": str(elapsed_ms)}
+        return entry(timestamp, SESSION_A, message=f"Operation {state}", metadata=metadata)
+
+    def test_an_operation_folds_its_consecutive_steps(self) -> None:
+        path = self.write_log(
+            self.operation(1_000, "startup", "started", 8.3e-05),
+            self.operation(2_000, "store", "started", 4.1e-05),
+            self.operation(2_000, "store", "encoded", 0.07),
+            self.operation(9_500, "store", "completed", 7_500.04),
+            self.operation(9_600, "startup", "completed", 8_600),
+        )
+
+        self.assertEqual(self.rows(path), [
+            "D Feed.swift:10 refresh  Operation started: startup",
+            "D Feed.swift:10 refresh  Operation completed: store after 7500.0 ms (3 steps to 16:00:09.500)",
+            "D Feed.swift:10 refresh  Operation completed: startup after 8600.0 ms",
+        ])
+        self.assertEqual(len(self.rows(path, "--coalesce-window-ms", "0")), 5)
+
+    def test_a_database_write_folds_its_consecutive_steps(self) -> None:
+        def write(timestamp: int, step: str, detail: str = "", label: str = "Repo.swift:save(_:to:)") -> dict[str, Any]:
+            return entry(timestamp, SESSION_A, message=f"db write {step}: PodHaven/{label}{detail}")
+
+        path = self.write_log(
+            write(1_000, "requested"),
+            write(1_000, "acquired", " after 0.0002 seconds"),
+            write(1_000, "completed", " total=0.001 seconds wait=0.0002 seconds"),
+            write(2_000, "requested"),
+            write(2_000, "failed", " after 0.003 seconds"),
+            write(3_000, "requested"),
+            write(3_000, "acquired", " after 0.0002 seconds", label="Queue.swift:clear()"),
+            write(4_000, "requested"),
+            write(4_100, "requested"),
+            write(4_200, "acquired", " after 0.2 seconds"),
+        )
+
+        self.assertEqual([row.split("  ", 1)[1] for row in self.rows(path)], [
+            "db write completed: Repo.swift:save total=0.001 seconds wait=0.0002 seconds (3 steps)",
+            "db write failed: Repo.swift:save after 0.003 seconds (2 steps)",
+            "db write requested: Repo.swift:save",
+            "db write acquired: Queue.swift:clear after 0.0002 seconds",
+            "db write requested: Repo.swift:save (2x burst)",
+            "db write acquired: Repo.swift:save after 0.2 seconds",
+        ])
+
     def test_steady_playback_ticks_fold_around_an_event(self) -> None:
         path = self.write_log(*(record | {"sessionID": SESSION_A} for record in (
             self.tick(0, "59:55"),
@@ -206,7 +266,7 @@ class TestOneline(CLITestCase):
             "D NowPlayingInfo.swift:976  setCurrentTime: 59:56 … 1:00:06 at 16:00:11.000 (2 steady ticks)",
             "D Feed.swift:10 refresh  Audio route changed",
         ])
-        self.assertIn("(showing 3 of 3, with 4 playback ticks folded in; --coalesce-window-ms 0 shows each)",
+        self.assertIn("(showing 3 of 3, with 4 playback ticks and steps folded in; --coalesce-window-ms 0 shows each)",
                       self.run_cli(path, "--oneline", "--session", "1"))
         self.assertEqual(len(self.rows(path, "--coalesce-window-ms", "0")), 7)
 

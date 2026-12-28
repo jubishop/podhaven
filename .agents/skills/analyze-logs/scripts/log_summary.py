@@ -50,6 +50,12 @@ ADMISSION_DROP_PATTERN = re.compile(
 )
 METRICKIT_DIAGNOSTIC_KEY = "metricKitDiagnostic"
 PLAYBACK_TICK_PATTERN = re.compile(r"setCurrentTime: (?P<position>\d+(?::\d\d){1,2})")
+DATABASE_WRITE_PATTERN = re.compile(r"db write (?P<step>[a-z]+): (?P<label>.+?)(?: (?:after |total=).+)?")
+# The steps that an operation or database write logs, by their place in its order.
+STEP_PLACES = {"started": 0, "requested": 0, "encoded": 1, "acquired": 1, "completed": 2, "failed": 2}
+ROW_LENGTH = 110
+# An error usually names its cause last.
+PROBLEM_ROW_LENGTH = 240
 # How far back a tick looks for its row: past the app's other tick site and an event between ticks.
 TICK_REACH_ROWS = 3
 TIME_FORMATS_HELP = (
@@ -288,8 +294,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--oneline",
         action="store_true",
-        help="Print each selected entry as one dense line instead of the multi-line format, "
-        "folding the position ticks of steady playback into one line.",
+        help="Print each selected entry as one dense line instead of the multi-line format, folding into one line "
+        "the position ticks of steady playback, and the steps an operation or database write logs in a row.",
     )
     return parser.parse_args()
 
@@ -911,21 +917,63 @@ def fold_playback_ticks(bursts: list[EntryBurst]) -> list[EntryBurst]:
     return rows
 
 
+def logged_step(entry: Entry) -> tuple[str, int] | None:
+    """Return the operation or database write whose step an entry logs, and the step's place in its order."""
+    metadata = entry.metadata or {}
+    if "operationID" in metadata:
+        name, step = metadata["operationID"], metadata.get("operationState")
+    elif match := DATABASE_WRITE_PATTERN.fullmatch(entry.message):
+        name, step = match["label"], match["step"]
+    else:
+        return None
+    return (name, STEP_PLACES[step]) if step in STEP_PLACES else None
+
+
+def fold_steps(bursts: list[EntryBurst]) -> list[EntryBurst]:
+    """Fold the steps of an operation or database write into one row, unless another entry comes between them."""
+    rows: list[EntryBurst] = []
+    for burst in bursts:
+        step = logged_step(burst.first_entry)
+        before = logged_step(rows[-1].last_entry) if rows else None
+        if step is not None and before is not None and step[0] == before[0] and step[1] > before[1]:
+            row = rows[-1]
+            # A burst of first steps is several writes, so none of them can claim the next step.
+            if row.count == 1 or before[1] > 0:
+                rows[-1] = EntryBurst(row.first_entry, burst.last_entry, row.count + burst.count)
+                continue
+        rows.append(burst)
+    return rows
+
+
+def oneline_message(entry: Entry) -> str:
+    message = " ".join(entry.message.split())
+    metadata = entry.metadata or {}
+    if write := DATABASE_WRITE_PATTERN.fullmatch(message):
+        # Without its folder and argument labels, the caller leaves room for the durations.
+        message = message.replace(write["label"], write["label"].rsplit("/", 1)[-1].split("(", 1)[0], 1)
+    elif "operationKind" in metadata:
+        message += f": {metadata['operationKind']}"
+        if metadata.get("operationState") != "started" and "elapsedMs" in metadata:
+            message += f" after {float(metadata['elapsedMs']):.1f} ms"
+    length = PROBLEM_ROW_LENGTH if entry.level >= LEVEL_VALUES["warning"] else ROW_LENGTH
+    return message if len(message) <= length else f"{message[: length - 1]}…"
+
+
 def clock_time(entry: Entry) -> str:
     return format_timestamp(entry.timestamp_ms).split(" ")[1]
 
 
 def oneline_row(burst: EntryBurst) -> str:
-    entry = burst.first_entry
-    message_lines = entry.message.splitlines() or [""]
-    message = message_lines[0]
-    if len(message_lines) > 1:
-        message += " …"
-    if len(message) > 110:
-        message = f"{message[:109]}…"
+    start, end = clock_time(burst.first_entry), clock_time(burst.last_entry)
+    steps = logged_step(burst.last_entry) != logged_step(burst.first_entry)
+    # The last step gives the outcome and how long it took.
+    entry = burst.last_entry if steps else burst.first_entry
+    message = oneline_message(entry)
     last_tick = PLAYBACK_TICK_PATTERN.fullmatch(burst.last_entry.message)
-    if last_tick is not None and burst.last_entry.message != entry.message:
-        message += f" … {last_tick['position']} at {clock_time(burst.last_entry)} ({burst.count} steady ticks)"
+    if steps:
+        message += f" ({burst.count} steps{f' to {end}' if end != start else ''})"
+    elif last_tick is not None and burst.last_entry.message != entry.message:
+        message += f" … {last_tick['position']} at {end} ({burst.count} steady ticks)"
     elif burst.count > 1:
         message += f" ({burst.count}x burst)"
 
@@ -934,14 +982,14 @@ def oneline_row(burst: EntryBurst) -> str:
     function = entry.function.split("(", 1)[0]
     if function and not re.match(rf"{re.escape(function)}\b", message):
         origin += f" {function}"
-    return f"{clock_time(entry)} {LEVEL_ABBR.get(entry.level_name, '?')} {origin}  {message}"
+    return f"{start} {LEVEL_ABBR.get(entry.level_name, '?')} {origin}  {message}"
 
 
 def print_bursts(bursts: list[EntryBurst], args: argparse.Namespace) -> None:
     limit = args.limit
-    rows = fold_playback_ticks(bursts) if args.oneline and args.coalesce_window_ms > 0 else bursts
+    rows = fold_playback_ticks(fold_steps(bursts)) if args.oneline and args.coalesce_window_ms > 0 else bursts
     folded = len(bursts) - len(rows)
-    note = f", with {folded} playback ticks folded in; --coalesce-window-ms 0 shows each" if folded else ""
+    note = f", with {folded} playback ticks and steps folded in; --coalesce-window-ms 0 shows each" if folded else ""
     print(f"Entries (showing {len(rows[:limit])} of {len(rows)}{note}):")
     if not bursts:
         print("  none")

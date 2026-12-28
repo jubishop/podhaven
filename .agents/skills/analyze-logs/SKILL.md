@@ -1,6 +1,6 @@
 ---
 name: analyze-logs
-description: Reconstruct what PodHaven did from its local logs, such as to diagnose a warning or error or explain what happened around a given time or Sentry event. Use to read log.ndjson, widget-log.ndjson, or a Sentry event's recent-log attachments, or to read or capture the OS unified log (os_log, Console) from the Simulator or a My Mac build.
+description: Reconstruct what PodHaven did from its local logs. Use to diagnose a warning or error, explain what happened around a time or Sentry event, read log.ndjson, widget-log.ndjson, or a Sentry event's recent-log attachments, or read or capture the OS unified log (os_log, Console) of a Simulator or My Mac build.
 disable-model-invocation: false
 ---
 
@@ -12,7 +12,7 @@ Make each script call as this skill gives it, and don't read the script's help o
 
 ## The user names the source
 
-Never infer or auto-select a log. Ask which run the user reproduced, such as the Simulator, My Mac, a device export, or a Sentry or feedback attachment, and whether they want the file log, the unified log, or both, and get a concrete file path before analyzing a file. `scripts/locate_logs.py [--widget]` lists the usual locations to help them find it but chooses none. A path an invoking skill passes, such as an attachment `analyze-sentry-issue` or `analyze-sentry-feedback` downloaded, counts as the user's.
+Never infer or auto-select a log. Ask which run the user reproduced, such as the Simulator, My Mac, a device export, or a Sentry or feedback attachment, and whether they want the file log, the unified log, or both, and get a concrete file path before analyzing a file. `scripts/locate_logs.py [--widget]` lists the usual locations to help them find it but chooses none. A path an invoking skill passes, such as a Sentry attachment it downloaded, or the log of a run you made yourself counts as the user's.
 
 ## NDJSON file logs
 
