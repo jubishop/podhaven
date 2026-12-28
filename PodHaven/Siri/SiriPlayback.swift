@@ -7,8 +7,15 @@ import Logging
 import Tagged
 
 extension Container {
+  var siriAuthorizationStatus: Factory<@Sendable () -> INSiriAuthorizationStatus> {
+    Factory(self) { { INPreferences.siriAuthorizationStatus() } }
+  }
+
   var siriAuthorized: Factory<@Sendable () -> Bool> {
-    Factory(self) { { INPreferences.siriAuthorizationStatus() == .authorized } }
+    Factory(self) {
+      let status = self.siriAuthorizationStatus()
+      return { status() == .authorized }
+    }
   }
 
   @MainActor var siriPlayback: Factory<SiriPlayback> {

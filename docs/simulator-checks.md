@@ -10,8 +10,10 @@ unattended runs can't request for computer use. The driver is one throwaway
 Swift file of XCTest UI tests; the project commits no UI test target or UI
 tests. The command:
 
-- creates a Simulator of its own, on the newest available iOS runtime, as its
-  first listed iPhone or the one `--device-type` names;
+- has `bin/new-simulator` make a
+  [muted Simulator](ios-app/README.md#simulators-of-your-own) of its own, on the
+  newest available iOS runtime, as its first listed iPhone or the one
+  `--device-type` names;
 - builds the driver as a UI test bundle with no target app, then the
   Development app, each into build output of its own, the app with the
   checkout's package clone and default Simulator signing, since a build

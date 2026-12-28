@@ -32,7 +32,8 @@ STOP_GRACE_SECONDS = 5
 # How long a stop that keeps the result bundle first gives xcodebuild to finish it. Once interrupted during a test,
 # xcodebuild waits 30 seconds for the test to end, then writes the bundle: Xcode 27.3 took 35 in all. Tests change this.
 BUNDLE_SECONDS = float(os.environ.get("IOS_APP_CHECK_BUNDLE_SECONDS", 60))
-# How long ps gets to list running processes when stopping a step, even on a heavily loaded Mac.
+# How long ps gets to list running processes when stopping a step. A heavily loaded Mac's kernel can keep it waiting for
+# longer, so a stop must also work without the list.
 PS_TIMEOUT_SECONDS = 30
 # How long a stop may keep a step's processes paused to find what they started, even on a heavily loaded Mac.
 PAUSE_SECONDS = 15
@@ -222,7 +223,8 @@ def stop(process, control=None):
     Given control, the pipe from the check, keep the result bundle: xcodebuild writes it when a SIGINT ends it, but not
     at SIGTERM. So any the step runs get a SIGINT first, and the SIGTERM waits until they have ended, for BUNDLE_SECONDS
     at most, or until the check asks for a stop now or is gone. Nothing else gets the SIGINT, since a program that runs
-    xcodebuild may kill it soon after its own, as subprocess.run does.
+    xcodebuild may kill it soon after its own, as subprocess.run does. When ps can't list the processes, only the step's
+    own can get it, if its command is xcodebuild.
 
     Before each signal, the processes are listed and paused, so none starts another that the signal misses. A tool can
     start a child in a group of its own, as SwiftPM does swiftpm-testing-helper, and once the child's parent ends,
@@ -236,6 +238,8 @@ def stop(process, control=None):
         stop_signal = signals.pop(0)
         with pausing() as pause:
             pids, groups, order, builds = collect_paused(pids, groups, pause)
+            if stop_signal == signal.SIGINT and not order and os.path.basename(process.args[0]) == "xcodebuild":
+                order, builds = [process.pid], {process.pid}
             if stop_signal == signal.SIGINT and not builds:
                 stop_signal = signals.pop(0)
             signal_processes(pids, groups, order, builds, stop_signal)

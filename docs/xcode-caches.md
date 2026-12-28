@@ -79,6 +79,11 @@ developer, and the shell's as "sh" from an unidentified one. The installer
 refuses to write the agent until `uv python install --default` has created that
 interpreter.
 
+A change to the agent's code goes live at its next hourly run once the primary
+checkout has it, so it ships as production code, through a pull request.
+[`.agents/production_paths.py`](../.agents/production_paths.py) names that code,
+and says why it leaves out the module that Project Starter manages.
+
 Cleanup only removes a DerivedData folder when its plist and path hash identify
 an absent checkout owned by this clone, or, before Xcode has written that plist,
 when its name is the path hash of a recorded checkout that is gone. Its private

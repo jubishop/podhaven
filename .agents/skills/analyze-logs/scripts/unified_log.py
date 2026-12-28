@@ -10,6 +10,7 @@ import shlex
 import sys
 from datetime import datetime
 
+from locate_logs import SimctlError, booted_simulators
 from log_summary import PACIFIC, TIME_FORMATS_HELP, parse_time_arg
 
 PROCESSES = ("PodHaven", "PodHavenWidget", "PodHavenShare", "PodHavenIntents")
@@ -30,8 +31,11 @@ def parse_args() -> argparse.Namespace:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
         "--simulator",
-        action="store_true",
-        help="Read the booted Simulator's log through simctl instead of this Mac's, which holds the My Mac build's.",
+        nargs="?",
+        const="booted",
+        metavar="UDID",
+        help="Read this Simulator's log through simctl instead of this Mac's, which holds the My Mac build's. "
+        "The UDID is needed only when several Simulators are booted.",
     )
     common.add_argument(
         "--process",
@@ -121,9 +125,26 @@ def log_time(timestamp_ms: int, round_up: bool) -> str:
     return datetime.fromtimestamp(seconds, PACIFIC).strftime("%Y-%m-%d %H:%M:%S%z")
 
 
+def only_booted_simulator() -> str:
+    """Return the booted Simulator's UDID, or stop, since simctl's own `booted` picks any one of several."""
+    try:
+        simulators = booted_simulators()
+    except SimctlError as error:
+        sys.exit(f"simctl couldn't list the Simulators: {error}")
+    if not simulators:
+        sys.exit("No Simulator is booted.")
+    if len(simulators) > 1:
+        names = "\n".join(f"  {simulator}" for simulator in simulators)
+        sys.exit(f"Several Simulators are booted. Name one with --simulator UDID:\n{names}")
+    return simulators[0].udid
+
+
 def main() -> None:
     args = parse_args()
-    log = ["xcrun", "simctl", "spawn", "booted", "log"] if args.simulator else ["/usr/bin/log"]
+    log = ["/usr/bin/log"]
+    if args.simulator is not None:
+        udid = only_booted_simulator() if args.simulator == "booted" else args.simulator
+        log = ["xcrun", "simctl", "spawn", udid, "log"]
     command = [*log, args.command, "--info", "--debug", "--style", args.style, "--predicate", predicate(args)]
     if args.command == "show":
         if args.around is not None:

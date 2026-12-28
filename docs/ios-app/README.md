@@ -8,6 +8,8 @@ not here. The bundle gives an iOS app built with Xcode and Swift packages:
 - Swift checks: `bin/format-swift` and the rules in `.swift-format`,
   `bin/check-ios`, which can run on a second Mac, `bin/check-swift-results`,
   and the push gate `bin/pre-push-ios`.
+- `bin/new-simulator`, which makes a
+  [Simulator for your own work](#simulators-of-your-own).
 - Release commands: `bin/testflight`, its alias `bin/shipit`,
   `bin/refresh-testflight`, `bin/appstore`, and `bin/version`.
 - [Sentry intake and triage](../../.agents/scripts/sentry-cli/README.md):
@@ -129,6 +131,9 @@ test can still read its speech. Each system sound ends at once, and an app's
 audio plays silently, at an output volume of 0, once the app activates its
 `AVAudioSession`. Audio that an app plays without that is still heard.
 
+Make a Simulator for anything else with
+[`bin/new-simulator`](#simulators-of-your-own), which is muted too.
+
 When tests fail only because something stopped their runner, as quitting
 Xcode's Simulator app does, or because a Simulator didn't launch it, the check
 runs those once more, says so, and passes if they pass. It does the same for a
@@ -173,6 +178,32 @@ XCTest reports an error by its `description`, so an `errorDescription` alone
 doesn't name the check. When the contrast check runs out of time, move what the
 audit sees a few points, such as by scrolling to where every run stops the same
 way, instead of skipping it.
+
+#### Simulators of your own
+
+To try the app or run one test outside `bin/check-ios`, make a Simulator with
+`bin/new-simulator` and delete it once done. Its name says whose it is, and its
+UDID is all the command prints on standard output:
+
+```sh
+udid=$(bin/new-simulator app-dev)
+xcrun simctl boot "$udid"
+# Install and launch the app, or run a test with
+# -destination "platform=iOS Simulator,id=$udid".
+xcrun simctl delete "$udid"
+```
+
+It clones the check's template, so it is muted as the check's Simulators are,
+and so are the clones that `xcodebuild` makes of it. It has also settled, and its
+keyboard never covers a test's taps with the introduction to sliding across the
+letters. One that `simctl create` or Xcode makes plays through the Mac's
+speakers, and so does one that `simctl erase` has reset.
+
+It is of the newest iPhone on the newest iOS runtime, unless `--device-type`
+names another device type, such as `"iPad mini (A20 Pro)"`. The first of each type
+after an Xcode or iOS runtime update takes about two minutes more, for its
+template, and first waits for a build slot on a Mac that limits builds. Each
+type's template, about 1.7 GB, stays until the next such update.
 
 ### Releases
 

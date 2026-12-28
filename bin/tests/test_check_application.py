@@ -162,9 +162,19 @@ class CheckApplicationTests(unittest.TestCase):
         result = self.signal_from_a_suite(signal.SIGHUP, then="pass")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def run_checks(self, **env):
-        return hang_guard.run([sys.executable, str(self.repo / "bin/check-application")], cwd=self.repo,
+    def run_checks(self, *arguments, **env):
+        return hang_guard.run([sys.executable, str(self.repo / "bin/check-application"), *arguments], cwd=self.repo,
                               env={**self.env, **env}, text=True, capture_output=True)
+
+    def test_help_and_unknown_arguments_take_no_slot_and_run_no_check(self):
+        for argument, code in (("--help", 0), ("--ful", 2), ("extra", 2)):
+            with self.subTest(argument):
+                result = self.run_checks(argument)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn("usage: bin/check-application", result.stderr if code else result.stdout)
+                self.assertNotIn("Running", result.stdout)
+                # The slot's lock would go in the home folder.
+                self.assertFalse((self.repo / "home").exists())
 
     def test_scripts_and_workflows_outside_foundation_checks_are_linted(self):
         cases = {

@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Make a muted iOS Simulator for work outside bin/check-ios, such as trying the app or running one test, and print its
+UDID.
+
+It clones the settled template that bin/check-ios clones (bin/_ios_simulators.py), for the newest iPhone on the newest
+iOS runtime, or for the device type that --device-type names. So nobody at the Mac hears the Simulator, VoiceOver
+included, except an app that plays audio without activating its AVAudioSession; its first boot has little to set up; and
+its keyboard never covers itself with the introduction to sliding across the letters. The Simulator is shut down.
+
+When there is no such template, as after an Xcode or iOS update, this makes one, which takes about two minutes. Where a
+wrapper limits builds, it takes a build slot for that, which can mean hours of waiting. Only the UDID goes to standard
+output.
+
+The Simulator belongs to whoever asked for it: no check uses or deletes it, so delete it with xcrun simctl delete once
+done. Erasing it would bring its sound back, so make another instead.
+"""
+
+import argparse
+from contextlib import ExitStack, redirect_stdout
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _ios_app as app  # noqa: E402
+import _ios_build_slot as build_slot  # noqa: E402
+import _ios_simulators as simulators  # noqa: E402
+import _ios_stops as stops  # noqa: E402
+
+
+def boot(_label, udid):
+    simulators.capture("xcrun", "simctl", "bootstatus", udid, "-b", timeout=simulators.BOOT_MINUTES * 60)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="bin/new-simulator", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("name", help="the Simulator's name, such as app-dev, which others may have too")
+    parser.add_argument("--device-type", metavar="TYPE",
+                        help="a device type's name or identifier, such as 'iPad mini (A20 Pro)'")
+    args = parser.parse_args()
+    if simulators.SIMULATOR.fullmatch(args.name) or simulators.TEMPLATE.fullmatch(args.name):
+        parser.error(f"a check's cleanup would delete a Simulator named {args.name!r}")
+    output = sys.stdout
+    with redirect_stdout(sys.stderr), ExitStack() as held:
+        kind, runtime = (simulators.named_kind(args.device_type) if args.device_type
+                         else simulators.newest_kind("iPhone"))
+        udid = simulators.clone_template(kind, runtime, args.name, held, simulators.delete_unfinished, boot,
+                                         build_slot.held(app.environment(), app.ROOT))
+        with stops.held():
+            print(udid, file=output, flush=True)
+            held.pop_all()
+
+
+if __name__ == "__main__":
+    stops.catch()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("bin/new-simulator stopped before it finished.", file=sys.stderr)
+        sys.exit(130)
+    except (simulators.SimulatorFailure, build_slot.NoBuildSlot, OSError, ValueError, KeyError) as error:
+        sys.exit(f"bin/new-simulator: {error}")

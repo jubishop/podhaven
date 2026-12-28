@@ -10,7 +10,7 @@ import UserNotifications
 
 @testable import PodHaven
 
-@Suite("of UserNotificationManager tests", .container)
+@Suite("of UserNotificationManager tests", .container, .timeLimit(.minutes(5)))
 actor UserNotificationManagerTests {
   @DynamicInjected(\.userNotificationCenter) private var userNotificationCenter
   @DynamicInjected(\.userNotificationManager) private var userNotificationManager
@@ -31,7 +31,45 @@ actor UserNotificationManagerTests {
     #expect(userNotificationManager.authorizationStatus == .denied)
   }
 
+  @Test("no permission prompt applies before the first status arrives")
+  func noPromptAppliesBeforeFirstStatus() async throws {
+    fakeCenter.setAuthorizationStatus(.authorized)
+    let hold = fakeCenter.authorizationStatusHold
+    hold.hold()
+    defer { hold.release() }
+    let manager = userNotificationManager
+
+    let launch = Task { await manager.initialize() }
+    try await hold.awaitParked()
+    #expect(!manager.isNotDetermined)
+    #expect(!manager.isDenied)
+    #expect(!manager.isAuthorized)
+
+    hold.release()
+    try await launch.valueUnlessCancelled()
+    #expect(manager.isAuthorized)
+  }
+
   // MARK: - Refresh Authorization Status
+
+  @Test("a late answer to an earlier check doesn't replace a later check's status")
+  func lateAnswerDoesNotReplaceNewerStatus() async throws {
+    fakeCenter.setAuthorizationStatus(.notDetermined)
+    let hold = fakeCenter.authorizationStatusHold
+    hold.holdNext()
+    defer { hold.release() }
+    let manager = userNotificationManager
+
+    let launch = Task { await manager.initialize() }
+    try await hold.awaitParked()
+    fakeCenter.setAuthorizationStatus(.authorized)
+    await manager.refreshAuthorizationStatus()
+    #expect(manager.authorizationStatus == .authorized)
+
+    hold.release()
+    try await launch.valueUnlessCancelled()
+    #expect(manager.authorizationStatus == .authorized)
+  }
 
   @Test("refreshAuthorizationStatus updates status from center")
   func refreshAuthorizationStatusUpdatesFromCenter() async {
@@ -253,6 +291,31 @@ actor UserNotificationManagerTests {
     )
 
     #expect(fakeCenter.addedRequests.isEmpty)
+  }
+
+  @Test("scheduleNewEpisodeNotification waits for a status that hasn't arrived since launch")
+  func scheduleNewEpisodeNotificationWaitsForFirstStatus() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    fakeCenter.setAuthorizationStatus(.authorized)
+    let hold = fakeCenter.authorizationStatusHold
+    hold.hold()
+    defer { hold.release() }
+    let manager = userNotificationManager
+
+    let launch = Task { await manager.initialize() }
+    let schedule = Task {
+      await manager.scheduleNewEpisodeNotification(
+        podcast: podcastEpisode.podcast,
+        episodes: [podcastEpisode.episode]
+      )
+    }
+    try await hold.awaitParked(count: 2)
+    #expect(fakeCenter.addedRequests.isEmpty)
+
+    hold.release()
+    try await launch.valueUnlessCancelled()
+    try await schedule.valueUnlessCancelled()
+    #expect(fakeCenter.addedRequests.count == 1)
   }
 
   @Test("scheduleNewEpisodeNotification uses episode title for single episode")

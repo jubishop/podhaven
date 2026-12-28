@@ -20,6 +20,7 @@ final class FakeAudioFileProvider: AudioFileProviding, Sendable {
   private struct Configuration: Sendable {
     var durationSeconds: TimeInterval = 60
     var sampleRate = 44_100.0
+    var channelCount: AVAudioChannelCount = 1
   }
 
   private let configuration = ThreadSafe(Configuration())
@@ -28,12 +29,19 @@ final class FakeAudioFileProvider: AudioFileProviding, Sendable {
     configuration { $0.durationSeconds = durationSeconds }
   }
 
+  func setFormat(sampleRate: Double, channelCount: AVAudioChannelCount) {
+    configuration {
+      $0.sampleRate = sampleRate
+      $0.channelCount = channelCount
+    }
+  }
+
   func audioFile(forReading url: URL) throws -> any AudioFileReading {
     let configuration = configuration()
     guard
       let format = AVAudioFormat(
         standardFormatWithSampleRate: configuration.sampleRate,
-        channels: 1
+        channels: configuration.channelCount
       )
     else {
       throw FakeAudioFileError.failedToCreateFormat

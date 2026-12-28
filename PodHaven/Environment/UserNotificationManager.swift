@@ -29,16 +29,26 @@ final class UserNotificationManager: Sendable {
 
   // MARK: - State
 
-  private let status = Broadcast<UNAuthorizationStatus>(.notDetermined)
+  private struct Answer: Sendable {
+    var check = 0
+    var status: UNAuthorizationStatus?
+  }
 
-  // Reading registers SwiftUI observation through the Broadcast registrar.
-  var authorizationStatus: UNAuthorizationStatus { status.current }
+  private let checkCount = ThreadSafe(0)
+  private let answer = Broadcast(
+    Answer(),
+    policy: .suppressDuplicates { $0.status == $1.status }
+  )
+
+  // Nil until iOS first answers. Reading registers SwiftUI observation through the Broadcast
+  // registrar.
+  var authorizationStatus: UNAuthorizationStatus? { answer.current.status }
 
   var isAuthorized: Bool {
     switch authorizationStatus {
     case .authorized, .provisional, .ephemeral:
       return true
-    case .notDetermined, .denied:
+    case .notDetermined, .denied, nil:
       return false
     @unknown default:
       return false
@@ -70,8 +80,16 @@ final class UserNotificationManager: Sendable {
   }
 
   func refreshAuthorizationStatus() async {
+    let check = checkCount {
+      $0 += 1
+      return $0
+    }
     let authorizationStatus = await notificationCenter.authorizationStatus()
-    status.new(authorizationStatus)
+    // Checks overlap, so an earlier one's late answer must not replace a newer status.
+    answer.update {
+      guard check > $0.check else { return }
+      $0 = Answer(check: check, status: authorizationStatus)
+    }
     Self.log.debug("Authorization status: \(String(describing: authorizationStatus))")
   }
 
@@ -80,19 +98,8 @@ final class UserNotificationManager: Sendable {
   func requestAuthorizationIfNeeded() async -> Bool {
     await refreshAuthorizationStatus()
 
-    switch authorizationStatus {
-    case .notDetermined:
-      return await requestAuthorization()
-
-    case .authorized, .provisional, .ephemeral:
-      return true
-
-    case .denied:
-      return false
-
-    @unknown default:
-      return false
-    }
+    if isNotDetermined { return await requestAuthorization() }
+    return isAuthorized
   }
 
   func scheduleNewEpisodeNotification(

@@ -10,6 +10,7 @@ under that limit.
 
 Last, on a Mac with Xcode, _swift_phases.py runs bin/check-ios --reuse and PodHaven's own Swift phases. Every check
 runs even after one fails; see docs/development-workflow.md."""
+import argparse
 from concurrent import futures
 from contextlib import ExitStack
 import os
@@ -98,6 +99,9 @@ def stop(number, _frame):
         stopped = True
         sys.exit(128 + number)
 
+
+# It takes no arguments, so this only prints the help or refuses what it was given.
+argparse.ArgumentParser(prog="bin/check-application", description=__doc__.split("\n\n")[0]).parse_args()
 
 files = [(path, interpreter(path)) for path in listed()]
 # The foundation checks lint .envrc and each bin/ script whose shebang names a shell.
