@@ -276,8 +276,8 @@ actor UserNotificationManagerTests {
     #expect(fakeCenter.addedRequests.isEmpty)
 
     hold.release()
-    await launch.value
-    await schedule.value
+    try await launch.valueUnlessCancelled()
+    try await schedule.valueUnlessCancelled()
     #expect(fakeCenter.addedRequests.count == 1)
   }
 

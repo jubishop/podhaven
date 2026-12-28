@@ -358,13 +358,8 @@ struct AppLauncherTests {
     center.authorizationStatusHold.hold()
     defer { center.authorizationStatusHold.release() }
 
-    // Awaiting the startup itself would outlast the time limit.
-    let finished = AsyncLatch<Void>()
-    Task {
-      await launcher.prepareForForeground()
-      finished.open()
-    }
-    try await finished.wait()
+    let startup = Task { await launcher.prepareForForeground() }
+    try await startup.valueUnlessCancelled()
 
     let (changes, continuation) = AsyncStream.makeStream(of: Void.self)
     withObservationTracking {
