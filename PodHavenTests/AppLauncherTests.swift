@@ -165,6 +165,72 @@ struct AppLauncherTests {
     #expect(fileManager.fileExists(at: AppInfo.recentLogFileURL))
   }
 
+  @Test("a launch before the first unlock quits before it changes any file")
+  @MainActor func launchBeforeFirstUnlock() throws {
+    let launch = try LockedLaunch(CocoaError(.fileReadNoPermission))
+
+    Container.shared.appLauncher().bootstrap(didFinishLaunchingAt: .now)
+
+    #expect(launch.quitCount() == 1)
+    #expect(launch.changedFiles == false)
+  }
+
+  @Test("a launch on a locked phone goes on once its library is readable")
+  @MainActor func launchLockedAfterFirstUnlock() throws {
+    let launch = try LockedLaunch(nil)
+
+    Container.shared.appLauncher().bootstrap(didFinishLaunchingAt: .now)
+
+    #expect(launch.quitCount() == 0)
+    #expect(launch.changedFiles)
+  }
+
+  @Test(
+    "a launch goes on when its library is missing or damaged rather than locked",
+    arguments: [CocoaError.Code.fileReadNoSuchFile, .fileReadCorruptFile]
+  )
+  @MainActor func launchWithoutUsableLibrary(code: CocoaError.Code) throws {
+    let launch = try LockedLaunch(CocoaError(code))
+
+    Container.shared.appLauncher().bootstrap(didFinishLaunchingAt: .now)
+
+    #expect(launch.quitCount() == 0)
+  }
+
+  @Test("a launch on an unlocked phone goes on to report a library it may not read")
+  @MainActor func launchUnlockedWithDeniedLibrary() throws {
+    let launch = try LockedLaunch(CocoaError(.fileReadNoPermission))
+    launch.application.isProtectedDataAvailable = true
+
+    Container.shared.appLauncher().bootstrap(didFinishLaunchingAt: .now)
+
+    #expect(launch.quitCount() == 0)
+  }
+
+  @MainActor private struct LockedLaunch {
+    let application: FakeApplication
+    let quitCount = ThreadSafe(0)
+    private let fileManager: FakeFileManager
+    // Every launch that goes on removes this file.
+    private let retired = AppInfo.recentLogFileURL.deletingLastPathComponent()
+      .appendingPathComponent("chart-progress.ndjson")
+
+    init(_ libraryError: CocoaError?) throws {
+      application = try #require(Container.shared.uiApplication() as? FakeApplication)
+      application.isProtectedDataAvailable = false
+      fileManager = try #require(Container.shared.fileManager() as? FakeFileManager)
+      try fileManager.writeDataSynchronously(Data("evidence".utf8), to: retired)
+      try fileManager.writeDataSynchronously(Data("library".utf8), to: AppDB.onDiskURL)
+      if let libraryError {
+        fileManager.setReadAccessError(libraryError, for: AppDB.onDiskURL)
+      }
+      let quitCount = quitCount
+      Container.shared.exitProcess.context(.test) { { quitCount { $0 += 1 } } }
+    }
+
+    var changedFiles: Bool { !fileManager.fileExists(at: retired) }
+  }
+
   // A hang stored by a version that didn't use Telemetry has its release but no build.
   @Test(
     "an outgoing event has the build its release names, and otherwise this app's",

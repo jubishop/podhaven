@@ -105,7 +105,7 @@ The source audit covers the storage actually used by startup and playback:
 
 | Storage | Creation and access | Protection behavior |
 | --- | --- | --- |
-| `AppInfo.documentsDirectory/db.sqlite` | `AppDB._onDisk` opens a GRDB `DatabasePool` during bootstrap, before any scene callback. | Neither AppDB nor its GRDB configuration overrides file protection. Opening, and migration through `Schema.lastSettingsMigration`, are synchronous; later migrations run on the database writer. An inaccessible database is currently fatal. |
+| `AppInfo.documentsDirectory/db.sqlite` | `AppDB._onDisk` opens a GRDB `DatabasePool` during bootstrap, before any scene callback. | Neither AppDB nor its GRDB configuration overrides file protection. Opening, and migration through `Schema.lastSettingsMigration`, are synchronous; later migrations run on the database writer. An inaccessible database is fatal, except [before the first unlock](#before-the-first-unlock). |
 | `db.sqlite-wal` and `db.sqlite-shm` | SQLite creates and manages the sidecars for the same database. | No app protection override. Verify both sidecars on hardware with the database, including a cold reopen. |
 | `AppInfo.applicationSupportDirectory/episodes` | `CacheManager` creates the directory; `CacheFileStore` moves URLSession downloads into it. Playback reads through the existing cache path. | No protection override or broad directory rewrite. A move can preserve the downloaded file's attributes, so inspect an actual downloaded file on hardware. |
 | `AppInfo.applicationSupportDirectory/report-choice.json` | `ProblemReports` reads it as Sentry starts and writes it when someone changes the switch. | No protection override. A launch that can't read it, as before the first unlock, sends no problem reports. |
@@ -114,8 +114,7 @@ The source audit covers the storage actually used by startup and playback:
 
 The entitlement file has no default-data-protection override. This change
 does not lower protection or rewrite existing files. The audit found no
-demonstrated need for such a change. A delegate-only protected-data guard
-would not fix a bootstrap database failure, so none is added.
+demonstrated need for such a change.
 
 Simulator and My Mac evidence cannot establish the protection class or locked
 access of an installed iPhone's existing files. Issue #631 documents optional real-device
@@ -124,6 +123,27 @@ file, and required settings access on a cold launch after first unlock and
 relock. Record before-first-unlock restrictions separately. If an existing
 file is found to have stronger protection that blocks ordinary locked use,
 address that specific path before claiming device acceptance.
+
+### Before the first unlock
+
+iOS mostly avoids launching an app between a restart and the first unlock, but
+an Apple engineer has
+[seen exceptions](https://developer.apple.com/forums/thread/760711) and advises
+an app that can't work then to check a file as early as possible and either wait
+or quit. Nothing found rules out a Siri request launching PodHaven then.
+
+`AppLauncher.bootstrap` therefore starts by opening the database file when
+protected data is unavailable. If iOS denies that, the app quits normally,
+before logging, settings, or Sentry can replace files it can't read. That covers
+every kind of launch, and the next one starts fresh. It quits rather than waits
+because settings also read as empty then, and a waiting launch would keep them.
+Only the phone's own system log records it, so Sentry never shows these
+launches.
+
+A missing or damaged database, or one denied while the phone is unlocked, still
+goes on to open it, and a failure there is fatal and reported. A database with
+stronger protection than expected would look the same as one before the first
+unlock, so every launch on a locked phone would quit unreported.
 
 ## Graphical and behavioral verification
 

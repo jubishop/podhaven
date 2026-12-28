@@ -12,6 +12,7 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
   // MARK: - State
 
   var applicationState: UIApplication.State = .active
+  var isProtectedDataAvailable = true
 
   private var nextTaskIdentifier: Int = 1
   private var activeTasks: [UIBackgroundTaskIdentifier: (@MainActor @Sendable () -> Void)?] = [:]

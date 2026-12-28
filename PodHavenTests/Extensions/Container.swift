@@ -25,6 +25,7 @@ extension Container: @retroactive AutoRegistering {
     metricKitCrashCapture.context(.test) { { _, _ in } }
     metricKitExitCapture.context(.test) { { _ in } }
     opmlDiagnosticCapture.context(.test) { { _, _ in } }
+    exitProcess.context(.test) { { Issue.record("The app quit") } }
     siriAuthorized.context(.test) { { true } }
     siriCatalogFile.context(.test) {
       SiriCatalogFile(
