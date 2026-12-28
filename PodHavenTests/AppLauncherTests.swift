@@ -363,7 +363,7 @@ struct AppLauncherTests {
 
     let (changes, continuation) = AsyncStream.makeStream(of: Void.self)
     withObservationTracking {
-      #expect(manager.authorizationStatus == .notDetermined)
+      #expect(manager.authorizationStatus == nil)
     } onChange: {
       continuation.finish()
     }

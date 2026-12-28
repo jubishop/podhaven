@@ -44,9 +44,11 @@ struct FakeUserNotificationCenter: NotifyingCenter {
     }
   }
 
+  // A held answer is as old as its request, as a slow one from iOS can be.
   func authorizationStatus() async -> UNAuthorizationStatus {
+    let status = _authorizationStatus()
     await authorizationStatusHold.park()
-    return _authorizationStatus()
+    return status
   }
 
   func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {

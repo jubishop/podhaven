@@ -31,7 +31,45 @@ actor UserNotificationManagerTests {
     #expect(userNotificationManager.authorizationStatus == .denied)
   }
 
+  @Test("no permission prompt applies before the first status arrives")
+  func noPromptAppliesBeforeFirstStatus() async throws {
+    fakeCenter.setAuthorizationStatus(.authorized)
+    let hold = fakeCenter.authorizationStatusHold
+    hold.hold()
+    defer { hold.release() }
+    let manager = userNotificationManager
+
+    let launch = Task { await manager.initialize() }
+    try await hold.awaitParked()
+    #expect(!manager.isNotDetermined)
+    #expect(!manager.isDenied)
+    #expect(!manager.isAuthorized)
+
+    hold.release()
+    try await launch.valueUnlessCancelled()
+    #expect(manager.isAuthorized)
+  }
+
   // MARK: - Refresh Authorization Status
+
+  @Test("a late answer to an earlier check doesn't replace a later check's status")
+  func lateAnswerDoesNotReplaceNewerStatus() async throws {
+    fakeCenter.setAuthorizationStatus(.notDetermined)
+    let hold = fakeCenter.authorizationStatusHold
+    hold.holdNext()
+    defer { hold.release() }
+    let manager = userNotificationManager
+
+    let launch = Task { await manager.initialize() }
+    try await hold.awaitParked()
+    fakeCenter.setAuthorizationStatus(.authorized)
+    await manager.refreshAuthorizationStatus()
+    #expect(manager.authorizationStatus == .authorized)
+
+    hold.release()
+    try await launch.valueUnlessCancelled()
+    #expect(manager.authorizationStatus == .authorized)
+  }
 
   @Test("refreshAuthorizationStatus updates status from center")
   func refreshAuthorizationStatusUpdatesFromCenter() async {
@@ -272,7 +310,6 @@ actor UserNotificationManagerTests {
       )
     }
     try await hold.awaitParked(count: 2)
-    #expect(manager.isNotDetermined)
     #expect(fakeCenter.addedRequests.isEmpty)
 
     hold.release()
