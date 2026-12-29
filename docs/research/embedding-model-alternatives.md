@@ -57,10 +57,12 @@ Reopen the choice of model if any of these happens:
   result is the share of 4,000 random unheard episodes it outranks, so 50%
   is chance. Repeat for 4,000 random quarters.
 - **Pass:** the central 97.5% of the differences between two models over those
-  quarters lies above zero, and no podcast fills more than half the top 50.
-  Each new model was tested in two setups fixed before scoring, hence 97.5%
-  rather than 95%. Beating the Focused setting too was added after scoring the
-  current model and before scoring a new one.
+  quarters lies above zero, the mean difference on the loved or liked
+  episodes alone isn't negative, and no podcast fills more than half the top
+  50. Each new model was tested in two setups fixed before scoring, hence 97.5%
+  rather than 95%. Beating the Focused setting too was added after scoring the current
+  model and before scoring a new one. The plan called for 400 quarters; the
+  4,000, run afterward to steady the interval ends, gave the same verdicts.
 
 The two setups were *drop-in*, the app's own recipe with E3, and *single
 text*, which embeds the title and description together, as the models'
@@ -81,8 +83,8 @@ document template for single text.
 
 Read the drop-in top 50s loosely. Estimating the three components from the
 sample, as the new models had to, instead of the whole library changes the
-current default's largest share from 72% to 50%. Setups that only center don't
-move.
+current default's largest share from 72% to 50%. Setups that only center
+barely move.
 
 | Single text, difference in points | Mean | Central 97.5% |
 | --- | --- | --- |
@@ -91,6 +93,12 @@ move.
 | EmbeddingGemma 2 over Exploratory | +10.7 | +6.7 to +15.0 |
 | EmbeddingGemma 2 over Focused | +6.4 | +3.8 to +9.0 |
 | EmbeddingGemma 2 over BGE-small | +1.0 | −0.3 to +2.4 |
+
+The new models were centered on the same random episodes they were ranked
+against. A separate repeat for BGE-small, in PyTorch with other random episodes
+and the center fitted on none of those it was ranked against, agreed: +9.1 (5.8
+to 12.6) over Exploratory, +5.4 (3.3 to 7.7) over Focused, and 10% of the top 50
+for the largest podcast.
 
 Three harder questions, for the single text setups, give each held-out
 episode's average rank share:
@@ -107,7 +115,10 @@ episode's average rank share:
   the signals instead of a quarter puts its lead at +0.2 to +1.9, above zero,
   and it leads within a podcast by 3.7 points (0.9 to 6.3). Resampling whole
   podcasts puts its lead at −0.8 to +3.5. A lead that small and unsure
-  doesn't justify 603 MB against 67 MB.
+  doesn't justify 603 MB against 67 MB, and 603 MB is over the
+  [download limit](#hard-constraints) of about 550 MB.
+- **Within a podcast, BGE-small's lead is less sure.** Resampling episodes puts
+  it at −0.2 to +7.9 points over the default and 0.7 to 7.5 over Focused.
 - **Ratings alone are too few.** On the 23 loved or liked episodes BGE leads
   the default by 11.9 points, but anywhere from −12 to +38. Listening progress
   carries the result.
