@@ -106,10 +106,10 @@ the [release commands](#releases) share `project`, `scheme`, and
 #### Landing checks
 
 UI tests take most of a full check's time, so `bin/check-ios --landing` runs
-only those the change since `origin`'s default branch could affect, and
-everything else a full check does. The push gate accepts its pass when that ran
-every UI test the pushed commit selects. A release doesn't: `releaseGate` runs
-`bin/check-ios --reuse`, which needs a full check's pass, so a release to
+only those that test the change since `origin`'s default branch most directly,
+and everything else a full check does. The push gate accepts its pass when that
+ran every UI test the pushed commit selects. A release doesn't: `releaseGate`
+runs `bin/check-ios --reuse`, which needs a full check's pass, so a release to
 TestFlight runs every test unless one already did for the same files. A gate of
 `bin/check --full` would run only the landing check that
 `bin/check-application` does. When a release fails,
@@ -132,13 +132,23 @@ The map that `uiTestMap` names, kept among the covered files, chooses the tests:
 ```
 
 - `covers` maps each UI test class that the test plan runs to the covered
-  files it exercises. In a glob, `*` also crosses folders. A changed file
-  selects each class whose globs match it.
+  files that it tests most directly. In a glob, `*` also crosses folders. A
+  changed file selects each class whose globs match it.
 - A changed file in `folder` that declares test classes selects those.
 - `none` lists files that no UI test needs to run for, such as unit tests.
 - Any other changed file, such as a helper the UI tests share, selects the
   `smoke` classes, and so does a change to the check's settings. Keep them few
   and quick, and map a file that keeps selecting them.
+
+Map a file to the few classes that test it most directly, not to every class
+that passes through it or asserts text it holds. Have a file that most changes
+touch, such as the main list's view or model, select at most about a quarter of
+the UI tests' time.
+
+A landing can then miss a UI bug outside the change's own screens. That is an
+accepted cost, since the full check before a release finds it, so in review a
+file missing from a class's entry is no defect. When a full check does find such
+a bug, add the file that caused it to the entry of the class that caught it.
 
 A new UI test class needs its entry in `covers`: a landing check fails, before
 it builds, while the map leaves out a class or names one that is gone. An app
