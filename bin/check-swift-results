@@ -9,13 +9,13 @@ to scan. It keeps what it read beside the bundle, in a folder named like it with
 
 With --outside FILE, a run whose every problem is a failure from outside its tests exits with status 3 instead, once
 FILE holds each such failure's text, as JSON, by the name that xcodebuild's -only-testing takes: under "tests", a test
-whose runner something stopped, a UI test whose app answered a query past XCTest's 30-second limit and was at work on it
-all along, as its log shows, or one whose accessibility audit ran out of time in a check that doesn't hang, as its
-failure or the runner's log shows, and under "bundles", a test bundle whose runner a Simulator didn't install or launch,
-so that not all of its tests ran. Any other UI test whose app left a query unanswered, or whose audit ran out of time,
-is a problem, printed last, with the end of the app's log for a query. With --ran NAME, the run also fails unless that
-test, or a test of that bundle, passed, failed as expected, or is one of those failures, and a run whose tests all
-failed as expected needs no pass.
+whose runner something stopped, a UI test that VoiceOver didn't answer, a UI test whose app answered a query past
+XCTest's 30-second limit and was at work on it all along, as its log shows, or one whose accessibility audit ran out of
+time in a check that doesn't hang, as its failure or the runner's log shows, and under "bundles", a test bundle whose
+runner a Simulator didn't install or launch, so that not all of its tests ran. Any other UI test whose app left a query
+unanswered, or whose audit ran out of time, is a problem, printed last, with the end of the app's log for a query. With
+--ran NAME, the run also fails unless that test, or a test of that bundle, passed, failed as expected, or is one of
+those failures, and a run whose tests all failed as expected needs no pass.
 """
 
 import argparse
@@ -49,6 +49,10 @@ STOPPED = re.compile(r"Test crashed with signal (?:term|kill)\.")
 # How the failure text begins for a test bundle whose test host app or UI test runner a Simulator didn't install or
 # launch, as one that has only just booted may not (jubishop/screenr#769).
 UNLAUNCHED = re.compile(r"Failed to install or launch the test runner\b")
+# The whole failure text of a UI test that got no answer from VoiceOver. It gets none for minutes after a Simulator
+# boots, since VoiceOver waits on daemons that macOS runs far behind everything else (jubishop/project-starter#289).
+VOICEOVER_UNREADY = re.compile(r'failed: caught error: "Error Domain=AXVoiceOverAutomationErrorDomain Code=3 '
+                               r'"Failed to send \w+ command".*', re.DOTALL)
 # What the failure text says of a UI test whose app left a query unanswered past XCTest's limit, whatever the test asked
 # for, such as 'Failed to tap "Add" Button: ' before it. A deadlocked app leaves either.
 UNANSWERED = re.compile(r"Timed out while evaluating UI query|"
@@ -114,7 +118,8 @@ def outside_failures(summary):
     tests, bundles, unlaunched = {}, {}, 0
     for failure in summary.get("testFailures") or []:
         url, text = failure.get("testIdentifierURL"), failure.get("failureText") or ""
-        if url and (STOPPED.fullmatch(text) or LATE.fullmatch(text) or AUDIT_TIMEOUT.search(text)):
+        if url and (STOPPED.fullmatch(text) or VOICEOVER_UNREADY.fullmatch(text) or LATE.fullmatch(text)
+                    or AUDIT_TIMEOUT.search(text)):
             tests[test_name(url)] = text
         elif not url and failure.get("targetName") and UNLAUNCHED.match(text):
             bundles.setdefault(failure["targetName"], []).append(text)
@@ -146,7 +151,7 @@ def only_missing_coverage(build):
 
 def build_problems(build, log, outside=None):
     counts = {key: build.get(key, "missing") for key in ("errorCount", "warningCount", "analyzerWarningCount")}
-    # A late answer or a slow audit ends no runner, so it explains neither.
+    # A late answer, a slow audit, or an unready VoiceOver ends no runner, so it explains neither.
     ended = outside and (outside["bundles"] or any(STOPPED.fullmatch(text) for text in outside["tests"].values()))
     if ended and launch_errors(build, outside["bundles"]):
         counts["errorCount"] = 0
@@ -313,7 +318,8 @@ def test_problems(summary, tests, outputs, outside=None, ran=(), sessions=list):
                     unanswered[name].append(text)
                 elif AUDIT_TIMEOUT.search(text):
                     audits[name].append(text)
-                elif outside and not STOPPED.fullmatch(text) and not UNLAUNCHED.match(text):
+                elif outside and not (STOPPED.fullmatch(text) or VOICEOVER_UNREADY.fullmatch(text)
+                                      or UNLAUNCHED.match(text)):
                     problems.append(f"{test} failed: {text}")
             if node.get("nodeType") == "Runtime Warning":
                 problems.append(f"runtime warning in {test}: {node.get('name', '')}")

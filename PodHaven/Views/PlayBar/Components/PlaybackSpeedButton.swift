@@ -24,6 +24,7 @@ struct PlaybackSpeedButton: View {
         Text("Adjust Playback Speed")
           .font(.subheadline)
           .foregroundStyle(.secondary)
+          .minimumScaleFactor(0.5)
 
         Slider(
           value: $rate,
@@ -35,10 +36,14 @@ struct PlaybackSpeedButton: View {
           Text("0.8x")
             .font(.caption)
             .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
         } maximumValueLabel: {
           Text("2.0x")
             .font(.caption)
             .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
         }
       }
       .padding()

@@ -50,27 +50,27 @@ struct EpisodeSwipeViewModifier<ViewModel: ManagingEpisodes>: ViewModifier {
 
   @ViewBuilder private var leadingActions: some View {
     if episode.queued {
-      AppIcon.removeFromQueue.imageButton {
+      AppIcon.removeFromQueue.swipeButton {
         viewModel.removeEpisodeFromQueue(episode)
       }
 
       if !(episode.queueOrder == 0) {
-        AppIcon.moveToTop.imageButton {
+        AppIcon.moveToTop.swipeButton {
           viewModel.queueEpisodeOnTop(episode, swipeAction: true)
         }
       }
 
       if !viewModel.isEpisodeAtBottomOfQueue(episode) {
-        AppIcon.moveToBottom.imageButton {
+        AppIcon.moveToBottom.swipeButton {
           viewModel.queueEpisodeAtBottom(episode, swipeAction: true)
         }
       }
     } else {
-      AppIcon.queueAtTop.imageButton {
+      AppIcon.queueAtTop.swipeButton {
         viewModel.queueEpisodeOnTop(episode, swipeAction: true)
       }
 
-      AppIcon.queueAtBottom.imageButton {
+      AppIcon.queueAtBottom.swipeButton {
         viewModel.queueEpisodeAtBottom(episode, swipeAction: true)
       }
     }
@@ -82,61 +82,61 @@ struct EpisodeSwipeViewModifier<ViewModel: ManagingEpisodes>: ViewModifier {
     switch action {
     case .playPause:
       if viewModel.isEpisodePlaying(episode) {
-        AppIcon.pauseButton.imageButton {
+        AppIcon.pauseButton.swipeButton {
           viewModel.pauseEpisode(episode)
         }
       } else {
-        AppIcon.playNow.imageButton {
+        AppIcon.playNow.swipeButton {
           viewModel.playEpisode(episode)
         }
       }
 
     case .rate:
       AppIcon.rating(for: episode.rating)
-        .imageButton {
+        .swipeButton {
           activeDialog = .rate
         }
 
     case .markFinished:
-      AppIcon.markEpisodeFinished.imageButton {
+      AppIcon.markEpisodeFinished.swipeButton {
         viewModel.markEpisodeFinished(episode)
       }
 
     case .cache:
       switch episode.cacheStatus {
       case .uncached:
-        AppIcon.cacheEpisode.imageButton {
+        AppIcon.cacheEpisode.swipeButton {
           viewModel.cacheEpisode(episode)
         }
       case .caching:
-        AppIcon.cancelEpisodeDownload.imageButton {
+        AppIcon.cancelEpisodeDownload.swipeButton {
           viewModel.uncacheEpisode(episode)
         }
       case .cached:
-        AppIcon.uncacheEpisode.imageButton {
+        AppIcon.uncacheEpisode.swipeButton {
           viewModel.uncacheEpisode(episode)
         }
       }
 
     case .saveInCache:
       if episode.saveInCache {
-        AppIcon.unsaveEpisodeFromCache.imageButton {
+        AppIcon.unsaveEpisodeFromCache.swipeButton {
           viewModel.unsaveEpisodeFromCache(episode)
         }
       } else {
-        AppIcon.saveEpisodeInCache.imageButton {
+        AppIcon.saveEpisodeInCache.swipeButton {
           viewModel.saveEpisodeInCache(episode)
         }
       }
 
     case .tag:
-      AppIcon.tag.imageButton {
+      AppIcon.tag.swipeButton {
         activeDialog = .tag
       }
 
     case .transcribe:
       AppIcon.transcribeEpisode
-        .imageButton {
+        .swipeButton {
           viewModel.transcribeEpisode(episode)
         }
     }

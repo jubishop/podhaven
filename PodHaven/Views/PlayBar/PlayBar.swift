@@ -30,6 +30,8 @@ struct PlayBar: View {
         inlinePlayBar
       }
     }
+    // The tab view gives its accessory the same height at every text size, so larger text is cut off.
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
   }
 
   // MARK: - Loading PlayBar
@@ -54,6 +56,8 @@ struct PlayBar: View {
   private var stoppedPlayBar: some View {
     HStack(spacing: spacing) {
       AppIcon.noEpisodeSelected.label
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
 
       Spacer()
     }
