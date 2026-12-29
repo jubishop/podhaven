@@ -9,8 +9,8 @@ import zlib
 
 // Answers Sentry's requests in process, by host.
 private final class CaptureProtocol: URLProtocol, @unchecked Sendable {
-  // Takes each request's body and returns whether the request succeeds.
-  static let handlers = ThreadSafe<[String: @Sendable (Data) -> Bool]>([:])
+  // Takes each request's body and task and returns whether the request succeeds.
+  static let handlers = ThreadSafe<[String: @Sendable (Data, URLSessionTask?) -> Bool]>([:])
 
   override class func canInit(with request: URLRequest) -> Bool { true }
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -30,7 +30,7 @@ private final class CaptureProtocol: URLProtocol, @unchecked Sendable {
       body = data
     }
     if let host = request.url?.host, let body {
-      if let handler = Self.handlers[host], !handler(body) {
+      if let handler = Self.handlers[host], !handler(body, task) {
         client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
         return
       }
@@ -75,7 +75,7 @@ final class SentryEnvelopeCapture {
     options.cacheDirectoryPath = cache.path
     options.sendClientReports = false
     options.enableAutoSessionTracking = false
-    CaptureProtocol.handlers[host] = { [requests] body in
+    CaptureProtocol.handlers[host] = { [requests] body, _ in
       requests { $0.append(body) }
       return true
     }
@@ -165,50 +165,79 @@ final class SentryEnvelopeCapture {
 }
 
 // Captures what the SDK that the app starts sends. The SDK is global to the process, so only one test
-// may start it.
-final class SentrySDKCapture: Sendable {
+// may start it. The connection is down until the report choice first changes.
+final class SentrySDKCapture: NSObject, URLSessionTaskDelegate, Sendable {
   private enum Request {
     case failed
     case sent(Data)
   }
 
-  private let requests: AsyncStream<Request>
-  private let continuation: AsyncStream<Request>.Continuation
-  private let host = UUID().uuidString.lowercased() + ".invalid"
-  private let online = ThreadSafe(true)
-  // Outlasts a start of the SDK, as it outlasts a launch.
-  private let cache = TestFiles.uniqueURL()
+  // A change of the report choice clears the scope after it ends Sentry's uploads and before it closes
+  // Sentry, which then tries to send what waits.
+  private final class ObservedScope: Scope {
+    var onClear: (@Sendable () -> Void)?
 
-  init() {
-    (requests, continuation) = AsyncStream.makeStream()
-    CaptureProtocol.handlers[host] = { [online, continuation] body in
-      let online = online()
-      continuation.yield(online ? .sent(body) : .failed)
-      return online
+    override func clear() {
+      super.clear()
+      onClear?()
     }
   }
 
-  func setOnline(_ isOnline: Bool) {
-    online(isOnline)
+  private let requests: AsyncStream<Request>
+  private let continuation: AsyncStream<Request>.Continuation
+  private let host = UUID().uuidString.lowercased() + ".invalid"
+  private let isOnline = ThreadSafe(false)
+  // Whether the connection was up as Sentry created each upload. One from before uploads ended can still
+  // get here once the connection is back, and must not pass for a leak.
+  private let uploads = ThreadSafe<[ObjectIdentifier: Bool]>([:])
+  // Outlasts a start of the SDK, as it outlasts a launch.
+  private let cache = TestFiles.uniqueURL()
+
+  override init() {
+    (requests, continuation) = AsyncStream.makeStream()
+    super.init()
+    CaptureProtocol.handlers[host] = { [uploads, continuation] body, task in
+      guard let task, let succeeds = uploads[ObjectIdentifier(task)] else {
+        Issue.record("Sentry sent a request whose creation this capture missed")
+        return false
+      }
+      continuation.yield(succeeds ? .sent(body) : .failed)
+      return succeeds
+    }
+  }
+
+  func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+    uploads[ObjectIdentifier(task)] = isOnline()
   }
 
   func expectFailedRequest() async {
-    guard case .failed = await nextRequest() else {
+    guard case .failed = await requests.first(where: { _ in true }) else {
       Issue.record("The next Sentry request did not fail")
       return
     }
   }
 
-  // The items of the next envelope.
-  func nextItems() async throws -> [SentryEnvelopeCapture.Item] {
-    guard case .sent(let body) = await nextRequest() else {
-      throw TestError.unexpectedCall(type: "Sentry request", calls: ["failed"])
+  // The items of the next envelope sent that matches.
+  func nextItems(
+    where matches: ([SentryEnvelopeCapture.Item]) -> Bool = { _ in true }
+  ) async throws -> [SentryEnvelopeCapture.Item] {
+    for await case .sent(let body) in requests {
+      let items = try SentryEnvelopeCapture.items(in: body)
+      if matches(items) { return items }
     }
-    return try SentryEnvelopeCapture.items(in: body)
+    throw CancellationError()
   }
 
-  private func nextRequest() async -> Request? {
-    await requests.first { _ in true }
+  // Has Sentry try again to send what waits, and returns once it has.
+  func retry() async {
+    await withCheckedContinuation { continuation in
+      // Flushing waits on Sentry's background-QoS transport, so waiting at a higher QoS inverts priority.
+      DispatchQueue.global(qos: .background)
+        .async {
+          SentrySDK.flush(timeout: 10)
+          continuation.resume()
+        }
+    }
   }
 
   // Sends to this capture and leaves out what would watch the test process.
@@ -218,8 +247,15 @@ final class SentrySDKCapture: Sendable {
     var hooks = AppLauncher.telemetryHooks
     let configureOptions = hooks.configureOptions
     let cachePath = cache.path
-    hooks.configureOptions = { options in
+    hooks.configureOptions = { [self] options in
       configureOptions(options)
+      let initialScope = options.initialScope
+      options.initialScope = { [isOnline] scope in
+        let scope = ObservedScope(scope: initialScope(scope))
+        scope.onClear = { isOnline(true) }
+        return scope
+      }
+      options.urlSessionDelegate = self
       let configuration = URLSessionConfiguration.ephemeral
       configuration.protocolClasses = [CaptureProtocol.self]
       options.urlSession = URLSession(configuration: configuration)
