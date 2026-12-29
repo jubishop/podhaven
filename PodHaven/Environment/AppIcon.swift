@@ -781,6 +781,10 @@ import SwiftUI
   func imageButton(action: @MainActor @escaping () -> Void) -> some View {
     AppIconImageButton(icon: self, action: action)
   }
+
+  func swipeButton(action: @MainActor @escaping () -> Void) -> some View {
+    AppIconSwipeButton(icon: self, action: action)
+  }
 }
 
 // MARK: - Recommendations
