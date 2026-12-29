@@ -200,7 +200,10 @@ import Testing
     #expect(sharedState.playRate == 1.25)
   }
 
-  @Test("media services recovery of an episode that never loaded applies its default rate")
+  @Test(
+    "media services recovery of an episode that never loaded applies its default rate",
+    .timeLimit(.minutes(5))
+  )
   func mediaServicesRecoveryOfUnloadedEpisodeAppliesDefaultRate() async throws {
     userSettings.$defaultPlaybackRate.new(1.5)
     let podcastEpisode = try await Create.podcastEpisode()
@@ -219,7 +222,7 @@ import Testing
     await playManager.play()
 
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
-    try await PlayHelpers.waitFor(.playing)
+    try await PlayHelpers.awaitStatus(.playing)
     #expect(avPlayer.rate == 1.5)
     #expect(sharedState.playRate == 1.5)
   }
