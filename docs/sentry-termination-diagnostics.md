@@ -67,15 +67,47 @@ attachment alone doesn't show a lost upload.
 For the recovered AppHang scope gap and temporary callback, see
 [recovered-hang diagnostic delivery](sentry-recovered-hang-diagnostics.md).
 
+## MetricKit reports
+
+`MetricKitMonitor` reads the `metricReports` and `diagnosticReports` sequences
+of one `MetricManager`, from `AppLauncher.bootstrap` until its container
+releases it or `LongLivedTasks`. A `DiagnosticReport` holds one diagnostic, and
+diagnostics that MetricKit delivers together share its `timeRange`. The monitor
+skips a report from a time when [problem reports were
+off](problem-reports-switch.md), neither logging nor sending what it holds.
+
+Sentry's SDK reads reports from a `MetricManager` of its own. Apple documents
+that separate managers can each receive only some of the reports, but as of iOS
+27.3 every manager receives every report: each one registers its own subscriber
+with MetricKit, which also gives a manager created later the reports delivered
+before it. Only loops over the same manager's sequence split its reports, so
+nothing else may read `Container.metricKitReports`.
+
+Never compare or hash MetricKit's report types. The iOS 27.3 SDK marks their
+`Hashable` conformances as available since 27.0, but macOS 27.0.1's MetricKit
+lacks them, and iOS 27.0's likely does too. Code that uses one, even in
+`exceptionReason != nil`, links and then keeps the app from launching on such a
+version, which a 27.3 Simulator doesn't show.
+
 ## MetricKit exit summaries
 
-`MetricKitMonitor` receives foreground and background exit counts through
-Apple's supported payload properties. Abnormal counts, such as watchdog
-timeouts, memory-limit exits, and bad-access crashes, produce an error summary.
-Routine exits, including background memory-pressure jettisons, remain
-informational. `MetricKitMonitor` skips a payload from a time when
-[problem reports were off](problem-reports-switch.md), neither
-logging nor sending what it holds.
+A `MetricReport`'s `ForegroundTerminationMetric` and
+`BackgroundTerminationMetric` hold the day's exit counts. PodHaven keeps the
+reason names that its Sentry issues are grouped by:
+
+| Reason | MetricKit count |
+| --- | --- |
+| `memoryResourceLimit` | `memoryLimitTerminationCount` |
+| `cpuResourceLimit` | `highCPUTerminationCount` |
+| `appWatchdog` | `watchdogTerminationCount` |
+| `suspendedWithLockedFile` | `fileLockTerminationCount` |
+| `backgroundTaskAssertionTimeout` | `taskTimeoutTerminationCount` |
+| `badAccess`, `abnormal`, `illegalInstruction` | The count of the same name |
+| `memoryPressure`, `normalAppExit` (routine) | `systemPressureTerminationCount`, `normalTerminationCount` |
+
+Abnormal counts, such as watchdog timeouts, memory-limit exits, and bad-access
+crashes, produce an error summary. Routine exits, including background
+memory-pressure jettisons, remain informational.
 
 Each abnormal summary is also sent to Sentry as its own error event. Sentry
 groups by in-app stack before message, and every summary is logged from the
@@ -96,8 +128,8 @@ The Sentry log transport forwards an explicit field list for these summaries:
 | --- | --- |
 | `metricKit.kind=aggregate_exits`, `metricKit.scope` | Summary type and foreground/background category |
 | `metricKit.periodStart`, `metricKit.periodEnd` | UTC reporting interval supplied by Apple |
-| `metricKit.latestVersion`, `metricKit.payloadBuild` | Latest reported app version and available payload build; missing build is `unknown` |
-| `metricKit.multipleVersions` | Whether the report spans app versions |
+| `metricKit.latestVersion`, `metricKit.payloadBuild` | Latest reported app version and available payload build; a missing one is `unknown` |
+| `metricKit.multipleVersions` | Whether the report spans app versions, or `unknown` |
 | `metricKit.attribution=reporting_period` | Counts describe an aggregate interval, not one event or session |
 | `metricKit.appWatchdog`, `metricKit.memoryResourceLimit`, other named exit counters | Per-reason counts |
 
@@ -107,52 +139,57 @@ URLs, is not added to Sentry Logs. Existing local diagnostic capture and the SDK
 native diagnostic handling remain separate.
 
 The fixed `buildNumber`, `gitCommitHash`, and `logSessionID` log attributes
-identify the reporting process. They do not override the payload's period or
+identify the reporting process. They do not override the report's period or
 build attribution. In particular, a multiple-version report cannot assign all
 its counts to the latest build. See Apple's
-[reporting-period attribution](https://developer.apple.com/documentation/metrickit/mxmetricpayload/includesmultipleapplicationversions).
+[reporting-period attribution](https://developer.apple.com/documentation/metrickit/metricreport/environment-swift.struct/includesmultipleapplicationversions).
 
 ## MetricKit crash diagnostics
 
 Sentry's MetricKit integration files hang, CPU-exception, and disk-write
-diagnostics, but it skips `MXCrashDiagnostic`. Sentry's in-process crash
-reporter is signal-based, so it cannot observe a watchdog or other `SIGKILL`
-termination. `MetricKitMonitor` closes that gap. It keeps the local `.notice`
-record of every diagnostic, except in the payloads it
-[skips](problem-reports-switch.md). It also sends each eligible
-crash diagnostic to Sentry as one event when MetricKit delivers it, usually at
+diagnostics, but it skips crashes and memory exceptions. Sentry's in-process
+crash reporter is signal-based, so it cannot observe a watchdog, memory-limit,
+or other `SIGKILL` termination. `MetricKitMonitor` closes that gap. It keeps
+the local `.notice` record of every diagnostic, except in the reports it
+[skips](problem-reports-switch.md). It also sends each eligible crash and every
+memory exception to Sentry as one event when MetricKit delivers it, usually at
 the next launch.
 
-| Diagnostic fields | Category | Reason |
+| Diagnostic | Category | Reason |
 | --- | --- | --- |
-| Termination reason contains `watchdog`, `0x8badf00d`, or `2343432205` | `watchdog` | Watchdog kills arrive as `SIGKILL` |
+| `MemoryExceptionDiagnostic` | `memory_limit` | iOS kills the app with `SIGKILL` |
+| `terminationCategory` `watchdog` | `watchdog` | Watchdog kills arrive as `SIGKILL` |
 | Exception type `EXC_RESOURCE` | `resource_limit` | Sentry does not handle this Mach exception |
 | Exception type `EXC_GUARD` | `guard` | Sentry does not handle this Mach exception |
-| Signal `SIGKILL` | `sigkill` | The signal cannot be caught |
+| Signal `SIGKILL`, including `terminationCategory` `fileLock` and `taskTimeout` | `sigkill` | The signal cannot be caught |
 | Anything else | Stays local | Sentry's handlers catch `SIGABRT`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGPIPE`, `SIGSEGV`, `SIGSYS`, `SIGTRAP`, `SIGTERM`, and their Mach exceptions |
 
-The event is fatal and unhandled. It uses the SDK's synthetic
-`MXCrashDiagnostic` mechanism, including signal metadata. MetricKit roots each
-crash call stack at the crashing frame and nests each caller in `subFrames`.
-Each call stack becomes a thread with that chain reversed into Sentry's
-caller-to-callee order. The thread-attributed stack is the exception stack.
-Debug images carry each binary UUID and the image address that MetricKit's
-offsets imply, so Sentry symbolicates in-app frames with the uploaded dSYMs.
-The issue title is the symbolicated in-app function closest to the crash.
+The event is fatal and unhandled. It uses the synthetic `MXCrashDiagnostic`
+mechanism, including any signal metadata. The name predates the
+`DiagnosticReport` it now comes from, and it stays, for memory exceptions too,
+because Sentry's grouping, AppTelemetry's privacy rules, and the triage tools
+all know a PodHaven-sent report by it. MetricKit roots each crash call stack at
+the crashing frame and nests each caller in `subFrames`. Each call stack
+becomes a thread with that chain reversed into Sentry's caller-to-callee order.
+The thread-attributed stack is the exception stack. Debug images carry each
+binary UUID and the image address that MetricKit's offsets imply, so Sentry
+symbolicates in-app frames with the uploaded dSYMs. The issue title is the
+symbolicated in-app function closest to the crash.
 
 Attribution comes from the diagnostic, not the delivering process. The release
 is `<bundle>@<version>+<build>`, `dist` is the build, and the `app` context's
 version and build use the same values. The `metrickit_crash` context records
 `termination`, `attribution=diagnostic_metadata`, the version, build, OS
 version, architecture, device type, bundle identifier, and the terminated
-process's `pid`. It also records
-the payload's `periodStart` and `periodEnd`; the exception type and code, the
-signal, and the termination reason when present; and thread, frame, and
-attachment counts. Its `observation=delivery_launch` and `deliverySessionID`
-identify the launch that sent it. That launch's scope also supplies the
-`log-session-id` and `git-commit-hash` tags, the remaining app and device
-context, and the recent-log attachments. Do not treat those as the terminated
-process.
+process's `pid` when the report names one. It also records the report's
+`periodStart` and `periodEnd`; the exception type and code, the signal, and the
+termination reason and category when present; and thread, frame, and attachment
+counts. A memory exception has only its call stacks, so it carries none of
+those exception, signal, or termination details. Its
+`observation=delivery_launch` and `deliverySessionID` identify the launch that
+sent it. That launch's scope also supplies the `log-session-id` and
+`git-commit-hash` tags, the remaining app and device context, and the
+recent-log attachments. Do not treat those as the terminated process.
 
 The fingerprint is `{{ default }}`, `metrickit-crash`, and the category. Sentry
 groups by the symbolicated stack within each termination category, so
@@ -161,25 +198,27 @@ codes, and termination text are not part of the key.
 
 The event's size and quota use are bounded:
 
-- At most five crash events are sent per payload; a warning counts the rest.
+- At most five crash events are sent per reporting period; a warning records
+  each one beyond them.
 - At most 32 threads are kept, plus any thread-attributed stack beyond them.
 - At most 128 frames are kept per thread, keeping the frames closest to the
-  crash. `JSONDecoder` rejects documents nested more than 512 levels deep,
-  and each caller adds two levels. Before decoding, the converter therefore
-  prunes every caller after a stack's 129th frame. A deeper stack still keeps
-  its 128 frames closest to the crash and counts in `truncatedThreads`; the
-  attachment keeps the unpruned payload.
+  crash. A deeper stack counts in `truncatedThreads`, and the attachment keeps
+  all of its frames. MetricKit itself nests at most 131. That bound matters:
+  encoding a report recurses once per frame, and on macOS 27.0.1, 131 frames
+  took about 400 KiB of a cooperative thread's 524 KiB stack, while 190
+  overflowed it. A test encodes one at that depth.
 - Termination reasons are capped at 512 characters, and identity fields at 64.
-- The raw `jsonRepresentation()` is attached as
-  `metrickit-crash-diagnostic.json` when it is 256 KiB or smaller. Larger
-  payloads report `rawPayloadAttachment=omitted_over_limit`.
-- A payload with an Objective-C exception reason reports
+- The report, encoded as JSON, is attached as `metrickit-crash-diagnostic.json`
+  when it is 256 KiB or smaller. Larger ones report
+  `rawPayloadAttachment=omitted_over_limit`.
+- A report with an Objective-C exception reason records
   `omitted_exception_message` instead, because its message and arguments can
   hold runtime values.
 
-The payload contains only call stacks, binary metadata, and termination
-fields. An unreadable or empty call stack is logged as an error and not sent,
-because the SDK would otherwise attach the delivering process's threads.
+The attachment contains only call stacks, binary metadata, the device and build
+environment, and termination fields. A report without call stack frames is
+logged as an error and not sent, because the SDK would otherwise attach the
+delivering process's threads.
 `.agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py` symbolicates a
 downloaded attachment.
 
@@ -213,10 +252,11 @@ handlers.
 When `MetricKitMonitor` forwards an eligible crash diagnostic, it matches the
 diagnostic's `pid` against the retained launches other than the current one. It
 picks the latest launch with that pid that started by the diagnostic's end, so
-a pid reused after a reboot or after the crash doesn't match. The event's
-`launch_timeline` context describes that launch, without titles, URLs, user or
-device identifiers, or log contents. Sentry returns fractional context numbers
-as strings, so the context's milestone offsets are integers.
+a pid reused after a reboot or after the crash doesn't match. A report that
+names no process, whose `pid` is missing or zero, is sent without a match. The
+event's `launch_timeline` context describes that launch, without titles, URLs,
+user or device identifiers, or log contents. Sentry returns fractional context
+numbers as strings, so the context's milestone offsets are integers.
 
 ### Background executions
 
@@ -275,31 +315,33 @@ the widget file missing; it retained sizes and limits without paths or contents.
 
 On October 15, 2026, a one-off iOS Simulator probe checked oversized records.
 It seeded near-cap prior history in both tails. It then logged launch records,
-a 305 KiB raw MetricKit crash record from `MetricKitMonitor.diagnosticDirective`,
-and one later record. Both downloaded tails kept the prior history, launch
-records, a stand-in under 500 bytes, and the later record. Their sizes matched
-the `recent_log_files` context.
+a 305 KiB raw MetricKit crash record from `MetricKitMonitor`, and one later
+record. Both downloaded tails kept the prior history, launch records, a
+stand-in under 500 bytes, and the later record. Their sizes matched the
+`recent_log_files` context.
 
 Run `bin/sentry-metrickit-smoke --device <available-iOS-Simulator-UDID>` with
 authenticated Sentry CLI access to verify crash-diagnostic delivery. It builds
 an isolated Simulator probe from the current sources and uploads the probe's
 dSYM. A first probe launch records launch-timeline milestones and flushes a
 readiness record, and the helper then kills it with SIGKILL. A second launch
-sends a synthetic watchdog diagnostic naming the killed launch's pid through
+starts the monitor on a real `MetricManager`, then decodes a synthetic watchdog
+`DiagnosticReport` naming the killed launch's pid and sends it through
 `MetricKitMonitor.receive(_:)` and the production Sentry configuration. The
 diagnostic's frames are real function offsets in the probe binary, and its
 version and build differ from the probe's own. The helper reads the event and
 attachment back from Sentry. It checks symbolicated in-app frames in
 caller-to-callee order, an issue title naming the crashing in-app function,
-diagnostic attribution, the exact bounded attachment, the context fields, and
-the absence of user identity. It also checks that `launch_timeline` matched the
-killed launch's pid, session, and own build, and that its milestones survived
-the kill in order. It then checks that `summarize_metrickit_diagnostic.py`
-names the same functions, outermost first, from the downloaded attachment. The
-killed launch also holds a `BackgroundTask` when it dies, and the second launch
-sends a background exit summary with an assertion timeout; the helper checks
-that its `background_executions` context names that launch's session and build
-and the task it still held.
+diagnostic attribution, the bounded attachment with the whole report, the
+context fields, and the absence of user identity. It also checks that
+`launch_timeline` matched the killed launch's pid, session, and own build, and
+that its milestones survived the kill in order. It then checks that
+`summarize_metrickit_diagnostic.py` names the same functions, outermost first,
+from the downloaded attachment. The killed launch also holds a `BackgroundTask`
+when it dies, and the second launch sends a background exit summary from a
+synthetic `MetricReport` with an assertion timeout; the helper checks that its
+`background_executions` context names that launch's session and build and the
+task it still held.
 Evidence stays under ignored `.cache/sentry-metrickit-smoke/`, within the
 [smoke evidence bound](sentry-recovered-hang-diagnostics.md#controlled-ios-verification).
 It never installs on a physical device. Actual MetricKit delivery of a real watchdog
@@ -309,9 +351,9 @@ Regression coverage checks prior-history survival under new-launch log volume,
 oversized-record stand-ins in both configured tails, complete oversized records
 in the full rolling log, record boundaries and bounds, session/build fields,
 foreground and background reporting, aggregate attribution, and the explicit
-remote field selection.
-Controlled MetricKit summaries use synthetic platform payloads; actual Apple
-delivery cadence and real-world recurrence remain observation limits.
+remote field selection. Controlled MetricKit reports are decoded from synthetic
+JSON in the form MetricKit encodes; actual Apple delivery cadence and
+real-world recurrence remain observation limits.
 
 TestFlight distribution, App Store privacy disclosure, and later quota checks
 belong to the separate release workflow. They are not substituted by local

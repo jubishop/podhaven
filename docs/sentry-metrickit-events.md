@@ -17,24 +17,33 @@ instead:
 
 - The exits fell between `metricKit.periodStart` and `metricKit.periodEnd`, in
   build `metricKit.payloadBuild`, or in other versions too when
-  `metricKit.multipleVersions` is true.
+  `metricKit.multipleVersions` is true. A field is `unknown` when the report
+  names no version or build.
 - The counts name no launch. An `MXCrashDiagnostic` event from the same device
   in that period can be the exit counted, as for
   [PODHAVEN-7C](https://github.com/jubishop/podhaven/issues/1240). Since build
   600, an assertion timeout's `background_executions` context
   [names the launches to suspect](sentry-launch-contexts.md#background-executions).
 
-## Crashes
+## Crashes and memory exceptions
 
-An `MXCrashDiagnostic` event's timestamp, release, and dist are the failing
-launch's, but its `git-commit-hash`, `log-session-id`, and breadcrumbs are the
-sending launch's. A `launch_timeline` context with `attribution` `pid_match`
-names the failing launch's `gitCommitHash` and `sessionID`, and
-[its milestones](sentry-launch-contexts.md#launch-timeline) say how far
-that launch got. A watchdog kill can end a hang, whose
-[operations and layout loops](sentry-hang-events.md) that launch logged.
-PodHaven sends the event itself, with the device's `user.id`, so its issue's
-user count holds.
+An `MXCrashDiagnostic` event is a crash that Sentry's in-process reporter can't
+see or, tagged `metrickit-crash:memory_limit`, a memory exception: iOS ending
+the app for exceeding its memory limit. Its timestamp, release, and dist are
+the failing launch's, but its `git-commit-hash`, `log-session-id`, and
+breadcrumbs are the sending launch's. A `launch_timeline` context with
+`attribution` `pid_match` names the failing launch's `gitCommitHash` and
+`sessionID`, and [its milestones](sentry-launch-contexts.md#launch-timeline)
+say how far that launch got. `missing_pid` means the report named no process,
+so only the event's release and `metrickit_crash` period narrow down the
+launch. A watchdog kill can end a hang, whose [operations and layout
+loops](sentry-hang-events.md) that launch logged. PodHaven sends the event
+itself, with the device's `user.id`, so its issue's user count holds.
+
+Its `metrickit-crash-diagnostic.json` attachment is the `DiagnosticReport` that
+MetricKit delivered, encoded as JSON. Builds that used `MXMetricManager`
+attached the diagnostic's own `jsonRepresentation()` instead.
+`summarize_metrickit_diagnostic.py` reads both.
 
 ## Hangs and CPU exceptions
 
