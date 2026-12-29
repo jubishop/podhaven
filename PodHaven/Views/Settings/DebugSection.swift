@@ -164,31 +164,6 @@ private struct DatabaseExportButton: View {
   @InjectedObservable(\.databaseExportViewModel) private var viewModel
 
   var body: some View {
-    switch AppInfo.environment {
-    case .macDev:
-      exportButton(viewModel.startExport)
-        .fileMover(
-          isPresented: $viewModel.isExporting,
-          file: viewModel.exportedFile,
-          onCompletion: { result in Task { await viewModel.completeExport(result) } },
-          onCancellation: { Task { await viewModel.removeSnapshot() } }
-        )
-    case .simulator:
-      exportButton(viewModel.copyToHostDesktop)
-    default:
-      exportButton(viewModel.startSharing)
-        .sheet(
-          item: $viewModel.sharedSnapshot,
-          onDismiss: { Task { await viewModel.removeSnapshot() } },
-          content: { snapshot in
-            ShareSheet(url: snapshot.url)
-              .presentationDetents([.medium, .large])
-          }
-        )
-    }
-  }
-
-  private func exportButton(_ export: @escaping () async -> Void) -> some View {
     Button(
       action: { Task { await export() } },
       label: {
@@ -202,5 +177,36 @@ private struct DatabaseExportButton: View {
       }
     )
     .disabled(viewModel.state != .idle)
+  }
+
+  private func export() async {
+    switch AppInfo.environment {
+    case .macDev: await viewModel.startExport()
+    case .simulator: await viewModel.copyToHostDesktop()
+    default: await viewModel.startSharing()
+    }
+  }
+}
+
+// Belongs on the whole form: a row presents nothing while it is scrolled off screen.
+struct DatabaseExportPresenter: ViewModifier {
+  @InjectedObservable(\.databaseExportViewModel) private var viewModel
+
+  func body(content: Content) -> some View {
+    content
+      .fileMover(
+        isPresented: $viewModel.isExporting,
+        file: viewModel.exportedFile,
+        onCompletion: { result in Task { await viewModel.completeExport(result) } },
+        onCancellation: { Task { await viewModel.removeSnapshot() } }
+      )
+      .sheet(
+        item: $viewModel.sharedSnapshot,
+        onDismiss: { Task { await viewModel.removeSnapshot() } },
+        content: { snapshot in
+          ShareSheet(url: snapshot.url)
+            .presentationDetents([.medium, .large])
+        }
+      )
   }
 }

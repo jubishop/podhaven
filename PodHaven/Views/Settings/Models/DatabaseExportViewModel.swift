@@ -24,6 +24,7 @@ extension Container {
   @ObservationIgnored @DynamicInjected(\.alert) private var alert
   @ObservationIgnored @DynamicInjected(\.appDB) private var appDB
   @ObservationIgnored @DynamicInjected(\.databaseExportDirectory) private var exportDirectory
+  @ObservationIgnored @DynamicInjected(\.sheet) private var sheet
   @ObservationIgnored @DynamicInjected(\.simulatorHostDesktop) private var simulatorHostDesktop
 
   static let exportFilename = "db.sqlite"
@@ -43,8 +44,22 @@ extension Container {
 
   private(set) var state = State.idle
   private(set) var exportedFile: URL?
-  var isExporting = false
-  var sharedSnapshot: SharedSnapshot?
+
+  private var readyToExport = false
+  private var readySnapshot: SharedSnapshot?
+
+  // Each waits for any other sheet, which presenting would close, losing what was typed there.
+  private var canPresent: Bool { sheet.config == nil }
+
+  var isExporting: Bool {
+    get { canPresent && readyToExport }
+    set { readyToExport = newValue }
+  }
+
+  var sharedSnapshot: SharedSnapshot? {
+    get { canPresent ? readySnapshot : nil }
+    set { readySnapshot = newValue }
+  }
 
   fileprivate init() {}
 
@@ -87,6 +102,7 @@ extension Container {
     state = .removing
     defer { state = .idle }
     exportedFile = nil
+    sharedSnapshot = nil
     await appDB.removeSnapshots(in: exportDirectory)
   }
 

@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import SwiftUI
 import Testing
 
 @testable import PodHaven
@@ -11,6 +12,7 @@ import Testing
 @MainActor final class DatabaseExportViewModelTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.databaseExportViewModel) private var viewModel
+  @DynamicInjected(\.sheet) private var sheet
   @DynamicInjected(\.simulatorHostDesktop) private var simulatorHostDesktop
 
   private static let sqliteHeader = Data("SQLite format 3\0".utf8)
@@ -77,6 +79,20 @@ import Testing
     #expect(alert.config == nil)
   }
 
+  @Test("the share sheet waits for another open sheet to close")
+  func startSharingWithSheetOpen() async throws {
+    sheet(id: "editor") { Text("editor") }
+
+    await viewModel.startSharing()
+
+    #expect(viewModel.sharedSnapshot == nil)
+
+    sheet.dismiss()
+
+    let snapshot = try #require(viewModel.sharedSnapshot)
+    #expect(FileManager.default.fileExists(atPath: snapshot.url.path))
+  }
+
   // MARK: - My Mac
 
   @Test("startExport snapshots the database and presents the file mover")
@@ -88,6 +104,19 @@ import Testing
     #expect(try Data(contentsOf: file).starts(with: Self.sqliteHeader))
     #expect(viewModel.isExporting)
     #expect(alert.config == nil)
+  }
+
+  @Test("the file mover waits for another open sheet to close")
+  func startExportWithSheetOpen() async {
+    sheet(id: "editor") { Text("editor") }
+
+    await viewModel.startExport()
+
+    #expect(!viewModel.isExporting)
+
+    sheet.dismiss()
+
+    #expect(viewModel.isExporting)
   }
 
   @Test("startExport alerts and presents nothing when the snapshot fails")
