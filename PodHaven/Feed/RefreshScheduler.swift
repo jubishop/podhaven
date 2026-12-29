@@ -267,6 +267,13 @@ struct RefreshScheduler: Sendable {
   // MARK: - Refresh Helpers
 
   private func runRefresh(_ refreshPolicy: RefreshPolicy) async throws {
+    // Fetches no feeds, so it also runs in Low Data Mode.
+    async let interruptedAutomations: Void = refreshManager.finishInterruptedAutomations()
+    try await refreshStaleFeeds(refreshPolicy)
+    await interruptedAutomations
+  }
+
+  private func refreshStaleFeeds(_ refreshPolicy: RefreshPolicy) async throws {
     let path = try await connectionState.currentPath()
     if path.isConstrained {
       Self.log.debug("connection is constrained (low data mode)")

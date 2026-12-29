@@ -96,6 +96,68 @@ import Testing
     #expect(notifiedTitles == [newEpisode.title])
   }
 
+  @Test("the next launch doesn't repeat a notification scheduled just before the app ended")
+  func nextLaunchDoesNotRepeatUnrecordedNotification() async throws {
+    let series = try await insertSeries(cacheAllEpisodes: .never)
+    let hold = fakeUserNotificationCenter.deliveryHold
+    hold.holdNext()
+    let earlierLaunch = refresh(series)
+    try await hold.awaitParked()
+    let newEpisode = try await insertedEpisode(in: series)
+
+    relaunch()
+    try await runBackgroundRefresh()
+
+    #expect(notifiedTitles == [newEpisode.title])
+
+    hold.release()
+    try await earlierLaunch.value
+  }
+
+  @Test("later launches skip what the podcast's settings no longer ask for")
+  func laterLaunchesSkipWhatSettingsNoLongerAskFor() async throws {
+    let series = try await insertSeries(cacheAllEpisodes: .save)
+    let hold = fakeRepo.seriesFeedUpdateAfterWriteHold
+    hold.holdNext()
+    let earlierLaunch = refresh(series)
+    try await hold.awaitParked()
+    try await repo.markUnsubscribed(series.podcast.id)
+
+    relaunch()
+    try await runBackgroundRefresh()
+    try await repo.markSubscribed(series.podcast.id)
+    relaunch()
+    await refreshManager.finishInterruptedAutomations()
+
+    let newEpisode = try await insertedEpisode(in: series)
+    #expect(!newEpisode.saveInCache)
+    #expect(startedDownloadCount(for: newEpisode) == 0)
+    #expect(transcriptionQueue.episodeIDs.isEmpty)
+    #expect(notifiedTitles.isEmpty)
+
+    hold.release()
+    try await earlierLaunch.value
+  }
+
+  @Test("finishing an earlier launch's work leaves this launch's running refresh alone")
+  func finishingEarlierWorkLeavesRunningRefreshAlone() async throws {
+    let series = try await insertSeries(cacheAllEpisodes: .cache)
+    let hold = fakeRepo.seriesFeedUpdateAfterWriteHold
+    hold.holdNext()
+    let runningRefresh = refresh(series)
+    try await hold.awaitParked()
+
+    try await runBackgroundRefresh()
+    let newEpisode = try await insertedEpisode(in: series)
+    #expect(startedDownloadCount(for: newEpisode) == 0)
+    #expect(notifiedTitles.isEmpty)
+
+    hold.release()
+    try await runningRefresh.value
+    #expect(startedDownloadCount(for: newEpisode) == 1)
+    #expect(notifiedTitles == [newEpisode.title])
+  }
+
   @Test("the next launch starts a download the earlier one claimed but never started")
   func nextLaunchStartsClaimedDownload() async throws {
     let series = try await insertSeries(cacheAllEpisodes: .cache)

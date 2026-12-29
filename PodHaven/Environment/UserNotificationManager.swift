@@ -5,6 +5,7 @@ import Foundation
 import Logging
 import Nuke
 import SwiftUI
+import Tagged
 import UIKit
 import UserNotifications
 
@@ -106,7 +107,7 @@ final class UserNotificationManager: Sendable {
     podcast: Podcast,
     episodes: [Episode]
   ) async {
-    guard !episodes.isEmpty else {
+    guard let latestID = episodes.map(\.id.rawValue).max() else {
       Self.log.debug("Skipping notification: no episodes")
       return
     }
@@ -114,6 +115,13 @@ final class UserNotificationManager: Sendable {
     await refreshAuthorizationStatus()
     guard isAuthorized else {
       Self.log.notice("Skipping notification: not authorized")
+      return
+    }
+
+    // The app can end after iOS takes a notification but before its caller records that.
+    let identifier = "newEpisodes-\(latestID)"
+    guard await !notificationCenter.deliveredIdentifiers().contains(identifier) else {
+      Self.log.notice("Skipping notification: already delivered for \(episodes.count) episodes")
       return
     }
 
@@ -139,7 +147,7 @@ final class UserNotificationManager: Sendable {
     }
 
     let request = UNNotificationRequest(
-      identifier: UUID().uuidString,
+      identifier: identifier,
       content: content,
       trigger: nil
     )
