@@ -115,10 +115,10 @@ exception, with its reason; those win.
 - **Isolation:** every target defaults to `nonisolated`, since much of the app runs off the main actor, such as playback on `@PlayActor`.
 - **Icons:** use `AppIcon`, e.g. `AppIcon.playNow`, not `Image(systemName: "play.fill")`. It gives each action one title, symbol, and color, and about 60 of its icons are used in more than one place. The user's tags and Smart Lists show `LucideIcon` images.
 - **Errors:** `try?` may wrap `Task.checkCancellation()` and `sleeper.sleep()`, whose only error is cancellation, when silent failure is intentional. Use `Assert` rather than `fatalError()`, since it logs first.
-- **Warnings:** only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation).
+- **Warnings:** in PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation).
 - **Dynamic Type:** dense rows clamp it to `.small ... .xxxLarge` so they stay legible: list rows through `ListRowModifier`, the Up Next on-deck row, and the Podcast and Episode Detail header and metadata rows. Keep those clamps; scale fixed sizes inside them with `@ScaledMetric`. `PlayBar`, whose height the tab view fixes, stops growing at `.accessibility1`, the largest size that fits. Its expanded sheet has no limit.
 - **UI tests:** there are none until jubishop/podhaven#1401 adds them, and no audits or `TextColors.swift` until jubishop/podhaven#1404. Until then, check the running app with a [Simulator check](docs/simulator-checks.md).
-- **Test code:** `PodHavenTests` builds without strict memory safety, and keeps a few old `try?`s and force unwraps, only until jubishop/podhaven#1409 fixes them. Add no more.
+- **Tests and macros:** `PodHavenTests` and `PodHavenMacros` build without strict memory safety, and the tests keep hundreds of force unwraps and other old breaks of the shared Swift rules, only until jubishop/podhaven#1409 fixes them. Add no more.
 
 ## MCP Usage
 - Swift/SwiftUI/iOS: consult apple-docs MCP for current info.
