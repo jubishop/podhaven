@@ -41,12 +41,13 @@ struct NewEpisodeAutomationStore: Sendable {
 
   func unfinished() async throws -> [NewEpisodeAutomation] {
     try await reader.read { db in
-      let jobs = try NewEpisodeAutomationJob.fetchSet(db)
+      let jobs = try NewEpisodeAutomationJob.fetchAll(db)
       guard !jobs.isEmpty else { return [] }
 
+      let jobsByEpisode = Dictionary(grouping: jobs, by: \.episodeId)
       let episodes =
         try Episode
-        .withIDs(Set(jobs.map(\.episodeId)))
+        .withIDs(Set(jobsByEpisode.keys))
         .order(Episode.Columns.pubDate.desc)
         .fetchAll(db)
       let episodesByPodcast = Dictionary(grouping: episodes, by: \.podcastID)
@@ -55,10 +56,11 @@ struct NewEpisodeAutomationStore: Sendable {
         .withIDs(Set(episodesByPodcast.keys))
         .fetchAll(db)
         .map { podcast in
-          NewEpisodeAutomation(
+          let episodes = episodesByPodcast[podcast.id, default: []]
+          return NewEpisodeAutomation(
             podcast: podcast,
-            episodes: episodesByPodcast[podcast.id, default: []],
-            jobs: jobs
+            episodes: episodes,
+            jobs: Set(episodes.flatMap { jobsByEpisode[$0.id, default: []] })
           )
         }
     }
