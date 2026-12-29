@@ -44,7 +44,6 @@ final class PlayManager {
   }
 
   private final class LoadTransition {
-    var establishedPlayback: (episodeID: Episode.ID, ownerID: UUID)?
     var id: UUID
     var loadingEpisodeID: Episode.ID?
     var playback = LoadTransitionPlayback.automatic
@@ -260,14 +259,13 @@ final class PlayManager {
     onDeckID: Episode.ID?
   ) -> UUID? {
     guard episodeID == onDeckID else { return nil }
-    guard let transition = loadTransition else {
-      return claimLoadTransition(for: nil)
-    }
-    guard let establishedPlayback = transition.establishedPlayback,
-      establishedPlayback.episodeID == episodeID,
-      establishedPlayback.ownerID == transition.id
-    else { return nil }
-    return claimLoadTransition(for: nil)
+    // Another episode's load replaces this one, but this one's own load, such as
+    // a recovery's, ends with it.
+    if let loadTransition, loadTransition.loadingEpisodeID != episodeID { return nil }
+    let finalizationID = claimLoadTransition(for: nil)
+    // A play or pause during that load doesn't carry over to the next episode.
+    loadTransition?.playback = .automatic
+    return finalizationID
   }
 
   private func performLoad(
@@ -963,7 +961,6 @@ final class PlayManager {
     NowPlayingInfo.setOnDeck(podcastEpisode)
     stateManager.setOnDeck(podcastEpisode)
     loadTransition?.state = .establishedPlayback(podcastEpisode.id)
-    loadTransition?.establishedPlayback = (podcastEpisode.id, loadID)
     onDeckBecameCurrentAt = Date()
     Task { @MainActor in CommandCenter.updateNextTrack() }
     fetchImage(for: podcastEpisode)

@@ -20,6 +20,7 @@ import Testing
 
   private var fakeQueue: FakeQueue { queue as! FakeQueue }
   private var fakeRepo: FakeRepo { repo as! FakeRepo }
+  private var sleeper: FakeSleeper { Container.shared.sleeper() as! FakeSleeper }
 
   private func next() async throws { _ = try await PlayNextEpisodeIntent().perform() }
   private func resume() async throws { _ = try await ResumeEpisodeIntent().perform() }
@@ -38,6 +39,17 @@ import Testing
         code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue
       )
     }
+  }
+
+  // A launch that couldn't load the current episode, which plays again only once it reloads.
+  private func failLaunchRestore(of episode: PodcastEpisode) async {
+    sharedState.currentEpisodeID = episode.id
+    await episodeAssetLoader.respond(
+      to: episode.episode.mediaURL,
+      error: TestError.assetLoadFailure(episode)
+    )
+    await Container.shared.appLauncher().prepareForPlayback()
+    #expect(await playManager.onDeckRecoveryEpisodeID == episode.id)
   }
 
   private func isFinished(_ episode: PodcastEpisode) async throws -> Bool {
@@ -226,13 +238,7 @@ import Testing
       audioSession.activationError { $0 = nil }
       #expect(sharedState.onDeck == nil)
     case .awaitingRecovery:
-      sharedState.currentEpisodeID = replaced.id
-      await episodeAssetLoader.respond(
-        to: replaced.episode.mediaURL,
-        error: TestError.assetLoadFailure(replaced)
-      )
-      await Container.shared.appLauncher().prepareForPlayback()
-      #expect(await playManager.onDeckRecoveryEpisodeID == replaced.id)
+      await failLaunchRestore(of: replaced)
     }
     // The selection stops at its recovery lookup, or else at its first audio session attempt.
     if state == .awaitingRecovery {
@@ -257,6 +263,38 @@ import Testing
     // The newer request ends the selection, which throws only if it was still looking.
     _ = try? await selection.valueUnlessCancelled()
     #expect(sharedState.currentEpisodeID == selected.id)
+  }
+
+  @Test(
+    "next ends a reload of the current episode, finishing it",
+    arguments: [true, false],
+    [true, false]
+  )
+  func whileReloading(isSiri: Bool, pausedFirst: Bool) async throws {
+    let (current, top) = try await Create.twoPodcastEpisodes()
+    try await queue.append(top.id)
+    await failLaunchRestore(of: current)
+    await episodeAssetLoader.respond(
+      to: current.episode.mediaURL,
+      data: (true, CMTime.seconds(30))
+    )
+    // The reload stops at its first audio session attempt.
+    audioSession.configurationErrors([TestError.simulatedFailure])
+    let sleeps = sleeper.pendingCount()
+    let reload = Task { try await playManager.play(current) }
+    try await sleeper.awaitSleepRequests(count: sleeps + 1)
+    #expect(sharedState.onDeck?.id == current.id)
+    if pausedFirst { await playManager.pause() }
+
+    if isSiri { try await next() } else { await playManager.finishEpisode() }
+    #expect(try await isFinished(current))
+    #expect(try await queuePosition(current) == nil)
+    #expect(try await queuePosition(top) == nil)
+    try #require(sharedState.currentEpisodeID == top.id)
+    try await PlayHelpers.awaitStatus(.playing)
+    // The reload throws or reports that it was superseded.
+    _ = try? await reload.valueUnlessCancelled()
+    #expect(sharedState.currentEpisodeID == top.id)
   }
 
   // MARK: - Resume

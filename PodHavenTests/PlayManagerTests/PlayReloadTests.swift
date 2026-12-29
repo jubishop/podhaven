@@ -104,6 +104,32 @@ import Testing
     try await PlayHelpers.waitFor(.playing)
   }
 
+  @Test("deleting an episode during its recovery reload ends the reload without an alert")
+  func deletionDuringRecoveryReloadIsQuiet() async throws {
+    let podcastEpisode = try await PlayHelpers.awaitOnDeckRecoveryReload(
+      .failedRestore,
+      duration: duration,
+      currentTime: savedTime
+    )
+    let assetStarted = AsyncLatch<Void>()
+    let finishAsset = AsyncLatch<Void>()
+    await episodeAssetLoader.respond(to: podcastEpisode.episode.mediaURL) { [duration] _ in
+      assetStarted.open()
+      try await finishAsset.wait()
+      return (true, duration)
+    }
+    let reload = try #require(await playManager.play())
+    try await assetStarted.wait()
+
+    #expect(try await repo.deletePodcast(podcastEpisode.podcast.id))
+    finishAsset.open()
+    await reload.value
+
+    #expect(Container.shared.alert().config == nil)
+    #expect(sharedState.onDeck == nil)
+    #expect(sharedState.playbackStatus == .stopped)
+  }
+
   @Test(
     "a second play during a recovery reload's audio-session setup joins the reload",
     arguments: [OnDeckRecoveryState.Cause.failedRestore, .mediaServicesReset]
