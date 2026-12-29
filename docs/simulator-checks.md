@@ -72,8 +72,11 @@ final class HubCheck: XCTestCase {
   open `Documents/PodHavenDev/db.sqlite` in its container with `SQLite3`. The
   runner can find that container among the folders beside its own
   `NSHomeDirectory()`. The app won't decode an episode without a `duration`.
-- A fresh install asks for Siri permission shortly after its first launch, and
-  the app's elements don't exist for the driver while that prompt is up.
+- A fresh install asks for Siri permission shortly after its first launch. Until
+  the driver answers, such as by tapping `Don’t Allow` in
+  `com.apple.springboard`, the app's elements don't exist for the driver, the
+  prompt covers screenshots, and a relaunched app stays on "Loading..." behind
+  it.
 - In an `async` test, a tap on a missing element can hang the run in teardown,
   so wait for the element and throw when it never appears.
 - `print` output isn't kept, so attach any text the driver should report.

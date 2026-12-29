@@ -34,6 +34,8 @@ enum UndoSeekDirection {
   // Tweak after eyeballing in the simulator.
   private static let jumpToMaxMinDeltaSeconds: Double = 20
 
+  private static let sheetSettleDelay = Duration.milliseconds(250)
+
   func withDependencies<Value>(_ operation: () -> Value) -> Value {
     Container.$shared.withValue(container, operation: operation)
   }
@@ -156,6 +158,14 @@ enum UndoSeekDirection {
           await playManager.seek(to: CMTime.seconds(_sliderValue))
         }
       }
+    }
+  }
+
+  // MARK: - Sheet
+
+  func waitForSheetToSettle() async {
+    await Container.$shared.withValue(container) {
+      try? await sleeper.sleep(for: Self.sheetSettleDelay)
     }
   }
 
