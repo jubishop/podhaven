@@ -338,8 +338,12 @@ struct AppDB {
     }
   }
 
+  // MARK: - Export
+
+  // A large library takes seconds to copy, so every export runs off the main actor.
+
   // Writes a self-contained SQLite file (WAL merged via GRDB backup) for sharing or copying.
-  func exportSnapshot(to destinationURL: URL) throws {
+  @concurrent func exportSnapshot(to destinationURL: URL) async throws {
     let destination = try DatabaseQueue(
       path: destinationURL.path,
       configuration: Self.makeConfiguration()
@@ -348,8 +352,12 @@ struct AppDB {
   }
 
   // Keeps one snapshot in the directory; the atomic swap leaves a reader of the
-  // earlier snapshot its open file.
-  func exportSnapshot(named filename: String, in directory: URL) throws -> URL {
+  // earlier snapshot its open file. Exports to one directory must not overlap,
+  // since each removes whatever an interrupted one left there.
+  @concurrent func exportSnapshot(
+    named filename: String,
+    in directory: URL
+  ) async throws -> URL {
     let fileManager = FileManager.default
     let exportURL = directory.appendingPathComponent(filename)
     try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -358,12 +366,12 @@ struct AppDB {
       try fileManager.removeItem(at: entry)
     }
     let stagingURL = directory.appendingPathComponent(UUID().uuidString)
-    try exportSnapshot(to: stagingURL)
+    try await exportSnapshot(to: stagingURL)
     _ = try fileManager.replaceItemAt(exportURL, withItemAt: stagingURL)
     return exportURL
   }
 
-  func exportSnapshotData(in directory: URL) throws -> Data {
+  @concurrent func exportSnapshotData(in directory: URL) async throws -> Data {
     defer {
       do {
         try FileManager.default.removeItem(at: directory)
@@ -373,7 +381,7 @@ struct AppDB {
         }
       }
     }
-    return try Data(contentsOf: exportSnapshot(named: "db.sqlite", in: directory))
+    return try await Data(contentsOf: exportSnapshot(named: "db.sqlite", in: directory))
   }
 
   struct FileStats: Sendable {

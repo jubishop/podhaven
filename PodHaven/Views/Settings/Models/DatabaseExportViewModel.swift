@@ -13,6 +13,11 @@ extension Container {
         .appendingPathComponent("DatabaseExport", isDirectory: true)
     }
   }
+
+  // One for the whole app, so that no two exports overlap in the directory above.
+  @MainActor var databaseExportViewModel: Factory<DatabaseExportViewModel> {
+    Factory(self) { DatabaseExportViewModel() }.scope(.cached)
+  }
 }
 
 @Observable @MainActor final class DatabaseExportViewModel {
@@ -23,35 +28,54 @@ extension Container {
 
   private static let log = Log.as(LogSubsystem.Database.appDB)
 
-  private(set) var exportDocument: DatabaseDocument?
-  var isExporting = false
-
-  func startExport() {
-    do {
-      exportDocument = DatabaseDocument(data: try appDB.exportSnapshotData(in: exportDirectory))
-    } catch {
-      Self.log.caughtError("Database export: failed to prepare snapshot", error)
-      alert(title: "Failed to Export Database", "Could not prepare the database snapshot.")
-      return
-    }
-    isExporting = true
+  enum State {
+    case idle
+    case preparing
   }
 
-  func copyToHostDesktop() {
+  struct SharedSnapshot: Identifiable {
+    let id = UUID()
+    let url: URL
+  }
+
+  private(set) var state = State.idle
+  private(set) var exportDocument: DatabaseDocument?
+  var isExporting = false
+  var sharedSnapshot: SharedSnapshot?
+
+  fileprivate init() {}
+
+  func startSharing() async {
+    await prepare(failureMessage: "Could not prepare the database snapshot.") {
+      sharedSnapshot = SharedSnapshot(
+        url: try await appDB.exportSnapshot(
+          named: DatabaseDocument.exportFilename,
+          in: exportDirectory
+        )
+      )
+    }
+  }
+
+  func startExport() async {
+    await prepare(failureMessage: "Could not prepare the database snapshot.") {
+      exportDocument = DatabaseDocument(
+        data: try await appDB.exportSnapshotData(in: exportDirectory)
+      )
+      isExporting = true
+    }
+  }
+
+  func copyToHostDesktop() async {
     guard let hostDesktop = simulatorHostDesktop else {
       Self.log.error("Database export: SIMULATOR_HOST_HOME unset; cannot copy snapshot")
       alert(title: "Failed to Export Database", "Simulator host path unavailable.")
       return
     }
-    let destination = hostDesktop.appending(path: DatabaseDocument.exportFilename)
-    do {
-      try appDB.exportSnapshot(to: destination)
-    } catch {
-      Self.log.caughtError("Database export: failed to copy snapshot to host Desktop", error)
-      alert(title: "Failed to Export Database", "Could not copy the database to the Mac.")
-      return
+    await prepare(failureMessage: "Could not copy the database to the Mac.") {
+      let destination = hostDesktop.appending(path: DatabaseDocument.exportFilename)
+      try await appDB.exportSnapshot(to: destination)
+      alert(title: "Database Saved", "Saved to \(destination.path)")
     }
-    alert(title: "Database Saved", "Saved to \(destination.path)")
   }
 
   func completeExport(_ result: Result<URL, any Error>) {
@@ -62,6 +86,21 @@ extension Container {
     case .failure(let error):
       Self.log.caughtError("Database export: failed to write snapshot", error)
       alert(title: "Failed to Export Database", "Could not export the database.")
+    }
+  }
+
+  private func prepare(
+    failureMessage: String,
+    _ export: () async throws -> Void
+  ) async {
+    guard state == .idle else { return }
+    state = .preparing
+    defer { state = .idle }
+    do {
+      try await export()
+    } catch {
+      Self.log.caughtError("Database export: \(failureMessage)", error)
+      alert(title: "Failed to Export Database", failureMessage)
     }
   }
 }

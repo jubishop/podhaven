@@ -19,7 +19,7 @@ struct AppDBExportTests {
 
     let exportURL = TestFiles.uniqueURL().appendingPathExtension("sqlite")
 
-    try appDB.exportSnapshot(to: exportURL)
+    try await appDB.exportSnapshot(to: exportURL)
     #expect(!FileManager.default.fileExists(atPath: exportURL.path + "-wal"))
     #expect(!FileManager.default.fileExists(atPath: exportURL.path + "-shm"))
 
@@ -30,10 +30,10 @@ struct AppDBExportTests {
   func exportSnapshotInDirectoryKeepsLatest() async throws {
     let directory = TestFiles.uniqueURL()
     try await insertPodcast()
-    let first = try appDB.exportSnapshot(named: "db.sqlite", in: directory)
+    let first = try await appDB.exportSnapshot(named: "db.sqlite", in: directory)
 
     try await insertPodcast()
-    let second = try appDB.exportSnapshot(named: "db.sqlite", in: directory)
+    let second = try await appDB.exportSnapshot(named: "db.sqlite", in: directory)
 
     #expect(second == first)
     #expect(try FileManager.default.subpathsOfDirectory(atPath: directory.path) == ["db.sqlite"])
@@ -44,13 +44,13 @@ struct AppDBExportTests {
   func exportSnapshotInDirectoryPreservesOpenReader() async throws {
     let directory = TestFiles.uniqueURL()
     try await insertPodcast()
-    let first = try appDB.exportSnapshot(named: "db.sqlite", in: directory)
+    let first = try await appDB.exportSnapshot(named: "db.sqlite", in: directory)
     let earlierData = try Data(contentsOf: first)
     let reader = try FileHandle(forReadingFrom: first)
     defer { try? reader.close() }
 
     try await insertPodcast()
-    _ = try appDB.exportSnapshot(named: "db.sqlite", in: directory)
+    _ = try await appDB.exportSnapshot(named: "db.sqlite", in: directory)
 
     #expect(try reader.readToEnd() == earlierData)
   }
@@ -62,7 +62,7 @@ struct AppDBExportTests {
     try Data("partial".utf8).write(to: directory.appendingPathComponent(UUID().uuidString))
     try await insertPodcast()
 
-    let exportURL = try appDB.exportSnapshot(named: "db.sqlite", in: directory)
+    let exportURL = try await appDB.exportSnapshot(named: "db.sqlite", in: directory)
 
     #expect(try FileManager.default.subpathsOfDirectory(atPath: directory.path) == ["db.sqlite"])
     #expect(try await podcastCount(at: exportURL) == 1)
@@ -73,7 +73,7 @@ struct AppDBExportTests {
     let directory = TestFiles.uniqueURL()
     try await insertPodcast()
 
-    let data = try appDB.exportSnapshotData(in: directory)
+    let data = try await appDB.exportSnapshotData(in: directory)
 
     #expect(!FileManager.default.fileExists(atPath: directory.path))
     let copyURL = TestFiles.uniqueURL().appendingPathExtension("sqlite")
