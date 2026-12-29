@@ -94,19 +94,24 @@ import Testing
     }
   }
 
-  @Test("a cancelled queue trim after committing a max queue length logs without alerting")
+  @Test(
+    "a cancelled queue trim after committing a max queue length logs without alerting",
+    .timeLimit(.minutes(5))
+  )
   func commitMaxQueueLengthCancellationDoesNotAlert() async throws {
     let fakeQueue = try #require(queue as? FakeQueue)
     fakeQueue.beforeNextEnforceMaxQueueLength { throw CancellationError() }
     let viewModel = SettingsViewModel()
+    let logged = AsyncLatch<Void>()
 
-    try await LogCapture.withSink { sink in
+    try await LogCapture.withSink(
+      onCapture: { entry in
+        if entry.message.contains("maxQueueLength: enforce failed 30") { logged.open() }
+      }
+    ) { _ in
       viewModel.commitMaxQueueLength(30)
 
-      try await Wait.until(
-        { sink.captured().contains { $0.message.contains("maxQueueLength: enforce failed 30") } },
-        { "A cancelled queue trim should be logged" }
-      )
+      try await logged.wait()
       #expect(alert.config == nil)
     }
   }

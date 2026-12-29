@@ -81,13 +81,13 @@ import Testing
     let capture = SentrySDKCapture()
     defer { capture.close() }
 
-    // A report waits for a connection, which is back when someone turns reports off.
-    capture.setOnline(false)
+    // A report waits for a connection, which is back as soon as turning reports off ends uploads. Sentry
+    // tries again at times of its own, so one such try always comes before that.
     capture.start(reports)
     try recordActivity("before")
     failOPMLImport()
     await capture.expectFailedRequest()
-    capture.setOnline(true)
+    await capture.retry()
     tracking.resume()
     try reports.turn(on: false)
     #expect(tracking.state == .paused)
@@ -116,7 +116,8 @@ import Testing
     #expect(tracking.state == .paused)
     try recordActivity("after")
     failOPMLImport()
-    let event = try await capture.nextItems()
+    // Feedback goes again when the switch cuts its upload short.
+    let event = try await capture.nextItems { $0.first?.type != "feedback" }
     #expect(event.first?.type == "event")
     let logs = Dictionary(
       uniqueKeysWithValues: event.compactMap { item in item.filename.map { ($0, item.data) } }

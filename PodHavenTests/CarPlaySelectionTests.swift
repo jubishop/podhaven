@@ -416,7 +416,7 @@ import Testing
     try await Wait.until({ count() == 1 }, { "Stalled media must not leave a permanent spinner" })
     #expect(controller.alerts.count == 1)
     gate.signal()
-    try await PlayHelpers.waitFor(.playing)
+    try await PlayHelpers.awaitStatus(.playing)
     #expect(controller.pushed.isEmpty)
     #expect(count() == 1)
   }

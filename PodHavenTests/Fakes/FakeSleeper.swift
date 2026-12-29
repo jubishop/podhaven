@@ -27,6 +27,9 @@ actor FakeSleeper: Sleepable {
   // without competing for actor access: a higher-priority polling loop would
   // otherwise starve a lower-priority task registering its sleep request.
   private let state = ThreadSafe(State())
+  // Changes after each request becomes pending. Written outside `state`, which a
+  // cancelled sleep's handler takes.
+  private let pendingRequests = Broadcast(0)
 
   nonisolated func pendingCount() -> Int {
     state { $0.requests.count }
@@ -61,7 +64,11 @@ actor FakeSleeper: Sleepable {
           state.requests.insert(request, at: insertionIndex ?? state.requests.endIndex)
           return false
         }
-        if cancelled { continuation.resume(throwing: CancellationError()) }
+        if cancelled {
+          continuation.resume(throwing: CancellationError())
+        } else {
+          pendingRequests.update { $0 += 1 }
+        }
       }
     } onCancel: {
       let request = state { state -> SleepRequest? in
@@ -101,6 +108,16 @@ actor FakeSleeper: Sleepable {
     try await Wait.until(
       { self.pendingCount() >= count },
       { "Expected \(count) sleep requests, but got \(self.pendingCount())" }
+    )
+  }
+
+  // Awaits the requests instead of a poll budget, so callers need a time limit.
+  nonisolated func awaitSleepRequests(count: Int = 1) async throws {
+    for await _ in pendingRequests.stream() where pendingCount() >= count {
+      return
+    }
+    throw TestError.waitUntilFailure(
+      "Expected \(count) sleep requests, but got \(pendingCount())"
     )
   }
 
