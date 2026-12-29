@@ -106,6 +106,7 @@ import Testing
       do {
         try await Wait.until(
           maxAttempts: 50,
+          countLatePolls: true,
           delay: .milliseconds(20),
           priority: .userInitiated,
           { @MainActor in
@@ -407,6 +408,7 @@ import Testing
       do {
         try await Wait.until(
           maxAttempts: 50,
+          countLatePolls: true,
           delay: .milliseconds(20),
           priority: .userInitiated,
           { @MainActor in viewModel.loadingState == .loaded },

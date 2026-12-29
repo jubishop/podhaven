@@ -356,7 +356,8 @@ import Testing
 
     let newlySubscribed = try #require(await repo.podcast(unsubscribed.id))
     let newDate = try #require(newlySubscribed.subscriptionDate)
-    #expect(newDate.approximatelyEquals(subscriptionTime))
+    // The database rounds the date it stores.
+    #expect((subscriptionTime - 1...Date() + 1).contains(newDate))
     let kept = try #require(await repo.podcast(alreadySubscribed.id))
     let keptDate = try #require(kept.subscriptionDate)
     #expect(keptDate.approximatelyEquals(originalSubscriptionDate))

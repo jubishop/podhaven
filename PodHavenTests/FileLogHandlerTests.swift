@@ -227,7 +227,7 @@ struct FileLogHandlerTests {
     #expect(preparedHistory.count > priorHistoryCap - 200)
 
     log(handler, message: "configureLogging: starting diagnostic session", line: 1)
-    log(handler, message: "Registered MetricKit subscriber", line: 2)
+    log(handler, message: "Started reading MetricKit reports", line: 2)
     let oversizedMessage =
       "MetricKit crash diagnostic received "
       + String(repeating: "m", count: targetFileSizeBytes)
@@ -255,7 +255,7 @@ struct FileLogHandlerTests {
     #expect(current.map(\.line) == [1, 2, 3, 4])
     #expect(
       current.prefix(2).map(\.message) == [
-        "configureLogging: starting diagnostic session", "Registered MetricKit subscriber",
+        "configureLogging: starting diagnostic session", "Started reading MetricKit reports",
       ]
     )
     #expect(current.last?.message == "after oversized record")

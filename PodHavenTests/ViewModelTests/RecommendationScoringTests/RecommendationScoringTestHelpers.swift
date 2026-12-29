@@ -66,6 +66,7 @@ import Testing
     do {
       try await Wait.until(
         maxAttempts: maxAttempts,
+        countLatePolls: true,
         delay: .milliseconds(20),
         priority: .userInitiated,
         {

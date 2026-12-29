@@ -22,6 +22,7 @@ struct RefreshManager {
   @DynamicInjected(\.connectionState) private var connectionState
   @DynamicInjected(\.dateProvider) private var dateProvider
   @DynamicInjected(\.embeddingProcessor) private var embeddingProcessor
+  @DynamicInjected(\.newEpisodeAutomationStore) private var newEpisodeAutomationStore
   @DynamicInjected(\.publisherTranscriptProcessor) private var publisherTranscriptProcessor
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
@@ -55,6 +56,9 @@ struct RefreshManager {
   // A feed whose new URL another podcast holds tries to move on every refresh,
   // so warn once per process.
   private let reportedFeedURLCollisions = ThreadSafe<Set<URL>>([])
+  private let interruptedAutomations = ThreadSafe<[NewEpisodeAutomation]>([])
+  private let readInterruptedAutomationsOnce = AsyncOnce()
+  private let finishInterruptedAutomationsOnce = AsyncOnce()
 
   // MARK: - Initialization
 
@@ -198,6 +202,48 @@ struct RefreshManager {
       if case .failed(_, _, _, let error) = pending.result { throw error }
     }
     await publisherTranscriptProcessor.makeForegroundProgress()
+  }
+
+  // MARK: - Interrupted Automation
+
+  // Finishes, once per launch, what an earlier launch's new episodes still need because the app
+  // ended before it was done.
+  func finishInterruptedAutomations() async {
+    await finishInterruptedAutomationsOnce.run {
+      await readInterruptedAutomations()
+      let automations = interruptedAutomations()
+      interruptedAutomations([])
+      guard !automations.isEmpty else { return }
+
+      Self.log.info(
+        """
+        finishInterruptedAutomations: finishing \(automations.map(\.jobs.count).reduce(0, +)) \
+        jobs for new episodes of \(automations.count) podcasts
+        """
+      )
+      do {
+        try await cacheManager.startAndReconcile()
+      } catch {
+        Self.log.caughtError("finishInterruptedAutomations: cache manager never started", error)
+        return
+      }
+      await withDiscardingTaskGroup { group in
+        for automation in automations {
+          group.addTask { await automate(automation) }
+        }
+      }
+    }
+  }
+
+  // Must finish before this launch first saves new episodes, whose jobs are its own to finish.
+  private func readInterruptedAutomations() async {
+    await readInterruptedAutomationsOnce.run {
+      do {
+        interruptedAutomations(try await newEpisodeAutomationStore.unfinished())
+      } catch {
+        Self.log.caughtError("readInterruptedAutomations: failed", error)
+      }
+    }
   }
 
   // MARK: - Private Helpers
@@ -501,6 +547,7 @@ struct RefreshManager {
       return now
     }
 
+    await readInterruptedAutomations()
     let newEpisodeAutomation: NewEpisodeAutomation?
     do {
       newEpisodeAutomation = try await repo.updateSeriesFromFeed(
@@ -553,67 +600,86 @@ struct RefreshManager {
 
   private func automate(_ automation: NewEpisodeAutomation) async {
     let podcast = automation.podcast
-    let newEpisodes = automation.episodes
+    for kind in NewEpisodeAutomationJob.Kind.allCases {
+      let episodes = automation.episodes(awaiting: kind)
+      guard !episodes.isEmpty else { continue }
 
-    if podcast.alwaysTranscribeNewEpisodes {
-      let episodeIDs = newEpisodes.map(\.id)
+      var finishedIDs = episodes.map(\.id)
+      // The podcast's settings may have changed since an earlier launch saved the job.
+      if kind.isRequested(by: podcast) {
+        switch kind {
+        case .transcription:
+          guard await transcribe(finishedIDs, of: podcast) else { continue }
+        case .cache:
+          finishedIDs = await cache(finishedIDs, save: podcast.cacheAllEpisodes == .save)
+        case .notification:
+          await userNotificationManager.scheduleNewEpisodeNotification(
+            podcast: podcast,
+            episodes: episodes
+          )
+        }
+      }
+
       do {
-        try await transcriptionProcessor.enqueue(episodeIDs)
-      } catch let error as TranscriptionQueueError {
-        Self.log.caughtError(
-          """
-          automate: dropped automatic transcription for \
-          \(episodeIDs.count) new episodes from podcast \(podcast.id)
-          """,
-          error,
-          level: .notice
-        )
+        try await newEpisodeAutomationStore.remove(kind, of: finishedIDs)
       } catch {
         Self.log.caughtError(
-          """
-          automate: failed to enqueue automatic transcription for \
-          \(episodeIDs.count) new episodes from podcast \(podcast.id)
-          """,
+          "automate: failed to clear \(finishedIDs.count) finished \(kind) jobs",
           error
         )
       }
     }
+  }
 
-    if podcast.notifyNewEpisodes {
-      await userNotificationManager.scheduleNewEpisodeNotification(
-        podcast: podcast,
-        episodes: newEpisodes
+  // Returns false when a later launch should retry.
+  private func transcribe(_ episodeIDs: [Episode.ID], of podcast: Podcast) async -> Bool {
+    do {
+      try await transcriptionProcessor.enqueue(episodeIDs)
+    } catch let error as TranscriptionQueueError {
+      Self.log.caughtError(
+        """
+        automate: dropped automatic transcription for \
+        \(episodeIDs.count) new episodes from podcast \(podcast.id)
+        """,
+        error,
+        level: .notice
       )
+    } catch {
+      Self.log.caughtError(
+        """
+        automate: failed to enqueue automatic transcription for \
+        \(episodeIDs.count) new episodes from podcast \(podcast.id)
+        """,
+        error
+      )
+      return false
     }
+    return true
+  }
 
-    switch podcast.cacheAllEpisodes {
-    case .never:
-      break
-    case .cache:
-      for newEpisode in newEpisodes {
+  // Leaves out the episodes a later launch should retry.
+  private func cache(_ episodeIDs: [Episode.ID], save: Bool) async -> [Episode.ID] {
+    var finishedIDs: [Episode.ID] = []
+    for episodeID in episodeIDs {
+      if save {
         do {
-          try await cacheManager.downloadToCache(for: newEpisode.id)
-        } catch {
-          Self.log.caughtError("automate: failed to cache episode \(newEpisode.id)", error)
-        }
-      }
-    case .save:
-      for newEpisode in newEpisodes {
-        do {
-          try await repo.updateSaveInCache(newEpisode.id, saveInCache: true)
+          try await repo.updateSaveInCache(episodeID, saveInCache: true)
         } catch {
           Self.log.caughtError(
-            "automate: failed to set saveInCache for episode \(newEpisode.id)",
+            "automate: failed to set saveInCache for episode \(episodeID)",
             error
           )
           continue
         }
-        do {
-          try await cacheManager.downloadToCache(for: newEpisode.id)
-        } catch {
-          Self.log.caughtError("automate: failed to cache episode \(newEpisode.id)", error)
-        }
       }
+      do {
+        try await cacheManager.downloadToCache(for: episodeID)
+      } catch {
+        Self.log.caughtError("automate: failed to cache episode \(episodeID)", error)
+        continue
+      }
+      finishedIDs.append(episodeID)
     }
+    return finishedIDs
   }
 }

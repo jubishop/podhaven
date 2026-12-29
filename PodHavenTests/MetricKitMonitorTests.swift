@@ -4,25 +4,14 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import Logging
+import MetricKit
 import Sentry
 import Testing
 
 @testable import PodHaven
 
-@Suite("of MetricKitMonitor tests", .container)
+@Suite("of MetricKitMonitor tests", .container, .timeLimit(.minutes(5)))
 struct MetricKitMonitorTests {
-  private struct Payload: MetricKitMetricReporting {
-    var foregroundExitCounts: ForegroundExitCounts?
-    var backgroundExitCounts: BackgroundExitCounts?
-    let reportingPeriod = MetricKitReportingPeriod(
-      begin: Date(timeIntervalSince1970: 1_700_000_000),
-      end: Date(timeIntervalSince1970: 1_700_086_400),
-      latestApplicationVersion: "1.2.1",
-      applicationBuildVersion: "573",
-      includesMultipleApplicationVersions: true
-    )
-  }
-
   private struct ExitEvent {
     let level: SentryLevel
     let message: String?
@@ -47,7 +36,7 @@ struct MetricKitMonitorTests {
     let launches: [Launch]
   }
 
-  private func sentryEvents(_ payloads: [Payload]) -> [ExitEvent] {
+  private func sentryEvents(_ reports: [MetricReport]) -> [ExitEvent] {
     let captured = ThreadSafe<[ExitEvent]>([])
     Container.shared.metricKitExitCapture.context(.test) {
       { event in
@@ -70,53 +59,79 @@ struct MetricKitMonitorTests {
         captured { $0.append(exitEvent) }
       }
     }
-    let monitor = MetricKitMonitor()
-    for payload in payloads {
-      monitor.receive(payload)
+    let monitor = Container.shared.metricKitMonitor()
+    for report in reports {
+      monitor.receive(report)
     }
     return captured()
   }
 
+  // MARK: - Reading
+
+  @Test("the started monitor receives metric and diagnostic reports")
+  func startedMonitorReceivesReports() async throws {
+    let exitCaptured = AsyncLatch<Void>()
+    let crashCaptured = AsyncLatch<Void>()
+    Container.shared.metricKitExitCapture.context(.test) { { _ in exitCaptured.open() } }
+    Container.shared.metricKitCrashCapture.context(.test) { { _, _ in crashCaptured.open() } }
+    let reports = FakeMetricKitReports()
+    Container.shared.metricKitReports.context(.test) { reports }
+
+    Container.shared.metricKitMonitor().start()
+    reports.deliver(try MetricKitSamples.metrics(background: [.watchdog: 1]))
+    reports.deliver(try MetricKitSamples.crash())
+
+    try await exitCaptured.wait()
+    try await crashCaptured.wait()
+  }
+
+  @Test("releasing the monitor or the long-lived tasks stops reading reports", arguments: [true, false])
+  func releasingStopsReading(releasesMonitor: Bool) async throws {
+    let reports = FakeMetricKitReports()
+    Container.shared.metricKitReports.context(.test) { reports }
+    Container.shared.metricKitMonitor().start()
+
+    if releasesMonitor {
+      Container.shared.metricKitMonitor.reset(.scope)
+    } else {
+      Container.shared.longLivedTasks.reset(.scope)
+    }
+
+    try await reports.waitForReadersToStop()
+  }
+
+  // MARK: - Exits
+
   @Test("exits from a period when reports were off are neither logged nor sent")
   @MainActor func exitsFromBeforeReportsAreSkipped() throws {
-    let payload = Payload(backgroundExitCounts: BackgroundExitCounts(memoryResourceLimit: 1))
+    let report = try MetricKitSamples.metrics(background: [.memoryLimit: 1])
     let reports = Container.shared.problemReports()
     try reports.turn(on: false)
-    Container.shared.fakeDate()
-      .freeze(at: payload.reportingPeriod.begin.addingTimeInterval(1))
+    Container.shared.fakeDate().freeze(at: report.timeRange.start.addingTimeInterval(1))
     try reports.turn(on: true)
 
     try LogCapture.withSink { sink in
-      #expect(sentryEvents([payload]).isEmpty)
+      #expect(sentryEvents([report]).isEmpty)
       let logs = sink.captured().filter { $0.label == "App/MetricKit" }
       #expect(logs.map(\.level) == [.debug])
 
       try reports.turn(on: false)
-      Container.shared.fakeDate().freeze(at: payload.reportingPeriod.begin)
+      Container.shared.fakeDate().freeze(at: report.timeRange.start)
       try reports.turn(on: true)
-      #expect(sentryEvents([payload]).count == 1)
+      #expect(sentryEvents([report]).count == 1)
     }
   }
 
   @Test("foreground watchdog and memory-limit counts reach the diagnostic logger")
-  func foregroundExitsReachDiagnosticLogger() {
+  func foregroundExitsReachDiagnosticLogger() throws {
+    let report = try MetricKitSamples.metrics(
+      foreground: [.memoryLimit: 2, .watchdog: 1],
+      background: [.normal: 4]
+    )
     LogCapture.withSink { sink in
-      MetricKitMonitor()
-        .receive(
-          Payload(
-            foregroundExitCounts: ForegroundExitCounts(memoryResourceLimit: 2, appWatchdog: 1),
-            backgroundExitCounts: BackgroundExitCounts(normalAppExit: 4)
-          )
-        )
+      Container.shared.metricKitMonitor().receive(report)
       let captured = sink.captured().filter { $0.label == "App/MetricKit" }
       #expect(captured.count == 2)
-      #expect(
-        captured.contains {
-          $0.level == .error && $0.message.contains("foreground-exit")
-            && $0.message.contains("memoryResourceLimit") && $0.message.contains("appWatchdog")
-        }
-      )
-      #expect(captured.contains { $0.message.contains("background-exit") && $0.level == .info })
       for entry in captured {
         #expect(entry.metadata["metricKit.kind"] == "aggregate_exits")
         #expect(entry.metadata["metricKit.periodStart"] == "2023-11-14T22:13:20Z")
@@ -127,91 +142,112 @@ struct MetricKitMonitorTests {
         #expect(entry.metadata["metricKit.attribution"] == "reporting_period")
       }
       let foreground = captured.first { $0.metadata["metricKit.scope"] == "foreground" }
+      #expect(foreground?.level == .error)
+      #expect(
+        foreground?.message
+          == "MetricKit foreground-exit metrics — abnormal: memoryResourceLimit, appWatchdog"
+      )
       #expect(foreground?.metadata["appWatchdog"] == "1")
       #expect(foreground?.metadata["memoryResourceLimit"] == "2")
+      #expect(foreground?.metadata["badAccess"] == "0")
+      let background = captured.first { $0.metadata["metricKit.scope"] == "background" }
+      #expect(background?.level == .info)
+      #expect(background?.message == "MetricKit background-exit metrics — routine")
+      #expect(background?.metadata["normalAppExit"] == "4")
     }
   }
 
   @Test(
-    "each abnormal foreground reason is reported",
+    "each abnormal foreground reason sends one event named for it",
     arguments: [
-      ForegroundExitCounts(memoryResourceLimit: 1), ForegroundExitCounts(badAccess: 1),
-      ForegroundExitCounts(abnormal: 1), ForegroundExitCounts(illegalInstruction: 1),
-      ForegroundExitCounts(appWatchdog: 1),
-    ]
+      (.memoryLimit, "memoryResourceLimit"),
+      (.badAccess, "badAccess"),
+      (.abnormal, "abnormal"),
+      (.illegalInstruction, "illegalInstruction"),
+      (.watchdog, "appWatchdog"),
+    ] as [(MetricKitSamples.Exit, String)]
   )
-  func foregroundReasonsAreReported(counts: ForegroundExitCounts) {
-    LogCapture.withSink { sink in
-      MetricKitMonitor().receive(Payload(foregroundExitCounts: counts))
-      #expect(sink.captured().contains { $0.level == .error })
-    }
-  }
-
-  @Test("routine foreground exits stay local and missing exit metrics emit nothing")
-  func routineAndMissingForegroundMetrics() {
-    LogCapture.withSink { sink in
-      MetricKitMonitor()
-        .receive(Payload(foregroundExitCounts: ForegroundExitCounts(normalAppExit: 3)))
-      #expect(sink.captured().count == 1)
-      #expect(sink.captured().first?.level == .info)
-    }
-    LogCapture.withSink { sink in
-      MetricKitMonitor().receive(Payload())
-      #expect(sink.captured().isEmpty)
-    }
-  }
-
-  @Test("payload attribution remains bounded and does not invent a missing build")
-  func payloadAttributionIsBounded() {
-    let period = MetricKitReportingPeriod(
-      begin: Date(timeIntervalSince1970: 0),
-      end: Date(timeIntervalSince1970: 1),
-      latestApplicationVersion: String(repeating: "v", count: 1000),
-      applicationBuildVersion: nil,
-      includesMultipleApplicationVersions: false
-    )
-    #expect(period.metadata["metricKit.payloadBuild"] == "unknown")
-    #expect(period.metadata["metricKit.latestVersion"]?.description.count == 64)
-    #expect(period.metadata["metricKit.multipleVersions"] == "false")
-    #expect(period.metadata["metricKit.attribution"] == "reporting_period")
-  }
-  @Test(
-    "each abnormal background-exit reason escalates to .error",
-    arguments: [
-      BackgroundExitCounts(memoryResourceLimit: 1),
-      BackgroundExitCounts(cpuResourceLimit: 1),
-      BackgroundExitCounts(badAccess: 1),
-      BackgroundExitCounts(abnormal: 1),
-      BackgroundExitCounts(illegalInstruction: 1),
-      BackgroundExitCounts(appWatchdog: 1),
-      BackgroundExitCounts(suspendedWithLockedFile: 1),
-      BackgroundExitCounts(backgroundTaskAssertionTimeout: 1),
-    ]
-  )
-  func abnormalExitsEscalateToError(counts: BackgroundExitCounts) {
-    #expect(MetricKitMonitor.exitMetricDirective(for: counts).level == .error)
+  func foregroundReasonsAreReported(exit: MetricKitSamples.Exit, reason: String) throws {
+    try expectOneEvent(from: MetricKitSamples.metrics(foreground: [exit: 1]), "foreground", reason)
   }
 
   @Test(
-    "routine background-exit reasons stay at .info",
+    "each abnormal background reason sends one event named for it",
     arguments: [
-      BackgroundExitCounts(normalAppExit: 7),
-      BackgroundExitCounts(memoryPressure: 2),
-      BackgroundExitCounts(),
-    ]
+      (.memoryLimit, "memoryResourceLimit"),
+      (.highCPU, "cpuResourceLimit"),
+      (.badAccess, "badAccess"),
+      (.abnormal, "abnormal"),
+      (.illegalInstruction, "illegalInstruction"),
+      (.watchdog, "appWatchdog"),
+      (.fileLock, "suspendedWithLockedFile"),
+      (.taskTimeout, "backgroundTaskAssertionTimeout"),
+    ] as [(MetricKitSamples.Exit, String)]
   )
-  func routineExitsLogAtInfo(counts: BackgroundExitCounts) {
-    #expect(MetricKitMonitor.exitMetricDirective(for: counts).level == .info)
+  func backgroundReasonsAreReported(exit: MetricKitSamples.Exit, reason: String) throws {
+    try expectOneEvent(from: MetricKitSamples.metrics(background: [exit: 1]), "background", reason)
+  }
+
+  private func expectOneEvent(
+    from report: MetricReport,
+    _ scope: String,
+    _ reason: String
+  ) throws {
+    let events = sentryEvents([report])
+    #expect(events.count == 1)
+    let event = try #require(events.first)
+    #expect(event.level == .error)
+    #expect(event.message == "MetricKit \(scope)-exit metrics — abnormal: \(reason)")
+    #expect(event.fingerprint == ["metrickit-exit", scope, reason])
+    #expect(event.tags == ["metrickit-exit": scope])
+    let counts = try #require(event.context).filter { !$0.key.hasPrefix("metricKit.") }
+    #expect(counts.count == (scope == "foreground" ? 6 : 10))
+    #expect(counts.filter { $0.value != "0" } == [reason: "1"])
+  }
+
+  @Test("routine exits and a report without exits send no event")
+  func routineExitsSendNoEvent() throws {
+    let events = sentryEvents([
+      try MetricKitSamples.metrics(
+        foreground: [.normal: 3],
+        background: [.normal: 4, .systemPressure: 2]
+      ),
+      try MetricKitSamples.metrics(),
+      try MetricKitSamples.metricsWithoutIntervals(),
+    ])
+    #expect(events.isEmpty)
+  }
+
+  @Test("exit attribution stays bounded and does not invent a missing environment")
+  func exitAttributionIsBounded() throws {
+    let reports = [
+      try MetricKitSamples.metrics(
+        background: [.normal: 1],
+        version: String(repeating: "v", count: 1_000)
+      ),
+      try MetricKitSamples.metrics(background: [.normal: 1], hasEnvironment: false),
+    ]
+    let logs = LogCapture.withSink { sink in
+      for report in reports { Container.shared.metricKitMonitor().receive(report) }
+      return sink.captured()
+    }
+
+    try #require(logs.count == 2)
+    #expect(logs[0].metadata["metricKit.latestVersion"]?.count == 64)
+    for field in ["latestVersion", "payloadBuild", "multipleVersions"] {
+      #expect(logs[1].metadata["metricKit.\(field)"] == "unknown")
+    }
+    #expect(logs[1].metadata["metricKit.periodStart"] == "2023-11-14T22:13:20Z")
   }
 
   @Test("abnormal exit summaries reach Sentry grouped by scope and abnormal reasons")
   func abnormalExitSummariesGroupByScopeAndReasons() throws {
     let events = sentryEvents([
-      Payload(backgroundExitCounts: BackgroundExitCounts(memoryPressure: 7, badAccess: 1)),
-      Payload(backgroundExitCounts: BackgroundExitCounts(memoryPressure: 6, appWatchdog: 1)),
-      Payload(backgroundExitCounts: BackgroundExitCounts(normalAppExit: 9, appWatchdog: 4)),
-      Payload(foregroundExitCounts: ForegroundExitCounts(appWatchdog: 1)),
-      Payload(foregroundExitCounts: ForegroundExitCounts(badAccess: 1, appWatchdog: 2)),
+      try MetricKitSamples.metrics(background: [.systemPressure: 7, .badAccess: 1]),
+      try MetricKitSamples.metrics(background: [.systemPressure: 6, .watchdog: 1]),
+      try MetricKitSamples.metrics(background: [.normal: 9, .watchdog: 4]),
+      try MetricKitSamples.metrics(foreground: [.watchdog: 1]),
+      try MetricKitSamples.metrics(foreground: [.badAccess: 1, .watchdog: 2]),
     ])
 
     #expect(
@@ -259,13 +295,8 @@ struct MetricKitMonitorTests {
     Container.shared.launchTimeline.reset(.scope)
 
     let events = sentryEvents([
-      Payload(
-        backgroundExitCounts: BackgroundExitCounts(
-          appWatchdog: 1,
-          backgroundTaskAssertionTimeout: 1
-        )
-      ),
-      Payload(backgroundExitCounts: BackgroundExitCounts(appWatchdog: 1)),
+      try MetricKitSamples.metrics(background: [.watchdog: 1, .taskTimeout: 1]),
+      try MetricKitSamples.metrics(background: [.watchdog: 1]),
     ])
 
     try #require(events.count == 2)
@@ -277,64 +308,5 @@ struct MetricKitMonitorTests {
     #expect(launch.executions.first?.kind == "uiApplication")
     #expect(launch.executions.first?.heldAtExit == 1)
     #expect(events[1].backgroundExecutions == nil)
-  }
-
-  @Test("routine exit summaries send no Sentry event")
-  func routineExitSummariesSendNoSentryEvent() {
-    let events = sentryEvents([
-      Payload(
-        foregroundExitCounts: ForegroundExitCounts(normalAppExit: 3),
-        backgroundExitCounts: BackgroundExitCounts(normalAppExit: 4, memoryPressure: 2)
-      ),
-      Payload(),
-    ])
-    #expect(events.isEmpty)
-  }
-
-  @Test("the abnormal message names every nonzero abnormal reason and omits zero ones")
-  func abnormalMessageNamesNonzeroAbnormalReasons() {
-    let directive = MetricKitMonitor.exitMetricDirective(
-      for: BackgroundExitCounts(cpuResourceLimit: 1, appWatchdog: 2)
-    )
-    #expect(directive.message.contains("cpuResourceLimit"))
-    #expect(directive.message.contains("appWatchdog"))
-    #expect(directive.message.contains("memoryResourceLimit") == false)
-    #expect(directive.message.contains("badAccess") == false)
-  }
-
-  @Test("the exit directive carries per-reason counts in metadata for the NDJSON log")
-  func exitDirectiveCarriesCountsInMetadata() {
-    let directive = MetricKitMonitor.exitMetricDirective(
-      for: BackgroundExitCounts(normalAppExit: 5, cpuResourceLimit: 1, appWatchdog: 2)
-    )
-    #expect(directive.metadata["normalAppExit"] == .string("5"))
-    #expect(directive.metadata["cpuResourceLimit"] == .string("1"))
-    #expect(directive.metadata["appWatchdog"] == .string("2"))
-    #expect(directive.metadata["memoryResourceLimit"] == .string("0"))
-  }
-
-  @Test(
-    "a diagnostic directive carries the payload JSON verbatim in metadata",
-    arguments: [
-      MetricKitDiagnosticCategory.crash,
-      .hang,
-      .cpuException,
-      .diskWriteException,
-      .appLaunch,
-    ]
-  )
-  func diagnosticDirectiveCarriesJSON(category: MetricKitDiagnosticCategory) throws {
-    let json =
-      #"{"callStackTree":{"callStacks":[]},"diagnosticMetaData":{"platformArchitecture":"arm64e"}}"#
-    let directive = MetricKitMonitor.diagnosticDirective(
-      category: category,
-      json: Data(json.utf8)
-    )
-
-    #expect(directive.level == .notice)
-    #expect(directive.message == "MetricKit \(category.rawValue) diagnostic received")
-
-    let stored = try #require(directive.metadata["metricKitDiagnostic"])
-    #expect(stored == .string(json))
   }
 }

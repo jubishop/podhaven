@@ -32,14 +32,17 @@ SUMMARIZER = Path(__file__).resolve().parents[3] / "scripts/sentry-cli/summarize
 MESSAGE = re.compile(r"MetricKit (\w+) diagnostic received")
 SKIP_MESSAGE = "Skipped a MetricKit payload from a time when problem reports were off"
 # Each category the app logs, and the list a whole MXDiagnosticPayload keeps it in, in the order the summarizer
-# numbers them.
+# numbers them. Without its final s, a list's name is a DiagnosticReport's key for one such diagnostic.
 PAYLOAD_LISTS = {
     "crash": "crashDiagnostics",
     "hang": "hangDiagnostics",
     "cpuException": "cpuExceptionDiagnostics",
     "diskWriteException": "diskWriteExceptionDiagnostics",
     "appLaunch": "appLaunchDiagnostics",
+    "memoryException": "memoryExceptionDiagnostics",
 }
+# A DiagnosticReport's times count seconds from 2001-01-01 UTC.
+REFERENCE_DATE = 978_307_200
 
 
 @dataclass(frozen=True)
@@ -48,14 +51,34 @@ class Entry:
     timestamp_ms: int
     category: str
     diagnostic: dict[str, Any]
+    metadata: dict[str, Any]
 
     def has_call_stacks(self) -> bool:
         """Report whether the diagnostic has a call stack tree. The summarizer rejects a payload when one lacks it."""
         tree = self.diagnostic.get("callStackTree")
-        return isinstance(tree, dict) and isinstance(tree.get("callStacks"), list)
+        return isinstance(tree, dict) and any(isinstance(tree.get(key), list) for key in ("callStackThreads", "callStacks"))
 
     def __str__(self) -> str:
         return f"{self.category}: {format_timestamp(self.timestamp_ms)}, line {self.line}"
+
+
+def split_metadata(category: str, logged: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return the logged diagnostic and what describes it. The app logs a whole DiagnosticReport; before it read those,
+    it logged one diagnostic's jsonRepresentation(), which holds its own metadata."""
+    diagnostic = logged.get(PAYLOAD_LISTS[category].removesuffix("s"))
+    if not isinstance(diagnostic, dict):
+        metadata = logged.get("diagnosticMetaData")
+        return logged, metadata if isinstance(metadata, dict) else {}
+    environment = logged.get("environment")
+    metadata = dict(environment) if isinstance(environment, dict) else {}
+    metadata.update((key, value) for key, value in diagnostic.items() if key != "callStackTree")
+    try:
+        begin, end = (format_timestamp(round((logged["timeRange"][key] + REFERENCE_DATE) * 1000))
+                      for key in ("begin", "end"))
+        metadata["timeRange"] = f"{begin} to {end}"
+    except (KeyError, OverflowError, TypeError, ValueError):
+        pass
+    return diagnostic, metadata
 
 
 def read_entries(path: Path) -> tuple[list[Entry], list[int], list[int]]:
@@ -81,7 +104,7 @@ def read_entries(path: Path) -> tuple[list[Entry], list[int], list[int]]:
                 unreadable.append(number)
                 continue
             if match[1] in PAYLOAD_LISTS and isinstance(diagnostic, dict):
-                entries.append(Entry(number, timestamp, match[1], diagnostic))
+                entries.append(Entry(number, timestamp, match[1], *split_metadata(match[1], diagnostic)))
             else:
                 unreadable.append(number)
     return entries, unreadable, skipped
@@ -137,8 +160,7 @@ def main() -> int:
     titled += [(f"Diagnostic {number}", entry) for number, entry in enumerate(stacked, start=1)]
     for title, entry in titled:
         print(f"{title}, {entry}")
-        metadata = entry.diagnostic.get("diagnosticMetaData")
-        for key, value in metadata.items() if isinstance(metadata, dict) else ():
+        for key, value in entry.metadata.items():
             print(f"  {key}: {json.dumps(value, ensure_ascii=False)}")
     sys.stdout.flush()
     return summarize(stacked, args.offline) if stacked else 0
