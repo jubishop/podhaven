@@ -81,6 +81,21 @@ final class HubCheck: XCTestCase {
   driver may not see a line for over 20 seconds. To read what the app logged,
   run `simctl spawn <udid> log stream` from the Mac during the run instead.
 
+## Siri in a driver
+
+`XCUIDevice.shared.siriService.activate(voiceRecognitionText:)` sends the older
+Siri a request as text, once it is on. On iOS 27.3 on 2026-12-28:
+
+- To turn it on, run `simctl spawn <udid> defaults write <domain> <key> -bool true`
+  from the Mac after the Simulator boots, for `Assistant Enabled` in
+  `com.apple.assistant.support` and `com.apple.assistant.backedup`, and
+  `SiriPrefStashedStatus` in `com.apple.Siri`. Once the app is installed,
+  `simctl privacy <udid> grant siri <bundle id>` avoids its permission prompt.
+- Read Siri's reply from a screenshot about two seconds after the request.
+  Querying the `com.apple.siri` app's elements timed out and hung an `async` test.
+- The older Siri [runs no App Shortcut](research/siri-app-intents.md#fixed-phrases)
+  here. Call an app's actions with `AppIntentsTesting` instead.
+
 ## Simulator check settings
 
 A driver runs inside the Simulator and can't call `simctl`, so these options

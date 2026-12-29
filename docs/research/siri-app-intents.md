@@ -8,7 +8,8 @@ Can iOS 27's App Intents audio actions take over the requests that
 [Siri media playback](../siri-media-playback.md) serves with an Intents
 extension and a catalog file? Researched December 27, 2026 for
 [#1344](https://github.com/jubishop/podhaven/issues/1344), with Xcode 27.3
-(27C47) and the iOS 27.3 Simulator.
+(27C47) and the iOS 27.3 Simulator. [Fixed phrases](#fixed-phrases) were checked
+the next day for [#1372](https://github.com/jubishop/podhaven/issues/1372).
 
 ## Recommendation
 
@@ -105,6 +106,32 @@ text, Siri's next request timed out, and neither the extension nor the app was
 called. The Simulator can therefore show which apps Siri recognizes, but not a
 request arriving.
 
+### Fixed phrases
+
+The same Siri ran no fixed phrase, the App Shortcuts that
+[Siri media playback](../siri-media-playback.md#fixed-phrases) describes. A UI
+test sent it phrases as text with the app not running and Up Next full. It never
+launched the app, and Up Next never changed:
+
+| Phrase, followed by "in PodHaven" | Siri's reply |
+| --- | --- |
+| "Play the next episode" | Asked for its own Location Services access |
+| "Play the next podcast", "Skip to the next episode" | "Sorry, I couldn’t skip this." |
+| "Resume my podcast" | "Sorry, I can’t play that right now." |
+| "Resume PodHaven", sent as is | None seen |
+| "Zebra marmalade", added to one build as a control | Searched the web |
+
+The replies say nothing about the wording. The control was a phrase of the same
+App Shortcut that no other feature would claim, and Siri didn't know it any of
+the three times it was sent. The system indexed the app's shortcuts two to three
+minutes after each install, and that build's phrases came two to four minutes
+later. The same phrases, sent to an earlier build mostly before indexing, got the
+same replies.
+
+The Simulator therefore can't show whether the older Siri on a phone runs these
+phrases. Called directly through `AppIntentsTesting`, both actions worked with
+the app not running.
+
 ## CarPlay
 
 Apple's
@@ -172,6 +199,7 @@ covers "play next" and "play last". Following a podcast is a separate action,
 | System finds and runs the actions | No | Yes | No | Yes |
 | Launch in the background | No | Yes | No | Yes |
 | The older Siri recognizes the app | No | No | Yes | Yes |
+| The older Siri runs a fixed phrase | No | No | No | Yes |
 | Phone locked with a passcode | No | No | No | Yes |
 | Siri AI's choice of route | No | No | No | Yes |
 | Requests during a CarPlay connection | No | No | No | Yes |

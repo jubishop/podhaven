@@ -56,8 +56,12 @@ error is unverified.
 ### Fixed phrases
 
 `SiriShortcuts` offers two App Shortcuts, with a few phrasings each, for both
-"episode" and "podcast". They don't use the `.audio` schema, so the older Siri
-can offer them too:
+"episode" and "podcast". Siri has run
+[App Shortcuts](https://developer.apple.com/documentation/appintents/app-shortcuts)
+since iOS 16, so unlike the `.audio` schema's actions they shouldn't need Siri
+AI. That is unverified on a phone: the Simulator's older Siri
+[ran none](research/siri-app-intents.md#fixed-phrases), not even a control
+phrase.
 
 | | Such as | With a current episode | With only Up Next |
 | --- | --- | --- | --- |

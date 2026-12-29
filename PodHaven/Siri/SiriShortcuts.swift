@@ -3,7 +3,7 @@
 import AppIntents
 import FactoryKit
 
-// Phrases that name no podcast or episode. The older Siri offers these too, unlike the audio
+// Phrases that name no podcast or episode. App Shortcuts don't need Siri AI, unlike the audio
 // schema's actions.
 struct SiriShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
