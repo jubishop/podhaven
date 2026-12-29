@@ -5,19 +5,21 @@ folder on the host: one mirror, which bin/check-ios pushes each commit to, and a
 used there, so its checks in different lanes run at once.
 
 probe APP prints, as one JSON line, who holds the host's desktop, whether FileVault is on, whether the desktop session
-takes commands, whether the host has home-infra's lane lock helper, the host's Xcode and macOS, and the app's folder,
-so bin/check-ios can refuse the host. It also creates the mirror.
+takes commands, whether the host has home-infra's lane lock helper, the host's Xcode and macOS, the app's folder, and
+the disk's free space, with the build output its lanes hold when that decides, so bin/check-ios can refuse the host. It
+also creates the mirror.
 
 receive APP PATH takes a push to the mirror, as git receive-pack does for the PATH that git push adds.
 
 run APP REVISION XCODE [ARGUMENTS...] runs once that helper holds a lane on the host, whose number and Simulator limit
 it gives in LANE_NUMBER and SIMULATOR_LIMIT, and the host's scheduled-jobs lock, shared. It refuses an Xcode other than
-XCODE, checks out REVISION in the lane's checkout with only that commit's files besides the build output in .build/,
-and runs that checkout's bin/check-ios --here with ARGUMENTS in the desktop session under nice. It prefixes each line
-of the check's output with 1 or 2 for the stream it came from, and each of its own messages with h, and writes them to
-stderr, then writes the check's evidence folder, which the check names in a "Check evidence: " line, to stdout as a tar
-archive. bin/check-ios writes a line to stdin every few seconds; when stdin ends or goes quiet for
-HEARTBEAT_TIMEOUT_SECONDS, the connection is gone, so it stops the check, and the helper then frees the lane.
+XCODE and a disk too full for that lane, checks out REVISION in the lane's checkout with only that commit's files
+besides the build output in .build/, and runs that checkout's bin/check-ios --here with ARGUMENTS in the desktop session
+under nice. It prefixes each line of the check's output with 1 or 2 for the stream it came from, each of its own
+messages with h, and the one that says the check starts with s, and writes them to stderr, then writes the check's
+evidence folder, which the check names in a "Check evidence: " line, to stdout as a tar archive. bin/check-ios writes a
+line to stdin every few seconds; when stdin ends or goes quiet for HEARTBEAT_TIMEOUT_SECONDS, the connection is gone, so
+it stops the check, and the helper then frees the lane.
 """
 
 import contextlib
@@ -48,6 +50,13 @@ REF_NAME = re.compile(re.escape(REFS) + r"(\d+)-\d+")
 REF_DAYS = 7
 # The check's build output, which every checkout keeps between runs, so the lane's next run builds on it.
 BUILD_OUTPUT = "/.build/"
+# The folders there that a check builds in, besides the evidence of past runs.
+BUILDS = (".build/xcode/DerivedData", ".build/xcode/packages")
+# What a check may add to them from scratch, up to 19 GB for the largest app on 2026-12-28, and what it leaves free for a
+# check in the other lane and the host's own services. home-infra's monitor alerts below their sum.
+GB = 1000 ** 3
+BUILD_BYTES = 20 * GB
+RESERVE_BYTES = 20 * GB
 EVIDENCE_LINE = re.compile(rb"^Check evidence: (.+)$")
 HEARTBEAT_TIMEOUT_SECONDS = 120
 # How long a stopped check gets before SIGKILL, since it first stops its step, then deletes its Simulators, and how long
@@ -87,8 +96,8 @@ def mirror_lock(app, operation):
             yield lock
 
 
-def say(message):
-    write_line(b"h ", message.encode() + b"\n")
+def say(message, tag=b"h "):
+    write_line(tag, message.encode() + b"\n")
 
 
 def write_line(tag, line):
@@ -136,6 +145,26 @@ def xcode():
     return " ".join(text.split()) if status == 0 else None
 
 
+def built(folder):
+    """The bytes of build output that a lane's checkout holds."""
+    paths = [str(folder / name) for name in BUILDS if (folder / name).is_dir()]
+    # du fails when a check there deletes a file meanwhile, but still counts the rest.
+    sizes = subprocess.run(["du", "-sk", *paths], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           universal_newlines=True).stdout if paths else ""
+    return sum(int(line.split()[0]) * 1024 for line in sizes.splitlines())
+
+
+def shortage(free, held):
+    """Why a disk with this many bytes free has too few for a check whose lane already holds build output of held bytes,
+    or None when it has enough."""
+    limit = RESERVE_BYTES + max(BUILD_BYTES - held, 0)
+    if free >= limit:
+        return None
+    # The space is rounded down and the limit up, so they never read alike.
+    return ("its disk has " + str(free * 10 // GB / 10) + " GB free, under the " + str(-(-limit * 10 // GB) / 10)
+            + " GB a check there needs" + (" on top of its lane's build output" if held else ""))
+
+
 def probe(app):
     user = pwd.getpwuid(os.getuid())
     home = Path.home()
@@ -153,6 +182,10 @@ def probe(app):
     report["xcode"] = xcode()
     report["macos"] = output_of(["sw_vers", "-productVersion"])[1]
     report["lane_lock"] = (home / LANE_LOCK).is_file()
+    report["free"] = shutil.disk_usage(str(home)).free
+    if shortage(report["free"], 0):
+        # Counting takes seconds. The run counts again for the lane it gets, which may hold less than the fullest one.
+        report["built"] = max(map(built, (home / LANES / app).glob("lane-*")), default=0)
     print(json.dumps(report))
     return 0
 
@@ -254,6 +287,12 @@ def run(app, revision, expected_xcode, *arguments):
         say("The second Mac's Xcode is now " + repr(selected) + ", not " + repr(expected_xcode))
         return LANE_FAILED
     number, simulators = os.environ[LANE_NUMBER], os.environ[SIMULATOR_LIMIT]
+    # The check may have waited hours for the lane since the probe.
+    free = shutil.disk_usage(str(Path.home())).free
+    short = shortage(free, 0) and shortage(free, built(Path.home() / checkout(app, number)))
+    if short:
+        say("The second Mac can't run the check in lane " + number + ": " + short)
+        return LANE_FAILED
     try:
         worktree = prepare(app, number, revision)
     except (OSError, RuntimeError) as error:
@@ -265,7 +304,7 @@ def run(app, revision, expected_xcode, *arguments):
         # Old commits left in the mirror don't change the check.
         say("Could not delete old commits from the second Mac's mirror: " + str(error))
     say("Running on the second Mac, " + os.uname().nodename + ", at " + revision[:12] + ", in lane " + number
-        + ", with at most " + simulators + " Simulators at once.")
+        + ", with at most " + simulators + " Simulators at once.", tag=b"s ")
     beats = {"last": time.monotonic(), "ended": False}
     threading.Thread(target=watch_heartbeat, args=(beats,), daemon=True).start()
     evidence = []
