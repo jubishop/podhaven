@@ -10,6 +10,25 @@ struct V92MigrationTests {
   private let appDB = AppDB.inMemory(migrate: false)
   private let migrator = Schema.makeMigrator()
 
+  @Test("v92 never checks the whole library's foreign keys")
+  func neverChecksLibraryForeignKeys() async throws {
+    try migrator.migrate(appDB.unsafeTestDB, upTo: "v91")
+    let statements = ThreadSafe<[String]>([])
+    try await appDB.unsafeTestDB.write { db in
+      db.trace { event in
+        guard case .statement(let statement) = event else { return }
+        let sql = statement.sql
+        statements { $0.append(sql) }
+      }
+    }
+
+    try migrator.migrate(appDB.unsafeTestDB, upTo: "v92")
+
+    try await appDB.unsafeTestDB.write { db in db.trace(options: []) }
+    #expect(statements().contains { $0.contains("newEpisodeAutomationJob") })
+    #expect(!statements().contains { $0.contains("foreign_key_check") })
+  }
+
   @Test("v92 creates empty new-episode automation jobs that go with their episode")
   func createsEmptyCascadingJobs() async throws {
     try migrator.migrate(appDB.unsafeTestDB, upTo: "v91")

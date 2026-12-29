@@ -98,7 +98,9 @@ enum Schema {
     migrator.registerMigration("v89", migrate: migrateV89)
     migrator.registerMigration("v90", migrate: migrateV90)
     migrator.registerMigration("v91", migrate: migrateV91)
-    migrator.registerMigration("v92", migrate: migrateV92)
+    // GRDB's default foreign key check scans every table while launch waits to read the library.
+    // Only a migration that can break existing references, such as a table rebuild, needs it.
+    migrator.registerMigration("v92", foreignKeyChecks: .immediate, migrate: migrateV92)
     return migrator
   }
 }

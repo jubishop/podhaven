@@ -114,6 +114,33 @@ import Testing
     try await earlierLaunch.value
   }
 
+  @Test(
+    "the next launch doesn't announce an episode played since the app ended",
+    arguments: [false, true]
+  )
+  func nextLaunchSkipsPlayedEpisodeNotification(finished: Bool) async throws {
+    let series = try await insertSeries(cacheAllEpisodes: .cache)
+    let hold = fakeRepo.seriesFeedUpdateAfterWriteHold
+    hold.holdNext()
+    let earlierLaunch = refresh(series)
+    try await hold.awaitParked()
+    let newEpisode = try await insertedEpisode(in: series)
+    if finished {
+      try await repo.markFinished(newEpisode.id)
+    } else {
+      try await repo.updateCurrentTime(newEpisode.id, currentTime: .seconds(30))
+    }
+
+    relaunch()
+    try await runBackgroundRefresh()
+
+    #expect(notifiedTitles.isEmpty)
+    #expect(startedDownloadCount(for: newEpisode) == 1)
+
+    hold.release()
+    try await earlierLaunch.value
+  }
+
   @Test("later launches skip what the podcast's settings no longer ask for")
   func laterLaunchesSkipWhatSettingsNoLongerAskFor() async throws {
     let series = try await insertSeries(cacheAllEpisodes: .save)

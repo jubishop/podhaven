@@ -112,6 +112,13 @@ final class UserNotificationManager: Sendable {
       return
     }
 
+    // An episode left from an earlier launch may have been played since.
+    let episodes = episodes.filter { !$0.started && !$0.finished }
+    guard !episodes.isEmpty else {
+      Self.log.debug("Skipping notification: every episode already played")
+      return
+    }
+
     await refreshAuthorizationStatus()
     guard isAuthorized else {
       Self.log.notice("Skipping notification: not authorized")
