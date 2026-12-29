@@ -49,6 +49,7 @@ import Testing
     do {
       try await Wait.until(
         maxAttempts: 50,
+        countLatePolls: true,
         delay: .milliseconds(20),
         priority: .userInitiated,
         { (try? fakeRepo.expectCalls(methodName: "updateCachedFilename")) != nil },
@@ -168,6 +169,7 @@ import Testing
     do {
       try await Wait.until(
         maxAttempts: 50,
+        countLatePolls: true,
         delay: .milliseconds(20),
         priority: .userInitiated,
         { (try? fakeRepo.expectCalls(methodName: "updateCachedFilename")) != nil },

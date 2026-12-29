@@ -331,6 +331,7 @@ struct TranscriptionBackgroundTaskTests {
     do {
       try await Wait.until(
         maxAttempts: 100,
+        countLatePolls: true,
         delay: .milliseconds(5),
         { maximumActiveAnalyzers() > 1 },
         { "no overlapping analyzer was observed" }
@@ -411,6 +412,7 @@ struct TranscriptionBackgroundTaskTests {
     do {
       try await Wait.until(
         maxAttempts: 100,
+        countLatePolls: true,
         delay: .milliseconds(5),
         { analyzeCount() > 1 },
         { "transcription was not restarted" }

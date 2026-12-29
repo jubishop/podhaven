@@ -55,6 +55,12 @@ TICKET_NAME = re.compile(r"([1-9]\d*)\.lock")
 # The lines that say what a run does for a ship-issues run, as the build wrapper prints them and a ticket records them.
 SHIP_RUN_FIELD = "ship-issues-run"
 WORKER_FIELD = "worker"
+# The line of a ticket that says when its run joined the queue, in seconds since the epoch.
+JOINED_FIELD = "joined"
+# How long a ship-issues run's landings may go ahead of a worker's run. Without a limit, a ship-issues run with steady
+# landings could hold a worker back for hours, as one did in the build wrapper's line, for which jubishop/zshrc#1190
+# sets the same limit.
+PASSED_SECONDS = 60 * 60
 CHECKOUT_LOCK = "ios-app-check.lock"
 
 
@@ -130,11 +136,16 @@ class Ticket(NamedTuple):
     number: int
     inode: int
     part: Part | None
+    joined: float  # when the run joined the queue, or 0 if a ticket from an older copy of this file doesn't say
 
 
-def part_in(text):
-    """Return the Part that the lines of a ticket, or of what the build wrapper printed, give, or None."""
-    fields = dict(line.split(" ", 1) for line in text.splitlines() if " " in line)
+def fields_in(text):
+    """Return the lines of a ticket, or of what the build wrapper printed, as each one's first word and the rest."""
+    return dict(line.split(" ", 1) for line in text.splitlines() if " " in line)
+
+
+def part_in(fields):
+    """Return the Part that these fields give, or None."""
     return Part(fields[SHIP_RUN_FIELD], fields.get(WORKER_FIELD)) if SHIP_RUN_FIELD in fields else None
 
 
@@ -159,7 +170,8 @@ def queued_tickets(queue):
             continue
         # A run that leaves without the queue's lock, as a load test does, can be gone by now.
         with suppress(FileNotFoundError):
-            tickets.append(Ticket(int(match[1]), path.stat().st_ino, part_in(path.read_text(errors="replace"))))
+            inode, fields = path.stat().st_ino, fields_in(path.read_text(errors="replace"))
+            tickets.append(Ticket(int(match[1]), inode, part_in(fields), float(fields.get(JOINED_FIELD, 0))))
     return tickets
 
 
@@ -206,7 +218,7 @@ class Place:
             return True
         if not self.asked:
             # Not under the queue's lock, which would hold every other run up meanwhile, so then look for a slot again.
-            self.part, self.asked = part_in(build_slot.part(os.environ)), True
+            self.part, self.asked = part_in(fields_in(build_slot.part(os.environ))), True
             return self.look()
         return False
 
@@ -243,20 +255,23 @@ class Place:
 
     def join(self, tickets):
         """Take a place behind every run in the queue, whose tickets these are. A ship-issues run's landing takes the first
-        place of its own workers instead, and each of them the next one's, the last of them the one at the back. A
-        worker's run takes none while another of that worker's has one. So a landing doesn't stand behind its own run's
-        work, its workers keep their order, and no other run waits longer. Needs the queue's lock."""
+        place of its own workers that joined up to PASSED_SECONDS ago instead, and each of them the next one's, the last
+        of them the one at the back. A worker's run takes none while another of that worker's has one. So a landing
+        rarely stands behind its own run's work, its workers keep their order, each one's wait has an end however many
+        landings join, and no other run waits longer. Needs the queue's lock."""
         number = 1 + max((ticket.number for ticket in tickets), default=0)
-        text = record(self.holder)
+        now = time.time()
+        text = f"{record(self.holder)}{JOINED_FIELD} {now:.3f}\n"
         if self.part:
-            workers = {ticket.number: ticket.part.worker for ticket in tickets
-                       if ticket.part and ticket.part.ship_run == self.part.ship_run and ticket.part.worker}
-            if self.part.worker in workers.values():
+            workers = [ticket for ticket in tickets
+                       if ticket.part and ticket.part.ship_run == self.part.ship_run and ticket.part.worker]
+            if self.part.worker in [ticket.part.worker for ticket in workers]:
                 return
             if not self.part.worker:
+                passed = [ticket.number for ticket in workers if now - ticket.joined <= PASSED_SECONDS]
                 # From the back, so that none takes the name of another's ticket. Each run goes on holding its own
-                # ticket's lock, and find() tells it where that is.
-                for place in sorted(workers, reverse=True):
+                # ticket's lock, and find() tells it where that is. A renamed ticket still says when its run joined.
+                for place in sorted(passed, reverse=True):
                     self.ticket_path(place).rename(self.ticket_path(number))
                     number = place
             text += f"{SHIP_RUN_FIELD} {self.part.ship_run}\n"

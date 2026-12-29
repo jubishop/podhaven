@@ -141,7 +141,13 @@ def settings(sentry=True):
                     project)
 
 
+# The last step that log announced, for the issue that tracks a failed release.
+STEPS = ["starting"]
+
+
 def log(line):
+    if line.startswith("==> "):
+        STEPS.append(line.removeprefix("==> ").partition("\n")[0])
     print(line, flush=True)
 
 
@@ -183,9 +189,9 @@ def require_github():
     found = signed_in("gh", "auth", "status", "--hostname", "github.com")
     why = "a release creates a GitHub release for its tag."
     if found is None:
-        raise asc.Failure(f"gh is not installed, and {why} Install it with brew install gh, then run gh auth login.")
+        raise asc.Unready(f"gh is not installed, and {why} Install it with brew install gh, then run gh auth login.")
     if not found:
-        raise asc.Failure(f"gh is not signed in to github.com, and {why} Run gh auth login.")
+        raise asc.Unready(f"gh is not signed in to github.com, and {why} Run gh auth login.")
 
 
 def require_sentry():
@@ -207,7 +213,7 @@ def release_lock(holder, path=None):
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             stream.seek(0)
-            raise asc.Failure(f"Another release command holds {path}: {stream.read().strip() or 'unknown holder'}. "
+            raise asc.Unready(f"Another release command holds {path}: {stream.read().strip() or 'unknown holder'}. "
                               "Wait for it to finish, then retry.") from None
         stream.truncate(0)
         stream.write(f"pid {os.getpid()} since {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z}: {holder}\n")
@@ -315,7 +321,7 @@ def fetch():
 def require_clean():
     changes = git("status", "--porcelain", "--untracked-files=all")
     if changes:
-        raise asc.Failure(f"Commit or remove these changes first:\n{changes}")
+        raise asc.Unready(f"Commit or remove these changes first:\n{changes}")
 
 
 def pending_version_commit(found):
@@ -330,7 +336,7 @@ def require_main(found):
     """Require HEAD to be origin/main, or a version change on top of it that is still to be pushed."""
     head, main = git("rev-parse", "HEAD"), git("rev-parse", f"origin/{BRANCH}")
     if head != main and not pending_version_commit(found):
-        raise asc.Failure(f"HEAD {head[:12]} is not origin/{BRANCH} {main[:12]}. Check out {BRANCH} and pull it "
+        raise asc.Unready(f"HEAD {head[:12]} is not origin/{BRANCH} {main[:12]}. Check out {BRANCH} and pull it "
                           "first.")
     return head != main
 
@@ -527,10 +533,10 @@ def draft_notes(found, audience, name, base, end):
         elif choice in ("e", "edit"):
             notes = clean_notes(edit(notes))
             if not notes:
-                raise asc.Failure("Stopped: the edited notes were empty. Run the command again, or pass --notes.")
+                raise asc.Unready("Stopped: the edited notes were empty. Run the command again, or pass --notes.")
             log(f"==> Edited notes:\n\n{notes}\n")
         else:
-            raise asc.Failure("Stopped without the drafted notes. Run the command again to draft new ones, or pass "
+            raise asc.Unready("Stopped without the drafted notes. Run the command again to draft new ones, or pass "
                               "--notes.")
 
 

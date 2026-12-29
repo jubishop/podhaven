@@ -74,6 +74,7 @@ struct ContainerConcurrencyTests {
     do {
       try await Wait.until(
         maxAttempts: 100,
+        countLatePolls: true,
         delay: .milliseconds(5),
         { builds() > 1 },
         { "no second build was observed" }

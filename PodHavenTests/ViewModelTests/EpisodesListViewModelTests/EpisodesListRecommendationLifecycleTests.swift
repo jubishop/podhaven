@@ -163,6 +163,7 @@ import Testing
       do {
         try await Wait.until(
           maxAttempts: 100,
+          countLatePolls: true,
           delay: .milliseconds(20),
           priority: .userInitiated,
           { @MainActor in
