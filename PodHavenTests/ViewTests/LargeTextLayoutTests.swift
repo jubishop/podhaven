@@ -185,6 +185,21 @@ import UIKit
     }
   }
 
+  @Test("a chip's rounded ends don't cut into tall content")
+  func tallChipKeepsItsContentWhole() throws {
+    let size = CGSize(width: 100, height: 60)
+    let chip = try Self.alphaRows(
+      of: Color.black
+        .frame(width: size.width, height: size.height)
+        .tagCapsule(color: .clear)
+    )
+    let drawn = chip.joined().count { $0 == .max }
+    #expect(
+      CGFloat(drawn) == size.width * size.height * Self.renderScale * Self.renderScale,
+      "The chip drew \(drawn) pixels of its content"
+    )
+  }
+
   // MARK: - Hub Rows
 
   @Test("a hub row's word moves under its icon rather than breaking beside it")
@@ -202,8 +217,22 @@ import UIKit
   }
 
   private static func lastLineWidth(of view: some View) throws -> CGFloat {
+    let columnsByRow = try alphaRows(of: view)
+      .map { row in row.indices.filter { row[$0] > 0 } }
+    let lastLine = columnsByRow.reversed().drop { $0.isEmpty }.prefix { !$0.isEmpty }
+    let columns = lastLine.flatMap { $0 }
+    let first = try #require(columns.min(), "The label rendered nothing")
+    let last = try #require(columns.max())
+    return CGFloat(last - first + 1) / renderScale
+  }
+
+  // MARK: - Rendering
+
+  private static let renderScale: CGFloat = 2
+
+  private static func alphaRows(of view: some View) throws -> [[UInt8]] {
     let renderer = ImageRenderer(content: view.environment(\.dynamicTypeSize, .accessibility1))
-    renderer.scale = 2
+    renderer.scale = renderScale
     let image = try #require(renderer.cgImage)
     var alpha = [UInt8](repeating: 0, count: image.width * image.height)
     let drawn = alpha.withUnsafeMutableBytes { bytes in
@@ -224,17 +253,12 @@ import UIKit
       )
       return true
     }
-    try #require(drawn, "Couldn't read the rendered label")
+    try #require(drawn, "Couldn't read the rendered view")
 
-    let columnsByRow = (0..<image.height)
+    return (0..<image.height)
       .map { row in
-        (0..<image.width).filter { alpha[row * image.width + $0] > 0 }
+        Array(alpha[row * image.width..<(row + 1) * image.width])
       }
-    let lastLine = columnsByRow.reversed().drop { $0.isEmpty }.prefix { !$0.isEmpty }
-    let columns = lastLine.flatMap { $0 }
-    let first = try #require(columns.min(), "The label rendered nothing")
-    let last = try #require(columns.max())
-    return CGFloat(last - first + 1) / renderer.scale
   }
 
   private static func descendants(of view: UIView) -> [UIView] {
