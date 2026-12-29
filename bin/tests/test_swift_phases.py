@@ -49,7 +49,7 @@ POOL_SUITES = ["EmbeddingRepoTests", "MetadataTests", "ObservatoryQueueTests", "
 # Stands in for each Apple tool, bin/check-ios, a Sentry smoke, and ssh to a second Mac with a home folder of its own,
 # recording each call.
 FAKE = r'''
-import fcntl, json, os, pathlib, signal, subprocess, sys, tempfile, time, uuid
+import fcntl, json, os, pathlib, shutil, signal, subprocess, sys, tempfile, time, uuid
 name, args = pathlib.Path(sys.argv[0]).name, sys.argv[1:]
 base = pathlib.Path(os.environ["PHASES_FIXTURE"])
 home = pathlib.Path.home()
@@ -136,8 +136,13 @@ elif name == "xcodebuild":
         # SIGTERM ends Xcode's before it writes a bundle.
         stop_check()
     if fault == "hangs:" + bundle.stem:
-        # The step's supervisor finds an xcodebuild by the name that ps shows, which is this shell's first argument.
-        os.execv("/bin/bash", ["xcodebuild", "-c", INTERRUPTED, "xcodebuild", str(bundle)])
+        # The step's supervisor finds an xcodebuild by the name of the file it runs. macOS kills a copy of its own bash
+        # unless it is signed again.
+        shell = base / "shell/xcodebuild"
+        shell.parent.mkdir()
+        shutil.copy("/bin/bash", shell)
+        subprocess.run(["codesign", "--force", "--sign", "-", shell], stderr=subprocess.DEVNULL, check=True)
+        os.execv(shell, ["xcodebuild", "-c", INTERRUPTED, "xcodebuild", str(bundle)])
     if fault != "no-bundle:" + bundle.stem:
         bundle.mkdir()
     if fault == "fails:" + bundle.stem:
