@@ -45,13 +45,7 @@ struct ProcessActivationDiagnostics: Sendable {
   fileprivate init() {}
 
   func recordLaunch(applicationState: UIApplication.State, prewarmed: Bool) {
-    let state =
-      switch applicationState {
-      case .active: "active"
-      case .inactive: "inactive"
-      case .background: "background"
-      @unknown default: "unknown"
-      }
+    let state = applicationState.name
     let recorded = storage { storage in
       guard storage.launchApplicationState == nil else { return false }
       storage.launchApplicationState = state

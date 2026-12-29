@@ -8,7 +8,7 @@ import Synchronization
 final class SiriMediaIntentHandler: NSObject, INPlayMediaIntentHandling, Sendable {
   typealias Completion = @Sendable (INPlayMediaIntentResponse) -> Void
   typealias PlaybackSelection = @MainActor @Sendable (SiriMediaSelection?) -> Void
-  typealias Playback = @MainActor @Sendable (@escaping Completion) -> PlaybackSelection
+  typealias Playback = @MainActor @Sendable (UUID, @escaping Completion) -> PlaybackSelection
   private let catalog: @Sendable () async throws -> SiriCatalog
   private let authorized: @Sendable () -> Bool
   private let playback: Playback?
@@ -86,7 +86,12 @@ final class SiriMediaIntentHandler: NSObject, INPlayMediaIntentHandling, Sendabl
       let acceptSelection: PlaybackSelection?
       if mode == "handle", let playback {
         do {
-          acceptSelection = try await preparePlayback(playback, id: id, completion: completion)
+          acceptSelection = try await preparePlayback(
+            playback,
+            id: id,
+            operationID: operation.id,
+            completion: completion
+          )
         } catch {
           Self.log.caughtError("Siri playback request superseded before catalog work", error)
           completion(INPlayMediaIntentResponse(code: .failure, userActivity: nil))
@@ -135,10 +140,11 @@ final class SiriMediaIntentHandler: NSObject, INPlayMediaIntentHandling, Sendabl
   @MainActor private func preparePlayback(
     _ playback: Playback,
     id: UUID,
+    operationID: UUID,
     completion: @escaping Completion
   ) throws -> PlaybackSelection {
     guard latestHandle.withLock({ $0 == id }) else { throw CancellationError() }
-    return playback(completion)
+    return playback(operationID, completion)
   }
 
   @concurrent private static func lookup(
@@ -154,7 +160,10 @@ final class SiriMediaIntentHandler: NSObject, INPlayMediaIntentHandling, Sendabl
         let snapshot = try await catalog()
         operation.begin(.match)
         let entries = try snapshot.matches(request)
-        operation.finish(outcome: entries.count == 1 ? "unique" : "ambiguous")
+        operation.finish(
+          outcome: entries.count == 1 ? "unique" : "ambiguous",
+          matches: entries.count
+        )
         return (snapshot.generation, entries)
       } catch {
         let outcome: String
@@ -165,7 +174,7 @@ final class SiriMediaIntentHandler: NSObject, INPlayMediaIntentHandling, Sendabl
         case SiriMediaFailure.unauthorized: outcome = "unauthorized"
         default: outcome = "failed"
         }
-        operation.finish(outcome: outcome)
+        operation.finish(outcome: outcome, matches: outcome == "noMatch" ? 0 : nil)
         throw error
       }
     }
@@ -192,10 +201,12 @@ final class SiriResolutionOperation: Sendable {
     var bytes = 0
     var entries = 0
     var maxTitleBytes = 0
+    var matches: Int?
     var outcome = "pending"
   }
 
   @TaskLocal static var current: SiriResolutionOperation?
+  let id = UUID()
   private let state: Mutex<Summary>
   private let started = ProcessInfo.processInfo.systemUptime
   private let phaseStarted = Mutex(ProcessInfo.processInfo.systemUptime)
@@ -206,7 +217,7 @@ final class SiriResolutionOperation: Sendable {
     let selected = intent.mediaItems?.first ?? intent.mediaContainer
     state = Mutex(
       Summary(
-        operationID: UUID(),
+        operationID: id,
         startedAt: Date(),
         mode: mode,
         requestMode: (selected?.identifier ?? intent.mediaSearch?.mediaIdentifier) == nil
@@ -251,8 +262,11 @@ final class SiriResolutionOperation: Sendable {
     }
   }
 
-  func finish(outcome: String) {
-    state.withLock { $0.outcome = outcome }
+  func finish(outcome: String, matches: Int? = nil) {
+    state.withLock {
+      $0.outcome = outcome
+      $0.matches = matches
+    }
     begin(.finished)
     let summary = state.withLock { $0 }
     Self.log.debug(

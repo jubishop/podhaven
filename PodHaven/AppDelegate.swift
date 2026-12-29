@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
   func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
     guard intent is INPlayMediaIntent else { return nil }
+    Container.shared.siriRequestDiagnostics().siriKitArrived()
     return Container.shared.siriPlayback().handler
   }
 

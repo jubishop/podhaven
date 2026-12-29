@@ -193,32 +193,24 @@ struct SiriCatalog: Codable, Sendable {
       }
       return [entry]
     }
-    let query = Self.normalize(request.name)
-    guard !query.isEmpty else { throw SiriMediaFailure.needsName }
+    let query = try SiriNameQuery(request.name)
     let mediaType = request.mediaType
     guard [.unknown, .podcastShow, .podcastEpisode].contains(mediaType) else {
       throw SiriMediaFailure.unsupported
     }
     let podcastName = Self.normalize(request.album)
-    let prefix = query + " "
-    let phrase = " " + query + " "
-    func rank(_ title: String) -> Int? {
-      let name = Self.normalize(title)
-      if name == query { return 0 }
-      if name.hasPrefix(prefix) { return 1 }
-      if (" " + name + " ").contains(phrase) { return 2 }
-      return nil
-    }
     var ranked: [(Entry, Int)] = []
     for podcast in podcasts {
       if !podcastName.isEmpty {
         guard Self.normalize(podcast.title) == podcastName else { continue }
-      } else if mediaType != .podcastEpisode, let rank = rank(podcast.title) {
+      } else if mediaType != .podcastEpisode, let rank = query.rank(podcast.title) {
         ranked.append((podcast.entry, rank))
       }
       guard mediaType != .podcastShow else { continue }
       for episode in podcast.episodes {
-        if let rank = rank(episode.title) { ranked.append((podcast.entry(for: episode), rank)) }
+        if let rank = query.rank(episode.title) {
+          ranked.append((podcast.entry(for: episode), rank))
+        }
       }
     }
     guard let rank = ranked.map(\.1).min() else { throw SiriMediaFailure.noMatch }
@@ -229,6 +221,28 @@ struct SiriCatalog: Codable, Sendable {
         }
         return $0.identity.id < $1.identity.id
       }
+  }
+}
+
+// How every Siri route matches a spoken name to a title: the lowest rank wins.
+struct SiriNameQuery: Sendable {
+  let name: String
+  private let prefix: String
+  private let phrase: String
+
+  init(_ spokenName: String) throws {
+    name = SiriCatalog.normalize(spokenName)
+    guard !name.isEmpty else { throw SiriMediaFailure.needsName }
+    prefix = name + " "
+    phrase = " " + name + " "
+  }
+
+  func rank(_ title: String) -> Int? {
+    let title = SiriCatalog.normalize(title)
+    if title == name { return 0 }
+    if title.hasPrefix(prefix) { return 1 }
+    if (" " + title + " ").contains(phrase) { return 2 }
+    return nil
   }
 }
 
