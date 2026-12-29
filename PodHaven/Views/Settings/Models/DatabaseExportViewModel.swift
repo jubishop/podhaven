@@ -2,9 +2,9 @@
 
 import FactoryKit
 import Foundation
+import GRDB
 import Logging
 import SwiftUI
-import UniformTypeIdentifiers
 
 extension Container {
   var databaseExportDirectory: Factory<URL> {
@@ -26,11 +26,14 @@ extension Container {
   @ObservationIgnored @DynamicInjected(\.databaseExportDirectory) private var exportDirectory
   @ObservationIgnored @DynamicInjected(\.simulatorHostDesktop) private var simulatorHostDesktop
 
+  static let exportFilename = "db.sqlite"
+
   private static let log = Log.as(LogSubsystem.Database.appDB)
 
   enum State {
     case idle
     case preparing
+    case removing
   }
 
   struct SharedSnapshot: Identifiable {
@@ -39,7 +42,7 @@ extension Container {
   }
 
   private(set) var state = State.idle
-  private(set) var exportDocument: DatabaseDocument?
+  private(set) var exportedFile: URL?
   var isExporting = false
   var sharedSnapshot: SharedSnapshot?
 
@@ -47,20 +50,13 @@ extension Container {
 
   func startSharing() async {
     await prepare(failureMessage: "Could not prepare the database snapshot.") {
-      sharedSnapshot = SharedSnapshot(
-        url: try await appDB.exportSnapshot(
-          named: DatabaseDocument.exportFilename,
-          in: exportDirectory
-        )
-      )
+      sharedSnapshot = SharedSnapshot(url: try await makeSnapshot())
     }
   }
 
   func startExport() async {
     await prepare(failureMessage: "Could not prepare the database snapshot.") {
-      exportDocument = DatabaseDocument(
-        data: try await appDB.exportSnapshotData(in: exportDirectory)
-      )
+      exportedFile = try await makeSnapshot()
       isExporting = true
     }
   }
@@ -72,21 +68,30 @@ extension Container {
       return
     }
     await prepare(failureMessage: "Could not copy the database to the Mac.") {
-      let destination = hostDesktop.appending(path: DatabaseDocument.exportFilename)
+      let destination = hostDesktop.appending(path: Self.exportFilename)
       try await appDB.exportSnapshot(to: destination)
       alert(title: "Database Saved", "Saved to \(destination.path)")
     }
   }
 
-  func completeExport(_ result: Result<URL, any Error>) {
-    exportDocument = nil
-    switch result {
-    case .success, .failure(CocoaError.userCancelled):
-      return
-    case .failure(let error):
-      Self.log.caughtError("Database export: failed to write snapshot", error)
-      alert(title: "Failed to Export Database", "Could not export the database.")
+  func completeExport(_ result: Result<URL, any Error>) async {
+    if case .failure(let error) = result {
+      report(error, message: "Could not export the database.")
     }
+    await removeSnapshot()
+  }
+
+  // Once the share sheet or file mover closes, however it ended.
+  func removeSnapshot() async {
+    guard state == .idle else { return }
+    state = .removing
+    defer { state = .idle }
+    exportedFile = nil
+    await appDB.removeSnapshots(in: exportDirectory)
+  }
+
+  private func makeSnapshot() async throws -> URL {
+    try await appDB.exportSnapshot(named: Self.exportFilename, in: exportDirectory)
   }
 
   private func prepare(
@@ -99,29 +104,26 @@ extension Container {
     do {
       try await export()
     } catch {
-      Self.log.caughtError("Database export: \(failureMessage)", error)
-      alert(title: "Failed to Export Database", failureMessage)
+      report(error, message: failureMessage)
     }
   }
-}
 
-struct DatabaseDocument: FileDocument {
-  static let exportFilename = "db.sqlite"
-  static let contentType = UTType(filenameExtension: "sqlite") ?? .data
-  static var readableContentTypes: [UTType] { [contentType] }
-  static var writableContentTypes: [UTType] { [contentType] }
-
-  let data: Data
-
-  init(data: Data) {
-    self.data = data
+  private func report(_ error: any Error, message: String) {
+    Self.log.caughtError("Database export: \(message)", error)
+    if Self.isOutOfStorage(error) {
+      alert(
+        title: "Not Enough Storage",
+        "There isn't room for a copy of the database. Free up some storage, then try again."
+      )
+    } else {
+      alert(title: "Failed to Export Database", message)
+    }
   }
 
-  init(configuration: ReadConfiguration) throws {
-    self.data = configuration.file.regularFileContents ?? Data()
-  }
-
-  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-    FileWrapper(regularFileWithContents: data)
+  private static func isOutOfStorage(_ error: any Error) -> Bool {
+    switch error {
+    case DatabaseError.SQLITE_FULL, CocoaError.fileWriteOutOfSpace: true
+    default: false
+    }
   }
 }

@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import GRDB
 import Testing
 
 @testable import PodHaven
@@ -21,7 +22,7 @@ import Testing
     await viewModel.startSharing()
 
     let snapshot = try #require(viewModel.sharedSnapshot)
-    #expect(snapshot.url.lastPathComponent == DatabaseDocument.exportFilename)
+    #expect(snapshot.url.lastPathComponent == DatabaseExportViewModel.exportFilename)
     #expect(try Data(contentsOf: snapshot.url).starts(with: Self.sqliteHeader))
     #expect(viewModel.state == .idle)
     #expect(alert.config == nil)
@@ -58,14 +59,33 @@ import Testing
     #expect(alert.config?.title == "Failed to Export Database")
   }
 
+  @Test("removeSnapshot removes the shared file and allows another share")
+  func removeSharedSnapshot() async throws {
+    await viewModel.startSharing()
+    let first = try #require(viewModel.sharedSnapshot)
+
+    viewModel.sharedSnapshot = nil
+    await viewModel.removeSnapshot()
+
+    #expect(!FileManager.default.fileExists(atPath: first.url.path))
+    #expect(viewModel.state == .idle)
+
+    await viewModel.startSharing()
+
+    let second = try #require(viewModel.sharedSnapshot)
+    #expect(try Data(contentsOf: second.url).starts(with: Self.sqliteHeader))
+    #expect(alert.config == nil)
+  }
+
   // MARK: - My Mac
 
-  @Test("startExport snapshots the database and presents the exporter")
+  @Test("startExport snapshots the database and presents the file mover")
   func startExport() async throws {
     await viewModel.startExport()
 
-    let document = try #require(viewModel.exportDocument)
-    #expect(document.data.starts(with: Self.sqliteHeader))
+    let file = try #require(viewModel.exportedFile)
+    #expect(file.lastPathComponent == DatabaseExportViewModel.exportFilename)
+    #expect(try Data(contentsOf: file).starts(with: Self.sqliteHeader))
     #expect(viewModel.isExporting)
     #expect(alert.config == nil)
   }
@@ -78,41 +98,60 @@ import Testing
 
     await viewModel.startExport()
 
-    #expect(viewModel.exportDocument == nil)
+    #expect(viewModel.exportedFile == nil)
     #expect(!viewModel.isExporting)
     #expect(alert.config?.title == "Failed to Export Database")
   }
 
-  @Test("completeExport clears the document without alerting after a successful export")
-  func completeExportSuccess() async {
+  @Test("completeExport forgets the file without alerting after a successful export")
+  func completeExportSuccess() async throws {
     await viewModel.startExport()
+    let file = try #require(viewModel.exportedFile)
+    let destination = TestFiles.uniqueURL()
+    try FileManager.default.moveItem(at: file, to: destination)
 
-    viewModel.completeExport(.success(TestFiles.uniqueURL()))
+    await viewModel.completeExport(.success(destination))
 
-    #expect(viewModel.exportDocument == nil)
+    #expect(viewModel.exportedFile == nil)
+    #expect(FileManager.default.fileExists(atPath: destination.path))
     #expect(alert.config == nil)
   }
 
-  @Test("completeExport clears the document without alerting when the user cancels")
-  func completeExportCancelled() async {
+  @Test("removeSnapshot removes the file without alerting when the user cancels the export")
+  func cancelExport() async throws {
     await viewModel.startExport()
+    let file = try #require(viewModel.exportedFile)
 
-    viewModel.completeExport(
-      .failure(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError))
-    )
+    await viewModel.removeSnapshot()
 
-    #expect(viewModel.exportDocument == nil)
+    #expect(viewModel.exportedFile == nil)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
     #expect(alert.config == nil)
   }
 
-  @Test("completeExport clears the document and alerts when writing the export fails")
-  func completeExportFailure() async {
+  @Test("completeExport removes the file and alerts when moving it fails")
+  func completeExportFailure() async throws {
     await viewModel.startExport()
+    let file = try #require(viewModel.exportedFile)
 
-    viewModel.completeExport(.failure(CocoaError(.fileWriteNoPermission)))
+    await viewModel.completeExport(.failure(CocoaError(.fileWriteNoPermission)))
 
-    #expect(viewModel.exportDocument == nil)
+    #expect(viewModel.exportedFile == nil)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
     #expect(alert.config?.title == "Failed to Export Database")
+  }
+
+  @Test(
+    "a full disk is named as the reason the export failed",
+    arguments: [DatabaseError(resultCode: .SQLITE_FULL), CocoaError(.fileWriteOutOfSpace)]
+      as [any Error]
+  )
+  func completeExportOutOfStorage(error: any Error) async {
+    await viewModel.startExport()
+
+    await viewModel.completeExport(.failure(error))
+
+    #expect(alert.config?.title == "Not Enough Storage")
   }
 
   // MARK: - Simulator
@@ -124,7 +163,7 @@ import Testing
 
     await viewModel.copyToHostDesktop()
 
-    let copy = desktop.appending(path: DatabaseDocument.exportFilename)
+    let copy = desktop.appending(path: DatabaseExportViewModel.exportFilename)
     #expect(try Data(contentsOf: copy).starts(with: Self.sqliteHeader))
     #expect(alert.config?.title == "Database Saved")
   }

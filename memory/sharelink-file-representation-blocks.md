@@ -22,4 +22,5 @@ An item that uses `DataRepresentation` isn't asked for its data as the sheet
 opens: the log and OPML exports, slowed the same way, opened without blocking.
 
 So make a file that takes time first, off the main thread, and then present
-`ShareSheet` with its URL.
+`ShareSheet` with its URL. Remove the file when the sheet is dismissed, which
+saving and cancelling both do; nothing else will soon.

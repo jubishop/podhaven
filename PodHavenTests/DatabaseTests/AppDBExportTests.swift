@@ -68,17 +68,27 @@ struct AppDBExportTests {
     #expect(try await podcastCount(at: exportURL) == 1)
   }
 
-  @Test("exportSnapshotData leaves no snapshot behind")
-  func exportSnapshotDataRemovesDirectory() async throws {
+  @Test("exportSnapshot(named:in:) leaves no copy behind when it fails")
+  func exportSnapshotInDirectoryFailureRemovesCopy() async throws {
     let directory = TestFiles.uniqueURL()
     try await insertPodcast()
 
-    let data = try await appDB.exportSnapshotData(in: directory)
+    await #expect(throws: (any Error).self) {
+      try await appDB.exportSnapshot(named: "missing/db.sqlite", in: directory)
+    }
 
     #expect(!FileManager.default.fileExists(atPath: directory.path))
-    let copyURL = TestFiles.uniqueURL().appendingPathExtension("sqlite")
-    try data.write(to: copyURL)
-    #expect(try await podcastCount(at: copyURL) == 1)
+  }
+
+  @Test("removeSnapshots leaves no snapshot behind")
+  func removeSnapshots() async throws {
+    let directory = TestFiles.uniqueURL()
+    try await insertPodcast()
+    _ = try await appDB.exportSnapshot(named: "db.sqlite", in: directory)
+
+    await appDB.removeSnapshots(in: directory)
+
+    #expect(!FileManager.default.fileExists(atPath: directory.path))
   }
 
   // MARK: - Helpers

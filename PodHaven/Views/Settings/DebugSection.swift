@@ -167,21 +167,24 @@ private struct DatabaseExportButton: View {
     switch AppInfo.environment {
     case .macDev:
       exportButton(viewModel.startExport)
-        .fileExporter(
+        .fileMover(
           isPresented: $viewModel.isExporting,
-          document: viewModel.exportDocument,
-          contentType: DatabaseDocument.contentType,
-          defaultFilename: DatabaseDocument.exportFilename,
-          onCompletion: viewModel.completeExport
+          file: viewModel.exportedFile,
+          onCompletion: { result in Task { await viewModel.completeExport(result) } },
+          onCancellation: { Task { await viewModel.removeSnapshot() } }
         )
     case .simulator:
       exportButton(viewModel.copyToHostDesktop)
     default:
       exportButton(viewModel.startSharing)
-        .sheet(item: $viewModel.sharedSnapshot) { snapshot in
-          ShareSheet(url: snapshot.url)
-            .presentationDetents([.medium, .large])
-        }
+        .sheet(
+          item: $viewModel.sharedSnapshot,
+          onDismiss: { Task { await viewModel.removeSnapshot() } },
+          content: { snapshot in
+            ShareSheet(url: snapshot.url)
+              .presentationDetents([.medium, .large])
+          }
+        )
     }
   }
 
@@ -198,6 +201,6 @@ private struct DatabaseExportButton: View {
         }
       }
     )
-    .disabled(viewModel.state == .preparing)
+    .disabled(viewModel.state != .idle)
   }
 }

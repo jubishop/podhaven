@@ -353,35 +353,40 @@ struct AppDB {
 
   // Keeps one snapshot in the directory; the atomic swap leaves a reader of the
   // earlier snapshot its open file. Exports to one directory must not overlap,
-  // since each removes whatever an interrupted one left there.
+  // since each removes whatever an interrupted one left there. A failed one leaves
+  // nothing, since its partial copy could be what filled the disk.
   @concurrent func exportSnapshot(
     named filename: String,
     in directory: URL
   ) async throws -> URL {
     let fileManager = FileManager.default
     let exportURL = directory.appendingPathComponent(filename)
-    try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-    for entry in try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-    where entry.lastPathComponent != filename {
-      try fileManager.removeItem(at: entry)
+    do {
+      try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+      for entry in try fileManager.contentsOfDirectory(
+        at: directory,
+        includingPropertiesForKeys: nil
+      ) where entry.lastPathComponent != filename {
+        try fileManager.removeItem(at: entry)
+      }
+      let stagingURL = directory.appendingPathComponent(UUID().uuidString)
+      try await exportSnapshot(to: stagingURL)
+      _ = try fileManager.replaceItemAt(exportURL, withItemAt: stagingURL)
+    } catch {
+      await removeSnapshots(in: directory)
+      throw error
     }
-    let stagingURL = directory.appendingPathComponent(UUID().uuidString)
-    try await exportSnapshot(to: stagingURL)
-    _ = try fileManager.replaceItemAt(exportURL, withItemAt: stagingURL)
     return exportURL
   }
 
-  @concurrent func exportSnapshotData(in directory: URL) async throws -> Data {
-    defer {
-      do {
-        try FileManager.default.removeItem(at: directory)
-      } catch {
-        if !ErrorKit.isMissingFile(error) {
-          Self.log.caughtError("Failed to remove database snapshot at \(directory.path)", error)
-        }
+  @concurrent func removeSnapshots(in directory: URL) async {
+    do {
+      try FileManager.default.removeItem(at: directory)
+    } catch {
+      if !ErrorKit.isMissingFile(error) {
+        Self.log.caughtError("Failed to remove database snapshot at \(directory.path)", error)
       }
     }
-    return try await Data(contentsOf: exportSnapshot(named: "db.sqlite", in: directory))
   }
 
   struct FileStats: Sendable {
