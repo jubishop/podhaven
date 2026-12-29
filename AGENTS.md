@@ -42,7 +42,7 @@ take precedence over this block and the foundation pages wherever they differ.
 
 ## Repo Guardrails
 - Public repo: no secrets, API keys, tokens, or credentials.
-- No commits or pushes unless explicitly asked; preserve user edits and never reset/revert unknown changes.
+- Preserve user edits and never reset/revert unknown changes.
 - Build/test must end with zero compiler, linker, or framework runtime warnings, including deprecation, unused-result, and Sendable diagnostics. Fix a warning rather than silence it. In PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). Intentional application warning/error logs from error-path tests are allowed; keep diagnostic reporting and App Intents extraction enabled.
 - Never install or run an Xcode-direct/debug build on @jubishop's physical iPhone. See the [device restriction](memory/device-debug-builds-break-background-scheduling.md) for context.
 - Format the Swift files you touch with `bin/format-swift`; `bin/format-swift --check` only checks. The Lint Swift build phase fails before `SwiftCompile`, so a lint-only failure says nothing about whether the code compiles; rebuild after fixing it.
@@ -89,7 +89,7 @@ take precedence over this block and the foundation pages wherever they differ.
 - Always pass `-hideShellScriptEnvironment` to `xcodebuild`; the shared scheme pre-action otherwise prints inherited environment values into raw logs.
 - Use suite/class-level test filters; method filters can look green while running zero tests.
 - New test waits await their event, such as `PlayHelpers.awaitStatus`, `CallHold.awaitParked`, a `Broadcast` stream, `withObservationTracking`, or an `AsyncLatch` a fake opens, in a suite with a `.timeLimit`; a `Wait.until` or `Wait.forValue` poll budget can run out on a loaded host. Never `Task.sleep` or thread blockers (`DispatchSemaphore`, `RunLoop.run`, `Thread.sleep`, `NSCondition.wait()`). Use `sleeper.sleep` only to advance production sleeps.
-- Application tests belong in `PodHavenTests`, macro tests in `PodHavenMacros/Tests`, and [tooling tests](docs/tooling-tests.md) in `bin/tests` or beside a skill's scripts.
+- Unit and hosted application tests belong in `PodHavenTests`, UI tests in a UI test target, macro tests in `PodHavenMacros/Tests`, and [tooling tests](docs/tooling-tests.md) in `bin/tests` or beside a skill's scripts.
 - Migration tests use raw SQL and `Container.shared.standardDefaults()` only; no model types, `Create`, or drifting constructs.
 - Test observable behavior, not internals. Do not expose `private` methods, add test-only injection/accessors, or keep production API with only test callers. Delete all test-only surfaces.
 - Put the test seam at the OS-integration boundary, not above our own logic. Wrap system-framework types in app-owned protocols that the real types conform to (via `extension`) and fake those, so our orchestration runs for real in tests.
