@@ -25,6 +25,8 @@ struct RecordedNotificationRequest: Sendable {
 
 struct FakeUserNotificationCenter: NotifyingCenter {
   let authorizationStatusHold = CallHold()
+  // Parks an added request's caller after the system has delivered it.
+  let deliveryHold = CallHold()
 
   private let _authorizationStatus = ThreadSafe<UNAuthorizationStatus>(.authorized)
   private let _requestAuthorizationResult = ThreadSafe<Bool>(true)
@@ -32,6 +34,7 @@ struct FakeUserNotificationCenter: NotifyingCenter {
   private let _addError = ThreadSafe<(any Error)?>(nil)
 
   private let _addedRequests = ThreadSafe<[RecordedNotificationRequest]>([])
+  private let _deliveredIdentifiers = ThreadSafe<Set<String>>([])
   private let _requestAuthorizationCalls = ThreadSafe<[UNAuthorizationOptions]>([])
 
   // MARK: - Public Protocol Methods
@@ -42,6 +45,12 @@ struct FakeUserNotificationCenter: NotifyingCenter {
     if let error = _addError() {
       throw error
     }
+    _deliveredIdentifiers { _ = $0.insert(recorded.identifier) }
+    await deliveryHold.park()
+  }
+
+  func deliveredIdentifiers() async -> Set<String> {
+    _deliveredIdentifiers()
   }
 
   // A held answer is as old as its request, as a slow one from iOS can be.

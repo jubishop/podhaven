@@ -11,7 +11,10 @@
   "defaultOptions" : {
     "defaultTestExecutionTimeAllowance" : 600,
     "environmentVariableEntries" : [
-
+      {
+        "key" : "SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH",
+        "value" : "36"
+      }
     ],
     "maximumTestExecutionTimeAllowance" : 600,
     "targetForVariableExpansion" : {
