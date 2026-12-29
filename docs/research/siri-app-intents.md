@@ -199,7 +199,7 @@ covers "play next" and "play last". Following a podcast is a separate action,
 | System finds and runs the actions | No | Yes | No | Yes |
 | Launch in the background | No | Yes | No | Yes |
 | The older Siri recognizes the app | No | No | Yes | Yes |
-| The older Siri runs a fixed phrase | No | No | No | Yes |
+| A fixed phrase runs its action | No | No | No | Yes, but not which Siri ran it, or whether Shortcuts did |
 | Phone locked with a passcode | No | No | No | Yes |
 | Siri AI's choice of route | No | No | No | Yes |
 | Requests during a CarPlay connection | No | No | No | Yes |
