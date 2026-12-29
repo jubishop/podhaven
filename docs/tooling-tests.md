@@ -71,7 +71,7 @@ Project Starter sync or direct tooling push can't leave them failing on `main`
 unnoticed. After the managed
 [document checks](foundation/engineering-policy.md#pre-push-hook),
 the gate runs `bin/check --full`, which includes the skill and helper tests
-under `.agents`, on each pushed revision that changes tooling,
+under `.agents`, on a revision pushed to `main` that changes tooling,
 in a disposable linked worktree, and Git refuses the push when it fails or
 cannot run. Uncommitted edits neither hide nor cause a failure.
 
@@ -110,14 +110,26 @@ application targets except `.project-starter.json`. No tooling test depends on
 that manifest's contents, and every `bin/check` mode compares it with the
 managed files, so a Project Starter sync that changes no other tooling skips
 the gate. Pushes that change only the application targets, `Packages/`, or
-other Markdown skip it too. A new branch counts only its commits that no
-remote-tracking branch holds.
+other Markdown skip it too. When `main` is new on the remote, or its old
+commit isn't in the clone, the gate counts the commits that the remote's `main`
+didn't hold at the last fetch, even ones on its other branches, since pushing
+them there checked no tooling.
+
+**Decision — 2026-12-28:** The gate runs `bin/check --full` only for a push to
+`main`, including one that also pushes other branches. A push to another branch
+can't leave the tooling tests failing on `main`: landing the branch runs
+`bin/check --full` on what it merges, and a direct push to `main` still meets
+the gate. A gated branch push mostly repeated the landing's check, and one held
+up a handoff for over an hour, waiting for a build slot
+(jubishop/podhaven#1384). So a branch can be pushed with failing tooling, which
+shows when it lands or someone runs `bin/check --full` on it. The document
+checks and `bin/pre-push-ios` still cover every branch.
 
 The gate reuses a recent passing `bin/check --full` for the same tree, so
-running `bin/check --full` on the final clean commit before pushing makes the
-gate nearly instant. Rebasing changes the tree, so the gate runs the tooling
-tests again, though a pass of the Swift checks for the same app files still
-counts.
+running `bin/check --full` on the final clean commit before pushing to `main`
+makes the gate nearly instant. Rebasing changes the tree, so the gate runs the
+tooling tests again, though a pass of the Swift checks for the same app files
+still counts.
 
 **Decision — 2026-11-08:** Git opens an SSH connection and reads the remote's
 refs before it runs the hook, then leaves that connection idle until the hook

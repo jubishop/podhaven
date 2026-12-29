@@ -245,6 +245,65 @@ class PrePushApplicationTests(unittest.TestCase):
             self.assertFalse(Path(call).exists(), call)
         self.assertEqual(self.git("worktree", "list", "--porcelain").count("worktree "), 1)
 
+    def test_checks_tooling_pushed_to_another_branch_only_once_main_gets_it(self):
+        accepted = self.git("rev-parse", "HEAD")
+        (self.repo / "bin/broken").write_text("")
+        broken = self.commit("Break the tooling")
+        result = self.push("HEAD:feature")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.remote_head("feature"), broken)
+        self.assertEqual(self.check_calls(), [])
+        # A new main is checked although the remote already holds its commits on the branch.
+        result = self.push("main")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("bin/check --full failed", result.stderr)
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname)", cwd=self.remote), "refs/heads/feature")
+        self.assertEqual(len(self.check_calls()), 1)
+        # So is a main that already exists.
+        self.assertEqual(self.push(accepted + ":refs/heads/main").returncode, 0)
+        result = self.push("main")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.remote_head(), accepted)
+        self.assertEqual(len(self.check_calls()), 3)
+
+    def test_checks_a_forced_main_whose_replaced_commit_this_clone_lacks(self):
+        self.assertEqual(self.push("main").returncode, 0)
+        other = self.base / "other"
+        self.git("clone", "--quiet", str(self.remote), str(other), cwd=self.base)
+        (other / "README.md").write_text("# Notes\n")
+        self.git("add", "--all", cwd=other)
+        self.git("commit", "--quiet", "--message", "Add a page", cwd=other)
+        self.git("push", "--quiet", "origin", "main", cwd=other)
+        unfetched = self.remote_head()
+        # Git refuses an unforced push only after the hook, so one that adds no tooling must not wait for the checks.
+        (self.repo / "README.md").write_text("# Other notes\n")
+        self.commit("Add another page")
+        self.assertIn("fetch first", self.push("main").stderr)
+        self.assertEqual(len(self.check_calls()), 1)
+        (self.repo / "bin/broken").write_text("")
+        self.commit("Break the tooling")
+        self.assertEqual(self.push("HEAD:feature").returncode, 0)
+        self.assertEqual(len(self.check_calls()), 1)
+        result = self.push("--force", "main")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("bin/check --full failed", result.stderr)
+        self.assertEqual(self.remote_head(), unfetched)
+        self.assertEqual(len(self.check_calls()), 2)
+
+    def test_checks_a_commit_pushed_to_main_and_another_branch_in_either_order(self):
+        self.assertEqual(self.push("main", "main:earlier", "main:topic").returncode, 0)
+        for count, (other, order) in enumerate((("earlier", ["earlier", "main"]), ("topic", ["main", "topic"])), 2):
+            with self.subTest(order=order):
+                (self.repo / "bin" / other).write_text("")
+                commit = self.commit("Add " + other)
+                result = self.push("main", "main:" + other)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([self.remote_head(), self.remote_head(other)], [commit, commit])
+                _, pushed = json.loads(self.check_calls(of=" of pre-push-ios")[-1])
+                self.assertEqual([line.split()[2] for line in pushed.splitlines()],
+                                 ["refs/heads/" + branch for branch in order])
+                self.assertEqual(len(self.check_calls()), count)
+
     def test_keeps_the_evidence_of_only_the_newest_three_failed_gates(self):
         # What a gate in a linked worktree keeps outlasts that worktree.
         worktree = self.base / "linked"
@@ -254,7 +313,7 @@ class PrePushApplicationTests(unittest.TestCase):
         self.git("commit", "--quiet", "--message", "Break the tooling", cwd=worktree)
         kept = []
         for _ in range(4):
-            result = self.push("feature", cwd=worktree)
+            result = self.push("feature:main", cwd=worktree)
             self.assertNotEqual(result.returncode, 0, result.stderr)
             kept.append(self.assert_kept(self.check_calls()[-1], result.stderr))
         self.git("worktree", "remove", "--force", str(worktree))
@@ -341,8 +400,7 @@ class PrePushApplicationTests(unittest.TestCase):
         unlocked = self.base / "tmp/podhaven-pre-push-unlocked/checkout"
         self.git("worktree", "add", "--quiet", "--detach", str(unlocked))
         (self.repo / "bin/feature").write_text("")
-        self.commit("Hold the checks on a feature")
-        running, held = self.start_held_push("HEAD:feature")
+        running, held = self.start_held_gate(self.commit("Hold the checks on a feature"))
         (self.repo / "bin/hold").unlink()
         released = self.commit("Release the checks")
         result = self.push("main")
@@ -473,21 +531,16 @@ class PrePushApplicationTests(unittest.TestCase):
         result = self.push("main")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.check_calls()), 1)
-        # A new branch adds no commits that the remote lacks.
-        self.git("branch", "feature")
-        self.assertEqual(self.push("feature").returncode, 0)
-        self.assertEqual(len(self.check_calls()), 1)
         # Tooling tests read skill prose, so pages under bin/ and .agents/ count as tooling.
-        self.git("checkout", "--quiet", "feature")
         (self.repo / ".agents/skills/example").mkdir(parents=True)
         # bin/check --documents-only holds every skill's frontmatter to the Agent Skills rules.
         (self.repo / ".agents/skills/example/SKILL.md").write_text(
             "---\nname: example\ndescription: Use the example script.\ndisable-model-invocation: false\n---\n\n"
             "# Example\n\nUse the example script.\n")
         skill = self.commit("Describe the example skill")
-        result = self.push("feature")
+        result = self.push("main")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.remote_head("feature"), skill)
+        self.assertEqual(self.remote_head(), skill)
         self.assertEqual(len(self.check_calls()), 2)
 
     def test_skips_project_starter_syncs_that_change_no_tooling(self):
