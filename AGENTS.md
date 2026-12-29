@@ -152,7 +152,7 @@ exception, with its reason; those win.
 - Use existing helpers: `Assert` for invariants/fatal logging; `ThreadSafe`/`Broadcast` for safe storage, streams, and observability; injected `Sleepable`/`sleeper` for production timing.
 
 ## Factories
-- Inject dependencies with Factory, which the owner chose on 2026-12-29 to keep: PodHaven registers 123 services, too many to pass by hand, and Factory's per-test containers let its tests run concurrently.
+- Inject dependencies with Factory, which the owner chose on 2026-12-29 to keep: PodHaven registers over 120 services, too many to pass by hand, and Factory's per-test containers let its tests run concurrently.
 - New container-built types follow the existing factory + `fileprivate init` pattern.
 - Prefer `@DynamicInjected` where possible, otherwise just use `Container.shared`, but never pass a Factory around as a parameter.
 
