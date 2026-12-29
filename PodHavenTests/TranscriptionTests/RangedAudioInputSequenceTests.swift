@@ -37,15 +37,16 @@ struct RangedAudioInputSequenceTests {
   }
 
   @Test(
-    "a stereo file's channels are averaged into the analyzer's one channel",
+    "a stereo file's channels mix into the analyzer's one channel without cancelling",
     arguments: [
       (channelLevels: [0.5, 0], monoLevel: 0.25),
       (channelLevels: [0, 0.5], monoLevel: 0.25),
       (channelLevels: [0.5, 0.5], monoLevel: 0.5),
       (channelLevels: [0.95, 0.95], monoLevel: 0.95),
+      (channelLevels: [0.5, -0.5], monoLevel: 0.5),
     ] as [(channelLevels: [Float], monoLevel: Double)]
   )
-  func averagesStereoChannels(channelLevels: [Float], monoLevel: Double) async throws {
+  func mixesStereoChannels(channelLevels: [Float], monoLevel: Double) async throws {
     let outputFormat = try analyzerFormat()
     let audioFileProvider = Container.shared.fakeAudioFileProvider()
     audioFileProvider.setDuration(3)

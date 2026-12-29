@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import AVFoundation
+import Accelerate
 import Foundation
 import Speech
 
@@ -49,6 +50,7 @@ struct RangedAudioInputSequence: AsyncSequence, Sendable {
 
   actor State {
     private static let readBufferFrameCapacity: AVAudioFrameCount = 8_192
+    private static let opposedCorrelation: Float = -0.5
 
     private let file: any AudioFileReading
     private let endFrame: AVAudioFramePosition
@@ -117,6 +119,19 @@ struct RangedAudioInputSequence: AsyncSequence, Sendable {
           inputFinished = true
           pendingInputs = try converter.flush()
           continue
+        }
+
+        // Channels with opposite polarity would cancel out in the downmix.
+        if sourceBuffer.format.channelCount == 2,
+          let channels = unsafe sourceBuffer.floatChannelData
+        {
+          let frameCount = Int(sourceBuffer.frameLength)
+          let left = unsafe UnsafeMutableBufferPointer(start: channels[0], count: frameCount)
+          var right = unsafe UnsafeMutableBufferPointer(start: channels[1], count: frameCount)
+          let energy = unsafe (vDSP.sumOfSquares(left) * vDSP.sumOfSquares(right)).squareRoot()
+          if unsafe vDSP.dot(left, right) < Self.opposedCorrelation * energy {
+            unsafe vDSP.multiply(-1, right, result: &right)
+          }
         }
 
         pendingInputs = try converter.convert(
