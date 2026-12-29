@@ -82,6 +82,9 @@ import Testing
     let initialHang = AsyncSemaphore(value: 0)
     let firstRefreshHang = AsyncSemaphore(value: 0)
     let topRequestCount = ThreadSafe(0)
+    let initialFetchStarted = AsyncLatch<Void>()
+    let firstRefreshStarted = AsyncLatch<Void>()
+    let initialFetchFailed = AsyncLatch<Void>()
 
     await session.setDefaultHandler { url in
       if url.path.contains("/rss/toppodcasts") {
@@ -91,8 +94,10 @@ import Testing
         }
         switch request {
         case 1:
+          initialFetchStarted.open()
           try await initialHang.waitUnlessCancelled()
         case 2:
+          firstRefreshStarted.open()
           try await firstRefreshHang.waitUnlessCancelled()
           throw URLError(.notConnectedToInternet)
         default:
@@ -106,25 +111,20 @@ import Testing
       return (url.dataRepresentation, URL.response(url))
     }
 
-    try await LogCapture.withSink { sink in
+    try await LogCapture.withSink(
+      onCapture: { entry in
+        if entry.message.contains("executeTrendingSectionFetch: failed") {
+          initialFetchFailed.open()
+        }
+      }
+    ) { _ in
       let viewModel = SearchViewModel()
       viewModel.appear()
-      try await Wait.until(
-        { topRequestCount() == 1 },
-        { "Expected the initial trending fetch to start" }
-      )
+      try await initialFetchStarted.wait()
 
       let firstRefresh = Task { await viewModel.refreshCurrentTrendingSection() }
-      try await Wait.until(
-        {
-          topRequestCount() == 2
-            && sink.captured()
-              .contains {
-                $0.message.contains("executeTrendingSectionFetch: failed")
-              }
-        },
-        { "Expected the first refresh to start and the initial fetch to finish cancelled" }
-      )
+      try await firstRefreshStarted.wait()
+      try await initialFetchFailed.wait()
 
       await viewModel.refreshCurrentTrendingSection()
       #expect(viewModel.currentTrendingSection.state == .loaded)

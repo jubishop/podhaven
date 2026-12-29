@@ -101,22 +101,22 @@ import Testing
     #expect(scene.controller.alerts.isEmpty)
   }
 
-  @Test("changing root tabs cancels hidden podcast artwork")
+  @Test("changing root tabs cancels hidden podcast artwork", .timeLimit(.minutes(5)))
   func tabArtworkCancellation() async throws {
     let imageURL = URL.valid()
     let gate = AsyncSemaphore(value: 0)
     defer { gate.signal() }
-    let entered = ThreadSafe(false)
-    let cancelled = ThreadSafe(false)
+    let entered = AsyncLatch<Void>()
+    let cancelled = AsyncLatch<Void>()
     let data = FakeDataLoader.create(imageURL).pngData()!
     Container.shared.fakeDataLoader()
       .respond(to: imageURL) { _ in
-        entered(true)
+        entered.open()
         return await withTaskCancellationHandler {
           await gate.wait()
           return data
         } onCancel: {
-          cancelled(true)
+          cancelled.open()
         }
       }
     _ = try await Container.shared.repo()
@@ -132,14 +132,11 @@ import Testing
       )
     let scene = try CarPlayPodcastScene()
     defer { scene.stop() }
-    try await Wait.until({ entered() }, { "Podcast artwork must load independently" })
+    try await entered.wait()
     let row = try #require(CarPlayPodcastScene.rows(scene.podcasts).first { $0.text == "Recent" })
     scene.root.selectTemplate(at: 0)
     scene.root.delegate?.tabBarTemplate(scene.root, didSelect: scene.root.templates[0])
-    try await Wait.until(
-      { cancelled() },
-      { "Leaving the Podcasts tab must cancel its artwork request" }
-    )
+    try await cancelled.wait()
     #expect(row.image == nil)
     #expect(scene.controller.templates.count == 1)
   }
