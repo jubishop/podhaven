@@ -48,7 +48,7 @@ class RebuildDebounceTests {
     // lets it finish arms nothing until it does, so poll a bounded window to
     // let the trigger land before the release either way.
     let pendingSleeps = fakeSleeper.pendingCount()
-    userSettings.$recommendationDeconeMode.new(.focused)
+    userSettings.$recommendationDeconeMode.new(.exploratory)
     do {
       try await Wait.until(
         maxAttempts: 50,
