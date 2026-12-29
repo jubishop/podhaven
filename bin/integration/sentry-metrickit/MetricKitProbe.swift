@@ -4,6 +4,7 @@ import AppTelemetry
 import FactoryKit
 import Foundation
 import Logging
+import MetricKit
 import Sentry
 import SwiftUI
 
@@ -12,35 +13,6 @@ private final class ProbeFileManager: FileManager, @unchecked Sendable {
   {
     URL.documentsDirectory.appendingPathComponent("widget", isDirectory: true)
   }
-}
-
-private struct ProbeCrash: MetricKitCrashReporting {
-  let applicationVersion: String
-  let crashMetadata: MetricKitCrashMetadata
-  let exceptionType: NSNumber?
-  let exceptionCode: NSNumber?
-  let signal: NSNumber?
-  let terminationReason: String?
-  let objectiveCException: MetricKitObjectiveCException? = nil
-  let callStackTreeJSON: Data
-  let raw: Data
-
-  func jsonRepresentation() -> Data { raw }
-}
-
-private struct ProbePayload: MetricKitDiagnosticReporting {
-  let timeStampBegin: Date
-  let timeStampEnd: Date
-  let crashReports: [any MetricKitCrashReporting]
-  let otherDiagnostics: [MetricKitDiagnosticRecord] = []
-}
-
-private struct ProbeMetrics: MetricKitMetricReporting {
-  let foregroundExitCounts: ForegroundExitCounts? = nil
-  let backgroundExitCounts: BackgroundExitCounts? = BackgroundExitCounts(
-    backgroundTaskAssertionTimeout: 1
-  )
-  let reportingPeriod: MetricKitReportingPeriod
 }
 
 @main
@@ -119,68 +91,24 @@ struct MetricKitProbe: App {
   }
 
   private static func deliver() {
-    let environment = ProcessInfo.processInfo.environment
-    guard let text = environment["PODHAVEN_METRICKIT_DIAGNOSTIC"] else {
-      fatalError("Missing controlled MetricKit diagnostic")
-    }
-    let raw = Data(text.utf8)
-    let tree: Data
-    let object: [String: Any]
-    do {
-      guard let decoded = try JSONSerialization.jsonObject(with: raw) as? [String: Any],
-        let callStackTree = decoded["callStackTree"]
-      else { fatalError("Controlled MetricKit diagnostic has no call stack tree") }
-      object = decoded
-      tree = try JSONSerialization.data(withJSONObject: callStackTree)
-    } catch {
-      fatalError("Unable to read controlled MetricKit diagnostic: \(error)")
-    }
-    guard let meta = object["diagnosticMetaData"] as? [String: Any],
-      let version = meta["appVersion"] as? String,
-      let build = meta["appBuildVersion"] as? String,
-      let osVersion = meta["osVersion"] as? String,
-      let architecture = meta["platformArchitecture"] as? String,
-      let deviceType = meta["deviceType"] as? String,
-      let bundleIdentifier = meta["bundleIdentifier"] as? String,
-      let pid = meta["pid"] as? NSNumber
-    else { fatalError("Controlled MetricKit diagnostic has incomplete metadata") }
-    let crash = ProbeCrash(
-      applicationVersion: version,
-      crashMetadata: MetricKitCrashMetadata(
-        applicationBuildVersion: build,
-        osVersion: osVersion,
-        platformArchitecture: architecture,
-        deviceType: deviceType,
-        bundleIdentifier: bundleIdentifier,
-        pid: pid.int32Value
-      ),
-      exceptionType: meta["exceptionType"] as? NSNumber,
-      exceptionCode: meta["exceptionCode"] as? NSNumber,
-      signal: meta["signal"] as? NSNumber,
-      terminationReason: meta["terminationReason"] as? String,
-      callStackTreeJSON: tree,
-      raw: raw
-    )
-    let end = Date()
-    let monitor = MetricKitMonitor()
-    monitor.receive(
-      ProbePayload(
-        timeStampBegin: end.addingTimeInterval(-60),
-        timeStampEnd: end,
-        crashReports: [crash]
-      )
-    )
-    monitor.receive(
-      ProbeMetrics(
-        reportingPeriod: MetricKitReportingPeriod(
-          begin: end.addingTimeInterval(-3_600),
-          end: end,
-          latestApplicationVersion: version,
-          applicationBuildVersion: build,
-          includesMultipleApplicationVersions: false
-        )
-      )
-    )
+    let monitor = Container.shared.metricKitMonitor()
+    // A Simulator's own manager delivers nothing, but starting it must not fail.
+    monitor.start()
+    let diagnostic: DiagnosticReport = report("PODHAVEN_METRICKIT_DIAGNOSTIC")
+    monitor.receive(diagnostic)
+    let metrics: MetricReport = report("PODHAVEN_METRICKIT_METRICS")
+    monitor.receive(metrics)
     log.debug("controlled MetricKit delivery complete")
+  }
+
+  private static func report<Report: Decodable>(_ name: String) -> Report {
+    guard let json = ProcessInfo.processInfo.environment[name] else {
+      fatalError("Missing controlled MetricKit report \(name)")
+    }
+    do {
+      return try JSONDecoder().decode(Report.self, from: Data(json.utf8))
+    } catch {
+      fatalError("Unable to read controlled MetricKit report \(name): \(error)")
+    }
   }
 }

@@ -4,116 +4,95 @@ import Foundation
 import Logging
 import MetricKit
 
-struct ForegroundExitCounts {
-  let normalAppExit: Int
-  let memoryResourceLimit: Int
-  let badAccess: Int
-  let abnormal: Int
-  let illegalInstruction: Int
-  let appWatchdog: Int
+// One metric report's exit counts for one scope.
+struct MetricKitExitSummary {
+  let scope: String
+  // Names of the exit reasons that signal an app defect and have a nonzero
+  // count in this report, in a stable order. A graceful exit and an iOS
+  // memory-pressure jettison of a suspended app are both routine reclaim, so
+  // neither contributes. Drives the escalation, the message, and the Sentry
+  // fingerprint, so recurrences of one failure mode share one Sentry issue
+  // whatever their counts.
+  let abnormalReasons: [String]
+  let metadata: Logging.Logger.Metadata
 
-  init(
-    normalAppExit: Int = 0,
-    memoryResourceLimit: Int = 0,
-    badAccess: Int = 0,
-    abnormal: Int = 0,
-    illegalInstruction: Int = 0,
-    appWatchdog: Int = 0
+  init(_ metric: ForegroundTerminationMetric, from report: MetricReport) {
+    self.init(
+      scope: "foreground",
+      routine: [("normalAppExit", metric.normalTerminationCount)],
+      abnormal: [
+        ("memoryResourceLimit", metric.memoryLimitTerminationCount),
+        ("badAccess", metric.badAccessTerminationCount),
+        ("abnormal", metric.abnormalTerminationCount),
+        ("illegalInstruction", metric.illegalInstructionTerminationCount),
+        ("appWatchdog", metric.watchdogTerminationCount),
+      ],
+      report: report
+    )
+  }
+
+  init(_ metric: BackgroundTerminationMetric, from report: MetricReport) {
+    self.init(
+      scope: "background",
+      routine: [
+        ("normalAppExit", metric.normalTerminationCount),
+        ("memoryPressure", metric.systemPressureTerminationCount),
+      ],
+      abnormal: [
+        ("memoryResourceLimit", metric.memoryLimitTerminationCount),
+        ("cpuResourceLimit", metric.highCPUTerminationCount),
+        ("badAccess", metric.badAccessTerminationCount),
+        ("abnormal", metric.abnormalTerminationCount),
+        ("illegalInstruction", metric.illegalInstructionTerminationCount),
+        ("appWatchdog", metric.watchdogTerminationCount),
+        ("suspendedWithLockedFile", metric.fileLockTerminationCount),
+        ("backgroundTaskAssertionTimeout", metric.taskTimeoutTerminationCount),
+      ],
+      report: report
+    )
+  }
+
+  private init(
+    scope: String,
+    routine: [(String, Int)],
+    abnormal: [(String, Int)],
+    report: MetricReport
   ) {
-    self.normalAppExit = normalAppExit
-    self.memoryResourceLimit = memoryResourceLimit
-    self.badAccess = badAccess
-    self.abnormal = abnormal
-    self.illegalInstruction = illegalInstruction
-    self.appWatchdog = appWatchdog
-  }
+    self.scope = scope
+    abnormalReasons = abnormal.filter { $0.1 > 0 }.map(\.0)
 
-  private var abnormalCounts: [(String, Int)] {
-    [
-      ("memoryResourceLimit", memoryResourceLimit), ("badAccess", badAccess),
-      ("abnormal", abnormal), ("illegalInstruction", illegalInstruction),
-      ("appWatchdog", appWatchdog),
-    ]
-  }
-
-  var nonzeroAbnormalReasons: [String] {
-    abnormalCounts.filter { $0.1 > 0 }.map(\.0)
-  }
-
-  var directive: MetricKitLogDirective {
-    let abnormalReasons = nonzeroAbnormalReasons
-    var metadata = Logging.Logger.Metadata(
-      uniqueKeysWithValues:
-        abnormalCounts.map { ($0.0, .string(String($0.1))) }
-    )
-    metadata["normalAppExit"] = .string(String(normalAppExit))
-    return MetricKitLogDirective(
-      level: abnormalReasons.isEmpty ? .info : .error,
-      message: abnormalReasons.isEmpty
-        ? "MetricKit foreground-exit metrics — routine"
-        : "MetricKit foreground-exit metrics — abnormal: \(abnormalReasons.joined(separator: ", "))",
-      metadata: metadata
-    )
-  }
-}
-
-struct MetricKitReportingPeriod {
-  let begin: Date
-  let end: Date
-  let latestApplicationVersion: String
-  let applicationBuildVersion: String?
-  let includesMultipleApplicationVersions: Bool
-
-  var metadata: Logging.Logger.Metadata {
-    let build: String
-    if let applicationBuildVersion {
-      build = String(applicationBuildVersion.prefix(64))
-    } else {
-      build = "unknown"
+    var version = "unknown"
+    var build = "unknown"
+    var multipleVersions = "unknown"
+    if let environment = report.environment {
+      if !environment.latestApplicationVersion.isEmpty {
+        version = String(environment.latestApplicationVersion.prefix(64))
+      }
+      if !environment.applicationBuildVersion.isEmpty {
+        build = String(environment.applicationBuildVersion.prefix(64))
+      }
+      multipleVersions = String(environment.includesMultipleApplicationVersions)
     }
-    return [
+    var metadata: Logging.Logger.Metadata = [
       "metricKit.kind": "aggregate_exits",
-      "metricKit.periodStart": .string(begin.ISO8601Format()),
-      "metricKit.periodEnd": .string(end.ISO8601Format()),
-      "metricKit.latestVersion": .string(String(latestApplicationVersion.prefix(64))),
+      "metricKit.scope": .string(scope),
+      "metricKit.periodStart": .string(report.timeRange.start.ISO8601Format()),
+      "metricKit.periodEnd": .string(report.timeRange.end.ISO8601Format()),
+      "metricKit.latestVersion": .string(version),
       "metricKit.payloadBuild": .string(build),
-      "metricKit.multipleVersions": .string(String(includesMultipleApplicationVersions)),
+      "metricKit.multipleVersions": .string(multipleVersions),
       "metricKit.attribution": "reporting_period",
     ]
-  }
-}
-
-protocol MetricKitMetricReporting {
-  var foregroundExitCounts: ForegroundExitCounts? { get }
-  var backgroundExitCounts: BackgroundExitCounts? { get }
-  var reportingPeriod: MetricKitReportingPeriod { get }
-}
-
-extension MXMetricPayload: MetricKitMetricReporting {
-  var foregroundExitCounts: ForegroundExitCounts? {
-    guard let data = applicationExitMetrics?.foregroundExitData else { return nil }
-    return ForegroundExitCounts(
-      normalAppExit: data.cumulativeNormalAppExitCount,
-      memoryResourceLimit: data.cumulativeMemoryResourceLimitExitCount,
-      badAccess: data.cumulativeBadAccessExitCount,
-      abnormal: data.cumulativeAbnormalExitCount,
-      illegalInstruction: data.cumulativeIllegalInstructionExitCount,
-      appWatchdog: data.cumulativeAppWatchdogExitCount
-    )
+    for (reason, count) in routine + abnormal { metadata[reason] = .string(String(count)) }
+    self.metadata = metadata
   }
 
-  var backgroundExitCounts: BackgroundExitCounts? {
-    guard let data = applicationExitMetrics?.backgroundExitData else { return nil }
-    return BackgroundExitCounts(data)
-  }
+  var level: Logging.Logger.Level { abnormalReasons.isEmpty ? .info : .error }
 
-  var reportingPeriod: MetricKitReportingPeriod {
-    MetricKitReportingPeriod(
-      begin: timeStampBegin,
-      end: timeStampEnd,
-      latestApplicationVersion: latestApplicationVersion,
-      applicationBuildVersion: metaData?.applicationBuildVersion,
-      includesMultipleApplicationVersions: includesMultipleApplicationVersions
-    )
+  // Per-reason counts ride in metadata, so the message names only the reasons.
+  var message: String {
+    abnormalReasons.isEmpty
+      ? "MetricKit \(scope)-exit metrics — routine"
+      : "MetricKit \(scope)-exit metrics — abnormal: \(abnormalReasons.joined(separator: ", "))"
   }
 }

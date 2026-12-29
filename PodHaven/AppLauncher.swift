@@ -5,7 +5,6 @@ import AppTelemetry
 import FactoryKit
 import Intents
 import Logging
-import MetricKit
 import Sentry
 import SwiftUI
 import UIKit
@@ -49,9 +48,6 @@ struct AppLauncher: Sendable {
   private let prepareForBackgroundRefreshOnce = AsyncOnce()
   private let prepareForForegroundOnce = AsyncOnce()
 
-  // MXMetricManager holds subscribers weakly, so this must outlive registration.
-  private let metricKitMonitor = MetricKitMonitor()
-
   fileprivate init() {}
 
   // MARK: - Bootstrap
@@ -72,8 +68,7 @@ struct AppLauncher: Sendable {
 
     // Started here rather than in prepareForForeground so background-only
     // launches still capture exit metrics and memory warnings.
-    MXMetricManager.shared.add(metricKitMonitor)
-    Self.log.debug("Registered MetricKit subscriber")
+    Container.shared.metricKitMonitor().start()
     Container.shared.memoryWarningMonitor().start()
 
     // Force DB initialization so schema migrations start immediately.
