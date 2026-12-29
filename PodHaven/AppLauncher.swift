@@ -204,10 +204,13 @@ struct AppLauncher: Sendable {
         await transcriptionAvailability.prepare()
       }
 
-      await self.measureStartup("userNotificationManager") {
-        await self.userNotificationManager.initialize()
+      // iOS can take minutes to answer, and nothing on the first screen needs the status.
+      Task {
+        await self.measureStartup("userNotificationManager") {
+          await self.userNotificationManager.initialize()
+        }
       }
-      if INPreferences.siriAuthorizationStatus() == .notDetermined {
+      if Container.shared.siriAuthorizationStatus()() == .notDetermined {
         INPreferences.requestSiriAuthorization { status in
           Self.log.info("Siri authorization status: \(status.rawValue)")
         }
