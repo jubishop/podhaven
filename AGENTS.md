@@ -59,6 +59,7 @@ take precedence over this block and the foundation pages wherever they differ.
 - PodHaven does not support VoiceOver. Add no accessibility labels, values, traits, hints, custom actions or content, focus handling, element grouping or hiding, or VoiceOver tests.
 - Every UI change must support Dynamic Type and Reduce Motion. Gate motion with `.motionAnimation(_:value:)` and `.motionTransition(_:)`, which honor Reduce Motion.
 - Exception: dense rows clamp Dynamic Type to `.small ... .xxxLarge` so they stay legible: list rows through `ListRowModifier`, the Up Next on-deck row, and the Podcast and Episode Detail header and metadata rows. Keep those clamps; scale fixed sizes inside them with `@ScaledMetric`.
+- Exception: `PlayBar`, whose height the tab view fixes, stops growing at `.accessibility1`, the largest size that fits. Its expanded sheet has no limit.
 - Keep native control titles, such as `Label`, `Button`, and `AppIcon` titles, even on icon-only controls; menus, toolbar overflow, and layout use them.
 
 ## Shared Utilities & Helpers

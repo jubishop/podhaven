@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Verify the record of each Siri request that a real Simulator launch sends to Sentry."""
+
+import json
+import re
+
+from _sentry_smoke import log_smoke, messages, run_smoke, search_logs
+
+INTEGRATION = "sentry-siri-request"
+BUNDLE = "com.artisanalsoftware.PodHaven.requestsmoke"
+PREFIX = "siriRequest"
+FIELDS = ["sentry.item_id", "message", "severity", "category", "subsystem", "version", "buildNumber",
+          "gitCommitHash", "logSessionID", "sentry.environment", "diagnostic-run"]
+KEYS = ["route", "outcome", "matches", "queue", "launchedApp", "launchToPlayMs", "durationMs", "appState",
+        "protectedData", "carPlay", "otherRoute", "deferred", "build", "startedAt"]
+PRIVATE = ["Private Sentinel", "private-sentinel"]
+# What the probe's requests must report: one that plays its only episode, then one that matches nothing.
+EXPECTED = {"played": "1", "noMatch": "0"}
+
+
+def fetch_logs(run):
+    return search_logs("diagnostic-run:" + run, FIELDS)
+
+
+def verify(logs, source, run):
+    serialized = json.dumps(logs)
+    for value in PRIVATE:
+        assert value not in serialized, "Controlled run logs exposed private media metadata"
+    rows = messages(logs, PREFIX)
+    assert len(rows) == len(EXPECTED), f"Expected {len(EXPECTED)} Siri request records, found {len(rows)}"
+    requests = {}
+    for row in rows:
+        message = row["message"]
+        assert row["severity"] == "info" and row["category"] == "SiriRequests"
+        assert row["subsystem"] == "Siri" and row["diagnostic-run"] == run
+        assert len(message.encode()) <= 512, "Unbounded Siri request record"
+        match = re.fullmatch(PREFIX + " " + " ".join(key + r"=(\S+)" for key in KEYS), message)
+        assert match, f"Unexpected Siri request record: {message}"
+        fields = dict(zip(KEYS, match.groups()))
+        assert fields["route"] == "appIntents" and fields["queue"] == "now" and fields["deferred"] == "false"
+        assert fields["protectedData"] == "true" and fields["carPlay"] == "false" and fields["otherRoute"] == "none"
+        assert fields["appState"] in {"active", "inactive", "background"}
+        assert int(fields["durationMs"]) >= 0
+        assert row["gitCommitHash"] == source["gitCommitHash"]
+        assert row["version"] and row["buildNumber"] == fields["build"]
+        assert re.fullmatch(r"[0-9A-F-]{36}", row["logSessionID"])
+        requests[fields["outcome"]] = fields
+    assert {outcome: fields["matches"] for outcome, fields in requests.items()} == EXPECTED
+    return {"requests": requests, "sessionID": rows[0]["logSessionID"], "build": rows[0]["buildNumber"],
+            "version": rows[0]["version"]}
+
+
+def main():
+    log_smoke(__doc__, integration=INTEGRATION, bundle=BUNDLE, variable="PODHAVEN_REQUEST_RUN", prefix=PREFIX,
+              count=len(EXPECTED), fetch=fetch_logs, verify=verify)
+
+
+if __name__ == "__main__":
+    run_smoke(main)

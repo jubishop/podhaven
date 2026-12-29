@@ -18,7 +18,9 @@ lets someone turn off everything PodHaven sends by itself. AppTelemetry's
   payloads that arrive then are skipped, so feedback's logs don't hold them.
 - **Once it is on again,** nothing from before then goes, except launch times in
   a MetricKit report's `launch_timeline` and `background_executions`. An event's
-  recent logs and Siri diagnostics start at that time, and a recovered hang's
+  recent logs and Siri diagnostics start at that time, a Siri
+  [request record](siri-media-playback.md#request-records) goes only for a request
+  made since, and a recovered hang's
   performance samples and activation milestones can be missing. MetricKit
   payloads whose period began earlier are skipped.
 

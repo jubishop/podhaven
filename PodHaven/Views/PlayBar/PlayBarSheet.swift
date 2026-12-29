@@ -9,13 +9,18 @@ import UIKit
 struct PlayBarSheet: View {
   @DynamicInjected(\.sharedState) private var sharedState
 
+  nonisolated private static let sheetSpace = "PlayBarSheet"
+
   private let spacing: CGFloat = 12
 
   @Bindable var viewModel: PlayBarViewModel
   @Environment(\.colorScheme) private var colorScheme
   @State private var containerWidth: CGFloat = 1
   @State private var isShowingSpeedPopover = false
+  @State private var compactDetent = PresentationDetent.medium
+  @State private var openingHeight: CGFloat?
   @State private var selectedDetent = PresentationDetent.medium
+  @State private var sheetFit: SheetFit?
 
   init(viewModel: PlayBarViewModel) {
     self.viewModel = viewModel
@@ -27,28 +32,11 @@ struct PlayBarSheet: View {
         sheetArtwork
 
         VStack(spacing: spacing) {
-          HStack(spacing: spacing) {
-            if viewModel.canExpandTranscript {
-              topBarButtonStyle(transcriptDetentButton)
-            }
-
-            Spacer()
-
-            if let onDeck = sharedState.onDeck {
-              topBarButtonStyle(ShareEpisodeButton(episode: onDeck))
-              if viewModel.isTranscriptionAvailable {
-                topBarButtonStyle(
-                  TranscriptionToolbarButton(
-                    status: viewModel.transcriptionStatus,
-                    transcribe: viewModel.transcribe,
-                    pause: viewModel.pauseTranscription
-                  )
-                )
-              }
-              topBarButtonStyle(ratingMenu(rating: onDeck.rating))
-            }
+          ViewThatFits(in: .horizontal) {
+            topBar(spacing: spacing)
+              .padding(.horizontal, spacing)
+            topBar(spacing: spacing / 2)
           }
-          .padding(.horizontal, spacing)
           .padding(.top, spacing)
 
           if selectedDetent == .large, let transcript = viewModel.transcript {
@@ -86,10 +74,23 @@ struct PlayBarSheet: View {
         } action: { newWidth in
           containerWidth = newWidth
         }
+        .onGeometryChange(for: SheetFit.self) { proxy in
+          SheetFit(
+            controlsHeight: proxy.size.height,
+            sheetHeight: proxy.bounds(of: .named(Self.sheetSpace))?.height ?? 0
+          )
+        } action: { fit in
+          sheetFit = fit
+        }
         .motionAnimation(.easeInOut(duration: 0.25), value: selectedDetent)
       }
+      .frame(minHeight: 0, maxHeight: .infinity)
+      .coordinateSpace(.named(Self.sheetSpace))
       .presentationDetents(availableDetents, selection: $selectedDetent)
       .presentationDragIndicator(viewModel.canExpandTranscript ? .visible : .automatic)
+      .task(id: sheetFit) {
+        await growCompactDetent()
+      }
       .task(id: sharedState.onDeck?.id) {
         await viewModel.observeTranscriptionCheckpoint()
       }
@@ -98,22 +99,61 @@ struct PlayBarSheet: View {
       }
       .onChange(of: viewModel.canExpandTranscript) { _, canExpandTranscript in
         guard !canExpandTranscript else { return }
-        selectedDetent = .medium
+        selectedDetent = compactDetent
       }
     }
   }
 
   private var availableDetents: Set<PresentationDetent> {
     if viewModel.canExpandTranscript || selectedDetent == .large {
-      return [.medium, .large]
+      return [compactDetent, .large]
     }
-    return [.medium]
+    return [compactDetent]
+  }
+
+  // Large text can need more than half the screen to show every control. Folding an iPhone shortens
+  // the sheet for a moment, so a sheet shorter than it opened grows only once its height settles.
+  private func growCompactDetent() async {
+    guard let sheetFit, selectedDetent != .large, sheetFit.sheetHeight > 0 else { return }
+    let openingHeight = openingHeight ?? sheetFit.sheetHeight
+    self.openingHeight = openingHeight
+    guard sheetFit.overflows else { return }
+    if sheetFit.sheetHeight < openingHeight {
+      await viewModel.waitForSheetToSettle()
+      guard !Task.isCancelled, selectedDetent != .large else { return }
+    }
+    compactDetent = .height(sheetFit.controlsHeight)
+    selectedDetent = compactDetent
+  }
+
+  private func topBar(spacing: CGFloat) -> some View {
+    HStack(spacing: spacing) {
+      if viewModel.canExpandTranscript {
+        topBarButtonStyle(transcriptDetentButton)
+      }
+
+      Spacer(minLength: 0)
+
+      if let onDeck = sharedState.onDeck {
+        topBarButtonStyle(ShareEpisodeButton(episode: onDeck))
+        if viewModel.isTranscriptionAvailable {
+          topBarButtonStyle(
+            TranscriptionToolbarButton(
+              status: viewModel.transcriptionStatus,
+              transcribe: viewModel.transcribe,
+              pause: viewModel.pauseTranscription
+            )
+          )
+        }
+        topBarButtonStyle(ratingMenu(rating: onDeck.rating))
+      }
+    }
   }
 
   private var transcriptDetentButton: some View {
     AppIcon.expandUp
       .imageButton {
-        selectedDetent = selectedDetent == .large ? .medium : .large
+        selectedDetent = selectedDetent == .large ? compactDetent : .large
       }
       .rotationEffect(selectedDetent == .large ? .degrees(180) : .zero)
   }
@@ -180,8 +220,7 @@ struct PlayBarSheet: View {
   @ViewBuilder
   private var playbackMetaControls: some View {
     // With chapters present, give speed/finish/sleep their own row above the
-    // centered chapter controls so the row doesn't crowd. Without chapters,
-    // the single row is all there is.
+    // centered chapter controls so the row doesn't crowd.
     if viewModel.hasChapters {
       VStack(spacing: spacing) {
         metaControlsRow
@@ -193,6 +232,20 @@ struct PlayBarSheet: View {
   }
 
   private var metaControlsRow: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: spacing / 2) {
+        listeningControls
+        Spacer()
+        endingControls
+      }
+      VStack(spacing: spacing) {
+        listeningControls
+        endingControls
+      }
+    }
+  }
+
+  private var listeningControls: some View {
     HStack(spacing: spacing / 2) {
       metaButtonStyle(
         PlaybackSpeedButton(
@@ -212,15 +265,15 @@ struct PlayBarSheet: View {
         )
       )
       .disabled(isShowingSpeedPopover)
-
-      Spacer()
-
-      HStack(spacing: spacing) {
-        metaButtonStyle(finishOrJumpButton)
-        metaButtonStyle(stopAfterEpisodeButton)
-      }
-      .disabled(isShowingSpeedPopover)
     }
+  }
+
+  private var endingControls: some View {
+    HStack(spacing: spacing) {
+      metaButtonStyle(finishOrJumpButton)
+      metaButtonStyle(stopAfterEpisodeButton)
+    }
+    .disabled(isShowingSpeedPopover)
   }
 
   private var chapterControls: some View {
@@ -295,6 +348,9 @@ struct PlayBarSheet: View {
       HStack {
         Text(viewModel.sliderValue.playbackTimeFormat)
           .font(.caption2)
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
+          .fixedSize(horizontal: false, vertical: true)
           .foregroundColor(.primary)
           .scaleEffect(viewModel.isDragging ? progressDragScale : 1.0)
           .motionAnimation(
@@ -306,6 +362,9 @@ struct PlayBarSheet: View {
 
         Text((viewModel.sliderValue - viewModel.duration.seconds).playbackTimeFormat)
           .font(.caption2)
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
+          .fixedSize(horizontal: false, vertical: true)
           .foregroundColor(.primary)
           .scaleEffect(viewModel.isDragging ? progressDragScale : 1.0)
           .motionAnimation(
@@ -324,6 +383,14 @@ struct PlayBarSheet: View {
       in: .rect(cornerRadius: viewModel.isDragging ? 12 : 8)
     )
   }
+}
+
+private struct SheetFit: Equatable {
+  let controlsHeight: CGFloat
+  let sheetHeight: CGFloat
+
+  // Controls that fill the sheet can measure a rounding error taller than it.
+  var overflows: Bool { controlsHeight > sheetHeight + 1 }
 }
 
 private struct PlaybackTopBarButtonStyle: ButtonStyle {
@@ -356,6 +423,7 @@ private struct PlaybackTopBarLabelStyle: ViewModifier {
       .frame(height: labelHeight)
       .padding(spacing / 2)
       .frame(minWidth: 44, minHeight: 44)
+      .fixedSize()
       .glassEffect(.regular.interactive(), in: .capsule)
       .contentShape(.rect)
   }
@@ -396,6 +464,7 @@ private struct PlaybackMetaLabelStyle: ViewModifier {
       .padding(.vertical, spacing / 2)
       .glassEffect(.regular.interactive(), in: .capsule)
       .frame(minWidth: 44, minHeight: 44)
+      .fixedSize()
       .contentShape(.rect)
   }
 }
