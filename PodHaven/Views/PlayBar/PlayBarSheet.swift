@@ -348,6 +348,9 @@ struct PlayBarSheet: View {
       HStack {
         Text(viewModel.sliderValue.playbackTimeFormat)
           .font(.caption2)
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
+          .fixedSize(horizontal: false, vertical: true)
           .foregroundColor(.primary)
           .scaleEffect(viewModel.isDragging ? progressDragScale : 1.0)
           .motionAnimation(
@@ -359,6 +362,9 @@ struct PlayBarSheet: View {
 
         Text((viewModel.sliderValue - viewModel.duration.seconds).playbackTimeFormat)
           .font(.caption2)
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
+          .fixedSize(horizontal: false, vertical: true)
           .foregroundColor(.primary)
           .scaleEffect(viewModel.isDragging ? progressDragScale : 1.0)
           .motionAnimation(

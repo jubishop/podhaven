@@ -66,6 +66,9 @@ final class HubCheck: XCTestCase {
 
 - Icon-only buttons expose their SF Symbol's label, such as `Trash` for
   `AppIcon.delete`, not the `AppIcon` title.
+- The first launch asks for Siri permission. Until the driver answers, such as by
+  tapping `Don’t Allow` in `com.apple.springboard`, the prompt covers
+  screenshots, and a relaunched app stays on "Loading..." behind it.
 - A fresh install seeds the default Smart Lists, so hub checks need no
   fixture data; checks that need subscriptions or a queue need seeded data.
 
