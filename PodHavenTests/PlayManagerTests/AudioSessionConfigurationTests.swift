@@ -57,7 +57,8 @@ import Testing
     PlayHelpers.failAudioSessionConfiguration()
 
     let configuration = Task { await PlayManager.configureAudioSession() }
-    try await sleeper.waitForSleepRequests(for: PlayHelpers.audioSessionRetryDelays[0])
+    try await sleeper.awaitSleepRequests()
+    #expect(sleeper.pendingDurations() == [PlayHelpers.audioSessionRetryDelays[0]])
     configuration.cancel()
 
     #expect(await configuration.value == false)
@@ -70,7 +71,7 @@ import Testing
   private func advanceBackoff(steps: Int) async throws -> [Duration] {
     var delays: [Duration] = []
     for _ in 0..<steps {
-      try await sleeper.waitForSleepRequests(count: 1)
+      try await sleeper.awaitSleepRequests()
       let pending = sleeper.pendingDurations()
       try #require(pending.count == 1)
       delays.append(pending[0])

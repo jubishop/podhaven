@@ -213,30 +213,35 @@ import UIKit
     )
   }
 
-  @Test("remote pause cancels Siri while its catalog file is still pending")
+  @Test(
+    "remote pause cancels Siri while its catalog file is still pending",
+    .timeLimit(.minutes(5))
+  )
   func cancelPendingCatalog() async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "Pending catalog")])
     let original = Container.shared.siriCatalogFile()
-    let opened = ThreadSafe(false)
+    let opened = AsyncLatch<Void>()
     let release = AsyncStream<Void>.makeStream()
     defer { release.continuation.finish() }
     let file = SiriCatalogFile(
       url: original.url,
       openForReading: { url in
-        opened(true)
+        opened.open()
         for await _ in release.stream { break }
         return try FileHandle(forReadingFrom: url)
       }
     )
     Container.shared.siriCatalogFile.context(.test) { file }.reset(.scope)
     let responses = ThreadSafe<[Int]>([])
+    let responded = AsyncLatch<Void>()
     Container.shared.siriPlayback().handler
       .handle(intent: SiriTestIntent.named("Pending catalog")) { response in
         responses { $0.append(response.code.rawValue) }
+        responded.open()
       }
-    try await Wait.until({ opened() }, { "Catalog file open did not start" })
+    try await opened.wait()
     await Container.shared.playManager().pause()
-    try await Wait.until({ responses().count == 1 }, { "Pending catalog was not canceled" })
+    try await responded.wait()
     release.continuation.yield(())
     let journal = SiriResolutionJournal(
       url: original.url.deletingLastPathComponent()

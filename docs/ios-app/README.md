@@ -138,7 +138,8 @@ When tests fail only because something stopped their runner, as quitting
 Xcode's Simulator app does, or because a Simulator didn't launch it, the check
 runs those once more, says so, and passes if they pass. It does the same for a
 UI test that only a starved Mac made late, in a query or an
-[accessibility audit](#accessibility-audits). Any other failure fails the check.
+[accessibility audit](#accessibility-audits), and for one that
+[VoiceOver](#voiceover-tests) didn't answer. Any other failure fails the check.
 
 Each step's output goes only to the log that the check names as the step starts.
 Every 10 minutes in which that log grew, the check prints that the step is still
@@ -149,6 +150,17 @@ without output, that takes over half a minute, since Xcode first finishes the
 result bundle beside the run's log. The bundle names the test that hung, and has
 why others failed and their attachments. Ctrl-C stops a run at once, without a
 bundle.
+
+#### VoiceOver tests
+
+VoiceOver doesn't answer until a Simulator that has just booted is nearly done
+setting itself up, which on a busy Mac can take minutes. Until then, each
+`moveForward()` throws "Failed to send moveForward command". So have a test that
+turns VoiceOver on repeat its first move for up to 5 minutes, and let that error
+fail the test after that. `bin/check-ios` runs a test that failed so once more,
+on its own Simulator once that has settled, which can take longer than the wait
+would have. It can do that only when the test fails with that error itself, not
+with an assertion of its own.
 
 #### Accessibility audits
 
