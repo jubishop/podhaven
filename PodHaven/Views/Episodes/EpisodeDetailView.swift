@@ -42,9 +42,9 @@ struct EpisodeDetailView: View {
             case .recommendation(let score):
               recommendationSection(score: score)
             case .similarity(let value):
-              similaritySection(value: value)
+              scoreRow(.similarityScore, value: recommendationScoreText(value))
             case .pending:
-              pendingSection
+              scoreRow(.recommendation, value: "Pending")
             }
 
             Divider()
@@ -277,14 +277,7 @@ struct EpisodeDetailView: View {
 
   private func recommendationSection(score: RecommendationScore) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        AppIcon.recommendation.label
-        Spacer()
-        Text(recommendationScoreText(score.value))
-          .monospacedDigit()
-          .foregroundStyle(.secondary)
-      }
-      .font(.headline)
+      scoreRow(.recommendation, value: recommendationScoreText(score.value))
 
       if !score.reasons.isEmpty {
         FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
@@ -294,7 +287,7 @@ struct EpisodeDetailView: View {
               .padding(.horizontal, 10)
               .padding(.vertical, 6)
               .background(Color.secondary.opacity(0.12))
-              .clipShape(Capsule())
+              .clipShape(.chip)
           }
         }
       }
@@ -307,26 +300,26 @@ struct EpisodeDetailView: View {
     return "\(Int((clamped * 100).rounded()))%"
   }
 
-  private var pendingSection: some View {
-    HStack(spacing: 8) {
-      AppIcon.recommendation.label
-      Spacer()
-      Text("Pending")
-        .foregroundStyle(.secondary)
-    }
-    .font(.headline)
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
+  private func scoreRow(_ icon: AppIcon, value: String) -> some View {
+    let valueText = Text(value)
+      .monospacedDigit()
+      .foregroundStyle(.secondary)
 
-  private func similaritySection(value: Float) -> some View {
-    HStack(spacing: 8) {
-      AppIcon.similarityScore.label
-      Spacer()
-      Text(recommendationScoreText(value))
-        .monospacedDigit()
-        .foregroundStyle(.secondary)
+    return ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) {
+        icon.label
+        Spacer()
+        valueText
+      }
+
+      VStack(alignment: .leading, spacing: 8) {
+        icon.label
+        valueText
+      }
     }
     .font(.headline)
+    .lineLimit(1)
+    .minimumScaleFactor(0.5)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 

@@ -34,10 +34,10 @@ struct NowPlayingWidgetView: View {
       emptyState
     } else {
       VStack(alignment: .leading, spacing: 0) {
-        HStack(alignment: .top) {
+        HStack(alignment: .top, spacing: 0) {
           artworkView(size: 52)
 
-          Spacer()
+          Spacer(minLength: 4)
 
           VStack(alignment: .leading, spacing: 8) {
             CompactMetadataItem(appIcon: .publishDate, value: entry.pubDateFormatted)
@@ -52,6 +52,7 @@ struct NowPlayingWidgetView: View {
           .font(.caption)
           .fontWeight(.semibold)
           .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
 
         Spacer(minLength: 0)
 
