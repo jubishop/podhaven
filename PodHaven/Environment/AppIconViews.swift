@@ -87,3 +87,19 @@ struct AppIconImageButton: View {
     .opacity(isEnabled ? 1 : 0.4)
   }
 }
+
+// A swipe action's button takes its tint as its background, so its icon keeps the color the
+// system gives it.
+struct AppIconSwipeButton: View {
+  @Environment(\.colorScheme) private var colorScheme
+
+  let icon: AppIcon
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      icon.rawImage
+    }
+    .tint(icon.color(for: colorScheme))
+  }
+}

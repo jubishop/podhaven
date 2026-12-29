@@ -15,6 +15,7 @@ step started has ended.
 """
 
 from contextlib import contextmanager, suppress
+import ctypes
 import os
 import select
 import shlex
@@ -24,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+from typing import NamedTuple
 
 # What the check writes to its supervisor to ask for a stop.
 NOW, KEEP_BUNDLE = b"n", b"b"
@@ -32,8 +34,7 @@ STOP_GRACE_SECONDS = 5
 # How long a stop that keeps the result bundle first gives xcodebuild to finish it. Once interrupted during a test,
 # xcodebuild waits 30 seconds for the test to end, then writes the bundle: Xcode 27.3 took 35 in all. Tests change this.
 BUNDLE_SECONDS = float(os.environ.get("IOS_APP_CHECK_BUNDLE_SECONDS", 60))
-# How long ps gets to list running processes when stopping a step. A heavily loaded Mac's kernel can keep it waiting for
-# longer, so a stop must also work without the list.
+# How long ps, which a Mac doesn't use, gets to list running processes when stopping a step.
 PS_TIMEOUT_SECONDS = 30
 # How long a stop may keep a step's processes paused to find what they started, even on a heavily loaded Mac.
 PAUSE_SECONDS = 15
@@ -41,13 +42,95 @@ PAUSE_SECONDS = 15
 RESUME = 'trap "" HUP INT TERM; while read -r pid; do set -- "$@" "$pid"; done; kill -CONT "$@"'
 
 
-def process_table():
-    """Return (pid, ppid, pgid, state, command) for every process, or None when ps cannot be read."""
+class Process(NamedTuple):
+    parent: int
+    group: int
+    running: bool  # neither paused nor ended
+    xcodebuild: bool  # runs xcodebuild, and hasn't ended
+
+
+class MacProcesses:
+    """A Mac's processes, asking the kernel about only those a stop is after.
+
+    ps asks about every process, and the kernel can keep it waiting on one that is only just starting, whoever's it is:
+    for a minute, on a Mac with a load average of 600."""
+
+    # From <sys/proc_info.h> and <sys/proc.h>.
+    GROUP, PARENT = 2, 6
+    SHORT_INFO = 13
+    PAUSED, ENDED = 4, 5
+
+    class Info(ctypes.Structure):
+        """struct proc_bsdshortinfo."""
+
+        _fields_ = [("pid", ctypes.c_uint32), ("parent", ctypes.c_uint32), ("group", ctypes.c_uint32),
+                    ("status", ctypes.c_uint32), ("name", ctypes.c_char * 16), ("others", ctypes.c_uint32 * 8)]
+
+    def __init__(self):
+        self.library = ctypes.CDLL("/usr/lib/libproc.dylib")
+        self.library.proc_pidinfo.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p,
+                                              ctypes.c_int)
+
+    def listed(self, kind, number):
+        count = 1024
+        while True:
+            pids = (ctypes.c_int * count)()
+            size = self.library.proc_listpids(kind, number, pids, ctypes.sizeof(pids))
+            if size < ctypes.sizeof(pids):
+                return pids[:max(size, 0) // ctypes.sizeof(ctypes.c_int)]
+            count *= 2
+
+    def members(self, pgid):
+        return self.listed(self.GROUP, pgid)
+
+    def children(self, pid):
+        return self.listed(self.PARENT, pid)
+
+    def process(self, pid):
+        info = self.Info()
+        # The 1 asks about one that has ended, too, until its parent reaps it.
+        if self.library.proc_pidinfo(pid, self.SHORT_INFO, 1, ctypes.byref(info), ctypes.sizeof(info)) <= 0:
+            return None
+        ended = info.status == self.ENDED
+        return Process(info.parent, info.group, not ended and info.status != self.PAUSED,
+                       not ended and info.name == b"xcodebuild")
+
+
+class PsProcesses:
+    """The processes that ps lists, for a system other than a Mac."""
+
+    def __init__(self, rows):
+        self.found, self.by_parent, self.by_group = {}, {}, {}
+        for pid, parent, group, state, command in rows:
+            ended = state[0] in "ZX"
+            self.found[pid] = Process(parent, group, not ended and state[0] not in "Tt",
+                                      not ended and os.path.basename(command) == "xcodebuild")
+            self.by_parent.setdefault(parent, []).append(pid)
+            self.by_group.setdefault(group, []).append(pid)
+
+    def members(self, pgid):
+        return self.by_group.get(pgid, ())
+
+    def children(self, pid):
+        return self.by_parent.get(pid, ())
+
+    def process(self, pid):
+        return self.found.get(pid)
+
+
+# Made now, so that a stop has only the kernel to wait for.
+MAC = MacProcesses() if sys.platform == "darwin" else None
+
+
+def list_processes():
+    """Return the processes that run now, or None when ps cannot be read."""
+    if MAC:
+        return MAC
     ps = shutil.which("ps", path=os.environ.get("PATH", "")) or shutil.which("ps", path=os.defpath)
     if not ps:
         return None
     try:
-        # Any process on the Mac can have a name that isn't UTF-8, and failing to read it would leave the step running.
+        # Any process can have a name that isn't UTF-8, and failing to read it would leave the step running.
         result = subprocess.run([ps, "-A", "-o", "pid=,ppid=,pgid=,stat=,comm="], stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, errors="replace", timeout=PS_TIMEOUT_SECONDS)
     except (OSError, subprocess.SubprocessError):
@@ -58,69 +141,57 @@ def process_table():
     for line in result.stdout.splitlines():
         parts = line.split(None, 4)
         if len(parts) == 5:
-            try:
+            with suppress(ValueError):
                 rows.append((int(parts[0]), int(parts[1]), int(parts[2]), parts[3], parts[4]))
-            except ValueError:
-                pass
-    return rows
+    return PsProcesses(rows)
 
 
 def collect_processes(pids, groups):
     """Return these processes and groups with every descendant of the processes, every member of the groups, and
-    each group a descendant leads; the processes in order, each before those it started; those that ps listed as
-    neither paused nor ended; and those running xcodebuild. The last three are None when ps cannot be read.
+    each group a descendant leads; the processes in order, each before those it started; those neither paused nor
+    ended; and those running xcodebuild. The last three are None when ps cannot be read.
 
     A group a descendant leads holds what a tool such as SwiftPM starts in a group of its own.
     """
     own_pid, own_pgid = os.getpid(), os.getpgrp()
     found_pids = {pid for pid in pids if pid > 1 and pid != own_pid}
     found_groups = {pgid for pgid in groups if pgid > 1 and pgid != own_pgid}
-    rows = process_table()
-    if rows is None:
+    processes = list_processes()
+    if processes is None:
         return found_pids, found_groups, None, None, None
-    pgid_of = {}
-    parent_of = {}
-    children = {}
-    members = {}
-    running = set()
-    builds = set()
-    for pid, ppid, pgid, state, command in rows:
-        if pid <= 1 or pid == own_pid:
-            continue
-        pgid_of[pid] = pgid
-        parent_of[pid] = ppid
-        if state[0] not in "TtZX":
-            running.add(pid)
-        if state[0] not in "ZX" and os.path.basename(command) == "xcodebuild":
-            builds.add(pid)
-        children.setdefault(ppid, []).append(pid)
-        members.setdefault(pgid, []).append(pid)
-    pending_pids = list(found_pids)
-    pending_groups = list(found_groups)
+    pending_pids, pending_groups = list(found_pids), list(found_groups)
+    seen = {}
+
+    def find(more):
+        for pid in more:
+            if pid > 1 and pid != own_pid and pid not in found_pids:
+                found_pids.add(pid)
+                pending_pids.append(pid)
+
     while pending_pids or pending_groups:
         while pending_groups:
-            for pid in members.get(pending_groups.pop(), ()):
-                if pid not in found_pids:
-                    found_pids.add(pid)
-                    pending_pids.append(pid)
+            find(processes.members(pending_groups.pop()))
         while pending_pids:
             pid = pending_pids.pop()
-            for child in children.get(pid, ()):
-                if child not in found_pids:
-                    found_pids.add(child)
-                    pending_pids.append(child)
-            pgid = pgid_of.get(pid)
-            if pgid == pid and pgid > 1 and pgid != own_pgid and pgid not in found_groups:
-                found_groups.add(pgid)
-                pending_groups.append(pgid)
+            find(processes.children(pid))
+            process = processes.process(pid)
+            if not process:
+                continue
+            seen[pid] = process
+            if process.group == pid and pid != own_pgid and pid not in found_groups:
+                found_groups.add(pid)
+                pending_groups.append(pid)
     # The step's own tree comes first, then those of processes whose parent has ended.
-    order = []
-    pending_pids = sorted((pid for pid in found_pids if parent_of.get(pid) not in found_pids),
-                          key=lambda pid: parent_of.get(pid) == own_pid)
+    children, roots, order = {}, [], []
+    for pid in found_pids:
+        parent = seen[pid].parent if pid in seen else None
+        (children.setdefault(parent, []) if parent in found_pids else roots).append(pid)
+    pending_pids = sorted(roots, key=lambda pid: pid in seen and seen[pid].parent == own_pid)
     while pending_pids:
         order.append(pending_pids.pop())
         pending_pids += children.get(order[-1], ())
-    return found_pids, found_groups, order, running & found_pids, builds & found_pids
+    return (found_pids, found_groups, order, {pid for pid in seen if seen[pid].running},
+            {pid for pid in seen if seen[pid].xcodebuild})
 
 
 @contextmanager
@@ -161,7 +232,7 @@ def collect_paused(pids, groups, pause):
     """Pause these processes and every one they started, and return them, their groups, their order, and those running
     xcodebuild, as collect_processes does. The last two are empty when ps cannot be read at all.
 
-    A running process can start another after ps listed it, and nothing ties that one to the step once its parent ends.
+    A running process can start another after this listed it, and nothing ties that one to the step once its parent ends.
     A paused one starts nothing, and what it started still names it as its parent. So this lists and pauses until a
     listing made with everything found already paused adds nothing, leaving out a process that can't be paused. It
     pauses even one that something else paused, which pausing() then resumes too.
@@ -183,7 +254,7 @@ def collect_paused(pids, groups, pause):
 
 def signal_processes(pids, groups, order, builds, stop_signal):
     """Send SIGINT to each of builds; SIGTERM to each process in order, or to each group when ps listed none; or SIGKILL
-    to each group, and to each process, in case one left its group after ps listed it.
+    to each group, and to each process, in case one left its group since.
 
     One that ends while a group it started is still paused has the kernel send that group a SIGHUP, which would end it
     before it cleans up. On macOS, SIGINT and SIGTERM end even a paused process at once unless it handles them. So
@@ -223,8 +294,7 @@ def stop(process, control=None):
     Given control, the pipe from the check, keep the result bundle: xcodebuild writes it when a SIGINT ends it, but not
     at SIGTERM. So any the step runs get a SIGINT first, and the SIGTERM waits until they have ended, for BUNDLE_SECONDS
     at most, or until the check asks for a stop now or is gone. Nothing else gets the SIGINT, since a program that runs
-    xcodebuild may kill it soon after its own, as subprocess.run does. When ps can't list the processes, only the step's
-    own can get it, if its command is xcodebuild.
+    xcodebuild may kill it soon after its own, as subprocess.run does.
 
     Before each signal, the processes are listed and paused, so none starts another that the signal misses. A tool can
     start a child in a group of its own, as SwiftPM does swiftpm-testing-helper, and once the child's parent ends,
@@ -238,8 +308,6 @@ def stop(process, control=None):
         stop_signal = signals.pop(0)
         with pausing() as pause:
             pids, groups, order, builds = collect_paused(pids, groups, pause)
-            if stop_signal == signal.SIGINT and not order and os.path.basename(process.args[0]) == "xcodebuild":
-                order, builds = [process.pid], {process.pid}
             if stop_signal == signal.SIGINT and not builds:
                 stop_signal = signals.pop(0)
             signal_processes(pids, groups, order, builds, stop_signal)
