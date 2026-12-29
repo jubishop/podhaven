@@ -51,6 +51,14 @@ checks don't pass.
 [Project Starter](https://github.com/jubishop/project-starter), where every
 adopter gets them.
 
+`PodHaven.xctestplan` runs at most 36 test cases at once, by setting Swift
+Testing's experimental `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`.
+Without it, Swift Testing starts all of them together, and they queue for the
+main actor. On 2026-12-29, at 1-minute loads of 30–46 on 18 cores, 36 cut the
+main actor's median delay from 0.8 to 0.06 seconds and the test run from 43 to
+38 seconds; 128 was as fast, with twice the delay of 36
+(jubishop/podhaven#1397).
+
 My Mac also runs hosted UI tests that the iOS Simulator skips. When a change
 needs the app running in the Simulator, use a
 [Simulator check](simulator-checks.md). Development checks use local targets;
