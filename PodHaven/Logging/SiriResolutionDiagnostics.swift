@@ -63,6 +63,10 @@ struct SiriResolutionDiagnostics: Sendable {
     }
   }
 
+  func extensionRecords() -> [SiriResolutionJournal.Record] {
+    reportableRecords(in: extensionJournal)
+  }
+
   func attachments() -> [Sentry.Attachment] {
     let journals: [(SiriAppGroupFile, SiriResolutionJournal)] = [
       (.appResolutions, journal),

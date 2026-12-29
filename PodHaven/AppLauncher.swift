@@ -66,6 +66,7 @@ struct AppLauncher: Sendable {
 
     AppInfo.initializeEnvironment()
     configureLogging(didFinishLaunchingAt: didFinishLaunchingAt)
+    Container.shared.siriRequestDiagnostics().recordLaunch(at: didFinishLaunchingAt)
     Self.removeRetiredChartDiagnostics()
     guard AppInfo.environment != .testing else { return }
 
@@ -338,7 +339,10 @@ struct AppLauncher: Sendable {
 
   private func startTelemetry() {
     problemReports.start(Self.telemetryConfiguration, hooks: Self.telemetryHooks)
-    Task { await Container.shared.siriResolutionDiagnostics().captureExtensionFailures() }
+    Task {
+      await Container.shared.siriResolutionDiagnostics().captureExtensionFailures()
+      await Container.shared.siriRequestDiagnostics().sendEarlierRequests()
+    }
   }
 
   static var telemetryConfiguration: TelemetryConfiguration {

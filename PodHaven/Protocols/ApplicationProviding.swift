@@ -6,6 +6,7 @@ import UIKit
 @MainActor protocol ApplicationProviding: Sendable {
   var applicationState: UIApplication.State { get }
   var isProtectedDataAvailable: Bool { get }
+  var hasCarPlayScene: Bool { get }
 
   func beginBackgroundTask(
     withName taskName: String?,

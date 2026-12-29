@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 
 from _build_warnings import start_over_after_a_warning
@@ -192,3 +193,52 @@ def build_only(integration, bundle, evidence, *settings):
     evidence.mkdir(parents=True)
     build(integration, bundle, evidence, command("git", "rev-parse", "--short", "HEAD"), *settings)
     print(f"Built the {integration} probe; log: {evidence / 'build.log'}", flush=True)
+
+
+def log_smoke(description, *, integration, bundle, variable, prefix, count, fetch, verify):
+    """Launch the probe in the given Simulator with its run in an environment variable, wait for count logs whose
+    messages start with prefix, and check all the run's logs with verify."""
+    args = arguments(description)
+    if args.build_only:
+        build_only(integration, bundle, args.evidence)
+        return
+    devices = json.loads(command("xcrun", "simctl", "list", "devices", "available", "--json"))["devices"]
+    device = next((entry for runtime, entries in devices.items() if ".iOS-" in runtime
+                   for entry in entries if entry["udid"] == args.device), None)
+    if device is None:
+        raise RuntimeError("Only an available iOS Simulator is permitted")
+    run, evidence = start_run(ROOT / ".cache" / f"{integration}-smoke")
+    source = source_state()
+    (evidence / "source.json").write_text(json.dumps(source, indent=2) + "\n")
+    app = build(integration, bundle, evidence, source["gitCommitHash"]) / "PodHaven.app"
+    if device["state"] != "Booted":
+        command("xcrun", "simctl", "boot", args.device)
+    command("xcrun", "simctl", "bootstatus", args.device, "-b")
+    command("xcrun", "simctl", "install", args.device, str(app))
+    command("xcrun", "simctl", "launch", "--terminate-running-process", args.device, bundle,
+            env={**os.environ, "SIMCTL_CHILD_" + variable: run})
+    try:
+        print(f"Controlled run {run}; waiting for {count} {prefix} logs", flush=True)
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            if len(messages(fetch(run), prefix)) >= count:
+                break
+            time.sleep(5)
+        else:
+            raise RuntimeError(f"The controlled {prefix} logs did not arrive within 180 seconds")
+        time.sleep(10)
+        rows = fetch(run)
+        (evidence / "logs.json").write_text(json.dumps(rows, indent=2) + "\n")
+        result = verify(rows, source, run)
+        assert source_state() == source, "Sources changed during the smoke run"
+        result.update(run=run, source=source)
+        (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(json.dumps(result, indent=2))
+        print(f"Verified the remote {prefix} logs, bounds, attribution, and privacy: {evidence}")
+    finally:
+        subprocess.run(["xcrun", "simctl", "terminate", args.device, bundle], check=False)
+
+
+def messages(logs, prefix):
+    """Return the logs whose messages start with prefix and a space."""
+    return [row for row in logs if (row["message"] or "").startswith(prefix + " ")]

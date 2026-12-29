@@ -18,14 +18,15 @@ packages resolve to other versions than the last build's, whose modules then fai
 
 When xcodebuild finished a test run whose every failure came from outside its tests, the check names what failed so and
 runs only that once more, and passes if it passes: each test whose runner SIGTERM or SIGKILL ended, as when something
-shuts its Simulator down, and each UI test whose app answered a query past XCTest's 30-second limit, or whose
-accessibility audit ran out of time, as a starved Mac can make either, one at a time on the check's own Simulator once
-that has booted; and each test bundle whose runner a Simulator didn't install or launch, whole, with any such tests, on
-as many Simulators as before. A bundle that fails to launch again runs a last time on the check's own Simulator. The
-report and the recorded pass list what ran again. A UI test whose app's log doesn't show it at work on the query all
-along fails the check instead, with the end of that log, since the app may have hung. So does one whose audit may never
-finish, as the contrast check doesn't at some layouts: one that names that check, or names none, unless the test
-runner's log shows that it finished late.
+shuts its Simulator down, each UI test that VoiceOver didn't answer, as it doesn't until a Simulator has set itself up,
+and each UI test whose app answered a query past XCTest's 30-second limit, or whose accessibility audit ran out of time,
+as a starved Mac can make either, one at a time on the check's own Simulator once that has booted and settled; and each
+test bundle whose runner a Simulator didn't install or launch, whole, with any such tests, on as many Simulators as
+before. A bundle that fails to launch again runs a last time on the check's own Simulator. The report and the recorded
+pass list what ran again. A UI test whose app's log doesn't show it at work on the query all along fails the check
+instead, with the end of that log, since the app may have hung. So does one whose audit may never finish, as the
+contrast check doesn't at some layouts: one that names that check, or names none, unless the test runner's log shows
+that it finished late.
 
 A pass on a checkout whose covered files, those the checkedPaths setting names and the bundle's .swift-format and
 AppTelemetry Package.swift and sources, match HEAD is recorded in the clone's Git directory for those files, the
@@ -100,8 +101,6 @@ RETAINED_RUNS = 3
 BUILD_MINUTES = float(os.environ.get("IOS_APP_CHECK_BUILD_MINUTES", 60))
 TEST_MINUTES = 120
 QUIET_MINUTES = float(os.environ.get("IOS_APP_CHECK_QUIET_MINUTES", 15))
-# Well under the 30 minutes without output that an agent waiting on the check may take for a stall.
-PROGRESS_MINUTES = float(os.environ.get("IOS_APP_CHECK_PROGRESS_MINUTES", 10))
 # Each try of the second Mac's lane opens SSH connections, so a waiting check tries it less often than a slot here.
 REMOTE_POLL_SECONDS = float(os.environ.get("IOS_APP_CHECK_REMOTE_POLL_SECONDS", 30))
 LANE_POLL_SECONDS = 1
@@ -194,11 +193,11 @@ def run(label, command, log, minutes, environment=None, builds=None):
                         finished = finished_tests(log)
                     simulators.note(f"{label}: still running after {(time.monotonic() - started) / 60:.0f} minutes"
                                     + (f"; tests finished: {finished}" if finished else ""), sys.stdout)
-                watch(PROGRESS_MINUTES * 60, progress)
+                watch(simulators.PROGRESS_MINUTES * 60, progress)
 
         watch(minutes * 60, lambda: stop_step(expired))
         watch(QUIET_MINUTES * 60, listen)
-        watch(PROGRESS_MINUTES * 60, progress)
+        watch(simulators.PROGRESS_MINUTES * 60, progress)
         try:
             for line in process.stdout:
                 last_line = time.monotonic()
@@ -308,13 +307,13 @@ def failed_outside(failures):
     return {**{name: texts[0].partition(" (")[0] for name, texts in failures["bundles"].items()}, **failures["tests"]}
 
 
-def rerun(name, failures, report, run_tests, workers, start_simulator):
+def rerun(name, failures, report, run_tests, workers, start_simulator, settle):
     """Run what failed from outside the tests once more, and a bundle whose runner failed to launch again a last time,
     failing the check on any other failure.
 
     run_tests runs these tests with these options and returns their failures from outside, if any. A last run, and a
-    run of tests without a bundle, go one at a time on the check's own Simulator, once start_simulator has booted it. On
-    My Mac, which has none, each runs as before, with no last time."""
+    run of tests without a bundle, go one at a time on the check's own Simulator, once start_simulator has booted it and
+    settle has waited until it set itself up. On My Mac, which has none, each runs as before, with no last time."""
     names = [*failures["bundles"], *failures["tests"]]
     for kind in ("Rerun", "Last rerun"):
         failed = failed_outside(failures)
@@ -324,6 +323,7 @@ def rerun(name, failures, report, run_tests, workers, start_simulator):
         options = workers
         if start_simulator and (kind == "Last rerun" or not failures["bundles"]):
             start_simulator(f"{name} Simulator boot before the {kind.lower()}")
+            settle()
             options = ONE_AT_A_TIME
         failures = run_tests(kind, options, names)
         if not failures:
@@ -343,7 +343,7 @@ def test_destination(found, name, output, minutes, report, limit):
             descriptor = held.enter_context(slots.my_mac_lock(f"bin/check-ios in {ROOT}"))
             held_descriptors.append(descriptor)
             held.callback(held_descriptors.remove, descriptor)
-            destination, workers, start_simulator = MY_MAC_DESTINATION, [], None
+            destination, workers, start_simulator, settle = MY_MAC_DESTINATION, [], None, None
             environment = {slots.MY_MAC_VARIABLE: str(descriptor)}
         else:
             def boot(label, udid):
@@ -351,7 +351,7 @@ def test_destination(found, name, output, minutes, report, limit):
                         simulators.BOOT_MINUTES)
 
             udid = simulators.create(name, held, boot)
-            start_simulator = functools.partial(boot, udid=udid)
+            start_simulator, settle = functools.partial(boot, udid=udid), functools.partial(simulators.settle, udid)
             destination, environment = f"platform=iOS Simulator,id={udid}", None
             workers = ["-parallel-testing-worker-count", str(limit)]
             if simulators.needs_boot(found, limit):
@@ -385,7 +385,7 @@ def test_destination(found, name, output, minutes, report, limit):
         app.prepare_builds(DERIVED_DATA, found)
         failures = run_tests("Tests", workers)
         if failures:
-            rerun(name, failures, report, run_tests, workers, start_simulator)
+            rerun(name, failures, report, run_tests, workers, start_simulator, settle)
 
 
 def check_here(found, args, output, report, place, there):
