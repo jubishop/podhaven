@@ -145,11 +145,13 @@ enum LogSubsystem {
   }
 
   enum Siri: String, LogCategorizable {
+    case audioIntents = "SiriAudioIntents"
     case catalogFile = "SiriCatalogFile"
     case catalogPublication = "SiriCatalogPublication"
     case catalogPublisher = "SiriCatalogPublisher"
     case mediaIntentHandler = "SiriMediaIntentHandler"
     case playback = "SiriPlayback"
+    case requests = "SiriRequests"
     case resolution = "SiriResolution"
     case resolutionDiagnostics = "SiriResolutionDiagnostics"
     case resolutionJournal = "SiriResolutionJournal"

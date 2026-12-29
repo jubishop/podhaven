@@ -41,8 +41,9 @@ UNREACHABLE = 255
 # The helper's exit status for arguments it doesn't take, as one from before FOLDER_PER_LANE.
 USAGE = 64
 EVIDENCE_PREFIX = "Check evidence: "
-# The host's run tags each line it writes to stderr: 1 and 2 for the check's stdout and stderr, h for its own.
-TAGS = {"1 ": sys.stdout, "2 ": sys.stderr, "h ": sys.stderr}
+# The host's run tags each line it writes to stderr: 1 and 2 for the check's stdout and stderr, h for its own, and s for
+# its own that says the check starts.
+TAGS = {"1 ": sys.stdout, "2 ": sys.stderr, "h ": sys.stderr, "s ": sys.stderr}
 
 
 def configured_host(root, environment, key):
@@ -103,6 +104,10 @@ class SecondMac:
             return f"its Xcode is {facts.get('xcode')!r}, not this Mac's {xcode!r}"
         if macos and facts.get("macos") != macos:
             return f"its macOS is {facts.get('macos')!r}, not this Mac's {macos!r}"
+        if "free" in facts:
+            short = host_side.shortage(facts["free"], facts.get("built", 0))
+            if short:
+                return short
         self.checkout = re.compile(re.escape(facts["folder"]) + r"/lane-\d+")
         return None
 
@@ -126,9 +131,9 @@ class SecondMac:
     def attempt(self, revision, xcode, holder, arguments, evidence, started=lambda: None):
         """Run bin/check-ios in a lane on the host, unless none is free, which leaves self.holder naming who holds them.
 
-        Call started once the run there holds a lane. Return None when it got none, else the SSH session's exit
-        status, with the check's evidence, if it sent any, in the folder evidence, whose path replaces the host's in
-        the check's output."""
+        Call started once the check starts there, which a lane that can't run it never says, so the check then keeps its
+        place in line here. Return None when it got no lane, else the SSH session's exit status, with the check's
+        evidence, if it sent any, in the folder evidence, whose path replaces the host's in the check's output."""
         helper = '"$HOME"/' + shlex.quote(host_side.LANE_LOCK)
         command = (f"/usr/bin/python3 {helper} {FOLDER_PER_LANE} {shlex.quote(self.app)} {shlex.quote(holder)} "
                    f"{self.host_command('run', self.app, revision, xcode, *arguments)}")
@@ -159,8 +164,7 @@ class SecondMac:
         threads = [threading.Thread(target=heartbeat, daemon=True), threading.Thread(target=extract, daemon=True)]
         for thread in threads:
             stops.start(thread)
-        running, remote = False, None
-        self.holder = None
+        remote = self.holder = None
         try:
             for raw in process.stderr:
                 line = raw.decode(errors="replace").rstrip("\n")
@@ -170,15 +174,13 @@ class SecondMac:
                 tag, text = line[:2], line[2:]
                 if tag not in TAGS:
                     tag, text = "2 ", line
-                elif not running:
-                    # Only the run there tags its lines, and it starts once it holds a lane.
-                    running = True
+                elif tag == "s ":
                     started()
                 if tag == "1 " and text.startswith(EVIDENCE_PREFIX):
                     remote = text.removeprefix(EVIDENCE_PREFIX)
                 if remote:
                     text = text.replace(remote, str(evidence))
-                if tag != "h " and self.checkout:
+                if tag in ("1 ", "2 ") and self.checkout:
                     text = self.checkout.sub(lambda _: str(self.root), text)
                 print(text, file=TAGS[tag], flush=True)
             status = process.wait()

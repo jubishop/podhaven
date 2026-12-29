@@ -54,10 +54,12 @@ struct UpNextView: View {
           .dynamicTypeSize(.small ... .xxxLarge)
           .padding()
           .glassEffect(in: RoundedRectangle(cornerRadius: 12))
-          .listMargins()
           .contentShape(Rectangle())
           .onTapGesture { navigation.presentOnDeckEpisodeDetail() }
+          .episodeSwipeActions(viewModel: onDeckViewModel, episode: onDeck)
           .episodeContextMenu(viewModel: onDeckViewModel, episode: onDeck)
+          .swipeActionsContainer()
+          .listMargins()
         }
       }
       .refreshable { viewModel.refreshQueue() }

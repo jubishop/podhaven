@@ -2,17 +2,13 @@
 """Verify the automatic slow Siri catalog publication log from a real Simulator launch."""
 
 import json
-import os
-from pathlib import Path
 import re
-import subprocess
-import time
 
-from _sentry_smoke import arguments, build, build_only, command, run_smoke, search_logs, source_state, start_run
+from _sentry_smoke import log_smoke, messages, run_smoke, search_logs
 
-ROOT = Path(__file__).resolve().parents[1]
 INTEGRATION = "sentry-siri-publication"
 BUNDLE = "com.artisanalsoftware.PodHaven.publicationsmoke"
+PREFIX = "siriCatalogPublication"
 FIELDS = ["sentry.item_id", "message", "severity", "category", "subsystem", "version", "buildNumber",
           "gitCommitHash", "logSessionID", "sentry.environment", "diagnostic-run"]
 KEYS = ["trigger", "skipped", "checkMs", "publishMs", "fetchMs", "writeMs", "podcasts", "episodes", "omitted",
@@ -28,14 +24,14 @@ def verify(logs, source, run):
     serialized = json.dumps(logs)
     for value in PRIVATE:
         assert value not in serialized, "Controlled run logs exposed private media metadata"
-    rows = [row for row in logs if (row["message"] or "").startswith("siriCatalogPublication ")]
+    rows = messages(logs, PREFIX)
     assert len(rows) == 1, f"Expected one controlled publication log, found {len(rows)}"
     row = rows[0]
     message = row["message"]
     assert row["severity"] == "warn" and row["category"] == "SiriCatalogPublication"
     assert row["subsystem"] == "Siri" and row["diagnostic-run"] == run
     assert 0 < len(message.encode()) <= 512, "Unbounded publication summary"
-    match = re.fullmatch("siriCatalogPublication " + " ".join(key + r"=(\S+)" for key in KEYS), message)
+    match = re.fullmatch(PREFIX + " " + " ".join(key + r"=(\S+)" for key in KEYS), message)
     assert match, f"Unexpected publication summary: {message}"
     fields = dict(zip(KEYS, match.groups()))
     publish, fetch, write = (int(fields[key]) for key in ("publishMs", "fetchMs", "writeMs"))
@@ -53,46 +49,8 @@ def verify(logs, source, run):
 
 
 def main():
-    args = arguments(__doc__)
-    if args.build_only:
-        build_only(INTEGRATION, BUNDLE, args.evidence)
-        return
-    devices = json.loads(command("xcrun", "simctl", "list", "devices", "available", "--json"))["devices"]
-    device = next((entry for runtime, entries in devices.items() if ".iOS-" in runtime
-                   for entry in entries if entry["udid"] == args.device), None)
-    if device is None:
-        raise RuntimeError("Only an available iOS Simulator is permitted")
-    output = ROOT / ".cache/sentry-siri-publication-smoke"
-    run, evidence = start_run(output)
-    source = source_state()
-    (evidence / "source.json").write_text(json.dumps(source, indent=2) + "\n")
-    app = build(INTEGRATION, BUNDLE, evidence, source["gitCommitHash"]) / "PodHaven.app"
-    if device["state"] != "Booted":
-        command("xcrun", "simctl", "boot", args.device)
-    command("xcrun", "simctl", "bootstatus", args.device, "-b")
-    command("xcrun", "simctl", "install", args.device, str(app))
-    command("xcrun", "simctl", "launch", "--terminate-running-process", args.device, BUNDLE,
-            env=dict(os.environ, SIMCTL_CHILD_PODHAVEN_PUBLICATION_RUN=run))
-    try:
-        print(f"Controlled run {run}; waiting for the automatic publication log", flush=True)
-        deadline = time.monotonic() + 180
-        while time.monotonic() < deadline:
-            if any((row["message"] or "").startswith("siriCatalogPublication ") for row in fetch_logs(run)):
-                break
-            time.sleep(5)
-        else:
-            raise RuntimeError("The controlled publication log did not arrive within 180 seconds")
-        time.sleep(10)
-        rows = fetch_logs(run)
-        (evidence / "logs.json").write_text(json.dumps(rows, indent=2) + "\n")
-        result = verify(rows, source, run)
-        assert source_state() == source, "Sources changed during the smoke run"
-        result.update(run=run, source=source)
-        (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-        print(json.dumps(result, indent=2))
-        print(f"Verified the remote publication log, bounds, attribution, and privacy: {evidence}")
-    finally:
-        subprocess.run(["xcrun", "simctl", "terminate", args.device, BUNDLE], check=False)
+    log_smoke(__doc__, integration=INTEGRATION, bundle=BUNDLE, variable="PODHAVEN_PUBLICATION_RUN", prefix=PREFIX,
+              count=1, fetch=fetch_logs, verify=verify)
 
 
 if __name__ == "__main__":

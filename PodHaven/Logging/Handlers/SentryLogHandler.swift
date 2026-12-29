@@ -43,6 +43,28 @@ struct SentryLogHandler: LogHandler {
     (self.subsystem, self.category) = LogKit.destructureLabel(from: label)
   }
 
+  // Sends a message below this handler's level, for a routine summary that Sentry should count.
+  static func send(
+    _ message: Logger.Message,
+    from logger: Logger,
+    file: String = #fileID,
+    function: String = #function,
+    line: UInt = #line
+  ) {
+    SentryLogHandler(label: logger.label)
+      .log(
+        event: LogEvent(
+          level: .info,
+          message: message,
+          metadata: nil,
+          source: "",
+          file: file,
+          function: function,
+          line: line
+        )
+      )
+  }
+
   public func log(event: LogEvent) {
     let logger = Container.shared.sentryLogger()
     let message = String(describing: event.message)
