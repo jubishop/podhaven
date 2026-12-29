@@ -17,6 +17,8 @@ not here. The bundle gives an iOS app built with Xcode and Swift packages:
   analysis skills.
 - [AppTelemetry](../../Packages/AppTelemetry/README.md), the Swift package
   that starts Sentry in the app.
+- The rules for iOS code that every app shares, in the managed block of the
+  `AGENTS.md` beside the Xcode project.
 
 Each command's `--help` gives what it does and its options.
 
@@ -70,6 +72,10 @@ Besides recording the [settings](#settings), an adopter:
    unless `--notes` is given. `bin/version` needs none of them. An app that
    ships only through TestFlight also needs its builds
    [released again](#a-testflight-only-app) before they expire.
+6. Adds its own iOS rules after the shared ones in that `AGENTS.md`, with each
+   deliberate exception and its reason. An app whose `checkedPaths` cover that
+   file excludes it, such as with `":(exclude,glob)**/*.md"`, so that a rule
+   change needs no iOS check.
 
 ## Settings
 
