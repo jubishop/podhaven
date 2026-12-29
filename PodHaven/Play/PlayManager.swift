@@ -88,6 +88,9 @@ final class PlayManager {
   // What a play would start. While another episode replaces the current one, that is the new one,
   // or nothing until it is known.
   var episodeIDToPlay: Episode.ID? {
+    if let lookup = onDeckRecoveryLookup, lookup.requestID == playbackRequestRevision {
+      return lookup.episodeID
+    }
     if let loadTransition { return loadTransition.loadingEpisodeID }
     return sharedState.onDeck?.id ?? sharedState.currentEpisodeID
   }

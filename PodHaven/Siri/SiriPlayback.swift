@@ -176,7 +176,9 @@ final class SiriPlayback {
   // Finishes the current episode and plays what follows, as the Next Track button does.
   func playNext() async -> SiriRequestOutcome {
     await play(.appShortcut, "next") { playback, request, showNowPlaying in
-      guard let currentID = playback.sharedState.currentEpisodeID
+      // An episode that is still loading may not have cleared the one it replaces yet.
+      guard let currentID = playback.sharedState.currentEpisodeID,
+        await playback.playManager.episodeIDToPlay == currentID
       else { return try await playback.playUnnamed(for: request, showNowPlaying: showNowPlaying) }
       return try await playback.finish(currentID, for: request, showNowPlaying: showNowPlaying)
     }

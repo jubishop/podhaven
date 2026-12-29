@@ -70,6 +70,7 @@ phrase.
 
 An episode that is still loading counts as the current one for resume and for an
 [unnamed request](#unnamed-requests), and next plays it instead of skipping it.
+The episode it replaces goes back to the top of Up Next, unfinished.
 
 Next goes through `finishEpisode()`, as the Next Track button does when set to
 Next Episode. Stop After This Episode therefore stops it, and an empty Up Next

@@ -19,6 +19,7 @@ import Testing
   @DynamicInjected(\.sharedState) private var sharedState
 
   private var fakeQueue: FakeQueue { queue as! FakeQueue }
+  private var fakeRepo: FakeRepo { repo as! FakeRepo }
 
   private func next() async throws { _ = try await PlayNextEpisodeIntent().perform() }
   private func resume() async throws { _ = try await ResumeEpisodeIntent().perform() }
@@ -27,6 +28,16 @@ import Testing
     await Container.shared.appLauncher().prepareForPlayback()
     try await playManager.play(episode)
     try await PlayHelpers.awaitStatus(.playing)
+  }
+
+  // As while another app's audio plays, which keeps a launch from loading the current episode.
+  private func refuseActivation() {
+    audioSession.activationError {
+      $0 = NSError(
+        domain: NSOSStatusErrorDomain,
+        code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue
+      )
+    }
   }
 
   private func isFinished(_ episode: PodcastEpisode) async throws -> Bool {
@@ -62,12 +73,7 @@ import Testing
     try await queue.append(top.id)
     sharedState.currentEpisodeID = current.id
     if !launchLoads {
-      audioSession.activationError {
-        $0 = NSError(
-          domain: NSOSStatusErrorDomain,
-          code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue
-        )
-      }
+      refuseActivation()
       await #expect(throws: PlayAudioFailure.unavailable) { try await next() }
       #expect(try await !isFinished(current))
       #expect(sharedState.currentEpisodeID == current.id)
@@ -135,7 +141,6 @@ import Testing
     async let first: Void = next()
     try await finishing.wait()
 
-    let fakeRepo = repo as! FakeRepo
     fakeRepo.podcastEpisodeFetchHold.holdNext()
     async let second = Container.shared.siriPlayback().play(.episode(other.id))
     // The newer request ends the first, which has nothing to tell anyone.
@@ -198,6 +203,60 @@ import Testing
     #expect(try await !isFinished(replaced))
     #expect(try await queuePosition(replaced) == 0)
     #expect(try await queuePosition(selected) == nil)
+  }
+
+  enum ReplacedEpisode: CaseIterable {
+    case playing, notLoaded, awaitingRecovery
+  }
+
+  @Test(
+    "a request made before a load clears the episode it replaces means the one loading",
+    arguments: ReplacedEpisode.allCases,
+    [UnnamedRequest.next, .resume]
+  )
+  func beforeReplacing(_ state: ReplacedEpisode, request: UnnamedRequest) async throws {
+    let (replaced, selected) = try await Create.twoPodcastEpisodes()
+    switch state {
+    case .playing:
+      try await start(replaced)
+    case .notLoaded:
+      sharedState.currentEpisodeID = replaced.id
+      refuseActivation()
+      await Container.shared.appLauncher().prepareForPlayback()
+      audioSession.activationError { $0 = nil }
+      #expect(sharedState.onDeck == nil)
+    case .awaitingRecovery:
+      sharedState.currentEpisodeID = replaced.id
+      await episodeAssetLoader.respond(
+        to: replaced.episode.mediaURL,
+        error: TestError.assetLoadFailure(replaced)
+      )
+      await Container.shared.appLauncher().prepareForPlayback()
+      #expect(await playManager.onDeckRecoveryEpisodeID == replaced.id)
+    }
+    // The selection stops at its recovery lookup, or else at its first audio session attempt.
+    if state == .awaitingRecovery {
+      fakeRepo.podcastEpisodeFetchHold.holdNext()
+    } else {
+      audioSession.configurationErrors([TestError.simulatedFailure])
+    }
+    let revision = playManager.playbackRequestRevision
+    let selection = Task { try await playManager.play(selected) }
+    for await changed in playManager.playbackRequests where changed != revision { break }
+    if state == .awaitingRecovery {
+      try await fakeRepo.podcastEpisodeFetchHold.awaitParked()
+    }
+    #expect(sharedState.currentEpisodeID == replaced.id)
+
+    if request == .next { try await next() } else { try await resume() }
+    #expect(try await !isFinished(replaced))
+    #expect(try await queuePosition(replaced) == 0)
+    #expect(try await queuePosition(selected) == nil)
+    try #require(sharedState.currentEpisodeID == selected.id)
+    fakeRepo.podcastEpisodeFetchHold.release()
+    // The newer request ends the selection, which throws only if it was still looking.
+    _ = try? await selection.valueUnlessCancelled()
+    #expect(sharedState.currentEpisodeID == selected.id)
   }
 
   // MARK: - Resume
