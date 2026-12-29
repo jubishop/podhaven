@@ -1,0 +1,202 @@
+// Copyright Justin Bishop, 2026
+
+import AVFoundation
+import FactoryKit
+import FactoryTesting
+import Foundation
+import MediaIntents
+import Testing
+
+@testable import PodHaven
+
+@Suite("of Siri's fixed phrases", .container, .timeLimit(.minutes(5)))
+@MainActor struct SiriShortcutsTests {
+  @DynamicInjected(\.fakeAudioSession) private var audioSession
+  @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
+  @DynamicInjected(\.playManager) private var playManager
+  @DynamicInjected(\.queue) private var queue
+  @DynamicInjected(\.repo) private var repo
+  @DynamicInjected(\.sharedState) private var sharedState
+
+  private var fakeQueue: FakeQueue { queue as! FakeQueue }
+
+  private func next() async throws { _ = try await PlayNextEpisodeIntent().perform() }
+  private func resume() async throws { _ = try await ResumeEpisodeIntent().perform() }
+
+  private func start(_ episode: PodcastEpisode) async throws {
+    await Container.shared.appLauncher().prepareForPlayback()
+    try await playManager.play(episode)
+    try await PlayHelpers.awaitStatus(.playing)
+  }
+
+  private func isFinished(_ episode: PodcastEpisode) async throws -> Bool {
+    try #require(try await repo.podcastEpisode(episode.id)).episode.finishDate != nil
+  }
+
+  private func queuePosition(_ episode: PodcastEpisode) async throws -> Int? {
+    try #require(try await repo.podcastEpisode(episode.id)).episode.queueOrder
+  }
+
+  // MARK: - Next
+
+  @Test("next finishes the current episode and plays the top of Up Next")
+  func nextWithCurrent() async throws {
+    let (current, top, later) = try await Create.threePodcastEpisodes()
+    try await queue.append([top.id, later.id])
+    try await start(current)
+    try await next()
+
+    #expect(try await isFinished(current))
+    #expect(try await queuePosition(current) == nil)
+    #expect(try await queuePosition(top) == nil)
+    #expect(try await queuePosition(later) == 0)
+    #expect(try await !isFinished(top))
+    #expect(sharedState.currentEpisodeID == top.id)
+    #expect(sharedState.playbackStatus.playing)
+    #expect(await playManager.settledOnDeckID == top.id)
+  }
+
+  @Test("next finishes the episode that a new launch restores", arguments: [true, false])
+  func nextAfterLaunch(launchLoads: Bool) async throws {
+    let (current, top) = try await Create.twoPodcastEpisodes()
+    try await queue.append(top.id)
+    sharedState.currentEpisodeID = current.id
+    if !launchLoads {
+      audioSession.activationError {
+        $0 = NSError(
+          domain: NSOSStatusErrorDomain,
+          code: AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue
+        )
+      }
+      await #expect(throws: PlayAudioFailure.unavailable) { try await next() }
+      #expect(try await !isFinished(current))
+      #expect(sharedState.currentEpisodeID == current.id)
+      audioSession.activationError { $0 = nil }
+    }
+    try await next()
+
+    #expect(try await isFinished(current))
+    #expect(try await queuePosition(current) == nil)
+    #expect(sharedState.currentEpisodeID == top.id)
+    #expect(sharedState.playbackStatus.playing)
+  }
+
+  @Test("next with an empty Up Next finishes the current episode and says nothing is left")
+  func nextWithEmptyQueue() async throws {
+    let current = try await Create.podcastEpisode()
+    try await start(current)
+    await #expect(throws: PlayAudioFailure.nothingToPlay) { try await next() }
+    #expect(try await isFinished(current))
+    #expect(sharedState.currentEpisodeID == nil)
+    #expect(sharedState.playbackStatus.stopped)
+  }
+
+  @Test("next stops where Stop After This Episode says to")
+  func nextStopsAfterEpisode() async throws {
+    let (current, top) = try await Create.twoPodcastEpisodes()
+    try await queue.append(top.id)
+    try await start(current)
+    sharedState.setStopAfterCurrentEpisode(true)
+    await #expect(throws: PlayAudioFailure.stoppedAfterEpisode) { try await next() }
+    #expect(try await isFinished(current))
+    #expect(try await queuePosition(top) == 0)
+    #expect(sharedState.currentEpisodeID == nil)
+    #expect(sharedState.playbackStatus.stopped)
+
+    try await next()
+    #expect(sharedState.currentEpisodeID == top.id)
+  }
+
+  @Test("next says so when the episode that follows can't load")
+  func nextFailsToLoad() async throws {
+    let (current, top) = try await Create.twoPodcastEpisodes()
+    try await queue.append(top.id)
+    try await start(current)
+    await episodeAssetLoader.respond(
+      to: top.episode.mediaURL,
+      error: TestError.assetLoadFailure(top)
+    )
+    await #expect(throws: PlayAudioFailure.unavailable) { try await next() }
+    #expect(try await isFinished(current))
+    #expect(try await queuePosition(top) == 0)
+  }
+
+  @Test("a newer request wins over a next that is still finishing the current episode")
+  func nextSuperseded() async throws {
+    let (current, top, other) = try await Create.threePodcastEpisodes()
+    try await queue.append(top.id)
+    try await start(current)
+    let finishing = AsyncLatch<Void>()
+    let resumed = AsyncLatch<Void>()
+    fakeQueue.beforeNextEpisode {
+      finishing.open()
+      try await resumed.wait()
+    }
+    async let first: Void = next()
+    try await finishing.wait()
+
+    let fakeRepo = repo as! FakeRepo
+    fakeRepo.podcastEpisodeFetchHold.holdNext()
+    async let second = Container.shared.siriPlayback().play(.episode(other.id))
+    // The newer request ends the first, which has nothing to tell anyone.
+    try await first
+    try await fakeRepo.podcastEpisodeFetchHold.awaitParked()
+    resumed.open()
+    for await currentID in sharedState.$currentEpisodeID.stream() where currentID == top.id { break }
+    fakeRepo.podcastEpisodeFetchHold.release()
+
+    #expect(await second == .played)
+    #expect(try await isFinished(current))
+    #expect(sharedState.currentEpisodeID == other.id)
+    #expect(try await queuePosition(current) == nil)
+    #expect(try await queuePosition(top) == 0)
+  }
+
+  // MARK: - Resume
+
+  @Test("resume plays the current episode, paused or restored by a launch", arguments: [true, false])
+  func resumeCurrent(launched: Bool) async throws {
+    let (current, top) = try await Create.twoPodcastEpisodes()
+    try await queue.append(top.id)
+    if launched {
+      sharedState.currentEpisodeID = current.id
+    } else {
+      try await start(current)
+      await playManager.pause()
+      try await PlayHelpers.awaitStatus(.paused)
+    }
+    try await resume()
+    #expect(sharedState.currentEpisodeID == current.id)
+    #expect(sharedState.playbackStatus.playing)
+    #expect(try await !isFinished(current))
+    #expect(try await queuePosition(top) == 0)
+  }
+
+  // MARK: - No Current Episode
+
+  @Test("either phrase plays the top of Up Next when nothing is current", arguments: [true, false])
+  func onlyUpNext(isNext: Bool) async throws {
+    let (top, later) = try await Create.twoPodcastEpisodes()
+    try await queue.append([top.id, later.id])
+    if isNext { try await next() } else { try await resume() }
+    #expect(sharedState.currentEpisodeID == top.id)
+    #expect(sharedState.playbackStatus.playing)
+    #expect(try await !isFinished(top))
+    #expect(try await queuePosition(later) == 0)
+  }
+
+  @Test("either phrase, and a request that names nothing, say so when there is nothing to play")
+  func nothingToPlay() async throws {
+    _ = try await Create.podcastEpisode()
+    await #expect(throws: PlayAudioFailure.nothingToPlay) { try await next() }
+    await #expect(throws: PlayAudioFailure.nothingToPlay) { try await resume() }
+    await #expect(throws: PlayAudioFailure.nothingToPlay) {
+      _ = try await AudioSearchQuery().values(for: AudioSearch(criteria: .unspecified))
+    }
+    #expect(sharedState.currentEpisodeID == nil)
+    #expect(
+      String(localized: PlayAudioFailure.nothingToPlay.localizedStringResource)
+        .contains("nothing to play")
+    )
+  }
+}

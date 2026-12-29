@@ -89,7 +89,7 @@ final class SiriPlayback {
         handoff.finish(request)
         return
       }
-      perform(request, media: selection.identity.id) { playback in
+      perform(request, "media=\(selection.identity.id)") { playback in
         try await playback.play(selection, for: request, showNowPlaying: showNowPlaying)
       }
     }
@@ -161,32 +161,110 @@ final class SiriPlayback {
   // MARK: - App Intents
 
   func play(_ media: SiriLibrary.Media) async -> SiriRequestOutcome {
-    let id = siriRequestDiagnostics.beginPlayback(.appIntents)
+    await play(.appIntents, "media=\(media.id)") { playback, request, showNowPlaying in
+      try await playback.play(media, for: request, showNowPlaying: showNowPlaying)
+    }
+  }
+
+  // Plays the current episode, or else the top of Up Next.
+  func resume() async -> SiriRequestOutcome {
+    await play(.appShortcut, "resume") { playback, request, showNowPlaying in
+      try await playback.playUnnamed(for: request, showNowPlaying: showNowPlaying)
+    }
+  }
+
+  // Finishes the current episode and plays what follows, as the Next Track button does.
+  func playNext() async -> SiriRequestOutcome {
+    await play(.appShortcut, "next") { playback, request, showNowPlaying in
+      guard let currentID = playback.sharedState.currentEpisodeID
+      else { return try await playback.playUnnamed(for: request, showNowPlaying: showNowPlaying) }
+      return try await playback.finish(currentID, for: request, showNowPlaying: showNowPlaying)
+    }
+  }
+
+  private func play(
+    _ system: SiriRequestDiagnostics.System,
+    _ description: String,
+    _ body:
+      @escaping @MainActor (SiriPlayback, Handoff.Request, (() -> Void)?) async throws ->
+      SiriRequestOutcome
+  ) async -> SiriRequestOutcome {
+    let id = siriRequestDiagnostics.beginPlayback(system)
     let showNowPlaying = presentation?.show
     return await withCheckedContinuation { continuation in
       let request = begin { [siriRequestDiagnostics] outcome in
         siriRequestDiagnostics.finish(id, outcome)
         continuation.resume(returning: outcome)
       }
-      perform(request, media: media.id) { playback in
-        let episode: PodcastEpisode
-        switch media {
-        case .episode(let episodeID):
-          guard let found = try await playback.repo.podcastEpisode(episodeID)
-          else { return .missing }
-          episode = found
-        case .podcast(let podcastID):
-          guard let chosen = try await playback.episodeToPlay(from: podcastID)
-          else { return try await playback.nothingToPlay(from: podcastID) }
-          episode = chosen
-        }
-        guard playback.isUnchanged(request) else {
-          Self.log.info("Siri playback superseded before playing: media=\(media.id)")
-          return .superseded
-        }
-        return try await playback.play(episode, for: request, showNowPlaying: showNowPlaying)
+      perform(request, description) { playback in
+        try await body(playback, request, showNowPlaying)
       }
     }
+  }
+
+  private func playUnnamed(
+    for request: Handoff.Request,
+    showNowPlaying: (() -> Void)?
+  ) async throws -> SiriRequestOutcome {
+    guard let episode = try await siriLibrary.unnamedEpisode() else { return .nothingToPlay }
+    return try await play(.episode(episode.id), for: request, showNowPlaying: showNowPlaying)
+  }
+
+  private func play(
+    _ media: SiriLibrary.Media,
+    for request: Handoff.Request,
+    showNowPlaying: (() -> Void)?
+  ) async throws -> SiriRequestOutcome {
+    let episode: PodcastEpisode
+    switch media {
+    case .episode(let episodeID):
+      guard let found = try await repo.podcastEpisode(episodeID) else { return .missing }
+      episode = found
+    case .podcast(let podcastID):
+      guard let chosen = try await episodeToPlay(from: podcastID)
+      else { return try await nothingToPlay(from: podcastID) }
+      episode = chosen
+    }
+    guard isUnchanged(request) else {
+      Self.log.info("Siri playback superseded before playing: media=\(media.id)")
+      return .superseded
+    }
+    return try await play(episode, for: request, showNowPlaying: showNowPlaying)
+  }
+
+  private func finish(
+    _ currentID: Episode.ID,
+    for request: Handoff.Request,
+    showNowPlaying: (() -> Void)?
+  ) async throws -> SiriRequestOutcome {
+    // Finishing needs the episode loaded, which another app's audio can prevent at launch.
+    await playManager.restorePersistedEpisodeIfNeeded(preserving: request.revision)
+    guard isUnchanged(request) else {
+      Self.log.info("Siri playback superseded before finishing: episode=\(currentID)")
+      return .superseded
+    }
+    guard sharedState.onDeck?.id == currentID else {
+      Self.log.notice("Siri can't finish an episode that isn't loaded: episode=\(currentID)")
+      return .unavailable
+    }
+    let stopsAfterEpisode = sharedState.stopAfterCurrentEpisode
+    // A task of its own, since stopping partway could finish the episode without moving on.
+    await Task { [playManager] in
+      await playManager.finishEpisode(currentID, requestID: request.playbackID)
+    }
+    .value
+    guard handoff.isCurrent(request), playManager.playbackRequestRevision == request.playbackID
+    else {
+      Self.log.info("Siri playback superseded while finishing: episode=\(currentID)")
+      return .superseded
+    }
+    if let nextID = sharedState.currentEpisodeID {
+      return await awaitPlaying(nextID, for: request, showNowPlaying: showNowPlaying)
+    }
+    Self.log.info("Siri finished an episode that nothing followed: episode=\(currentID)")
+    if stopsAfterEpisode { return .stoppedAfterEpisode }
+    // One still there failed to load.
+    return try await queue.nextEpisode == nil ? .nothingToPlay : .unavailable
   }
 
   // Adds to Up Next, leaving what is playing alone.
@@ -249,7 +327,7 @@ final class SiriPlayback {
 
   private func perform(
     _ request: Handoff.Request,
-    media: Int64,
+    _ description: String,
     _ body: @escaping @MainActor (SiriPlayback) async throws -> SiriRequestOutcome
   ) {
     handoff.perform(request) { [weak self] request in
@@ -258,7 +336,7 @@ final class SiriPlayback {
         let outcome = try await body(self)
         handoff.finish(request, outcome)
       } catch {
-        Self.log.caughtError("Siri playback failed: media=\(media)", error)
+        Self.log.caughtError("Siri playback failed: \(description)", error)
       }
     }
   }
@@ -291,32 +369,40 @@ final class SiriPlayback {
       Self.log.info("Siri playback superseded after loading: episode=\(episode.id)")
       return .superseded
     }
+    return await awaitPlaying(episode.id, for: request, showNowPlaying: showNowPlaying)
+  }
+
+  private func awaitPlaying(
+    _ episodeID: Episode.ID,
+    for request: Handoff.Request,
+    showNowPlaying: (() -> Void)?
+  ) async -> SiriRequestOutcome {
     let states = sharedState.$playbackStatus.stream()
     for await state in states {
-      guard isPlaying(episode, for: request) else {
-        Self.log.info("Siri playback superseded while starting: episode=\(episode.id)")
+      guard isPlaying(episodeID, for: request) else {
+        Self.log.info("Siri playback superseded while starting: episode=\(episodeID)")
         return .superseded
       }
       if state.playing {
-        guard await playManager.settledOnDeckID == episode.id, isPlaying(episode, for: request)
+        guard await playManager.settledOnDeckID == episodeID, isPlaying(episodeID, for: request)
         else {
-          Self.log.info("Siri playback superseded while settling: episode=\(episode.id)")
+          Self.log.info("Siri playback superseded while settling: episode=\(episodeID)")
           return .superseded
         }
         showNowPlaying?()
-        Self.log.info("Siri playback ready: episode=\(episode.id)")
+        Self.log.info("Siri playback ready: episode=\(episodeID)")
         return .played
       }
       if state.stopped {
-        Self.log.notice("Siri playback stopped before it started: episode=\(episode.id)")
+        Self.log.notice("Siri playback stopped before it started: episode=\(episodeID)")
         return .failed
       }
     }
     return .failed
   }
 
-  private func isPlaying(_ episode: PodcastEpisode, for request: Handoff.Request) -> Bool {
+  private func isPlaying(_ episodeID: Episode.ID, for request: Handoff.Request) -> Bool {
     handoff.isCurrent(request) && playManager.playbackRequestRevision == request.playbackID
-      && sharedState.currentEpisodeID == episode.id
+      && sharedState.currentEpisodeID == episodeID
   }
 }

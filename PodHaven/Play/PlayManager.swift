@@ -829,13 +829,15 @@ final class PlayManager {
     await play()
   }
 
-  func finishEpisode(_ episodeID: Episode.ID? = nil) async {
+  // A caller tracking its own playback request passes the ID that the next episode plays under.
+  func finishEpisode(_ episodeID: Episode.ID? = nil, requestID: UUID? = nil) async {
     let onDeckID = sharedState.onDeck?.id
     let episodeID = episodeID ?? onDeckID
     guard let episodeID else { return }
     clearOnDeckRecovery(for: episodeID)
     Self.log.debug("finishEpisode: \(episodeID) (onDeckID: \(String(describing: onDeckID)))")
     let finalizationID = claimFinalization(of: episodeID, onDeckID: onDeckID)
+    if finalizationID != nil, let requestID { newPlaybackRequest(requestID) }
     if finalizationID != nil,
       case .play(let pendingEpisodeID) = pendingPlaybackRequest,
       pendingEpisodeID == episodeID
@@ -874,7 +876,7 @@ final class PlayManager {
       try requireLoadTransitionOwnership(finalizationID)
       if let nextEpisode {
         Self.log.debug("next episode exists to automatically load: \(nextEpisode.toString)")
-        try await advance(to: nextEpisode, autoAdvanceID: autoAdvanceID)
+        try await advance(to: nextEpisode, autoAdvanceID: autoAdvanceID, requestID: requestID)
         return
       }
 
@@ -882,7 +884,7 @@ final class PlayManager {
       try requireLoadTransitionOwnership(finalizationID)
       if let recommended {
         Self.log.debug("autoloading queue-empty recommendation: \(recommended.toString)")
-        try await advance(to: recommended, autoAdvanceID: autoAdvanceID)
+        try await advance(to: recommended, autoAdvanceID: autoAdvanceID, requestID: requestID)
         return
       }
       Self.log.debug("no automatic replacement episode, stopping")
@@ -906,18 +908,25 @@ final class PlayManager {
     }
   }
 
-  private func advance(to replacement: PodcastEpisode, autoAdvanceID: UUID?) async throws {
+  private func advance(
+    to replacement: PodcastEpisode,
+    autoAdvanceID: UUID?,
+    requestID: UUID?
+  ) async throws {
+    let requestID = requestID ?? UUID()
     setAutoAdvancePhase(autoAdvanceID, to: .loading(replacement.id))
     let transition = loadTransition
+    let supersededRequest = playbackRequestRevision
+    newPlaybackRequest(requestID)
     // A deferred selection here is newer than this load, so the replacement waits.
-    guard try await load(replacement), settledOnDeckID == replacement.id,
-      case .none = pendingPlaybackRequest
+    guard
+      try await load(replacement, preserving: requestID, superseding: supersededRequest),
+      settledOnDeckID == replacement.id, case .none = pendingPlaybackRequest
     else { return }
     if case .paused = transition?.playback {
       Self.log.debug("advance: leaving \(replacement.toString) paused after a pause request")
       return
     }
-    let requestID = UUID()
     setAutoAdvancePhase(autoAdvanceID, to: .awaitingPlayback(requestID))
     // A player that kept its rate starts the replacement while it loads.
     settleAutoAdvancePlayback(sharedState.playbackStatus)

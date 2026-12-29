@@ -54,7 +54,9 @@ struct SiriLibrary: Sendable {
 
   static let listLimit = 25
 
+  @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
+  @DynamicInjected(\.sharedState) private var sharedState
 
   fileprivate init() {}
 
@@ -129,6 +131,17 @@ struct SiriLibrary: Sendable {
 
   func episodes(_ ids: [Episode.ID]) async throws -> [FoundEpisode] {
     try await repo.db.read { try Self.episodes($0, ids) }
+  }
+
+  // What a request that names nothing means: the current episode, or else the top of Up Next.
+  func unnamedEpisode() async throws -> FoundEpisode? {
+    if let currentID = sharedState.currentEpisodeID,
+      let current = try await episodes([currentID]).first
+    {
+      return current
+    }
+    guard let next = try await queue.nextEpisode else { return nil }
+    return try await episodes([next.id]).first
   }
 
   func newestUnfinishedEpisode(
