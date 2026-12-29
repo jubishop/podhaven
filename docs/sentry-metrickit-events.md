@@ -40,6 +40,12 @@ launch. A watchdog kill can end a hang, whose [operations and layout
 loops](sentry-hang-events.md) that launch logged. PodHaven sends the event
 itself, with the device's `user.id`, so its issue's user count holds.
 
+A watchdog or memory-limit kill in the foreground can also reach Sentry as the
+SDK's own `WatchdogTermination` event. The next launch infers it from the app
+state that the ended launch saved, so it has no call stack and can't tell the
+two kinds of kill apart. Read the two events as one kill when their device and
+time match.
+
 Its `metrickit-crash-diagnostic.json` attachment is the `DiagnosticReport` that
 MetricKit delivered, encoded as JSON. Builds that used `MXMetricManager`
 attached the diagnostic's own `jsonRepresentation()` instead.
