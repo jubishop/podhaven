@@ -135,7 +135,7 @@ struct CacheManagerAwaitTests {
     let finishFirst = Task {
       try await CacheHelpers.simulateBackgroundFailure(firstTaskID)
     }
-    try await fakeRepo.downloadingFalseHold.waitForParked()
+    try await fakeRepo.downloadingFalseHold.awaitParked()
 
     fakeRepo.downloadingFalseHold.release()
     try await finishFirst.valueUnlessCancelled()
@@ -155,13 +155,13 @@ struct CacheManagerAwaitTests {
         .taskID
     }
     try await CacheHelpers.waitForResumed(replacementTaskID)
-    try await fakeRepo.episodeFetchHold.waitForParked()
+    try await fakeRepo.episodeFetchHold.awaitParked()
 
     fakeRepo.episodeFetchHold.holdNext()
     let cancelledPeer = Task {
       try await cacheManager.cachedURL(downloadingIfNeeded: episodeID)
     }
-    try await fakeRepo.episodeFetchHold.waitForParked(count: 2)
+    try await fakeRepo.episodeFetchHold.awaitParked(count: 2)
 
     cancelledPeer.cancel()
     fakeRepo.episodeFetchHold.release()

@@ -4,11 +4,151 @@ status: current
 
 # Embedding Model Alternatives
 
-Survey of replacements for `NLContextualEmbedding` in the recommendation engine. Researched 2026-05-11 after shipping the corpus-mean whitening fix that worked around `NLContextualEmbedding`'s narrow-cone anisotropy.
+Which on-device model should make the recommendation engine's episode vectors
+in place of `NLContextualEmbedding`. Surveyed 2026-05-11 and tested on a real
+library 2026-12-29.
 
 ## Status
 
-Whitening + 2× cadence half-life shipped, then upgraded to **mean centering + top-3 principal-component removal** ("variant E3" / Mu et al.'s "All-but-the-top") after Python experiments showed it produces meaningfully better topical clustering than the centering-only baseline. No migration to a different embedding model planned before WWDC '26 — Apple has historically dropped surprise text APIs at WWDC and the right next step (a new `FoundationModels`-derived embedding API) would moot the migration work. Re-evaluate after the keynote.
+**Decision, 2026-12-29
+([#1345](https://github.com/jubishop/podhaven/issues/1345)): adopt
+`BGE-small-en-v1.5` on Core AI, if its speed, memory, and energy prove
+acceptable on an iPhone.** It ranks held-out episodes clearly better than the
+current model at either of the app's diversity settings, and its 16-bit file is
+67 MB. EmbeddingGemma 2 also beats the current model, but not BGE by the
+[test fixed beforehand](#held-out-comparison-december-2026), at nine times the
+size. [#1394](https://github.com/jubishop/podhaven/issues/1394) measures it in a
+TestFlight build, then adopts it only if the numbers are acceptable.
+
+Until then the app keeps `NLContextualEmbedding` with **mean centering + top-3
+principal-component removal** ("variant E3" / Mu et al.'s "All-but-the-top"),
+the Exploratory setting. The same test found that setting worse than Focused,
+which only centers;
+[#1395](https://github.com/jubishop/podhaven/issues/1395) decides the default.
+
+Reopen the choice of model if any of these happens:
+
+- BGE's speed, memory, or energy on an iPhone is unacceptable. The fallback is
+  then the current model, since EmbeddingGemma 2 has twice the layers and about
+  six times the transformer weights.
+- Apple ships a text embedding API built on a newer model.
+- Recommendations must handle languages other than English, which BGE-small
+  and the current setup don't. EmbeddingGemma 2 covers over 100.
+- Many more ratings exist, enough to tell EmbeddingGemma 2 from BGE.
+
+## Held-out comparison, December 2026
+
+### Method
+
+- **Library:** the owner's, exported 2026-12-27: 163 podcasts, 100,099
+  episodes, and 432 positive signals, weighted as the app weights them: 23
+  ratings and 409 partial listens. One disliked episode counts against.
+- **Text:** a port of `EmbeddingService.cleanText`, which reproduced the stored
+  source hash of 100,054 episodes. The current model's vectors are the stored
+  ones, made on the iPhone.
+- **Models:** both new models were converted for Core AI and run on a Mac's
+  GPU. Only 14,419 episodes were embedded: every signal, every candidate fresh
+  enough to reach the top 50, and random samples. The current model's vectors
+  cover the whole library, and testing it against all 98,912 unheard episodes
+  gave the same result as the sample, to within 0.1 points.
+- **Test:** hold out a random quarter of the positive signals, build the
+  centroids and podcast affinity from the rest, and score as the app does,
+  without freshness, which is the same for every model. A held-out episode's
+  result is the share of 4,000 random unheard episodes it outranks, so 50%
+  is chance. Repeat for 4,000 random quarters.
+- **Pass:** the central 97.5% of the differences between two models over those
+  quarters lies above zero, the mean difference on the loved or liked
+  episodes alone isn't negative, and no podcast fills more than half the top
+  50. Each new model was tested in two setups fixed before scoring, hence 97.5%
+  rather than 95%. Beating the Focused setting too was added after scoring the current
+  model and before scoring a new one. The plan called for 400 quarters; the
+  4,000, run afterward to steady the interval ends, gave the same verdicts.
+
+The two setups were *drop-in*, the app's own recipe with E3, and *single
+text*, which embeds the title and description together, as the models'
+publishers intend, and only centers. Both blend in 25% podcast vector.
+EmbeddingGemma 2 used its sentence similarity prompt for drop-in and its titled
+document template for single text.
+
+### Results
+
+| Model and setup | Held-out episodes outrank | Top-50 podcasts | Largest podcast's share |
+| --- | --- | --- | --- |
+| Current, Exploratory (default) | 80.7% | 10 | 72% |
+| Current, Focused | 85.0% | 27 | 26% |
+| BGE-small, drop-in | 88.2% | 15 | 28% |
+| **BGE-small, single text** | **90.3%** | **30** | **8%** |
+| EmbeddingGemma 2, drop-in | 89.9% | 7 | 46% |
+| EmbeddingGemma 2, single text | 91.4% | 35 | 8% |
+
+Read the drop-in top 50s loosely. Estimating the three components from the
+sample, as the new models had to, instead of the whole library changes the
+current default's largest share from 72% to 50%. Setups that only center
+barely move.
+
+| Single text, difference in points | Mean | Central 97.5% |
+| --- | --- | --- |
+| BGE-small over Exploratory | +9.6 | +5.8 to +13.8 |
+| BGE-small over Focused | +5.3 | +3.2 to +7.5 |
+| EmbeddingGemma 2 over Exploratory | +10.7 | +6.7 to +15.0 |
+| EmbeddingGemma 2 over Focused | +6.4 | +3.8 to +9.0 |
+| EmbeddingGemma 2 over BGE-small | +1.0 | −0.3 to +2.4 |
+
+The new models were centered on the same random episodes they were ranked
+against. A separate repeat for BGE-small, in PyTorch with other random episodes
+and the center fitted on none of those it was ranked against, agreed: +9.1 (5.8
+to 12.6) over Exploratory, +5.4 (3.3 to 7.7) over Focused, and 10% of the top 50
+for the largest podcast.
+
+Three harder questions, for the single text setups, give each held-out
+episode's average rank share:
+
+| Question | Exploratory | Focused | BGE-small | EmbeddingGemma 2 |
+| --- | --- | --- | --- | --- |
+| Against unheard episodes of its own podcast | 59.4% | 59.1% | 63.2% | 66.9% |
+| With every signal from its podcast removed | 61.3% | 67.3% | 74.5% | 73.7% |
+| Replayed: earlier signals only, against episodes out by then, with freshness | 73.7% | 82.8% | 85.3% | 86.0% |
+
+### What the numbers don't settle
+
+- **EmbeddingGemma 2 may be slightly better than BGE-small.** Holding out half
+  the signals instead of a quarter puts its lead at +0.2 to +1.9, above zero,
+  and it leads within a podcast by 3.7 points (0.9 to 6.3). Resampling whole
+  podcasts puts its lead at −0.8 to +3.5. A lead that small and unsure
+  doesn't justify 603 MB against 67 MB, and 603 MB is over the
+  [download limit](#hard-constraints) of about 550 MB.
+- **Within a podcast, BGE-small's lead is less sure.** Resampling episodes puts
+  it at −0.2 to +7.9 points over the default and 0.7 to 7.5 over Focused.
+- **Ratings alone are too few.** On the 23 loved or liked episodes BGE leads
+  the default by 11.9 points, but anywhere from −12 to +38. Listening progress
+  carries the result.
+- **It is one library, with its listening concentrated in a few podcasts.**
+  Resampling whole podcasts still leaves BGE ahead of both current settings, by
+  at least 5.9 and 2.7 points.
+- **Speed and energy are unmeasured.** The Mac was too busy to time anything.
+
+### What adoption needs to know
+
+- **Setup:** embed `{title}. {description}` as one text, cut at 512 tokens,
+  with BGE's first-token output, normalized. Keep the 75/25 podcast blend and
+  only center. Removing principal components makes both new models worse.
+- **Size:** 67 MB at 16 bits. On 120 episodes, the 16-bit model's vectors had
+  a cosine of at least 0.9999 with the original's, both on the CPU alone and
+  with the Neural Engine preferred. EmbeddingGemma 2's iPhone bundle is 571 MB
+  of model and 32 MB of tokenizer, and its vectors matched the tested ones as
+  closely on 113 episodes.
+- **Storage:** BGE's 384 values take three quarters of the current 512's room,
+  so 100,000 episodes drop from about 205 MB to 154 MB.
+- **Background work:** iOS 27 keeps background apps off the GPU and, without
+  an entitlement, [off the Neural Engine](background-inference.md). BGE-small
+  runs on the CPU, so it needs neither, as the current model doesn't. A plain
+  conversion also left some operations off the Neural Engine, so using it well
+  would take a version written for it, as Apple's
+  [coreai-models](https://github.com/apple/coreai-models) has for
+  EmbeddingGemma 2.
+- **Swap:** change `embeddingRevision`, not only `recipeVersion`: scoring and
+  the centering transform keep rows from older recipes of the current revision,
+  which share its model's space, and leave out only other revisions' rows.
 
 ## Why this doc exists
 
@@ -19,24 +159,28 @@ Whitening + 2× cadence half-life shipped, then upgraded to **mean centering + t
 Anything we'd consider has to be:
 
 - **On-device.** No paid API, no server we have to run.
-- **Free for the user.** Bundled in the app, no per-user costs.
+- **Free for the user.** Bundled in the app or downloaded once, no per-user costs. A download of up to about 550 MB is acceptable (jubishop, 2026-12-27).
 - **Privacy-preserving.** No phoning out with the user's library.
 
 Those constraints kill cloud embeddings (OpenAI, Voyage, Cohere, Gemini) and any hybrid that requires us to stand up an embedding pipeline server-side. Both are technically attractive — Voyage 3-large beats every open model on retrieval benchmarks, and a server-side precompute mirrors how Spotify/Apple Music do it — but they're out of scope here.
 
-## What Apple actually ships (iOS 26)
+## What Apple actually ships (iOS 27.3)
 
 | API | suitable? | why |
 |---|---|---|
-| `NLContextualEmbedding` | current baseline | BERT-family, anisotropic; whitening helps |
+| `NLContextualEmbedding` | current baseline | BERT-family, anisotropic; centering helps |
 | `NLEmbedding` (word + sentence) | no | older architecture (predates `NLContextualEmbedding` by several iOS versions), same cone problem, less expressive |
-| `FoundationModels` | not yet | iOS 26's 3B on-device LLM is generation-only; no public embedding API or hidden-state hook. WWDC '26 is the realistic moment for this to change |
+| `FoundationModels` | no | generation only; its iOS 27.3 interface has no embedding API |
 | `VNGenerateImageFeaturePrintRequest` | wrong modality | image embeddings only |
-| Core ML / Create ML | runtime, not a model | gives us the *means* to run a converted model, not a better model itself |
+| Core AI | runtime, not a model | runs converted models; Apple's coreai-models adds an embedding runtime and an EmbeddingGemma 2 export, but nothing ships in the OS |
 
-So Apple-native is `NLContextualEmbedding` and nothing else worth migrating to today. The two real options to look at are (a) better post-processing of NLContextualEmbedding vectors (covered below in "Post-processing experiments") and (b) swapping to a contrastive-trained Sentence-BERT model via Core ML (covered in "Future directions").
+WWDC 2026 added no text embedding API, so a better model means shipping one.
 
 ## Post-processing experiments (run against my own DB, 2026-05-11)
+
+These judged variants by the variety of the top 50. The
+[held-out test](#held-out-comparison-december-2026) later found E3 worse than
+plain centering, variant B, on the same library's newer data.
 
 Two rounds of Python simulation against a snapshot of my real `episodeEmbedding` table (~94k embeddings, 27 rated signals, 25 partial-listen signals). All variants share the same scoring (centroids, affinity, freshness, 2× cadence half-life). Only the embedding post-processing differs.
 
@@ -101,7 +245,7 @@ E3 strips one more PC, which appears to encode something like "true crime narrat
 
 E4 collapses partially into history-show dominance (6 of top 10 are Rest Is History — the user has 704 episodes of it in their library, and once enough orthogonal axes are stripped the remaining centroid direction projects strongly onto whatever happens to be densely represented). E5 is catastrophic: 10 of 10 top picks are Rest Is History, 84% of the top 50 — *worse* than B on the monopoly axis.
 
-The general lesson: **top-k PC removal is not monotonically better**. There's a sweet spot determined by which axes the cone happens to encode for a given corpus. We empirically found it at k=3 for this library; the right k could differ for other users with different signal compositions, but the same Python harness in `score_variants_v2.py` can re-derive it.
+The general lesson: **top-k PC removal is not monotonically better**. There's a sweet spot determined by which axes the cone happens to encode for a given corpus. We empirically found it at k=3 for this library; the right k could differ for other users with different signal compositions, but the same comparison can re-derive it.
 
 ### Why ZCA, Mahalanobis, and per-dim z-score didn't work
 
@@ -113,28 +257,19 @@ The general lesson: **top-k PC removal is not monotonically better**. There's a 
 
 Things worth revisiting if E3 starts to feel stale or another piece of the puzzle changes.
 
-### Watch for at WWDC '26 (June 2026)
+### Other models to convert
 
-`FoundationModels` introduced the on-device 3B-parameter LLM in iOS 26 with no embedding surface. The natural next step — and one with precedent in how Apple has evolved similar APIs — is to expose either an embedding API derived from the same model or a separate `NLContextualEmbedding`-replacement built on the new model family. If that ships, it likely:
+Small contrastive-trained models considered in May 2026, before the
+[December test](#held-out-comparison-december-2026) picked BGE-small. Sizes are
+at 16 bits, from each model's published parameter count:
 
-- Solves the cone problem (newer training regimes; potentially contrastive-tuned).
-- Eliminates the bundle-size concern (model lives in the OS, not the app).
-- Eliminates the tokenizer integration burden.
-- Likely keeps the Apple-Intelligence-eligible-device gate, so older hardware would still need a fallback path (E3-on-`NLContextualEmbedding` is a reasonable one).
-
-### CoreML-converted Sentence-BERT (if WWDC ships nothing relevant)
-
-The realistic large move past `NLContextualEmbedding` is bundling a contrastive-trained model and running it via Core ML on the Neural Engine. Practical candidates as of 2026-05:
-
-| model | dims | bundle (fp16) | MTEB retrieval | notes |
+| model | dims | size (fp16) | MTEB retrieval | notes |
 |---|---|---|---|---|
-| `all-MiniLM-L6-v2` | 384 | ~22 MB | ~42 | Community CoreML port + Swift tokenizer + SwiftUI demo already exists |
-| `BGE-small-en-v1.5` | 384 | ~33 MB | ~52 | Better quality, similar size |
-| `gte-small` | 384 | ~33 MB | ~50 | Comparable to BGE |
-| `BGE-base-en-v1.5` | 768 | ~110 MB | ~55 | Real quality jump; bundle size becomes a concern |
-| `Qwen3-Embedding-0.6B` | up to 1024 | ~600 MB | ~64 | 2026 leader at small scale; brutal bundle size for an iOS app |
-
-Realistic first move would be MiniLM-L6 as a proof-point — smallest bundle, existing port — followed by sizing up to BGE-small or BGE-base if discrimination is good but we want more headroom. The current decone machinery (the cached whitening transform, recomputed as re-embedding grows the corpus) carries over unchanged: even Sentence-BERT vectors are *near*-isotropic, not perfectly, and centering still helps at the margin. The swap must change `embeddingRevision`, not only `recipeVersion`: scoring and the transform keep rows from older recipes of the current revision, which share its model's space, and leave out only other revisions' rows.
+| `all-MiniLM-L6-v2` | 384 | 45 MB | ~42 | Smallest, but the weakest |
+| `BGE-small-en-v1.5` | 384 | 67 MB | ~52 | Chosen |
+| `gte-small` | 384 | 67 MB | ~50 | Comparable to BGE-small |
+| `BGE-base-en-v1.5` | 768 | 219 MB | ~55 | The next step up if BGE-small isn't enough |
+| `Qwen3-Embedding-0.6B` | up to 1024 | 1,192 MB | ~64 | Over the 550 MB download limit |
 
 ### Hybrid (server-precomputed embeddings)
 
@@ -142,7 +277,7 @@ Out of scope today — explicitly ruled out by the "no paid service or self-host
 
 ### Re-derive E3's `k` per user
 
-We picked `k=3` from a single library (mine). The right `k` likely depends on the signal composition: a user with a heavily news-skewed library might want a different stripping depth, and a user whose loved/liked content is nearly uniform across formats might do best at `k=0` (mean centering only). The Python harness in `score_variants_v2.py` makes per-user re-derivation cheap; if we ever want to personalize the depth instead of hardcoding 3, the same machinery could pick `k` automatically (e.g., the value that maximizes top-50 podcast diversity without collapsing to a single show).
+We picked `k=3` from a single library (mine). The right `k` likely depends on the signal composition: a user with a heavily news-skewed library might want a different stripping depth, and a user whose loved/liked content is nearly uniform across formats might do best at `k=0` (mean centering only). The December test bears this out: on the same library, seven months of signals later, `k=0` beat `k=3`. To personalize the depth, pick `k` by held-out ranking, not by top-50 diversity alone.
 
 ### Things tried and confirmed not to work
 
@@ -157,9 +292,9 @@ So we don't re-litigate them:
 ## Sources
 
 - [Ethayarajh, "How contextual are contextualized word representations?"](https://kawine.github.io/blog/nlp/2020/02/03/contextual.html) — original BERT/ELMo/GPT-2 anisotropy analysis
-- [Apple Foundation Models framework](https://developer.apple.com/documentation/FoundationModels) — confirmed: no public embedding API in iOS 26
-- [`sentence-transformers/all-MiniLM-L6-v2` — CoreML port discussion](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/discussions/29)
-- [`huggingface/swift-coreml-transformers`](https://github.com/huggingface/swift-coreml-transformers) — Swift package for Core ML transformer integration
+- [Apple Foundation Models framework](https://developer.apple.com/documentation/FoundationModels) — confirmed: no public embedding API through iOS 27.3
+- [Apple's coreai-models](https://github.com/apple/coreai-models), which exported EmbeddingGemma 2 and whose converter BGE-small used
+- [BGE-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) and [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) model cards
 - [MTEB leaderboard snapshot, March 2026](https://awesomeagents.ai/leaderboards/embedding-model-leaderboard-mteb-march-2026/)
 - [Voyage 3-large announcement](https://blog.voyageai.com/2025/01/07/voyage-3-large/) — for the cloud-option benchmarks we ruled out
 - [OpenAI text-embedding-3 announcement](https://openai.com/index/new-embedding-models-and-api-updates/) — same
