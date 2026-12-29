@@ -42,7 +42,7 @@ take precedence over this block and the foundation pages wherever they differ.
 
 ## Repo Guardrails
 - Public repo: no secrets, API keys, tokens, or credentials.
-- No commits or pushes unless explicitly asked; preserve user edits and never reset/revert unknown changes.
+- Preserve user edits and never reset/revert unknown changes.
 - Build/test must end with zero compiler, linker, or framework runtime warnings, including deprecation, unused-result, and Sendable diagnostics. Fix a warning rather than silence it. In PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). Intentional application warning/error logs from error-path tests are allowed; keep diagnostic reporting and App Intents extraction enabled.
 - Never install or run an Xcode-direct/debug build on @jubishop's physical iPhone. See the [device restriction](memory/device-debug-builds-break-background-scheduling.md) for context.
 - Format the Swift files you touch with `bin/format-swift`; `bin/format-swift --check` only checks. The Lint Swift build phase fails before `SwiftCompile`, so a lint-only failure says nothing about whether the code compiles; rebuild after fixing it.
