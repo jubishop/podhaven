@@ -68,6 +68,9 @@ phrase.
 | Next | "Play the next episode in PodHaven" | Marks it finished, then plays what follows | Plays the top |
 | Resume | "Resume PodHaven" | Plays it | Plays the top |
 
+An episode that is still loading counts as the current one for resume and for an
+[unnamed request](#unnamed-requests), and next plays it instead of skipping it.
+
 Next goes through `finishEpisode()`, as the Next Track button does when set to
 Next Episode. Stop After This Episode therefore stops it, and an empty Up Next
 leads to the top recommendation when that setting is on. On December 28, 2026,

@@ -62,14 +62,6 @@ final class PlayManager {
   nonisolated var playbackRequestRevision: UUID { playbackRevision.value }
   nonisolated var playbackRequests: AsyncStream<UUID> { playbackRevision.stream() }
 
-  enum PendingPlaybackRequest {
-    case none
-    case play(Episode.ID)
-    // A play whose load stopped before its audio session was ready, which the
-    // first foreground retries.
-    case deferred(Episode.ID)
-  }
-
   @DynamicInjected(\.audioSession) var audioSession
   @DynamicInjected(\.cacheManager) var cacheManager
   @DynamicInjected(\.commandCenterStream) var commandCenterStream
@@ -91,6 +83,13 @@ final class PlayManager {
   var settledOnDeckID: Episode.ID? {
     guard loadTransition == nil, !pendingPlaybackRequest.isPlay else { return nil }
     return sharedState.onDeck?.id
+  }
+
+  // What a play would start. While another episode replaces the current one, that is the new one,
+  // or nothing until it is known.
+  var episodeIDToPlay: Episode.ID? {
+    if let loadTransition { return loadTransition.loadingEpisodeID }
+    return sharedState.onDeck?.id ?? sharedState.currentEpisodeID
   }
 
   func onDeckReplacement(of episodeID: Episode.ID) -> OnDeckReplacement? {

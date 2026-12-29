@@ -152,6 +152,54 @@ import Testing
     #expect(try await queuePosition(top) == 0)
   }
 
+  // MARK: - Loading
+
+  enum UnnamedRequest: CaseIterable {
+    case next, resume, search
+  }
+
+  @Test(
+    "a request made while an episode loads means that one, not the one it replaces",
+    arguments: UnnamedRequest.allCases
+  )
+  func whileLoading(request: UnnamedRequest) async throws {
+    let (replaced, selected) = try await Create.twoPodcastEpisodes()
+    try await start(replaced)
+    let loading = AsyncLatch<Void>()
+    let loaded = AsyncLatch<Void>()
+    await episodeAssetLoader.respond(to: selected.episode.mediaURL) { _ in
+      loading.open()
+      try await loaded.wait()
+      return (true, CMTime.seconds(30))
+    }
+    let selection = Task { try await playManager.play(selected) }
+    try await loading.wait()
+    #expect(sharedState.currentEpisodeID == nil)
+
+    if request == .search {
+      let found = try await AudioSearchQuery().values(for: AudioSearch(criteria: .unspecified))
+      guard case .episode(let episode) = found.first else {
+        Issue.record("Expected an episode")
+        return
+      }
+      #expect(episode.id == Int(selected.id.rawValue))
+      loaded.open()
+      try await selection.valueUnlessCancelled()
+    } else {
+      await episodeAssetLoader.respond(
+        to: selected.episode.mediaURL,
+        data: (true, CMTime.seconds(30))
+      )
+      if request == .next { try await next() } else { try await resume() }
+      // The newer request ends the selection.
+      await #expect(throws: (any Error).self) { try await selection.valueUnlessCancelled() }
+    }
+    #expect(sharedState.currentEpisodeID == selected.id)
+    #expect(try await !isFinished(replaced))
+    #expect(try await queuePosition(replaced) == 0)
+    #expect(try await queuePosition(selected) == nil)
+  }
+
   // MARK: - Resume
 
   @Test("resume plays the current episode, paused or restored by a launch", arguments: [true, false])
