@@ -6,7 +6,8 @@ helper. That holds one of the host's lanes, which every app shares, and the host
 without waiting, so checks in every lane, or a host job holding or waiting for that lock, mean a busy host. The helper
 knows the adopter by its testLane setting, and lets it hold several lanes, since each has a folder of its own. The
 check's output streams back as it happens, and its evidence comes back as a tar archive once it ends. While the check
-lasts, a heartbeat on the SSH session's input tells the host the connection is alive.
+lasts, a heartbeat on the SSH session's input tells the host the connection is alive. When the connection fails, another
+can fetch the evidence of a check that had ended, since its lane keeps that.
 """
 
 import contextlib
@@ -60,6 +61,26 @@ def last_line(text):
     return lines[-1] if lines else "no output"
 
 
+def extract(stream, evidence):
+    """Extract the tar archive in the stream into the folder evidence, and read the stream to its end."""
+    try:
+        with tarfile.open(fileobj=stream, mode="r|") as archive:
+            archive.extractall(evidence, filter="data")
+    except Exception:
+        # A run that made no evidence sends none; a damaged archive leaves what it held. A stop isn't an Exception, so
+        # it doesn't wait for the rest.
+        pass
+    stream.read()
+
+
+def end(process):
+    process.terminate()
+    try:
+        process.wait(STOP_SECONDS)
+    except subprocess.TimeoutExpired:
+        process.kill()
+
+
 class SecondMac:
     def __init__(self, host, app, root, environment):
         self.host = host
@@ -71,6 +92,8 @@ class SecondMac:
         self.holder = None
         # Matches a lane's checkout on the host, whose paths in the check's output become this checkout's.
         self.checkout = None
+        # The folder there with the evidence of the last run, once its check has named it.
+        self.remote = None
 
     def ssh(self, command):
         return ["ssh", *SSH_OPTIONS, self.host, command]
@@ -151,20 +174,11 @@ class SecondMac:
                 if ended.wait(HEARTBEAT_SECONDS):
                     return
 
-        def extract():
-            # A run that made no evidence sends none; a damaged archive leaves what it held.
-            try:
-                with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
-                    archive.extractall(evidence, filter="data")
-            except (tarfile.TarError, OSError):
-                pass
-            finally:
-                process.stdout.read()
-
-        threads = [threading.Thread(target=heartbeat, daemon=True), threading.Thread(target=extract, daemon=True)]
+        threads = [threading.Thread(target=heartbeat, daemon=True),
+                   threading.Thread(target=extract, args=(process.stdout, evidence), daemon=True)]
         for thread in threads:
             stops.start(thread)
-        remote = self.holder = None
+        self.remote = self.holder = None
         try:
             for raw in process.stderr:
                 line = raw.decode(errors="replace").rstrip("\n")
@@ -177,9 +191,9 @@ class SecondMac:
                 elif tag == "s ":
                     started()
                 if tag == "1 " and text.startswith(EVIDENCE_PREFIX):
-                    remote = text.removeprefix(EVIDENCE_PREFIX)
-                if remote:
-                    text = text.replace(remote, str(evidence))
+                    self.remote = text.removeprefix(EVIDENCE_PREFIX)
+                if self.remote:
+                    text = text.replace(self.remote, str(evidence))
                 if tag in ("1 ", "2 ") and self.checkout:
                     text = self.checkout.sub(lambda _: str(self.root), text)
                 print(text, file=TAGS[tag], flush=True)
@@ -187,11 +201,7 @@ class SecondMac:
         except BaseException:
             # Ending the session closes its input, which tells the host to stop the check; the helper then frees the
             # lane.
-            process.terminate()
-            try:
-                process.wait(STOP_SECONDS)
-            except subprocess.TimeoutExpired:
-                process.kill()
+            end(process)
             raise
         finally:
             ended.set()
@@ -200,3 +210,19 @@ class SecondMac:
             with contextlib.suppress(OSError):
                 process.stdin.close()
         return None if status == BUSY else status
+
+    def fetch(self, evidence):
+        """After the connection failed during the last run, whose check had named its evidence folder, fetch that into
+        the empty folder evidence over a new one. Return the check's exit status, the host's UNFINISHED unless it ended
+        by itself, or UNREACHABLE when this connection fails too."""
+        process = subprocess.Popen(self.ssh(self.host_command("fetch", self.remote)), cwd=self.root,
+                                   env=self.environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL)
+        try:
+            extract(process.stdout, evidence)
+            return process.wait()
+        except BaseException:
+            end(process)
+            raise
+        finally:
+            process.stdout.close()

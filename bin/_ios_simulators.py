@@ -41,8 +41,12 @@ SIMULATOR = re.compile(r"(?:Clone \d+ of )?ios-app-check-.+-(?P<pid>\d+)")
 TESTING = ("--set", "testing")
 # What simctl says for a device set whose folder doesn't exist, as the testing set's doesn't before any clone.
 MISSING_SET = "Provided set path does not exist"
+# Where a Simulator's data folder holds the file that sets its volume.
+AUDIO_SETTINGS = Path("var/run/simulatoraudio/audiosettings.plist")
+# The Mac's own, since GNU's, which Homebrew can put first on PATH, sets no access rules. Tests on Linux name a fake.
+CHMOD = os.environ.get("IOS_APP_CHECK_CHMOD", "/bin/chmod")
 # Raise this when a template is made differently, so checks make theirs again.
-TEMPLATE_VERSION = 2
+TEMPLATE_VERSION = 3
 TEMPLATE = re.compile(r"ios-app-template (?P<kind>.+), v(?P<version>\d+)")
 # Twice the 45 seconds a new Simulator took to settle after its boot (jubishop/screenr#853). Tests shorten it.
 TEMPLATE_SETTLE_SECONDS = float(os.environ.get("IOS_APP_CHECK_TEMPLATE_SETTLE_SECONDS", 90))
@@ -119,9 +123,17 @@ def note(text, stream):
         print(text, file=stream, flush=True)
 
 
-def delete(udid, device_set=()):
+def delete(udid, device_set=(), data=None):
     """Shut down and delete a Simulator, saying what simctl couldn't do; never raise, since it runs after every
-    test run, and return whether it is gone."""
+    test run, and return whether it is gone.
+
+    simctl only starts to delete its data, which CoreSimulator gives up on, without a word, at the first folder whose
+    files it can't delete. Version 2 of the template had one, so give the data folder of a Simulator that may be a
+    clone of that."""
+    if data:
+        # One that was never muted may not have the folder.
+        with suppress(SimulatorFailure, OSError):
+            allow_deletion(Path(data))
     for action in ("shutdown", "delete"):
         command = ["xcrun", "simctl", *device_set, action, udid]
         try:
@@ -147,7 +159,7 @@ def delete_left_behind():
     never touched."""
     for device_set in ((), TESTING):
         for match, device in named(SIMULATOR, device_set):
-            if ended(int(match["pid"])) and delete(device["udid"], device_set):
+            if ended(int(match["pid"])) and delete(device["udid"], device_set, device.get("dataPath")):
                 print(f"Deleted Simulator {match[0]} ({device['udid']}), which an earlier check left behind.",
                       flush=True)
 
@@ -258,15 +270,24 @@ def named_kind(name):
                            + ", ".join(kind["name"] for kind in kinds))
 
 
+def allow_deletion(data):
+    """Let the files in the folder that mute() makes read-only be deleted, which leaves the Simulator with this data
+    folder muted, even if it can't be deleted then."""
+    capture(CHMOD, "+a", "everyone allow delete_child", str((data / AUDIO_SETTINGS).parent))
+
+
 def mute(data):
     """Have the shut-down Simulator with this data folder, and each clone of it, play nothing on the Mac but the audio of
     an app that hasn't activated its audio session, which takes no volume from the Simulator.
 
-    Each boot, and each change of the Mac's audio devices, replaces the file that sets the Simulator's volume, so this
-    makes that file's folder read-only; simctl still deletes it. System sounds, such as VoiceOver's clicks, play at any
-    volume, so a launch daemon removes their server as the Simulator boots, and each then ends at once, unheard."""
-    settings = data / "var/run/simulatoraudio/audiosettings.plist"
+    Each boot, and each change of the Mac's audio devices, replaces the file that sets the Simulator's volume with a new
+    one, so this makes that file's folder read-only, which refuses new files. An access rule still lets its files be
+    deleted, or CoreSimulator would leave the data of each such Simulator on the Mac, whoever deletes it. System sounds,
+    such as VoiceOver's clicks, play at any volume, so a launch daemon removes their server as the Simulator boots, and
+    each then ends at once, unheard."""
+    settings = data / AUDIO_SETTINGS
     settings.write_bytes(plistlib.dumps({**plistlib.loads(settings.read_bytes()), "sim_volume": 0}))
+    allow_deletion(data)
     settings.parent.chmod(0o555)
     label = "ios-app-check.no-system-sounds"
     # On a busy Mac, launchd took 10 seconds to run it as anything but interactive.
@@ -280,7 +301,7 @@ def make_template(kind, runtime, tools, name, boot):
     template lock exclusively, having found no template of this name that can be cloned."""
     for match, device in named(TEMPLATE):
         if (match[0] == name or not match["kind"].endswith(tools) or int(match["version"]) < TEMPLATE_VERSION) \
-                and delete(device["udid"]):
+                and delete(device["udid"], data=device.get("dataPath")):
             print(f"Deleted {match[0]} ({device['udid']}), which checks can no longer clone.", flush=True)
     print(f"Making {name}, to clone. It boots once and settles for {TEMPLATE_SETTLE_SECONDS:g} seconds.", flush=True)
     with ExitStack() as unfinished:
@@ -342,12 +363,8 @@ def create(family, held, boot):
     return clone_template(kind, runtime, own_name(), held, delete_own, boot)
 
 
-def needs_boot(found, limit):
-    """Return whether xcodebuild, on at most this many Simulators, runs any test on the check's Simulator itself.
-
-    It runs a target that the test plan runs in parallel on clones of that Simulator, which it makes while that is shut
-    down, unless the limit is 1. It runs any other target on the Simulator itself, as every target of a plan that can't
-    be read here may be."""
+def plan_targets(found):
+    """Return the test plan's targets that it runs, each as the plan lists it, or None when the plan can't be read."""
     project = app.ROOT / found["project"]
     scheme = project / "xcshareddata/xcschemes" / f"{found['scheme']}.xcscheme"
     try:
@@ -356,6 +373,16 @@ def needs_boot(found, limit):
                  for element in ElementTree.parse(scheme).iter("TestPlanReference")]
         (plan,) = [path for path in plans if path.name == f"{found['testPlan']}.xctestplan"]
         targets = [target for target in json.loads(plan.read_text())["testTargets"] if target.get("enabled", True)]
-        return limit < 2 or not all(target.get("parallelizable") is True for target in targets)
+        return targets if all(isinstance(target["target"]["name"], str) for target in targets) else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ElementTree.ParseError):
-        return True
+        return None
+
+
+def needs_boot(found, limit):
+    """Return whether xcodebuild, on at most this many Simulators, runs any test on the check's Simulator itself.
+
+    It runs a target that the test plan runs in parallel on clones of that Simulator, which it makes while that is shut
+    down, unless the limit is 1. It runs any other target on the Simulator itself, as every target of a plan that can't
+    be read here may be."""
+    targets = plan_targets(found)
+    return limit < 2 or targets is None or not all(target.get("parallelizable") is True for target in targets)

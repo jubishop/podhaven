@@ -61,6 +61,10 @@ class Failure(RuntimeError):
     """A failure that a release command reports in one message before it exits 1."""
 
 
+class Unready(Failure):
+    """A failure that only whoever ran the command can settle, such as uncommitted changes, so it needs no fix."""
+
+
 class AppleError(Failure):
     """A request App Store Connect refused, with the HTTP status and Apple's error codes it answered."""
 

@@ -6,6 +6,8 @@ and the bundle's own .swift-format and AppTelemetry package, with the commit's C
 which names the CHECK_SCRIPTS' content too, in the clone's Git directory, so every worktree shares the records,
 one for each toolchain.
 bin/check-ios --reuse and --verify and the pre-push gate read them.
+A landing check's pass, which ran only some UI tests, has a record of its own that names them, so it never stands for
+a full check's.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -34,7 +36,7 @@ PACKAGE_FILES = ("Packages/AppTelemetry/Package.swift", "Packages/AppTelemetry/S
 # changes one makes the next check run again, while the push gate compares only files_key, which leaves them out, so
 # it lets that sync's commit through.
 CHECK_SCRIPTS = ("bin/check-ios", "bin/check-swift-results", "bin/format-swift", "bin/_ios_app.py",
-                 "bin/_ios_simulators.py")
+                 "bin/_ios_simulators.py", "bin/_ios_ui_tests.py")
 MANIFEST = ".project-starter.json"
 DESTINATIONS = {
     "iPhone": "an iPhone Simulator the check creates and deletes",
@@ -55,6 +57,9 @@ UNFINISHED_BUNDLE = re.compile(r"IDEResultKit: Warning: While writing a result b
 TERMINAL_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
 # bin/check-swift-results's exit status for a test run whose only failures came from outside its tests.
 OUTSIDE = 3
+# How each line begins that bin/check-swift-results quotes from an app's own log. bin/check-ios shows it but keeps it
+# out of its report, since a release quotes that in a GitHub issue that may be public.
+LOG_QUOTE = "  | "
 LANE_NAME = re.compile(r"[a-z][a-z0-9-]*")
 CONFIG_KEY = re.compile(r"[A-Za-z][A-Za-z0-9-]*(?:\.[^\s.]+)*\.[A-Za-z][A-Za-z0-9-]*")
 
@@ -77,6 +82,9 @@ CHECKS = {
     "packageTests": (lambda value: _strings(value, True), "a list of Swift package folders, or []"),
     "lintRoots": (lambda value: _strings(value, False), "a list of folders that hold Swift files"),
     "checkedPaths": (lambda value: _strings(value, False), "a list of Git pathspecs, such as [\"ios\"]"),
+    "uiTestMap": (lambda value: isinstance(value, str) and ".." not in Path(value).parts
+                  and not Path(value).is_absolute(),
+                  "the path from the repository root of the map a landing check chooses UI tests by, or \"\""),
     "testHostConfig": (lambda value: isinstance(value, str) and bool(CONFIG_KEY.fullmatch(value)),
                        "a Git config key, such as app.testHost"),
     "testLane": (lambda value: isinstance(value, str) and bool(LANE_NAME.fullmatch(value)),
@@ -210,6 +218,16 @@ def _bundle_file(path):
     return path == FORMAT_CONFIGURATION or any(path == name or path.startswith(name + "/") for name in PACKAGE_FILES)
 
 
+def checked_settings(commit=None):
+    """Return the settings a check reads, as this commit, or the checkout, has them, or None without any."""
+    try:
+        text = git("show", f"{commit}:{MANIFEST}") if commit else (ROOT / MANIFEST).read_text()
+        named = json.loads(text)["bundles"][BUNDLE]
+        return {name: named.get(name) for name in CHECKED_SETTINGS}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
+        return None
+
+
 def files_key(found, commit):
     """Identify a commit's covered files and the settings a check reads, or None without settings or a file that
     checkedPaths names, since the bundle's own files alone hold no app to check.
@@ -221,11 +239,10 @@ def files_key(found, commit):
         try:
             git("read-tree", commit, env=env)
             listing = git("ls-files", "--stage", "-z", "--", *pathspecs(found), env=env)
-            named = json.loads(git("show", f"{commit}:{MANIFEST}"))["bundles"][BUNDLE]
-            named = {name: named.get(name) for name in CHECKED_SETTINGS}
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
+        except (OSError, subprocess.CalledProcessError):
             return None
-    if all(_bundle_file(entry.partition("\t")[2]) for entry in listing.split("\0") if entry):
+    named = checked_settings(commit)
+    if named is None or all(_bundle_file(entry.partition("\t")[2]) for entry in listing.split("\0") if entry):
         return None
     return hashlib.sha256((json.dumps(named, sort_keys=True) + "\n" + listing).encode()).hexdigest()
 
@@ -244,18 +261,31 @@ def store():
     return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / STORE
 
 
-def record_name(key, tools):
-    """Name the record of a pass for these files and this toolchain, which a pass with another toolchain leaves alone,
-    so worktrees on different check scripts, such as one from before a sync, keep their own passes."""
-    return f"{key}-{hashlib.sha256(tools.encode()).hexdigest()[:16]}.json"
+def record_name(key, tools, landing=False):
+    """Name the record of a pass, or of a landing check's pass, for these files and this toolchain, which a pass with
+    another toolchain leaves alone, so worktrees on different check scripts, such as one from before a sync, keep
+    their own passes."""
+    return f"{key}-{hashlib.sha256(tools.encode()).hexdigest()[:16]}{'-landing' if landing else ''}.json"
 
 
-def passed(key, tools, now=None):
-    """Return the recorded pass for these files and this toolchain within LIFETIME, or None."""
+def passed(key, tools, now=None, ui_tests=None):
+    """Return the recorded pass for these files and this toolchain within LIFETIME, or None.
+
+    Only a full check's pass counts, unless ui_tests names the UI test classes that a landing needs, which a landing
+    check's pass that ran them all covers too."""
+    found = _recorded(key, tools, now)
+    if found or ui_tests is None:
+        return found
+    found = _recorded(key, tools, now, landing=True)
+    ran = found.get("uiTests") if found else None
+    return found if isinstance(ran, list) and set(ui_tests) <= set(ran) else None
+
+
+def _recorded(key, tools, now, landing=False):
     if not key or not tools:
         return None
     try:
-        found = json.loads((store() / record_name(key, tools)).read_text())
+        found = json.loads((store() / record_name(key, tools, landing)).read_text())
         age = (now or datetime.now(timezone.utc)) - datetime.fromisoformat(found["passedAt"])
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
         return None
@@ -264,9 +294,9 @@ def passed(key, tools, now=None):
     return found
 
 
-def record(key, tools, evidence, host=None, reruns=(), now=None):
-    """Record a pass for these files, with what it ran again, as the run's report lists it, and remove records older
-    than LIFETIME."""
+def record(key, tools, evidence, host=None, reruns=(), now=None, ui_tests=None):
+    """Record a pass for these files, with what it ran again, as the run's report lists it, and, for a landing check,
+    the UI test classes it ran, and remove records older than LIFETIME."""
     now = now or datetime.now(timezone.utc)
     directory = store()
     directory.mkdir(parents=True, exist_ok=True)
@@ -278,11 +308,11 @@ def record(key, tools, evidence, host=None, reruns=(), now=None):
             pass
     entry = {"key": key, "toolchain": tools, "passedAt": now.isoformat(timespec="seconds"),
              "commit": git("rev-parse", "HEAD").strip(), "checkout": str(ROOT), "evidence": str(evidence),
-             "host": host, "reruns": list(reruns)}
+             "host": host, "reruns": list(reruns), "uiTests": ui_tests}
     with tempfile.NamedTemporaryFile("w", dir=directory, suffix=".tmp", delete=False) as stream:
         json.dump(entry, stream)
         stream.write("\n")
-    os.replace(stream.name, directory / record_name(key, tools))
+    os.replace(stream.name, directory / record_name(key, tools, ui_tests is not None))
 
 
 def warning_lines(text):
