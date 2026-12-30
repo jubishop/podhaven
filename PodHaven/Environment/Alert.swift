@@ -36,7 +36,7 @@ extension Container {
   // MARK: - Private Helpers
 }
 
-@Observable @MainActor class AlertConfig {
+@Observable @MainActor class AlertConfig: Identifiable {
   let title: String
   let actions: AnyView
   let message: AnyView
@@ -54,14 +54,20 @@ extension Container {
 
 extension View {
   func customAlert(_ config: Binding<AlertConfig?>, isEnabled: Bool = true) -> some View {
-    alert(
-      config.wrappedValue?.title ?? "Error",
-      isPresented: Binding(
-        get: { isEnabled && config.wrappedValue != nil },
-        set: { if !$0, isEnabled { config.wrappedValue = nil } }
-      ),
-      actions: { config.wrappedValue?.actions },
-      message: { config.wrappedValue?.message }
+    let enabledConfig = Binding(
+      get: { isEnabled ? config.wrappedValue : nil },
+      set: { if isEnabled { config.wrappedValue = $0 } }
     )
+    return keyboardSafe(enabledConfig) { view, config in
+      view.alert(
+        config.wrappedValue?.title ?? "Error",
+        isPresented: Binding(
+          get: { config.wrappedValue != nil },
+          set: { if !$0 { config.wrappedValue = nil } }
+        ),
+        actions: { config.wrappedValue?.actions },
+        message: { config.wrappedValue?.message }
+      )
+    }
   }
 }

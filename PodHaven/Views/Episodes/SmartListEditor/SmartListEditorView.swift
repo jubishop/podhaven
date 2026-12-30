@@ -11,28 +11,18 @@ struct SmartListEditorView: View {
 
   @FocusState private var titleFocused: Bool
 
-  @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 24
-
   init(viewModel: SmartListEditorViewModel) {
     self.viewModel = viewModel
   }
 
   var body: some View {
-    NavigationStack {
+    IconPickerStack(icon: $viewModel.icon) {
       Form {
         Section {
           TextField("Title", text: $viewModel.title)
             .focused($titleFocused)
 
-          NavigationLink {
-            IconPickerView(selection: $viewModel.icon)
-          } label: {
-            LabeledContent("Icon") {
-              LucideIconView(icon: viewModel.icon)
-                .frame(width: iconSize, height: iconSize)
-                .foregroundStyle(.primary)
-            }
-          }
+          IconPickerLink(icon: viewModel.icon)
         }
 
         Section {
@@ -102,7 +92,7 @@ struct SmartListEditorView: View {
       }
       .navigationTitle(viewModel.mode == .create ? "New Smart List" : "Edit Smart List")
       .navigationBarTitleDisplayMode(.inline)
-      .onAppear {
+      .onFirstAppear {
         // Creating starts at the title; editing usually targets conditions.
         if viewModel.mode == .create {
           titleFocused = true

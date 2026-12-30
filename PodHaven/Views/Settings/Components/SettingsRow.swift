@@ -26,16 +26,18 @@ struct SettingsRow<Content: View>: View {
           showPopover.toggle()
         }
         .buttonStyle(.plain)  // Necessary to keep hit target from bleeding out of row
-        .popover(isPresented: $showPopover) {
-          ViewThatFits(in: .vertical) {
-            helpText
-            ScrollView { helpText }
-              .scrollBounceBehavior(.basedOnSize)
+        .keyboardSafe($showPopover) { button, isPresented in
+          button.popover(isPresented: isPresented) {
+            ViewThatFits(in: .vertical) {
+              helpText
+              ScrollView { helpText }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(idealWidth: popoverWidth)
+            .multilineTextAlignment(.leading)
+            .padding()
+            .presentationCompactAdaptation(.popover)
           }
-          .frame(idealWidth: popoverWidth)
-          .multilineTextAlignment(.leading)
-          .padding()
-          .presentationCompactAdaptation(.popover)
         }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

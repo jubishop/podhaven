@@ -7,15 +7,12 @@ struct FeedbackFormView: View {
   @Environment(\.dismiss) private var dismiss
   @State private var viewModel = FeedbackFormViewModel()
   @State private var selectedPhotos: [PhotosPickerItem] = []
+  @State private var isPickingPhotos = false
 
   var body: some View {
     let photos = viewModel.photoData.current
     let hasSelectedPhotos = !selectedPhotos.isEmpty
     let photoPreparationFailureCount = viewModel.photoPreparationFailureCount
-    let photoPickerLabel = AppIconLabel(
-      icon: .attachPhotos,
-      textKey: hasSelectedPhotos ? "Edit Photos" : "Attach Photos"
-    )
 
     Form {
       Section {
@@ -46,14 +43,10 @@ struct FeedbackFormView: View {
           )
         }
 
-        PhotosPicker(
-          selection: $selectedPhotos,
-          maxSelectionCount: FeedbackFormViewModel.maximumPhotoCount,
-          selectionBehavior: .ordered,
-          matching: .images
-        ) {
-          photoPickerLabel
-        }
+        AppIcon.attachPhotos
+          .labelButton(hasSelectedPhotos ? "Edit Photos" : "Attach Photos") {
+            isPickingPhotos = true
+          }
 
         if hasSelectedPhotos {
           Button("Remove All Photos", role: .destructive) {
@@ -75,6 +68,15 @@ struct FeedbackFormView: View {
           .keyboardType(.emailAddress)
           .textInputAutocapitalization(.never)
       }
+    }
+    .keyboardSafe($isPickingPhotos) { form, isPresented in
+      form.photosPicker(
+        isPresented: isPresented,
+        selection: $selectedPhotos,
+        maxSelectionCount: FeedbackFormViewModel.maximumPhotoCount,
+        selectionBehavior: .ordered,
+        matching: .images
+      )
     }
     .onChange(of: selectedPhotos) { _, newItems in
       viewModel.selectedPhotosChanged(newItems)

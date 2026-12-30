@@ -23,7 +23,10 @@ extension Container {
 
   @MainActor @Observable
   class PathManager {
+    @ObservationIgnored @DynamicInjected(\.uiApplication) private var uiApplication
+
     var path: [Destination] = [] {
+      willSet { uiApplication.endEditing(before: newValue, replaces: path) }
       didSet {
         if path.count < oldValue.count {
           Self.log.debug("Path popped: \(oldValue.count) → \(path.count)")
