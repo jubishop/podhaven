@@ -123,7 +123,7 @@ import Testing
 
     #expect(try await repo.deletePodcast(podcastEpisode.podcast.id))
     finishAsset.open()
-    await reload.value
+    try await reload.valueUnlessCancelled()
 
     #expect(Container.shared.alert().config == nil)
     #expect(sharedState.onDeck == nil)

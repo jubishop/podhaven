@@ -260,8 +260,11 @@ import Testing
     #expect(try await queuePosition(selected) == nil)
     try #require(sharedState.currentEpisodeID == selected.id)
     fakeRepo.podcastEpisodeFetchHold.release()
-    // The newer request ends the selection, which throws only if it was still looking.
-    _ = try? await selection.valueUnlessCancelled()
+    do {
+      try await selection.valueUnlessCancelled()
+    } catch is CancellationError {
+      // The newer request ends the selection, which throws only if it was still looking.
+    }
     #expect(sharedState.currentEpisodeID == selected.id)
   }
 
@@ -292,8 +295,11 @@ import Testing
     #expect(try await queuePosition(top) == nil)
     try #require(sharedState.currentEpisodeID == top.id)
     try await PlayHelpers.awaitStatus(.playing)
-    // The reload throws or reports that it was superseded.
-    _ = try? await reload.valueUnlessCancelled()
+    do {
+      try await reload.valueUnlessCancelled()
+    } catch is CancellationError {
+      // The reload throws or reports that it was superseded.
+    }
     #expect(sharedState.currentEpisodeID == top.id)
   }
 
