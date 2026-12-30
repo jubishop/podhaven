@@ -297,10 +297,12 @@ final class SiriPlayback {
       guard try await repo.podcastEpisode(id) != nil else { return .missing }
       episodeID = id
     case .podcast(let podcastID):
+      // An episode being finished is still current, though a play would no longer start it.
+      let currentID = await playManager.episodeIDToPlay ?? sharedState.currentEpisodeID
       guard
         let chosen = try await siriLibrary.newestUnfinishedEpisode(
           of: podcastID,
-          besides: sharedState.currentEpisodeID
+          besides: currentID
         )
       else { return try await nothingToPlay(from: podcastID) }
       episodeID = chosen
@@ -348,7 +350,7 @@ final class SiriPlayback {
   }
 
   private func episodeToPlay(from podcastID: Podcast.ID) async throws -> PodcastEpisode? {
-    try await repo.unfinishedEpisode(for: podcastID, preferring: sharedState.currentEpisodeID)
+    try await repo.unfinishedEpisode(for: podcastID, preferring: playManager.episodeIDToPlay)
   }
 
   private func nothingToPlay(from podcastID: Podcast.ID) async throws -> SiriRequestOutcome {
