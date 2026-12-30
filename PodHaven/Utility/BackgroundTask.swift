@@ -9,6 +9,12 @@ import UIKit
   private static var application: any ApplicationProviding { Container.shared.uiApplication() }
   private static var launchTimeline: LaunchTimeline { Container.shared.launchTimeline() }
 
+  // Roughly the most time left when iOS calls expiration handlers.
+  private static let expirationWarningTime: TimeInterval = 5
+
+  // `backgroundTimeRemaining` is an estimate that can rise slightly without a new grant.
+  private static let estimateError: TimeInterval = 1
+
   private static let log = Log.as(LogSubsystem.App.backgroundTask)
 
   let name: String
@@ -20,6 +26,14 @@ import UIKit
     self.name = name
   }
 
+  // iOS calls expiration handlers once, shortly before it kills an app that still holds a task, and
+  // never calls the handler of a task begun after that, until it grants the app more time. The time
+  // left tells only once a task has begun: it can read zero until then, though iOS grants more.
+  private static var isBackgroundTimeSpent: Bool {
+    application.backgroundTimeRemaining < expirationWarningTime + estimateError
+  }
+
+  // Holds nothing, leaving `id` invalid, once the app's background time is spent.
   static func start(
     withName name: String = #function,
     onExpiration: (@MainActor @Sendable () -> Void)? = nil
@@ -36,9 +50,14 @@ import UIKit
       onExpiration?()
       backgroundTask.release()
     }
-    if backgroundTask.id != .invalid {
-      launchTimeline.record(.began, of: name, kind: .uiApplication)
+    guard backgroundTask.id != .invalid else { return backgroundTask }
+    guard !isBackgroundTimeSpent else {
+      Self.log.info("start: \(name) ended at once, since the app's background time is spent")
+      application.endBackgroundTask(backgroundTask.id)
+      backgroundTask.id = .invalid
+      return backgroundTask
     }
+    launchTimeline.record(.began, of: name, kind: .uiApplication)
     return backgroundTask
   }
 

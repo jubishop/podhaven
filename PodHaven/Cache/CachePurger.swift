@@ -87,7 +87,9 @@ struct CachePurger: Sendable {
       let backgroundTask = BackgroundTask.start(withName: "cachePurge") { [purgeAssertion] in
         purgeAssertion { $0.backgroundTask = nil }
       }
-      purgeAssertion { $0.backgroundTask = backgroundTask }
+      if backgroundTask.id != .invalid {
+        purgeAssertion { $0.backgroundTask = backgroundTask }
+      }
     }
 
     purgeDebounce {

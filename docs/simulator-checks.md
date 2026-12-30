@@ -76,6 +76,9 @@ final class HubCheck: XCTestCase {
   `com.apple.springboard`, the app's elements don't exist for the driver, the
   prompt covers screenshots, and a relaunched app stays on "Loading..." behind
   it.
+- An app that `XCUIApplication` launches never runs out of background time, since
+  `testmanagerd` keeps it running. To check suspension or background task
+  expiration, open the app by tapping its icon in `com.apple.springboard`.
 - In an `async` test, a tap on a missing element can hang the run in teardown,
   so wait for the element and throw when it never appears.
 - `print` output isn't kept, so attach any text the driver should report.

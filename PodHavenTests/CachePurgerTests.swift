@@ -269,18 +269,22 @@ import UIKit
     try await CacheHelpers.waitForCachedFileRemoved(olderCachedURL)
   }
 
-  @Test("a purge scheduled after its background task expires begins a new one")
-  func purgeScheduledAfterExpirationBeginsNewBackgroundTask() async throws {
+  @Test("a purge scheduled after its background task expires holds one only once time is renewed")
+  func purgeScheduledAfterExpirationWaitsForRenewedTime() async throws {
     application.applicationState = .background
     let olderCachedURL = try await finishDownloadOverCacheLimit()
     let expiredTask = try purgeTask()
+    application.backgroundTimeRemaining = 5
     application.expireAllTasks()
 
     cachePurger.schedulePurge()
+    #expect(application.activeTaskCount == 0)
 
-    let purgeTasks = application.taskIdentifiers(named: Self.purgeTaskName)
-    #expect(purgeTasks.count == 2)
-    let renewedTask = try #require(purgeTasks.last)
+    application.backgroundTimeRemaining = 30
+    cachePurger.schedulePurge()
+    let renewedTask = try #require(
+      application.taskIdentifiers(named: Self.purgeTaskName).last
+    )
     #expect(renewedTask != expiredTask)
     #expect(application.hasActiveTask(identifier: renewedTask))
 
