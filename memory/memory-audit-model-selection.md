@@ -33,19 +33,19 @@ Intake workflow should stay on GitHub: it uses no AI model.
 shared with every other adopter's memory-note audit on this Mac. Keep that
 name out of PodHaven's `.env`: a line there, even an empty one, overrides the
 shared key. See the [scheduled memory audit workflow](../docs/development-workflow.md#scheduled-memory-audit)
-and `~/docs/guidance-review.md` for how the audit runs and fails.
+and `~/docs/nightly-audit.md` for how the audit runs and fails.
 
 Evaluate audit quality through complete claim coverage, current source and
 GitHub evidence, justified keep/archive decisions, valid links, and useful
 consolidation. Generic coding benchmarks do not establish memory-curation
 quality. Revisit the model only when audit results show a concrete need.
 
-**Current runner:** Home's nightly guidance review audits the notes on Sonnet
+**Current runner:** Home's nightly audit engine audits the notes on Sonnet
 at high effort, with the shared key and the subscription fallback, and reads
 the key from PodHaven's `.env` before `~/.env`
 ([jubishop/zshrc#343](https://github.com/jubishop/zshrc/issues/343)). It
 replaced Project Starter's memory-audit feature, which ran the job from 3.2.0
 (commit `e1407934`, issue #759) until 4.0.0 retired it with its runner,
 `bin/_memory_audit.py`, and `.cache/memory-audit/latest.json`. When the
-guidance review changes, keep Sonnet, the shared key, and the subscription
+engine changes, keep Sonnet, the shared key, and the subscription
 fallback above.

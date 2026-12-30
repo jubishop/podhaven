@@ -235,7 +235,7 @@ project-owned `bin/setup-application`.
 
 ## Scheduled memory audit
 
-Home's nightly guidance review, `~/docs/guidance-review.md`, audits
+Home's nightly audit engine, `~/docs/nightly-audit.md`, audits
 PodHaven's [memory](../memory/README.md) notes against the code and GitHub
 evidence when they come due, in place of Project Starter's weekly memory
 audit, which 4.0.0 retired. That page covers when it runs, its model and
