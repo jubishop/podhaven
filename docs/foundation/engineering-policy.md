@@ -354,12 +354,11 @@ Where the deployment reads skip trailers from every commit since the last
 deployment, as the `vps-service` bundle's does, assess only your own commit or
 pull request, and record only the reason. Trailers on a pull request's last
 commit must hold for all of it, since a squash merge may keep only those.
-Without them, a Project Starter sync commit or a home guidance review's audit
-commit can make the next push deploy. When a project starts deciding this way,
-record them, mapping each name to a one-line value, as `syncCommitTrailers` in
-`.project-starter.json` for sync commits, and in `~/bin/guidance-review`'s
-`ADOPTER_SETTINGS` for audit commits, as `~/docs/guidance-review.md`
-describes.
+Without them, a Project Starter sync commit or a home nightly audit's commit
+can make the next push deploy. When a project starts deciding this way, record
+them, mapping each name to a one-line value, as `syncCommitTrailers` in
+`.project-starter.json` for sync commits, and in `~/bin/nightly-audit`'s
+`ADOPTER_SETTINGS` for audit commits, as `~/docs/nightly-audit.md` describes.
 
 ## Project Starter bundles
 
