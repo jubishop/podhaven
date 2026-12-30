@@ -4,7 +4,8 @@
 Put the BGESmall folder in FOLDER: the BGE-small embedding model for Core AI, its vocabulary, and its MIT license. The
 app target's Fetch Embedding Model build phase runs this for the app bundle. The 61 MB download stays in
 ~/.cache/podhaven/embedding-model, so only a Mac's first build needs the network, and a download unused for 30 days is
-removed. The file must match the checksum below, whoever serves it."""
+removed. The file must match the checksum below, whoever serves it. A stalled download fails after a few tries, since
+the build waiting for it may have no time limit, as a release's archive has none."""
 import hashlib
 import os
 from pathlib import Path
@@ -33,6 +34,7 @@ def cached_archive():
         with tempfile.TemporaryDirectory(dir=CACHE) as temporary:
             download = Path(temporary) / "BGESmall.zip"
             subprocess.run(["curl", "--fail", "--location", "--silent", "--show-error", "--retry", "3",
+                            "--connect-timeout", "30", "--speed-limit", "10000", "--speed-time", "60",
                             "--output", str(download), URL], check=True)
             if (found := checksum(download)) != SHA256:
                 raise RuntimeError(f"{URL} has the SHA-256 {found}, not {SHA256}")

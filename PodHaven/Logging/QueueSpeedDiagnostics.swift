@@ -26,7 +26,7 @@ struct QueueSpeedDiagnostics: Sendable {
     }
   }
 
-  enum AppState: String, CaseIterable, Codable, Sendable {
+  enum AppState: String, CaseIterable, Sendable {
     case foreground
     case background
     case backgroundPlaying

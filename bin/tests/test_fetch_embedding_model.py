@@ -78,6 +78,12 @@ class FetchEmbeddingModelTests(unittest.TestCase):
         self.assertEqual(list(self.app.iterdir()), [])
         self.assertEqual(list(self.cache.iterdir()), [])
 
+    def test_a_stalled_download_ends(self):
+        self.fetch()
+        call = (self.directory / "curl-calls").read_text()
+        for limit in ("--connect-timeout ", "--speed-limit ", "--speed-time "):
+            self.assertIn(limit, call)
+
     def test_a_damaged_cached_download_is_fetched_again(self):
         self.fetch()
         [archive] = self.cache.iterdir()
