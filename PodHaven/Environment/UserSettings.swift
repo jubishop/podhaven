@@ -140,11 +140,9 @@ struct UserSettings: Sendable {
   @PersistedBroadcast("episodeSwipeActions")
   var episodeSwipeActions: [EpisodeSwipeAction] = [.playPause, .rate]
 
-  // "Focused" keeps just the corpus-mean centering — recommendations stay
-  // close to the podcasts you've already rated. "Exploratory" additionally
-  // strips the next three principal components, which empirically encode
-  // podcast *format* rather than topic, opening up topical discovery across
-  // shows you haven't engaged with yet.
+  // "Focused" only centers embeddings on the corpus mean. "Exploratory" also
+  // strips the leading principal components, which mostly encode podcast
+  // *format*.
   enum RecommendationDeconeMode:
     String, Codable, DefaultsStorable, CaseIterable, Identifiable, Sendable
   {
@@ -154,7 +152,7 @@ struct UserSettings: Sendable {
     var id: String { rawValue }
   }
   @PersistedBroadcast("recommendationDeconeMode")
-  var recommendationDeconeMode: RecommendationDeconeMode = .exploratory
+  var recommendationDeconeMode: RecommendationDeconeMode = .focused
 
   // Weight of the podcast-affinity term in the scoring blend; the similarity
   // term always takes the remainder (1.0 − this). 0.0 = pure content
