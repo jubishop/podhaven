@@ -1,7 +1,7 @@
 {
-  "version": "4.66.1",
+  "version": "4.67.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.66.1",
+  "ref": "v4.67.0",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "9d6d4a9be11105d27ffa128533a1b070c3e47edc56ad11607dfe5ad70a30d978",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "fd762e6a3dc23eb004f805aadbdf9af3996c795367d24aee859e4ad197c98634",
@@ -62,7 +62,7 @@
     "bin/knowledge": "15fb18f13967a2f9e87cda954a3f8f23636fb6104587a64797eea35cece95d93",
     "bin/knowledge-hook": "c91ebb3dd7f4096d0e08945dee8b3acda2b555756a8678af89b6ebd257215a95",
     "bin/new-simulator": "9018f40ce70a3bd8d5429429a8e2e55154ffe76e13f6994f2e69e128380e82a8",
-    "bin/pre-push-ios": "18f01911346886518e22abecd4f31d6fd9f083fdd35bfdfbccfed1dd6885c2ea",
+    "bin/pre-push-ios": "3f8f8883a59ddf4267c990bda3459db616f7f3e75b26e38930772a8fa0ba27d4",
     "bin/prep-worktree": "b95e77ebc0ef3bae7d868f5e5bcdb35a05e94aa2695dfc5fd44117edc72f9294",
     "bin/qmd-index": "8e7de8dcc353a768878f52c9fa5b4b9bbfab6db00a0d229f55b7af3a6f008fc5",
     "bin/refresh-testflight": "882168f30576383f0adcb5e94a6a4cc5a9dba3ea9f1619f85d12ecdc51b0b64a",

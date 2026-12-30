@@ -14,7 +14,8 @@ at once, saying how to record one. The check scripts, which bundle.json lists as
 push that changes only them changes none of those files or settings, so it passes, and the next bin/check-ios --reuse
 runs the check again. The gate never runs the check itself: Git connects to the remote before it runs the hook, and a
 host such as GitHub closes an idle SSH connection long before a full check finishes. Tag pushes, branch deletions, and
-hosts without xcodebuild, such as Linux and CI, pass.
+hosts without xcodebuild, such as Linux and CI, pass. A push that names a URL counts as one to the configured remote
+whose push URL that is.
 """
 
 from pathlib import Path
@@ -45,15 +46,26 @@ def exists(commit):
                           capture_output=True).returncode == 0
 
 
+def configured_remote(name, url):
+    """Return the configured remote that the push goes to, or None. For a push by URL, Git gives that as the name."""
+    names = app.git("remote").splitlines()
+    if name in names:
+        return name
+    return next((found for found in names
+                 if url in app.git("remote", "get-url", "--push", "--all", found).splitlines()), None)
+
+
+def fork_point(commit, remote_name):
+    """Where the commit left the remote's default branch, or None when that isn't known, as without a remote."""
+    return ui_tests.fork_point(commit, remote_name) if remote_name else None
+
+
 def base_key(found, remote_name, local, remote):
     """The covered files the push replaces: the remote branch's, or the remote default branch's at the fork point."""
     if not absent(remote) and exists(remote):
         return app.files_key(found, remote)
-    try:
-        base = app.git("merge-base", local, f"refs/remotes/{remote_name}/HEAD").strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "no base"
-    return app.files_key(found, base)
+    base = fork_point(local, remote_name)
+    return app.files_key(found, base) if base else "no base"
 
 
 def changed_files(found, remote_name, lines):
@@ -80,7 +92,7 @@ def needed(found, remote_name, commits):
     targets = simulators.plan_targets(found) if found["uiTestMap"] else None
     if targets is None:
         return None
-    chosen = [ui_tests.select(found, targets, ui_tests.fork_point(commit, remote_name), commit) for commit in commits]
+    chosen = [ui_tests.select(found, targets, fork_point(commit, remote_name), commit) for commit in commits]
     return None if None in chosen else sorted({name for names in chosen for name in names})
 
 
@@ -94,13 +106,14 @@ def main():
     if not shutil.which("xcodebuild", path=app.environment().get("PATH")):
         return 0
     found = app.settings("project", "scheme", "testPlan", "checkedPaths", "destinations", "uiTestMap")
-    pending = changed_files(found, sys.argv[1], lines)
+    remote_name = configured_remote(*sys.argv[1:])
+    pending = changed_files(found, remote_name, lines)
     if not pending:
         return 0
     tools = app.toolchain(found)
     uncovered = {}
     for key, branches in pending.items():
-        found_pass = app.passed(key, tools, ui_tests=needed(found, sys.argv[1], set(branches.values())))
+        found_pass = app.passed(key, tools, ui_tests=needed(found, remote_name, set(branches.values())))
         if found_pass:
             say(f"the covered files in {', '.join(branches)} passed bin/check-ios with {tools} at "
                 f"{found_pass['passedAt']}.")
@@ -109,12 +122,20 @@ def main():
     if not uncovered:
         return 0
     names = ", ".join(name for branches in uncovered.values() for name in branches)
+    if not remote_name:
+        # Not the URL itself, which can hold a password.
+        say(f"the push of {names} names a URL that isn't a configured remote's push URL, so nothing here says which "
+            "default branch to compare its covered files with, and the push stopped before sending anything. Push by a "
+            f"configured remote's name instead, such as git push origin. {ADVICE}")
+        return 1
+    # A landing check chooses its UI tests by origin's default branch, so only a full pass surely covers another remote.
+    command = "bin/check-ios --landing" if remote_name == "origin" else "bin/check-ios"
     if list(uncovered) == [app.working_key(found)]:
-        steps = "Run bin/check-ios --landing in this checkout, which records its pass, then push again."
+        steps = f"Run {command} in this checkout, which records its pass, then push again."
     else:
         steps = ("This checkout's covered files differ from the pushed commit, so check out the commit you are "
-                 "pushing with no uncommitted changes to them, run bin/check-ios --landing there, which records its "
-                 "pass, then push again.")
+                 f"pushing with no uncommitted changes to them, run {command} there, which records its pass, then push "
+                 "again.")
     say(f"{names} changes the covered files (the ios-app bundle's checkedPaths, .swift-format, and AppTelemetry "
         f"package), but no bin/check-ios pass with {tools or 'this Xcode'} in the last {app.LIFETIME.days} days "
         "covers them, so the push stopped before sending anything. The gate doesn't run the check itself, since Git "
