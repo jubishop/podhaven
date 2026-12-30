@@ -21,6 +21,12 @@ extension PlayManager {
 
   // MARK: - Playback Recovery
 
+  func isRecoveringFromFailure(_ episodeID: Episode.ID) -> Bool {
+    guard let playbackFailureRecovery else { return false }
+    return playbackFailureRecovery.episodeID == episodeID
+      && playbackFailureRecovery.requestID == playbackRequestRevision
+  }
+
   func handlePlaybackFailure(
     preserving revision: UUID? = nil,
     intent: PlaybackFailureIntent = .play
@@ -44,6 +50,11 @@ extension PlayManager {
     guard playbackRequestRevision == requestID else { return }
     await logFailureDiagnostics(episodeID)
     guard playbackRequestRevision == requestID else { return }
+    // Finishing or deleting the episode ends its recovery without a new playback request.
+    guard sharedState.onDeck?.id == episodeID, onDeckReplacement(of: episodeID) == nil else {
+      Self.log.info("event=itemFailureYield outcome=recoveryEnded episodeID=\(episodeID)")
+      return
+    }
     let recoveryRequestID = UUID()
     playbackFailureRecovery = (episodeID, recoveryRequestID)
     defer {

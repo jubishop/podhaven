@@ -55,6 +55,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   nonisolated let podcastEpisodeFetchHold = CallHold()
   nonisolated let cancelledPodcastEpisodeFetchCount = ThreadSafe<Int>(0)
   nonisolated let podcastEpisodesFetchHold = CallHold()
+  nonisolated let markFinishedHold = CallHold()
   nonisolated let downloadingFalseHold = CallHold()
   nonisolated let downloadClaimHold = CallHold()
   nonisolated let publisherReplacementHold = CallHold()
@@ -207,7 +208,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     }
     let result = try await repo.podcastEpisode(episodeID)
     await withTaskCancellationHandler {
-      await podcastEpisodeFetchHold.park()
+      await podcastEpisodeFetchHold.park(for: episodeID)
     } onCancel: {
       cancelledPodcastEpisodeFetchCount { $0 += 1 }
     }
@@ -632,6 +633,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   @discardableResult
   func markFinished(_ episodeID: Episode.ID, finishDate: FinishDateUpdate) async throws -> Bool {
     recordCall(methodName: "markFinished", parameters: episodeID)
+    await markFinishedHold.park()
     let marked = try await markFinished([episodeID], finishDate: finishDate) > 0
     let afterMarkFinished = afterMarkFinishedHandler
     afterMarkFinishedHandler = nil

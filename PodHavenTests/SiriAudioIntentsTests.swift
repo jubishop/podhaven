@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import CoreMedia
 import FactoryKit
 import FactoryTesting
 import Foundation
@@ -12,6 +13,8 @@ import UIKit
 
 @Suite("of Siri's App Intents audio playback", .container, .timeLimit(.minutes(5)))
 @MainActor struct SiriAudioIntentsTests {
+  private var assetLoader: FakeEpisodeAssetLoader { Container.shared.fakeEpisodeAssetLoader() }
+  private var playManager: PlayManager { Container.shared.playManager() }
   private var repo: FakeRepo { Container.shared.repo() as! FakeRepo }
   private var sharedState: SharedState { Container.shared.sharedState() }
 
@@ -204,6 +207,136 @@ import UIKit
     let queued = try await repo.podcastEpisodes(episodes.map(\.id)).filter { $0.queueOrder != nil }
     #expect(queued.map(\.title) == ["Older"])
     #expect(sharedState.playbackStatus.playing)
+  }
+
+  // MARK: - While Loading
+
+  // Until its audio session is ready, a load leaves the episode it replaces current.
+  enum LoadPhase: CaseIterable {
+    case recoveryLookup, audioSession, asset
+  }
+
+  private func seedThree() async throws -> (
+    older: PodcastEpisode, middle: PodcastEpisode, newest: PodcastEpisode
+  ) {
+    let episodes = try await seed([
+      Create.unsavedEpisode(title: "Older", pubDate: Date(timeIntervalSince1970: 1)),
+      Create.unsavedEpisode(title: "Middle", pubDate: Date(timeIntervalSince1970: 2)),
+      Create.unsavedEpisode(title: "Newest", pubDate: Date(timeIntervalSince1970: 3)),
+    ])
+    return (
+      try #require(episodes.first { $0.title == "Older" }),
+      try #require(episodes.first { $0.title == "Middle" }),
+      try #require(episodes.first { $0.title == "Newest" })
+    )
+  }
+
+  // Launches with one episode current, then starts playing another, which stops at the phase.
+  // Starts only the player, since the cache manager also fetches the current episode.
+  private func startLoading(
+    _ selected: PodcastEpisode,
+    replacing replaced: PodcastEpisode,
+    until phase: LoadPhase,
+    assetLoaded: AsyncLatch<Void>
+  ) async throws -> Task<PlayManager.SelectionResult, any Error> {
+    sharedState.currentEpisodeID = replaced.id
+    if phase == .recoveryLookup {
+      await assetLoader.respond(
+        to: replaced.episode.mediaURL,
+        error: TestError.assetLoadFailure(replaced)
+      )
+    }
+    await playManager.start()
+    #expect(sharedState.onDeck?.id == replaced.id)
+
+    let assetLoading = AsyncLatch<Void>()
+    switch phase {
+    case .recoveryLookup: repo.podcastEpisodeFetchHold.holdNext()
+    case .audioSession: PlayHelpers.failAudioSessionConfiguration()
+    case .asset:
+      await assetLoader.respond(to: selected.episode.mediaURL) { _ in
+        assetLoading.open()
+        try await assetLoaded.wait()
+        return (true, .seconds(30))
+      }
+    }
+    let selection = Task { try await playManager.play(selected) }
+    switch phase {
+    case .recoveryLookup: try await repo.podcastEpisodeFetchHold.awaitParked()
+    case .audioSession: try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
+    case .asset: try await assetLoading.wait()
+    }
+    #expect(sharedState.currentEpisodeID == (phase == .asset ? nil : replaced.id))
+    return selection
+  }
+
+  @Test("a podcast plays its episode that is loading", arguments: LoadPhase.allCases)
+  func podcastWhileLoading(phase: LoadPhase) async throws {
+    let (older, middle, _) = try await seedThree()
+    let assetLoaded = AsyncLatch<Void>()
+    let selection = try await startLoading(
+      middle,
+      replacing: older,
+      until: phase,
+      assetLoaded: assetLoaded
+    )
+    Container.shared.fakeAudioSession().configurationErrors([])
+    await assetLoader.respond(to: middle.episode.mediaURL, data: (true, .seconds(30)))
+
+    try await play("a saved show")
+    #expect(sharedState.currentEpisodeID == middle.id)
+    #expect(sharedState.playbackStatus.playing)
+    #expect(try await PlayHelpers.queuedEpisodeIDs == [older.id])
+
+    repo.podcastEpisodeFetchHold.release()
+    do {
+      let result = try await selection.valueUnlessCancelled()
+      #expect(result == .superseded)
+    } catch is CancellationError {
+      // The newer request ends the selection, which throws if it was still loading.
+    }
+    #expect(sharedState.currentEpisodeID == middle.id)
+  }
+
+  @Test(
+    "queueing a podcast skips its episode that is loading",
+    arguments: LoadPhase.allCases
+  )
+  func queuePodcastWhileLoading(phase: LoadPhase) async throws {
+    let (older, middle, newest) = try await seedThree()
+    let assetLoaded = AsyncLatch<Void>()
+    let selection = try await startLoading(
+      newest,
+      replacing: older,
+      until: phase,
+      assetLoaded: assetLoaded
+    )
+
+    try await play("a saved show", at: .next)
+    switch phase {
+    case .recoveryLookup: repo.podcastEpisodeFetchHold.release()
+    case .audioSession: try await PlayHelpers.recoverAudioSessionConfiguration()
+    case .asset: assetLoaded.open()
+    }
+    #expect(try await selection.valueUnlessCancelled() == .ready)
+    #expect(sharedState.currentEpisodeID == newest.id)
+    #expect(try await Set(PlayHelpers.queuedEpisodeIDs) == [middle.id, older.id])
+  }
+
+  @Test("queueing a podcast skips the current episode while it is being finished")
+  func queuePodcastWhileFinishing() async throws {
+    let (_, middle, newest) = try await seedThree()
+    try await play("newest")
+    repo.markFinishedHold.holdNext()
+    let finishing = Task { await playManager.finishEpisode() }
+    try await repo.markFinishedHold.awaitParked()
+    #expect(sharedState.currentEpisodeID == newest.id)
+
+    try await play("a saved show", at: .next)
+    repo.markFinishedHold.release()
+    try await finishing.valueUnlessCancelled()
+    #expect(sharedState.currentEpisodeID == middle.id)
+    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
   }
 
   // MARK: - Both Routes

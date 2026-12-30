@@ -97,7 +97,14 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     }
   }
 
+  // Runs once, as the item is next cleared.
+  var beforeNextClear: (() -> Void)?
+
   func replaceCurrent(with item: (any AVPlayableItem)?) {
+    if item == nil, let beforeNextClear {
+      self.beforeNextClear = nil
+      beforeNextClear()
+    }
     current = item
     if resetTimeOnReplacement { currentTimeValue = .zero }
   }
