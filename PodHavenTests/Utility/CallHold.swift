@@ -5,14 +5,23 @@ import Foundation
 @testable import PodHaven
 
 // Parks the calls that reach `park()`: every call after `hold()`, or only the
-// next one after `holdNext()`. `release()` resumes them all and ends a
-// `hold()`, but leaves armed a `holdNext()` that no call has reached, so arming
-// one first parks the next call after the release.
+// next one after `holdNext()`, which can wait for one episode's call and let
+// others pass, such as the cache manager's. `release()` resumes them all and
+// ends a `hold()`, but leaves armed a `holdNext()` that no call has reached, so
+// arming one first parks the next call after the release.
 final class CallHold: Sendable {
   private enum Mode {
     case open
-    case next
+    case next(Episode.ID?)
     case all
+
+    func holds(_ episodeID: Episode.ID?) -> Bool {
+      switch self {
+      case .open: false
+      case .next(let held): held == nil || held == episodeID
+      case .all: true
+      }
+    }
   }
 
   private struct State {
@@ -31,19 +40,16 @@ final class CallHold: Sendable {
     state { $0.mode = .all }
   }
 
-  func holdNext() {
-    state { $0.mode = .next }
+  func holdNext(for episodeID: Episode.ID? = nil) {
+    state { $0.mode = .next(episodeID) }
   }
 
-  func park() async {
-    guard state({ $0.mode != .open }) else { return }
+  func park(for episodeID: Episode.ID? = nil) async {
+    guard state({ $0.mode.holds(episodeID) }) else { return }
     await withCheckedContinuation { continuation in
       let parked = state { state in
-        switch state.mode {
-        case .open: return false
-        case .next: state.mode = .open
-        case .all: break
-        }
+        guard state.mode.holds(episodeID) else { return false }
+        if case .next = state.mode { state.mode = .open }
         state.parked.append(continuation)
         parkedCounts.new(state.parked.count)
         return true
@@ -54,7 +60,7 @@ final class CallHold: Sendable {
 
   func release() {
     let parked = state { state in
-      if state.mode == .all { state.mode = .open }
+      if case .all = state.mode { state.mode = .open }
       let parked = state.parked
       state.parked = []
       parkedCounts.new(0)

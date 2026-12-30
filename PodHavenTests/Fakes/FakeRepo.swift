@@ -208,7 +208,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     }
     let result = try await repo.podcastEpisode(episodeID)
     await withTaskCancellationHandler {
-      await podcastEpisodeFetchHold.park()
+      await podcastEpisodeFetchHold.park(for: episodeID)
     } onCancel: {
       cancelledPodcastEpisodeFetchCount { $0 += 1 }
     }

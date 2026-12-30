@@ -232,6 +232,7 @@ import UIKit
   }
 
   // Launches with one episode current, then starts playing another, which stops at the phase.
+  // Starts only the player, since the cache manager also fetches the current episode.
   private func startLoading(
     _ selected: PodcastEpisode,
     replacing replaced: PodcastEpisode,
@@ -245,7 +246,7 @@ import UIKit
         error: TestError.assetLoadFailure(replaced)
       )
     }
-    await Container.shared.appLauncher().prepareForPlayback()
+    await playManager.start()
     #expect(sharedState.onDeck?.id == replaced.id)
 
     let assetLoading = AsyncLatch<Void>()
