@@ -148,7 +148,9 @@ extension PlayManager {
         "play: failed to reload on-deck recovery episode \(episodeID)",
         error
       )
-      guard playbackRequestRevision == requestID else { return false }
+      // Finishing or deleting the episode ends its reload, which is no failure to report.
+      guard playbackRequestRevision == requestID, onDeckRecoveryEpisodeID == episodeID
+      else { return false }
       pendingPlaybackRequest = .none
       await alert(ErrorKit.message(for: error))
       return false

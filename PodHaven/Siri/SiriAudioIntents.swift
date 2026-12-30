@@ -124,26 +124,33 @@ struct AudioSearchQuery: IntentValueQuery {
   func values(for input: AudioSearch) async throws -> [PlayableAudio] {
     let diagnostics = Container.shared.siriRequestDiagnostics()
     let id = await diagnostics.beginSearch()
-    let name: String
-    switch input.criteria {
-    case .searchQuery(let query): name = query
-    case .unspecified: name = ""
-    case .url:
-      diagnostics.finish(id, .unsupported)
-      return []
-    @unknown default:
-      diagnostics.finish(id, .unsupported)
-      return []
-    }
+    let library = Container.shared.siriLibrary()
     do {
-      let matches = try await Container.shared.siriLibrary().matches(named: name)
-      diagnostics.searched(id, matches: matches.count)
-      if matches.count == 0 { diagnostics.finish(id, .noMatch) }
-      return matches.podcasts.map { .podcast(PodcastShowEntity($0)) }
-        + matches.episodes.map { .episode(PodcastEpisodeEntity($0)) }
+      switch input.criteria {
+      case .searchQuery(let name):
+        let matches = try await library.matches(named: name)
+        diagnostics.searched(id, matches: matches.count)
+        if matches.count == 0 { diagnostics.finish(id, .noMatch) }
+        return matches.podcasts.map { .podcast(PodcastShowEntity($0)) }
+          + matches.episodes.map { .episode(PodcastEpisodeEntity($0)) }
+      case .unspecified:
+        let episode = try await library.unnamedEpisode()
+        diagnostics.searched(id, matches: episode == nil ? 0 : 1)
+        guard let episode else { throw PlayAudioFailure.nothingToPlay }
+        return [.episode(PodcastEpisodeEntity(episode))]
+      case .url:
+        diagnostics.finish(id, .unsupported)
+        return []
+      @unknown default:
+        diagnostics.finish(id, .unsupported)
+        return []
+      }
     } catch SiriMediaFailure.needsName {
       diagnostics.finish(id, .needsName)
       return []
+    } catch PlayAudioFailure.nothingToPlay {
+      diagnostics.finish(id, .nothingToPlay)
+      throw PlayAudioFailure.nothingToPlay
     } catch {
       Self.log.caughtError("Siri audio search failed", error)
       diagnostics.finish(id, .failed)
@@ -197,6 +204,8 @@ struct PlayAudioIntent: AudioPlaybackIntent {
 enum PlayAudioFailure: Error, CustomLocalizedStringResourceConvertible {
   case missing
   case noUnplayedEpisode
+  case nothingToPlay
+  case stoppedAfterEpisode
   case unsupported
   case unavailable
 
@@ -206,6 +215,8 @@ enum PlayAudioFailure: Error, CustomLocalizedStringResourceConvertible {
     case .played, .queued, .superseded: return nil
     case .missing: self = .missing
     case .noUnplayedEpisode: self = .noUnplayedEpisode
+    case .nothingToPlay: self = .nothingToPlay
+    case .stoppedAfterEpisode: self = .stoppedAfterEpisode
     case .unsupported: self = .unsupported
     default: self = .unavailable
     }
@@ -215,6 +226,8 @@ enum PlayAudioFailure: Error, CustomLocalizedStringResourceConvertible {
     switch self {
     case .missing: "PodHaven couldn’t find that in your library."
     case .noUnplayedEpisode: "There are no unplayed episodes of that podcast."
+    case .nothingToPlay: "There’s nothing to play, because Up Next is empty."
+    case .stoppedAfterEpisode: "PodHaven stopped, because Stop After This Episode was on."
     case .unsupported: "PodHaven can’t shuffle or repeat episodes."
     case .unavailable: "PodHaven couldn’t play that."
     }
