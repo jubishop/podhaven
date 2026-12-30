@@ -167,16 +167,19 @@ Builds after 1.11b604 carry BGE-small and, for TestFlight testers, time it
 beside the current model (jubishop/podhaven#1412), to decide whether to adopt
 it (jubishop/podhaven#1394). The measurement embeds up to 16 random episodes
 with each model, one model after the other, on the CPU, and saves no vector.
-It runs after the app's own embedding work, at most four times in each app
-state per phone and once per launch, and never starts in Low Power Mode, on a
-hot phone, or with problem reports turned off. The App Store version never
-runs it, but carries the 67 MB until jubishop/podhaven#1394 adopts the model
-or removes it. The measurement goes either way.
+It runs after the app's own embedding work, and never starts in Low Power
+Mode, on a hot phone, or with problem reports turned off. Each app state on a
+phone gets four completed sessions, at most one per launch, or eight started
+ones when some fail or are interrupted. The App Store version never runs it,
+but carries the 67 MB until jubishop/podhaven#1394 adopts the model or removes
+it. The measurement goes either way.
 
-Each model logs one `event=embeddingModelSpeed` warning per session. Fetch
-them as [Sentry log sampling](../../memory/sentry-log-sampling.md) describes,
-within 30 days, with the query `message:"event=embeddingModelSpeed*"` and the
-added fields `device.model`, `os.version`, and `release`. Reading them:
+Each model logs one `event=embeddingModelSpeed` warning per session. One that
+fails also logs `event=embeddingModelFailure` with the error, and only that
+when it can't load. Fetch both as
+[Sentry log sampling](../../memory/sentry-log-sampling.md) describes, within
+30 days, with the query `message:"event=embeddingModel*"` and the added fields
+`device.model`, `os.version`, and `release`. Reading them:
 
 - **Compare within a session.** Lines that share a device, `appState`, and
   `session` embedded the same episodes. Keep `outcome=completed`; `first` says
