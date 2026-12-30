@@ -121,16 +121,18 @@ def remove(checkout):
 
 @contextmanager
 def newest_main(checkout):
-    """Give the block a clean worktree of the newest origin/main there, first removing one that a killed run left."""
+    """Give the block a clean worktree of the newest origin/main there, first removing one that a killed run left. Stops
+    are held back in the block, so that none skips the removal, until it releases them."""
     remove(checkout)
     rel.fetch()
-    try:
-        # Without the hooks that prepare a checkout for work, such as its knowledge index.
-        rel.git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", str(checkout),
-                f"origin/{rel.BRANCH}")
-        yield
-    finally:
-        with stops.held():
+    with stops.held():
+        try:
+            with stops.released():
+                # Without the hooks that prepare a checkout for work, such as its knowledge index.
+                rel.git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", str(checkout),
+                        f"origin/{rel.BRANCH}")
+            yield
+        finally:
             try:
                 remove(checkout)
             except asc.Failure as error:
@@ -148,7 +150,7 @@ def run_there(checkout, lock, *command):
 
 
 def release(found, checkout, lock):
-    with newest_main(checkout):
+    with newest_main(checkout), stops.released():
         tags = rel.release_tags(found, rel.git("tag", "--points-at", f"origin/{rel.BRANCH}").split())
         released = [tag for tag in tags if tag.testflight]
         if released:

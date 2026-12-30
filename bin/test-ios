@@ -156,21 +156,24 @@ def commit_of(revision, paths):
 
 @contextmanager
 def checked_out(commit):
-    """Yield a checkout of the commit, which this deletes afterward with what was built there."""
+    """Yield a checkout of the commit, which this deletes afterward with what was built there. Stops are held back in the
+    block, so that none skips that, until it releases them."""
     def remove():
-        with stops.held():
-            shutil.rmtree(REVISION, ignore_errors=True)
-            # It fails when Git knows no such checkout, as before the first.
-            with suppress(subprocess.CalledProcessError):
-                app.git("worktree", "remove", "--force", "--force", str(REVISION))
+        shutil.rmtree(REVISION, ignore_errors=True)
+        # It fails when Git knows no such checkout, as before the first.
+        with suppress(subprocess.CalledProcessError):
+            app.git("worktree", "remove", "--force", "--force", str(REVISION))
 
-    # What a run that was killed left.
-    remove()
-    try:
-        app.git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", str(REVISION), commit)
-        yield REVISION
-    finally:
+    with stops.held():
+        # What a run that was killed left.
         remove()
+        try:
+            with stops.released():
+                app.git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", str(REVISION),
+                        commit)
+            yield REVISION
+        finally:
+            remove()
 
 
 def stop_after(starter):
@@ -195,7 +198,8 @@ def run_revision(args, commit, label, output, lock):
                               pass_fds=(*tests.held_descriptors, lock, starter)) as process:
             os.close(starter)
             try:
-                status = process.wait()
+                with stops.released():
+                    status = process.wait()
             except BaseException:
                 # It deletes its Simulator first.
                 process.terminate()

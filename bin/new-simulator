@@ -42,14 +42,14 @@ def main():
     if simulators.SIMULATOR.fullmatch(args.name) or simulators.TEMPLATE.fullmatch(args.name):
         parser.error(f"a check's cleanup would delete a Simulator named {args.name!r}")
     output = sys.stdout
-    with redirect_stdout(sys.stderr), ExitStack() as held:
-        kind, runtime = (simulators.named_kind(args.device_type) if args.device_type
-                         else simulators.newest_kind("iPhone"))
-        udid = simulators.clone_template(kind, runtime, args.name, held, simulators.delete_unfinished, boot,
-                                         build_slot.held(app.environment(), app.ROOT))
-        with stops.held():
-            print(udid, file=output, flush=True)
-            held.pop_all()
+    with redirect_stdout(sys.stderr), stops.held(), ExitStack() as held:
+        with stops.released():
+            kind, runtime = (simulators.named_kind(args.device_type) if args.device_type
+                             else simulators.newest_kind("iPhone"))
+            udid = simulators.clone_template(kind, runtime, args.name, held, simulators.delete_unfinished, boot,
+                                             build_slot.held(app.environment(), app.ROOT))
+        print(udid, file=output, flush=True)
+        held.pop_all()
 
 
 if __name__ == "__main__":

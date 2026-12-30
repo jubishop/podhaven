@@ -304,7 +304,7 @@ def make_template(kind, runtime, tools, name, boot):
                 and delete(device["udid"], data=device.get("dataPath")):
             print(f"Deleted {match[0]} ({device['udid']}), which checks can no longer clone.", flush=True)
     print(f"Making {name}, to clone. It boots once and settles for {TEMPLATE_SETTLE_SECONDS:g} seconds.", flush=True)
-    with ExitStack() as unfinished:
+    with stops.held(), ExitStack() as unfinished, stops.released():
         with stops.held():
             udid = capture("xcrun", "simctl", "create", f"ios-app-check-template-{os.getpid()}", kind["identifier"],
                            runtime["identifier"]).strip()

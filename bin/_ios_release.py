@@ -605,20 +605,22 @@ def xcodebuild(label, log_path, arguments, secrets, env=None):
     command = shutil.which("xcodebuild", path=app.environment().get("PATH")) or "xcodebuild"
     without_secrets = secret_filter(secrets)
     try:
-        with open(log_path, "wb", buffering=0) as stream, subprocess.Popen(
+        with stops.held(), open(log_path, "wb", buffering=0) as stream, subprocess.Popen(
                 [command, "-hideShellScriptEnvironment", *arguments], cwd=ROOT, env=env or app.environment(),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
             try:
-                for line in process.stdout:
-                    stream.write(without_secrets(line))
+                with stops.released():
+                    for line in process.stdout:
+                        stream.write(without_secrets(line))
+                    # Not left to the end of its with block, where stops wait for as long as xcodebuild runs on.
+                    process.wait()
             except BaseException:
                 # Interrupted rather than killed, xcodebuild first stops the compilers that write its derived data.
-                with stops.held():
-                    process.send_signal(signal.SIGINT)
-                    try:
-                        process.communicate(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
+                process.send_signal(signal.SIGINT)
+                try:
+                    process.communicate(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
                 raise
     except OSError as error:
         raise asc.Failure(f"{label} failed: {error}") from None
@@ -716,17 +718,18 @@ def archive_and_upload(found, credentials, tag, commit, notes):
                "-authenticationKeyID", credentials.key_id, "-authenticationKeyIssuerID", credentials.issuer_id]
     # Under .build/, which Git ignores.
     derived, xcconfig, secrets = folder / "DerivedData", folder / "secrets.xcconfig", build_secrets(found)
-    try:
-        if secrets:
-            write_xcconfig(secrets, xcconfig)
-        xcodebuild("Archiving", folder / "archive.log", [
-            "archive", "-project", found.project, "-scheme", found.scheme, "-configuration", "Release",
-            "-destination", "generic/platform=iOS", "-archivePath", str(archive), "-derivedDataPath",
-            str(derived), "-skipMacroValidation", *signing, *(["-xcconfig", str(xcconfig)] if secrets else []),
-            f"CURRENT_PROJECT_VERSION={tag.build}"], secrets)
-    finally:
-        # The build system records every setting in its derived data, which nothing after the archive reads.
-        with stops.held():
+    with stops.held():
+        try:
+            with stops.released():
+                if secrets:
+                    write_xcconfig(secrets, xcconfig)
+                xcodebuild("Archiving", folder / "archive.log", [
+                    "archive", "-project", found.project, "-scheme", found.scheme, "-configuration", "Release",
+                    "-destination", "generic/platform=iOS", "-archivePath", str(archive), "-derivedDataPath",
+                    str(derived), "-skipMacroValidation", *signing, *(["-xcconfig", str(xcconfig)] if secrets else []),
+                    f"CURRENT_PROJECT_VERSION={tag.build}"], secrets)
+        finally:
+            # The build system records every setting in its derived data, which nothing after the archive reads.
             xcconfig.unlink(missing_ok=True)
             shutil.rmtree(derived, ignore_errors=True)
     problems = [] if git("rev-parse", "HEAD") == commit else [f"HEAD moved from {commit[:12]}"]

@@ -306,7 +306,7 @@ def test_destination(found, plan, name, output, report, limit, only=(), options=
     """Run the test plan, or only these of its targets, test classes, and tests, on one destination, on at most this
     many Simulators and with these options of xcodebuild's, and check its result bundle, running what failed only from
     outside the tests again."""
-    with ExitStack() as held, phase(report, f"tests{plan.of} on {name}"):
+    with stops.held(), ExitStack() as held, stops.released(), phase(report, f"tests{plan.of} on {name}"):
         named = slug(f"{plan.name} {name}" if plan.further else name)
         if name == app.MY_MAC:
             descriptor = held.enter_context(slots.my_mac_lock(f"{command_name()} in {ROOT}"))
