@@ -5,8 +5,8 @@ import SwiftUI
 
 // iOS 26 and 27 can deadlock an app whose keyboard comes back while SwiftUI animates, as when
 // UIKit restores it behind a closing sheet or a popped screen
-// (http://openradar.appspot.com/FB22832280). So editing ends before anything opens over a text
-// field, and never starts again as a screen reappears.
+// (http://openradar.appspot.com/FB22832280). So editing ends before a sheet, alert, dialog,
+// popover, or new screen opens, and never starts again as a screen reappears.
 extension ApplicationProviding {
   // Call as a navigation stack's path is written: by the time a view sees the change, a tapped
   // link has already pushed its screen. A pop, which only removes screens, keeps editing.

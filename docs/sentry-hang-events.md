@@ -126,6 +126,8 @@ recovers, and two threads of its event show it:
 
 A keyboard breadcrumb or a first-keyboard setup hang, as in
 [#1333](https://github.com/jubishop/podhaven/issues/1333), isn't it. PodHaven
-ends editing before anything opens over a text field, through
-`KeyboardSafetyModifiers.swift`, so for a match, look first for a sheet, alert,
-or screen that opens another way.
+ends editing before a sheet, alert, dialog, popover, or new screen opens,
+through `KeyboardSafetyModifiers.swift`, so for a match, look first for one
+that opens another way, or for a context menu, which is
+[unguarded](https://github.com/jubishop/podhaven/issues/1423): on iOS 27.3, the
+keyboard comes back as it closes.
