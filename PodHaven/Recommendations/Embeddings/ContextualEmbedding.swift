@@ -38,6 +38,7 @@ enum EmbeddingError: LocalizedError {
 // parameter.
 actor ContextualEmbedding {
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
+  @DynamicInjected(\.processUsage) private var processUsage
 
   private static let log = Log.as(LogSubsystem.Recommendations.embedding)
   private static let recoveryCooldown: Duration = .seconds(60)
@@ -77,6 +78,8 @@ actor ContextualEmbedding {
 
   nonisolated let assetsLoaded = AsyncLatch<Void>()
   nonisolated let revision: Int
+
+  private(set) var loadCost: ModelLoadCost?
 
   private let embedding: any Embeddable
   private let modelSession = UUID()
@@ -169,6 +172,7 @@ actor ContextualEmbedding {
 
   private func loadAssets(recovering: Bool) {
     let prior = state.name
+    let usageBeforeLoad = processUsage()
     let startedAt = continuousClockNow()
     state = .loading
     loadAttempts += 1
@@ -188,6 +192,11 @@ actor ContextualEmbedding {
       return
     }
 
+    loadCost = ModelLoadCost(
+      duration: continuousClockNow() - startedAt,
+      from: usageBeforeLoad,
+      to: processUsage()
+    )
     state = .usable
     if let firstFailureAt {
       Self.log.warning(

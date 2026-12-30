@@ -119,6 +119,7 @@ enum LogSubsystem {
     case coordinator
     case embedding
     case engine
+    case modelMeasurement
     case processor
 
     var level: Logger.Level {

@@ -110,6 +110,7 @@
         "PodHavenShare",
         "PodHavenTests",
         "PodHavenWidget",
+        "bin/fetch-embedding-model",
         ":(exclude,glob)**/*.md"
       ],
       "testHostConfig": "podhaven.testHost",
