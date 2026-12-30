@@ -314,10 +314,10 @@ struct TranscriptionProcessorReplacementTests {
     let pauseTask = Task {
       try await processor.pause(episode.id)
     }
-    try await Wait.until(
-      { queue.status(for: episode.id, hasTranscript: true) == .pausing },
-      { "Processor did not claim final promotion for pausing" }
-    )
+    // The pause owns the promotion only once it removes the queued work.
+    for await episodeIDs in queue.$episodeIDs.stream() where !episodeIDs.contains(episode.id) {
+      break
+    }
     #expect(queue.status(for: episode.id, hasTranscript: true) == .pausing)
     fakeRepo.publisherReplacementHold.release()
     try await pauseTask.valueUnlessCancelled()

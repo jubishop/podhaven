@@ -258,10 +258,11 @@ final class PlayManager {
     of episodeID: Episode.ID,
     onDeckID: Episode.ID?
   ) -> UUID? {
-    guard episodeID == onDeckID else { return nil }
-    // Another episode's load replaces this one, but this one's own load, such as
-    // a recovery's, ends with it.
-    if let loadTransition, loadTransition.loadingEpisodeID != episodeID { return nil }
+    // Another episode's load replaces this one, but this one's own load or failure
+    // recovery ends with it.
+    let ownsTransition =
+      loadTransition?.loadingEpisodeID == episodeID || isRecoveringFromFailure(episodeID)
+    guard episodeID == onDeckID, loadTransition == nil || ownsTransition else { return nil }
     let finalizationID = claimLoadTransition(for: nil)
     // A play or pause during that load doesn't carry over to the next episode.
     loadTransition?.playback = .automatic
@@ -837,7 +838,9 @@ final class PlayManager {
     clearOnDeckRecovery(for: episodeID)
     Self.log.debug("finishEpisode: \(episodeID) (onDeckID: \(String(describing: onDeckID)))")
     let finalizationID = claimFinalization(of: episodeID, onDeckID: onDeckID)
-    if finalizationID != nil, let requestID { newPlaybackRequest(requestID) }
+    if finalizationID != nil, requestID != nil || isRecoveringFromFailure(episodeID) {
+      newPlaybackRequest(requestID ?? UUID())
+    }
     if finalizationID != nil,
       case .play(let pendingEpisodeID) = pendingPlaybackRequest,
       pendingEpisodeID == episodeID
