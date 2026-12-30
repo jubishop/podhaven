@@ -42,6 +42,7 @@ protocol Recommending: Sendable {
     -> IdentifiedArray<Podcast.ID, PodcastEmbedding>
   func podcasts(for podcastIDs: [Podcast.ID]) async throws -> IdentifiedArrayOf<Podcast>
   func episodes(for episodeIDs: [Episode.ID]) async throws -> [EmbeddingSourceEpisode]
+  func randomEpisodes(limit: Int) async throws -> [EmbeddingSourceEpisode]
   func episodesNeedingEmbeddings(
     pipelineVersion: EmbeddingPipelineVersion,
     verifiedBefore: Date?,

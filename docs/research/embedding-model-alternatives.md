@@ -150,6 +150,52 @@ episode's average rank share:
   the centering transform keep rows from older recipes of the current revision,
   which share its model's space, and leave out only other revisions' rows.
 
+## Speed on iPhones: the TestFlight measurement
+
+Builds after 1.11b604 carry BGE-small and, for TestFlight testers, time it
+beside the current model (jubishop/podhaven#1412), to decide whether to adopt
+it (jubishop/podhaven#1394). The measurement embeds up to 16 random episodes
+with each model, one model after the other, on the CPU, and saves no vector.
+It runs after the app's own embedding work, at most four times in each app
+state per phone and once per launch, and never starts in Low Power Mode, on a
+hot phone, or with problem reports turned off. The App Store version never
+runs it, but carries the 67 MB until jubishop/podhaven#1394 adopts the model
+or removes it. The measurement goes either way.
+
+Each model logs one `event=embeddingModelSpeed` warning per session. Fetch
+them as [Sentry log sampling](../../memory/sentry-log-sampling.md) describes,
+within 30 days, with the query `message:"event=embeddingModelSpeed*"` and the
+added fields `device.model`, `os.version`, and `release`. Reading them:
+
+- **Compare within a session.** Lines that share a device, `appState`, and
+  `session` embedded the same episodes. Keep `outcome=completed`; `first` says
+  which model went first, which alternates.
+- **Speed:** `wallSeconds` over `episodes` leaves out loading and pauses.
+  `tokens` counts what BGE read; the current model reads the title and the
+  description in separate calls.
+- **Energy:** `energyJoules` and `cpuSeconds` are the whole process's while
+  each episode was embedded, so playback or a transcription adds to them.
+  Energy covers the CPU alone, which both models run on. MetricKit reports
+  no energy, and its CPU totals can't tell the models apart.
+- **Memory:** `peakGrowthMegabytes` is how far the model raised the process's
+  highest footprint. Zero means it stayed under a peak the app had reached
+  before.
+- **Loading:** use `sessionInLaunch=1`, since both runtimes keep some memory
+  after a model is released. `specialized=true` marks the slower first load
+  after an install or update. The current model's load is the app's own, at
+  its usual time.
+
+A faster model alone doesn't make re-embedding a library faster: a background
+run embeds one slice of 16 episodes. Weigh seconds per episode against the
+background time iOS grants, and raise the slice size with adoption.
+
+On an M-series Mac's CPU in December 2026, BGE took 4 ms for 128 tokens and
+20 ms for 512; the current model took 7 to 10 ms for each of an episode's two
+calls. BGE's first load took 0.2 seconds or less and 12 MB.
+
+`bin/fetch-embedding-model` downloads the model while Xcode builds; see
+[the embedding model](../development-workflow.md#the-embedding-model).
+
 ## Why this doc exists
 
 `NLContextualEmbedding` is BERT-family and exhibits the well-documented anisotropy that all masked-language-model embeddings have: vectors collapse into a narrow cone around the corpus mean, raw cosine similarities sit in `~[0.85, 0.99]` regardless of semantic relevance, and the `(sim + 2) / 4` remap in `RecommendationEngine.scoreCandidate` squashes everything to `~[0.50, 0.55]`. We patched that with corpus-mean centering (see `RecommendationEngine.whiten(_:mean:)`), but whitening is *working around* a model property that newer architectures don't have. This doc tracks what a real swap would look like.

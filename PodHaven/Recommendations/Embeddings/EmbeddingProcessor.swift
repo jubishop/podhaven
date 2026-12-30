@@ -19,6 +19,7 @@ extension Container {
 
 struct EmbeddingProcessor: Sendable {
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
+  @DynamicInjected(\.embeddingModelMeasurement) private var embeddingModelMeasurement
   @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.queueSpeedDiagnostics) private var queueSpeedDiagnostics
@@ -119,15 +120,11 @@ struct EmbeddingProcessor: Sendable {
         return
       }
 
+      let pacer = BackgroundEmbeddingPacer(clockNow: continuousClockNow, sleeper: sleeper)
       do {
-        let result = try await drainAvailableWork(
-          mode: .background,
-          pacer: BackgroundEmbeddingPacer(
-            clockNow: continuousClockNow,
-            sleeper: sleeper
-          )
-        )
+        let result = try await drainAvailableWork(mode: .background, pacer: pacer)
         logWorkSlice(result, mode: .background)
+        if result.state != .deferred { await embeddingModelMeasurement.measure(pacer: pacer) }
         complete(true)
       } catch is CancellationError {
         Self.log.info("Embedding background task cancelled (expired)")
@@ -281,8 +278,13 @@ struct EmbeddingProcessor: Sendable {
           try await contextualEmbedding.assetsLoaded.wait()
           let result = try await drainAvailableWork(mode: .foreground, pacer: nil)
           logWorkSlice(result, mode: .foreground)
-          if result.state == .pending, sceneState().activation != nil {
+          switch result.state {
+          case .pending where sceneState().activation != nil:
             scheduleDrain()
+          case .empty:
+            await embeddingModelMeasurement.measure(pacer: nil)
+          case .pending, .deferred:
+            break
           }
         } catch is CancellationError {
           // Superseded by a newer trigger or backgrounded mid-drain; the next

@@ -111,6 +111,8 @@ extension Container: @retroactive AutoRegistering {
 
     processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
 
+    isLowPowerModeEnabled.context(.test) { { false } }
+
     dateProvider.context(.test) { [unowned self] in self.fakeDate() }.scope(.cached)
 
     userNotificationCenter.context(.test) { FakeUserNotificationCenter() }.scope(.cached)

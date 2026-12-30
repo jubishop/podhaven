@@ -1,0 +1,78 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = "==3.12.*"
+# dependencies = [
+#     "coreai-core==1.0.0b3",
+#     "coreai-torch==0.4.3",
+#     "torch==2.13.0",
+#     "transformers==4.57.3",
+# ]
+# ///
+"""Usage: bin/convert-embedding-model OUTPUT.zip
+
+Convert BGE-small-en-v1.5 for Core AI and pack it as bin/fetch-embedding-model expects: a BGESmall folder with the
+16-bit model, its vocabulary, and its MIT license. The model takes one text's token IDs, up to 512 of them, and gives
+the normalized first-token output. Running this again only matters to change the model: upload the result as a new
+release of this repository, never over an old one, then update the URL and checksum in bin/fetch-embedding-model."""
+import hashlib
+from pathlib import Path
+import sys
+import tempfile
+import urllib.request
+import zipfile
+
+if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
+    print(__doc__, file=sys.stdout if sys.argv[1:] in (["-h"], ["--help"]) else sys.stderr)
+    sys.exit(0 if sys.argv[1:] in (["-h"], ["--help"]) else 2)
+
+from coreai.runtime import AIModelAssetMetadata
+from coreai_torch import TorchConverter, get_decomp_table
+from huggingface_hub import hf_hub_download
+import torch
+import transformers
+
+MODEL = "BAAI/bge-small-en-v1.5"
+REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+LICENSE = "https://raw.githubusercontent.com/FlagOpen/FlagEmbedding/c086741f5e117b7b8ce1745ea00b6c262f281a01/LICENSE"
+MAXIMUM_TOKENS = 512
+
+
+class Embedder(torch.nn.Module):
+    def __init__(self, bert):
+        super().__init__()
+        self.bert = bert
+
+    def forward(self, input_ids):
+        first_token = self.bert(input_ids=input_ids).last_hidden_state[:, 0].float()
+        return torch.nn.functional.normalize(first_token, dim=-1)
+
+
+def convert(path):
+    bert = transformers.BertModel.from_pretrained(MODEL, revision=REVISION, add_pooling_layer=False)
+    model = Embedder(bert.eval().to(torch.float16)).eval()
+    token_count = torch.export.Dim("token_count", min=2, max=MAXIMUM_TOKENS)
+    with torch.no_grad():
+        exported = torch.export.export(model, args=(), kwargs={"input_ids": torch.full((1, 16), 1000, dtype=torch.int32)},
+                                       dynamic_shapes={"input_ids": {1: token_count}})
+    converter = TorchConverter(mode=TorchConverter.Mode.RELEASE).add_exported_program(
+        exported_program=exported.run_decompositions(get_decomp_table()),
+        input_names=["input_ids"], output_names=["embedding"])
+    metadata = AIModelAssetMetadata()
+    metadata.author = "BAAI"
+    metadata.license = "MIT"
+    metadata.model_description = f"{MODEL} at {REVISION}, converted to 16 bits for Core AI"
+    converter.to_coreai().save_asset(path, metadata)
+
+
+with tempfile.TemporaryDirectory() as temporary:
+    folder = Path(temporary) / "BGESmall"
+    folder.mkdir()
+    convert(folder / "model.aimodel")
+    (folder / "vocab.txt").write_bytes(Path(hf_hub_download(MODEL, "vocab.txt", revision=REVISION)).read_bytes())
+    with urllib.request.urlopen(LICENSE) as response:
+        (folder / "LICENSE").write_bytes(response.read())
+    with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(path for path in folder.rglob("*") if path.is_file()):
+            archive.write(path, path.relative_to(temporary))
+output = Path(sys.argv[1])
+print(f"{output}: {output.stat().st_size} bytes, SHA-256 {hashlib.sha256(output.read_bytes()).hexdigest()}")
