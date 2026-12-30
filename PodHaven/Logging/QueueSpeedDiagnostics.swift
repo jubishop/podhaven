@@ -26,10 +26,16 @@ struct QueueSpeedDiagnostics: Sendable {
     }
   }
 
-  private enum AppState: String, CaseIterable, Sendable {
+  enum AppState: String, CaseIterable, Sendable {
     case foreground
     case background
     case backgroundPlaying
+  }
+
+  // Two marks are equal only when the app's state never changed between them.
+  struct StateMark: Equatable, Sendable {
+    let appState: AppState
+    fileprivate let stateChanges: Int
   }
 
   private enum Scene: Sendable {
@@ -61,6 +67,8 @@ struct QueueSpeedDiagnostics: Sendable {
       }
     }
 
+    var mark: StateMark { StateMark(appState: appState, stateChanges: stateChanges) }
+
     mutating func move(to scene: Scene, playing: Bool) {
       let previousState = appState
       self.scene = scene
@@ -80,6 +88,8 @@ struct QueueSpeedDiagnostics: Sendable {
   fileprivate init() {}
 
   // MARK: - App State
+
+  var stateMark: StateMark { storage().mark }
 
   func handleScenePhaseChange(to scenePhase: ScenePhase) {
     let scene: Scene
@@ -111,10 +121,10 @@ struct QueueSpeedDiagnostics: Sendable {
     operation: () async throws -> Result
   ) async rethrows -> Result {
     let startedAt = continuousClockNow()
-    let stateChanges = storage().stateChanges
+    let mark = stateMark
     do {
       let result = try await operation()
-      record(queue, startedAt: startedAt, stateChanges: stateChanges) { totals, duration in
+      record(queue, startedAt: startedAt, mark: mark) { totals, duration in
         totals.work += work
         totals.items += 1
         totals.duration += duration
@@ -122,7 +132,7 @@ struct QueueSpeedDiagnostics: Sendable {
       }
       return result
     } catch {
-      record(queue, startedAt: startedAt, stateChanges: stateChanges) { totals, duration in
+      record(queue, startedAt: startedAt, mark: mark) { totals, duration in
         totals.unfinishedItems += 1
         totals.unfinishedDuration += duration
       }
@@ -133,14 +143,13 @@ struct QueueSpeedDiagnostics: Sendable {
   private func record(
     _ queue: Queue,
     startedAt: ContinuousClock.Instant,
-    stateChanges: Int,
+    mark: StateMark,
     update: (inout Totals, Duration) -> Void
   ) {
     let duration = continuousClockNow() - startedAt
     storage { storage in
-      guard storage.stateChanges == stateChanges else { return }
-      let appState = storage.appState
-      update(&storage.totals[queue, default: [:]][appState, default: Totals()], duration)
+      guard storage.mark == mark else { return }
+      update(&storage.totals[queue, default: [:]][mark.appState, default: Totals()], duration)
     }
   }
 

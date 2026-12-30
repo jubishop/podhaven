@@ -421,6 +421,11 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     return try await recommendationRepo.episodes(for: episodeIDs)
   }
 
+  func randomEpisodes(limit: Int) async throws -> [EmbeddingSourceEpisode] {
+    recordCall(methodName: "randomEpisodes", parameters: limit)
+    return try await recommendationRepo.randomEpisodes(limit: limit)
+  }
+
   func episodesNeedingEmbeddings(
     pipelineVersion: EmbeddingPipelineVersion,
     verifiedBefore: Date? = nil,

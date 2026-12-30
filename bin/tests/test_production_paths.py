@@ -14,6 +14,7 @@ import service_guard
 ROOT = Path(__file__).resolve().parents[2]
 DEFINITION = runpy.run_path(str(ROOT / ".agents/production_paths.py"))
 AGENT, LEFT_OUT = set(DEFINITION["CLEANUP_AGENT"]), set(DEFINITION["LEFT_OUT"])
+BUILD_PROGRAMS = set(DEFINITION.get("BUILD_PROGRAMS", ()))
 
 
 class ProductionPathsTests(unittest.TestCase):
@@ -50,8 +51,15 @@ class ProductionPathsTests(unittest.TestCase):
     def test_each_module_left_out_is_one_project_starter_manages(self):
         self.assertLessEqual(LEFT_OUT, set(self.manifest["managed"]))
 
-    def test_of_the_tooling_only_the_cleanup_agent_is_production_code(self):
-        self.assertEqual({path for path in self.production if not path.startswith("PodHaven")}, AGENT)
+    def test_of_the_tooling_only_the_cleanup_agent_and_build_programs_are_production_code(self):
+        self.assertEqual({path for path in self.production if not path.startswith("PodHaven")}, AGENT | BUILD_PROGRAMS)
+
+    def test_each_script_a_build_phase_makes_app_files_with_is_production_code(self):
+        project = (ROOT / "PodHaven.xcodeproj/project.pbxproj").read_text()
+        # A phase that makes files names its script as an input, so Xcode runs it again when the script changes.
+        scripts = set(re.findall(r'"\$\(SRCROOT\)/(bin/[^"]+)"', project))
+        self.assertIn("bin/fetch-embedding-model", scripts)
+        self.assertEqual(scripts - self.production, set())
 
     def test_all_swift_the_app_builds_from_is_production_code(self):
         project = (ROOT / "PodHaven.xcodeproj/project.pbxproj").read_text()
