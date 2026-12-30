@@ -127,7 +127,9 @@ extension PlayManager {
     await onDeckRecoveryPositionSave?.value
     do {
       let podcastEpisode = try await repo.podcastEpisode(episodeID)
-      guard playbackRequestRevision == requestID else { return false }
+      // Finishing or deleting the episode ends its reload without a new playback request.
+      guard playbackRequestRevision == requestID, onDeckRecoveryEpisodeID == episodeID
+      else { return false }
       guard let podcastEpisode else {
         Self.log.warning("On-deck recovery episode \(episodeID) not found in database")
         onDeckRecoveryState = .none
@@ -148,7 +150,7 @@ extension PlayManager {
         "play: failed to reload on-deck recovery episode \(episodeID)",
         error
       )
-      // Finishing or deleting the episode ends its reload, which is no failure to report.
+      // An ended reload is no failure to report.
       guard playbackRequestRevision == requestID, onDeckRecoveryEpisodeID == episodeID
       else { return false }
       pendingPlaybackRequest = .none

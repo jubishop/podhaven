@@ -30,19 +30,22 @@ struct EpisodeSwipeViewModifier<ViewModel: ManagingEpisodes>: ViewModifier {
           trailingAction(action)
         }
       }
-      .confirmationDialog(
-        "Rate Episode",
-        isPresented: dialogBinding(.rate),
-        titleVisibility: .visible
-      ) {
-        ratingDialogButtons
-      }
-      .confirmationDialog(
-        "Tag",
-        isPresented: dialogBinding(.tag),
-        titleVisibility: .visible
-      ) {
-        tagDialogButtons
+      .keyboardSafe($activeDialog) { row, activeDialog in
+        row
+          .confirmationDialog(
+            "Rate Episode",
+            isPresented: isPresented(.rate, in: activeDialog),
+            titleVisibility: .visible
+          ) {
+            ratingDialogButtons
+          }
+          .confirmationDialog(
+            "Tag",
+            isPresented: isPresented(.tag, in: activeDialog),
+            titleVisibility: .visible
+          ) {
+            tagDialogButtons
+          }
       }
   }
 
@@ -216,14 +219,14 @@ struct EpisodeSwipeViewModifier<ViewModel: ManagingEpisodes>: ViewModifier {
     return sharedState.tags.filter { assigned.contains($0.id) }
   }
 
-  private func dialogBinding(_ dialog: Dialog) -> Binding<Bool> {
+  private func isPresented(_ dialog: Dialog, in activeDialog: Binding<Dialog?>) -> Binding<Bool> {
     Binding(
-      get: { activeDialog == dialog },
+      get: { activeDialog.wrappedValue == dialog },
       set: { isPresented in
         if isPresented {
-          activeDialog = dialog
-        } else if activeDialog == dialog {
-          activeDialog = nil
+          activeDialog.wrappedValue = dialog
+        } else if activeDialog.wrappedValue == dialog {
+          activeDialog.wrappedValue = nil
         }
       }
     )

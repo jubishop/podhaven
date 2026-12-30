@@ -22,6 +22,7 @@ import Testing
   private var playManager: PlayManager { Container.shared.playManager() }
   private var sharedState: SharedState { Container.shared.sharedState() }
   private var repo: FakeRepo { Container.shared.repo() as! FakeRepo }
+  private var queue: FakeQueue { Container.shared.queue() as! FakeQueue }
   private var avPlayer: FakeAVPlayer { Container.shared.avPlayer() as! FakeAVPlayer }
   private var assetLoader: FakeEpisodeAssetLoader { Container.shared.fakeEpisodeAssetLoader() }
 
@@ -308,6 +309,112 @@ import Testing
     #expect(avPlayer.timeControlStatus == .playing)
     #expect(avPlayer.playCallCount == 1)
     #expect(!staleLogs.contains { $0.message.contains("event=widgetRouteRecoveryCancelled") })
+  }
+
+  // MARK: - Finishing During Recovery
+
+  enum Recovery: CaseIterable {
+    case failedRestoreReload, mediaServicesResetReload, itemFailure
+  }
+
+  private func suspendRecoveryLookup(
+    _ recovery: Recovery
+  ) async throws -> (episode: PodcastEpisode, recovering: Task<Void, Never>) {
+    PlayHelpers.setupCommandHandling()
+    let duration = CMTime.seconds(240)
+    let currentTime = CMTime.seconds(100)
+    let podcastEpisode: PodcastEpisode
+    switch recovery {
+    case .failedRestoreReload:
+      podcastEpisode = try await PlayHelpers.awaitOnDeckRecoveryReload(
+        .failedRestore,
+        duration: duration,
+        currentTime: currentTime
+      )
+    case .mediaServicesResetReload:
+      podcastEpisode = try await PlayHelpers.awaitOnDeckRecoveryReload(
+        .mediaServicesReset,
+        duration: duration,
+        currentTime: currentTime
+      )
+    case .itemFailure:
+      podcastEpisode = try await Create.podcastEpisode()
+      try await playManager.play(podcastEpisode)
+    }
+
+    repo.podcastEpisodeFetchHold.holdNext()
+    let recovering = Task {
+      guard recovery != .itemFailure else { return await playManager.handlePlaybackFailure() }
+      await playManager.play()?.value
+    }
+    try await repo.podcastEpisodeFetchHold.awaitParked()
+    return (podcastEpisode, recovering)
+  }
+
+  @Test(
+    "finishing an episode while its recovery looks it up plays the next episode",
+    arguments: Recovery.allCases
+  )
+  func finishDuringRecoveryLookupAdvances(recovery: Recovery) async throws {
+    let (finishedEpisode, recovering) = try await suspendRecoveryLookup(recovery)
+    let nextEpisode = try await Create.podcastEpisode()
+    try await queue.unshift(nextEpisode.id)
+
+    let resolving = AsyncLatch<Void>()
+    let resolved = AsyncLatch<Void>()
+    queue.beforeNextEpisode {
+      resolving.open()
+      try await resolved.wait()
+    }
+    let finishing = Task { await playManager.finishEpisode() }
+    try await resolving.wait()
+    repo.podcastEpisodeFetchHold.release()
+    try await recovering.valueUnlessCancelled()
+    resolved.open()
+    try await finishing.valueUnlessCancelled()
+
+    try #require(sharedState.onDeck?.id == nextEpisode.id)
+    try await PlayHelpers.awaitStatus(.playing)
+    #expect(await playManager.settledOnDeckID == nextEpisode.id)
+    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await repo.podcastEpisode(finishedEpisode.id)?.episode.finishDate != nil)
+    #expect(Container.shared.alert().config?.title != "Error")
+  }
+
+  @Test(
+    "finishing the last episode while its recovery looks it up doesn't bring it back",
+    arguments: Recovery.allCases
+  )
+  func finishLastEpisodeDuringRecoveryLookupStops(recovery: Recovery) async throws {
+    let (finishedEpisode, recovering) = try await suspendRecoveryLookup(recovery)
+
+    await playManager.finishEpisode()
+    repo.podcastEpisodeFetchHold.release()
+    try await recovering.valueUnlessCancelled()
+
+    #expect(sharedState.onDeck == nil)
+    #expect(sharedState.currentEpisodeID == nil)
+    #expect(sharedState.playbackStatus == .stopped)
+    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await repo.podcastEpisode(finishedEpisode.id)?.episode.finishDate != nil)
+  }
+
+  @Test("an episode that ends with nothing to follow leaves a Siri request resolving")
+  func endWithNothingToFollowKeepsResolvingRequest() async throws {
+    let (endingEpisode, requestedEpisode) = try await Create.twoPodcastEpisodes()
+    await Container.shared.appLauncher().prepareForPlayback()
+    try await playManager.play(endingEpisode)
+
+    repo.podcastEpisodeFetchHold.holdNext(for: requestedEpisode.id)
+    async let request = Container.shared.siriPlayback().play(.episode(requestedEpisode.id))
+    try await repo.podcastEpisodeFetchHold.awaitParked()
+    avPlayer.finishEpisode()
+    try await PlayHelpers.awaitStatus(.stopped)
+    #expect(sharedState.onDeck == nil)
+    repo.podcastEpisodeFetchHold.release()
+
+    #expect(await request == .played)
+    #expect(sharedState.onDeck?.id == requestedEpisode.id)
   }
 
   private func prepareMediaServicesRecovery(_ episode: PodcastEpisode) async throws {

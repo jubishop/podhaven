@@ -56,17 +56,19 @@ struct EpisodeDetailTranscriptView: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.bottom, bottomPadding)
-    .confirmationDialog(
-      "Discard Transcription Progress?",
-      isPresented: $showingDiscardProgressConfirmation,
-      titleVisibility: .visible
-    ) {
-      Button("Discard Progress", role: .destructive) {
-        viewModel.discardTranscriptionProgress()
+    .keyboardSafe($showingDiscardProgressConfirmation) { transcript, isPresented in
+      transcript.confirmationDialog(
+        "Discard Transcription Progress?",
+        isPresented: isPresented,
+        titleVisibility: .visible
+      ) {
+        Button("Discard Progress", role: .destructive) {
+          viewModel.discardTranscriptionProgress()
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text(discardMessage)
       }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text(discardMessage)
     }
   }
 

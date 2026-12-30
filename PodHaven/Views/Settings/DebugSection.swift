@@ -194,19 +194,23 @@ struct DatabaseExportPresenter: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .fileMover(
-        isPresented: $viewModel.isExporting,
-        file: viewModel.exportedFile,
-        onCompletion: { result in Task { await viewModel.completeExport(result) } },
-        onCancellation: { Task { await viewModel.removeSnapshot() } }
-      )
-      .sheet(
-        item: $viewModel.sharedSnapshot,
-        onDismiss: { Task { await viewModel.removeSnapshot() } },
-        content: { snapshot in
-          ShareSheet(url: snapshot.url)
-            .presentationDetents([.medium, .large])
-        }
-      )
+      .keyboardSafe($viewModel.isExporting) { form, isPresented in
+        form.fileMover(
+          isPresented: isPresented,
+          file: viewModel.exportedFile,
+          onCompletion: { result in Task { await viewModel.completeExport(result) } },
+          onCancellation: { Task { await viewModel.removeSnapshot() } }
+        )
+      }
+      .keyboardSafe($viewModel.sharedSnapshot) { form, snapshot in
+        form.sheet(
+          item: snapshot,
+          onDismiss: { Task { await viewModel.removeSnapshot() } },
+          content: { snapshot in
+            ShareSheet(url: snapshot.url)
+              .presentationDetents([.medium, .large])
+          }
+        )
+      }
   }
 }

@@ -1,6 +1,54 @@
 // Copyright Justin Bishop, 2026
 
+import FactoryKit
 import SwiftUI
+
+// The navigation stack of a form that opens the icon picker from an `IconPickerLink`.
+struct IconPickerStack<Root: View>: View {
+  @DynamicInjected(\.uiApplication) private var uiApplication
+
+  @Binding var icon: LucideIcon
+  @ViewBuilder let root: () -> Root
+
+  @State private var path: [IconPickerLink.Destination] = []
+
+  var body: some View {
+    NavigationStack(
+      path: Binding(
+        get: { path },
+        set: { newPath in
+          uiApplication.endEditing(before: newPath, replaces: path)
+          path = newPath
+        }
+      )
+    ) {
+      root()
+        .navigationDestination(for: IconPickerLink.Destination.self) { _ in
+          IconPickerView(selection: $icon)
+        }
+    }
+  }
+}
+
+struct IconPickerLink: View {
+  enum Destination: Hashable {
+    case iconPicker
+  }
+
+  let icon: LucideIcon
+
+  @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 24
+
+  var body: some View {
+    NavigationLink(value: Destination.iconPicker) {
+      LabeledContent("Icon") {
+        LucideIconView(icon: icon)
+          .frame(width: iconSize, height: iconSize)
+          .foregroundStyle(.primary)
+      }
+    }
+  }
+}
 
 struct IconPickerView: View {
   @Binding var selection: LucideIcon

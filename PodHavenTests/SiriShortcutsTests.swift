@@ -42,13 +42,14 @@ import Testing
   }
 
   // A launch that couldn't load the current episode, which plays again only once it reloads.
+  // Starts only the player, since the cache manager also fetches the current episode.
   private func failLaunchRestore(of episode: PodcastEpisode) async {
     sharedState.currentEpisodeID = episode.id
     await episodeAssetLoader.respond(
       to: episode.episode.mediaURL,
       error: TestError.assetLoadFailure(episode)
     )
-    await Container.shared.appLauncher().prepareForPlayback()
+    await playManager.start()
     #expect(await playManager.onDeckRecoveryEpisodeID == episode.id)
   }
 
@@ -153,7 +154,7 @@ import Testing
     async let first: Void = next()
     try await finishing.wait()
 
-    fakeRepo.podcastEpisodeFetchHold.holdNext()
+    fakeRepo.podcastEpisodeFetchHold.holdNext(for: other.id)
     async let second = Container.shared.siriPlayback().play(.episode(other.id))
     // The newer request ends the first, which has nothing to tell anyone.
     try await first

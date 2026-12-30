@@ -19,6 +19,7 @@ import Testing
   enum Lookup: CaseIterable { case diagnostics, reload }
   enum Command: CaseIterable { case sameEpisode, differentEpisode, pause, stop }
   enum FailureSignal: CaseIterable { case itemStatus, failedToPlayToEnd }
+  enum RecoveryStep: CaseIterable { case clearingPlayer, settlingReload }
 
   private var playManager: PlayManager { Container.shared.playManager() }
   private var sharedState: SharedState { Container.shared.sharedState() }
@@ -89,6 +90,45 @@ import Testing
     #expect(sharedState.onDeck?.id == replacement.id)
     #expect(avPlayer.timeControlStatus == .playing)
     #expect(avPlayer.playCallCount == 2)
+    #expect(alert.config == nil)
+  }
+
+  // The failed episode is on deck at both steps, so a finish can end it there.
+  @Test(
+    "finishing an episode while it recovers ends the recovery",
+    arguments: RecoveryStep.allCases,
+    [false, true]
+  )
+  func finishDuringRecovery(step: RecoveryStep, hasNext: Bool) async throws {
+    let (failed, next) = try await Create.twoPodcastEpisodes()
+    PlayHelpers.setupCommandHandling()
+    try await playManager.play(failed)
+    if hasNext { try await queue.unshift(next.id) }
+
+    let finishing = ThreadSafe<Task<Void, Never>?>(nil)
+    let finish: @Sendable () -> Void = { [playManager] in
+      finishing(Task { @PlayActor in await playManager.finishEpisode() })
+    }
+    switch step {
+    case .clearingPlayer: avPlayer.beforeNextClear = finish
+    case .settlingReload: queue.beforeNextDequeueEpisode { _ in finish() }
+    }
+    let recovered = AsyncLatch<Void>()
+    queue.beforeNextEpisode { try await recovered.wait() }
+    await playManager.handlePlaybackFailure()
+    recovered.open()
+    let finished = try #require(finishing())
+    try await finished.valueUnlessCancelled()
+
+    if hasNext {
+      try #require(sharedState.onDeck?.id == next.id)
+      try await PlayHelpers.awaitStatus(.playing)
+    } else {
+      #expect(sharedState.onDeck == nil)
+      #expect(sharedState.playbackStatus == .stopped)
+    }
+    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await repo.podcastEpisode(failed.id)?.episode.finishDate != nil)
     #expect(alert.config == nil)
   }
 

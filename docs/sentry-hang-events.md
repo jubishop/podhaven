@@ -111,3 +111,23 @@ sentry log list artisanal-software/podhaven --period 30d --json --query 'logSess
   Sentry holds a log batch, or with a recent log that still reaches back past
   the hang's start, such as to its `Path popped` record. Background logging
   during a long hang can push the record out of that log.
+
+## Keyboard deadlock
+
+iOS 26 and 27 can deadlock an app whose keyboard lays out for a text field
+inside a SwiftUI `ScrollView` while SwiftUI animates, as when UIKit restores
+the keyboard behind a closing sheet or a popped screen. It is reported to Apple
+as [FB22832280](http://openradar.appspot.com/FB22832280). The hang never
+recovers, and two threads of its event show it:
+
+- the main thread waits below the keyboard's input assistant
+- `com.apple.SwiftUI.AsyncRenderer` waits in
+  `-[CALayer addPresentationModifier:]`
+
+A keyboard breadcrumb or a first-keyboard setup hang, as in
+[#1333](https://github.com/jubishop/podhaven/issues/1333), isn't it. PodHaven
+ends editing before a sheet, alert, dialog, popover, or new screen opens,
+through `KeyboardSafetyModifiers.swift`, so for a match, look first for one
+that opens another way, or for a context menu, which is
+[unguarded](https://github.com/jubishop/podhaven/issues/1423): on iOS 27.3, the
+keyboard comes back as it closes.

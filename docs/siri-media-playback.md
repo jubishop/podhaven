@@ -41,9 +41,10 @@ doesn't.
 
 An action plays a podcast's current unfinished episode, or else its newest, as
 SiriKit does. Queueing a podcast adds its newest unfinished episode other than
-the current one. The action runs on a locked phone without an unlock, needs no
-Siri authorization, and says why when it can't play. A request that a newer one
-superseded ends quietly.
+the current one. In both, an episode that is still loading counts as the current
+one, instead of the one it replaces. The action runs on a locked phone without
+an unlock, needs no Siri authorization, and says why when it can't play. A
+request that a newer one superseded ends quietly.
 
 ### Unnamed requests
 
