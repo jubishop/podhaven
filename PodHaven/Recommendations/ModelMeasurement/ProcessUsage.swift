@@ -21,13 +21,22 @@ struct ProcessUsage: Sendable {
 
   static func sample() -> ProcessUsage {
     let memory = taskInfo(task_vm_info_data_t(), flavor: TASK_VM_INFO)
-    let power = taskInfo(task_power_info_v2_data_t(), flavor: TASK_POWER_INFO_V2)
     return ProcessUsage(
       cpuSeconds: Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9,
-      energyJoules: Double(power?.task_energy) / 1e9,
+      energyJoules: energyJoules,
       megabytes: Double(memory?.phys_footprint) / 1e6,
       peakMegabytes: Double(memory?.ledger_phys_footprint_peak) / 1e6
     )
+  }
+
+  private static var energyJoules: Double {
+    // Intel processors, which Simulator builds include, don't report it.
+    #if arch(arm64)
+    let power = taskInfo(task_power_info_v2_data_t(), flavor: TASK_POWER_INFO_V2)
+    return Double(power?.task_energy) / 1e9
+    #else
+    return .nan
+    #endif
   }
 
   private static func taskInfo<Info: BitwiseCopyable>(_ empty: Info, flavor: Int32) -> Info? {
