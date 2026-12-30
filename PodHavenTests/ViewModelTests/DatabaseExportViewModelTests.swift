@@ -93,6 +93,20 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: snapshot.url.path))
   }
 
+  @Test("the share sheet waits for an open alert to close")
+  func startSharingWithAlertOpen() async throws {
+    alert("unread")
+
+    await viewModel.startSharing()
+
+    #expect(viewModel.sharedSnapshot == nil)
+
+    alert.config = nil
+
+    let snapshot = try #require(viewModel.sharedSnapshot)
+    #expect(FileManager.default.fileExists(atPath: snapshot.url.path))
+  }
+
   // MARK: - My Mac
 
   @Test("startExport snapshots the database and presents the file mover")
@@ -117,6 +131,30 @@ import Testing
     sheet.dismiss()
 
     #expect(viewModel.isExporting)
+  }
+
+  @Test("the file mover waits for an open alert to close")
+  func startExportWithAlertOpen() async {
+    alert("unread")
+
+    await viewModel.startExport()
+
+    #expect(!viewModel.isExporting)
+
+    alert.config = nil
+
+    #expect(viewModel.isExporting)
+  }
+
+  @Test("the file mover stays closed once another sheet has ended its export")
+  func removeSnapshotWithSheetOpen() async {
+    await viewModel.startExport()
+    sheet(id: "editor") { Text("editor") }
+
+    await viewModel.removeSnapshot()
+    sheet.dismiss()
+
+    #expect(!viewModel.isExporting)
   }
 
   @Test("startExport alerts and presents nothing when the snapshot fails")

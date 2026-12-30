@@ -48,8 +48,9 @@ extension Container {
   private var readyToExport = false
   private var readySnapshot: SharedSnapshot?
 
-  // Each waits for any other sheet, which presenting would close, losing what was typed there.
-  private var canPresent: Bool { sheet.config == nil }
+  // Each waits for any other sheet or alert, which presenting would close, losing what was
+  // typed in the one or not yet read in the other.
+  private var canPresent: Bool { sheet.config == nil && alert.config == nil }
 
   var isExporting: Bool {
     get { canPresent && readyToExport }
@@ -102,6 +103,7 @@ extension Container {
     state = .removing
     defer { state = .idle }
     exportedFile = nil
+    isExporting = false
     sharedSnapshot = nil
     await appDB.removeSnapshots(in: exportDirectory)
   }
