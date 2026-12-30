@@ -11,6 +11,7 @@ safely, which is how a rerun of a release resumes.
 
 import base64
 from dataclasses import dataclass
+import http.client
 import json
 import os
 from pathlib import Path
@@ -190,19 +191,24 @@ class Client:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
         where = f"App Store Connect {method} {urlsplit(url).path}"
-        # A read that Apple refuses for a moment is retried, so a long wait outlasts it; a change is never repeated.
+        # A read that Apple refuses for a moment, or whose connection is lost, is retried, so a long wait outlasts it; a
+        # change is never repeated.
         for delay in (*RETRY_DELAYS, None) if method == "GET" else (None,):
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, data=data, method=method, headers=headers),
-                                            timeout=REQUEST_SECONDS) as response:
-                    text = response.read().decode()
-                break
-            except urllib.error.HTTPError as error:
-                answer = error.read().decode(errors="replace")
-                failure = AppleError(f"{where} failed with {error.code}: {problem(answer)}", error.code,
-                                     problem_codes(answer))
-                transient = error.code in TRANSIENT
-            except (urllib.error.URLError, OSError) as error:
+                try:
+                    with urllib.request.urlopen(urllib.request.Request(url, data=data, method=method, headers=headers),
+                                                timeout=REQUEST_SECONDS) as response:
+                        text = response.read().decode()
+                    break
+                except urllib.error.HTTPError as error:
+                    # The connection can be lost during this read too.
+                    answer = error.read().decode(errors="replace")
+                    failure = AppleError(f"{where} failed with {error.code}: {problem(answer)}", error.code,
+                                         problem_codes(answer))
+                    transient = error.code in TRANSIENT
+            except http.client.IncompleteRead:
+                failure, transient = Failure(f"{where} failed: the connection closed partway through the answer"), True
+            except (OSError, http.client.HTTPException) as error:
                 failure, transient = Failure(f"{where} failed: {getattr(error, 'reason', error)}"), True
             if delay is None or not transient:
                 raise failure

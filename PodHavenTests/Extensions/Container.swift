@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import Nuke
 import Testing
+import UIKit
 
 @testable import PodHaven
 
@@ -121,6 +122,8 @@ extension Container: @retroactive AutoRegistering {
     databaseExportDirectory.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
     // A test never writes to the real host Desktop, even when run in the Simulator.
     simulatorHostDesktop.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
+    // On My Mac the real one works across processes, and can log AppKit warnings as it closes.
+    shareController.context(.test) { { _ in UIViewController() } }.scope(.cached)
 
     submitSentryFeedback.context(.test) { [unowned self] in
       self.fakeSentryFeedbackCapture().submit
