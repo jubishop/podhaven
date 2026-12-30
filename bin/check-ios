@@ -33,6 +33,9 @@ A pass on a checkout whose covered files, those the checkedPaths setting names a
 AppTelemetry Package.swift and sources, match HEAD is recorded in the clone's Git directory for those files, the
 CHECKED_SETTINGS and the content of the CHECK_SCRIPTS that _ios_app.py names, this script among them, and this Xcode,
 with this macOS for My Mac. On any other checkout, the check says before its first step that its pass won't count.
+When tests fail a check whose pass would count, and not from outside, they are recorded beside the passes, with their
+failure text. The next check of those files, scripts, and toolchain, in any worktree, that passes with these tests, or
+whose --reuse finds a pass that ran them, reports them once as flaky, and passes all the same.
 With --landing, the check runs everything but the UI tests that the change since the default branch can't affect, which
 bin/_ios_ui_tests.py chooses by the uiTestMap setting's map. Its pass is recorded apart, with the UI tests it ran, and
 counts only for landings: for --landing with --reuse or --verify, and for bin/pre-push-ios. A release needs a full
@@ -68,6 +71,7 @@ prints a line for a step every PROGRESS_MINUTES in which that log grew.
 """
 
 import argparse
+from collections import Counter
 from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime, timezone
 import functools
@@ -141,16 +145,30 @@ ERROR_LINES = 20
 TEST_ENDED = re.compile(r"\bTest (?:Case '.+' (?:passed|failed|skipped) |"
                         r"(?!run with |case passing ).+ (?:passed|failed) after )")
 PARALLEL_TEST_ENDED = re.compile(r"\bTest case '([^']+)' (?:passed|failed|skipped) on '(My Mac)?")
+# How swift test's log says that a test began or ended, for XCTest and for Swift Testing.
+PACKAGE_TEST = re.compile(r"^(?:Test Case '|\W*Test (?!run |case passing |(?:Suite|Case) '))(.+?)"
+                          r"(?:'|(?: with \d+ test cases?)?) "
+                          r"(started(?=\.$)|(?:passed|failed)(?= \(| after \d)|skipped)", re.MULTILINE)
+# How it gives a test's failure, with the first of the lines that follow: the rest of XCTest's text, or what Swift
+# Testing says of the values.
+PACKAGE_TEST_FAILURE = re.compile(r": error: (-\[.+?\]) : (.*(?:\n(?!Test Case '|.*: error: ).*){0,10})|"
+                                  r"^\W*Test (.+?) recorded an issue(?: with .+?)? at [^:\n]+:\d+:\d+: "
+                                  r"(.*(?:\n↳ .*){0,10})", re.MULTILINE)
+# How it says that tests crashed, with any signal but SIGKILL and SIGTERM, which come from outside.
+PACKAGE_CRASH = re.compile(r"exited with unexpected signal code (?!(?:9|15)\b)\d+")
+FATAL_ERROR = re.compile(r".*Fatal error: .*")
 # Descriptors of the slots and lock the check holds, which each step inherits so they stay held until it ends.
 held_descriptors = []
 
 
 class CheckFailure(Exception):
-    """A failed check. findings is what its report keeps of the message, for a GitHub issue that may be public."""
+    """A failed check. findings is what its report keeps of the message, for a GitHub issue that may be public, and
+    tests names each test that failed by itself, with its failure text and its destination or package."""
 
     def __init__(self, message, findings=None):
         super().__init__(message)
         self.findings = findings or message
+        self.tests = []
 
 
 def run(label, command, log, minutes, environment=None, builds=None):
@@ -270,11 +288,13 @@ def failed_step(log, problem):
     return CheckFailure(f"{tail(log)}\n{problem}", "\n".join([*errors, problem]))
 
 
-def checked(label, command, log, minutes, builds=None):
-    """Run a step, failing on an error status or a warning line."""
+def checked(label, command, log, minutes, builds=None, failed_tests=None):
+    """Run a step, failing on an error status, with the tests that failed_tests finds in its log, or a warning line."""
     status = run(label, command, log, minutes, builds=builds)
     if status:
-        raise failed_step(log, f"{label} failed with status {status}; see {log}")
+        failure = failed_step(log, f"{label} failed with status {status}; see {log}")
+        failure.tests = failed_tests(log) if failed_tests else []
+        raise failure
     warnings = app.warning_lines(log.read_text(errors="replace"))
     if warnings:
         raise CheckFailure("\n".join([*warnings, f"{label} reported {len(warnings)} warning(s); see {log}"]))
@@ -315,6 +335,24 @@ def check_results(label, bundle, log, *options):
     return False
 
 
+def failed_package_tests(package, log):
+    """Return the tests that swift test's log says failed, each with the first failure that the log gives. After a
+    crash, whose test the log doesn't name, one entry holds each that was running. Swift Testing names a test without
+    its suite, so tests of two suites can share a name, and then one entry."""
+    text = app.TERMINAL_ESCAPE.sub("", log.read_text(errors="replace"))
+    events, failures = Counter(PACKAGE_TEST.findall(text)), {}
+    for match in PACKAGE_TEST_FAILURE.finditer(text):
+        failures.setdefault(match[1] or match[3], (match[2] or match[4] or "").strip())
+    failed = [(name, failures.get(name, "")) for name, state in events if state == "failed"]
+    running = [name for name, state in events if state == "started"
+               and events[name, state] > sum(events[name, end] for end in ("passed", "failed", "skipped"))]
+    crash = PACKAGE_CRASH.search(text)
+    if crash and running:
+        fatal = FATAL_ERROR.search(text) or crash
+        failed.append((" or ".join(running) if len(running) <= 5 else f"one of {len(running)} running tests", fatal[0]))
+    return [{"test": name, "package": package, "text": failure} for name, failure in failed]
+
+
 def package_tests(found, output, report):
     for package in found["packageTests"]:
         with phase(report, f"package tests {package}"):
@@ -323,7 +361,7 @@ def package_tests(found, output, report):
             # swift test leaves this flag out of the remote packages it builds, whose warnings it turns off.
             checked(f"Package tests in {package}", ["swift", "test", "--package-path", package, "--scratch-path",
                                                     str(builds), "-Xswiftc", "-warnings-as-errors"],
-                    log, BUILD_MINUTES, builds)
+                    log, BUILD_MINUTES, builds, functools.partial(failed_package_tests, package))
             text = app.TERMINAL_ESCAPE.sub("", log.read_text(errors="replace"))
             if not (XCTEST_RAN.search(text) or SWIFT_TESTING_RAN.search(text)):
                 raise CheckFailure(f"Package tests in {package}: no test ran; see {log}")
@@ -407,8 +445,16 @@ def test_destination(found, name, output, minutes, report, limit, only=()):
                          log, minutes, environment, DERIVED_DATA)
             if not bundle.is_dir():
                 raise failed_step(log, f"{label} made no result bundle (status {status}); see {log}")
-            found_outside = check_results(label, bundle, log, "--outside", str(outside),
-                                          *(option for test in chosen for option in ("--ran", test)))
+            try:
+                found_outside = check_results(label, bundle, log, "--outside", str(outside),
+                                              *(option for test in chosen for option in ("--ran", test)))
+            except CheckFailure as failure:
+                failed = bundle.with_suffix(".validation") / "failed-tests.json"
+                # Whatever interrupted xcodebuild may have failed the tests too.
+                if status == FAILED and failed.is_file():
+                    failure.tests = [{"test": test, "destination": name, "text": text}
+                                     for test, text in json.loads(failed.read_text()).items()]
+                raise
             if found_outside and status == FAILED:
                 return json.loads(outside.read_text())
             if found_outside or status:
@@ -494,6 +540,39 @@ def selection(found, args, key):
     return chosen, ui_tests.only_testing(found, targets, chosen)
 
 
+def record_failure(found, key, tools, tests, evidence, host=None):
+    """Record the tests that failed a check of these covered files, so that one that passes them can report them."""
+    # The Mac that sent the check here records its failure, once it has this evidence.
+    if not tests or not key or lanes.host_side.LANE_NUMBER in os.environ or app.working_key(found) != key:
+        return
+    try:
+        app.record_failure(key, tools, tests, evidence, host)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"This check's failed tests could not be recorded: {error}", flush=True)
+
+
+def report_flaky(found, key, tools, chosen):
+    """Report the tests that failed a check of these covered files with this toolchain, though a passing check, with
+    these UI tests chosen, ran them too. The pass stands whatever happens here."""
+    try:
+        failed = app.take_failures(key, tools, lambda test: "destination" not in test
+                                   or ui_tests.ran(found, chosen, test["test"]))
+        if failed:
+            print("These tests are flaky: each failed a check of these same covered files with this toolchain, and "
+                  "passed another. Fix each one's cause, or file an issue for it with its failure.")
+        for check in failed:
+            where = f"{check['checkout']}, on the second Mac, {check['host']}" if check["host"] else check["checkout"]
+            gone = "" if Path(check["evidence"]).is_dir() else ", since deleted"
+            print(f"The check that failed at {check['failedAt']} in {where}; evidence: {check['evidence']}{gone}")
+            for test in check["tests"]:
+                place = f"on {test['destination']}" if "destination" in test else f"in {test['package']}"
+                text = "\n    ".join(test["text"].splitlines()) or "no failure text"
+                print(f"  {test['test']} {place}: {text}")
+        sys.stdout.flush()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        print(f"Whether these tests failed an earlier check could not be reported: {error}", flush=True)
+
+
 def named(chosen):
     return ", ".join(chosen) if chosen else "none"
 
@@ -535,13 +614,14 @@ LOST = (lanes.host_side.UNFINISHED, lanes.host_side.STOPPED)
 
 
 class RunThere:
-    """The check's run on the second Mac, in the first lane it finds free while it waits for what it needs here.
+    """The check's run on the second Mac, in the first lane it finds free while it waits for what it needs here. It
+    records the tests that fail there.
 
     lane is None once the check can run only here. output is the folder with the evidence of a run there that ended with
     a result, passed or failed."""
 
     def __init__(self, found, args, lane, key, xcode, tools, chosen):
-        self.lane, self.key, self.xcode, self.tools, self.chosen = lane, key, xcode, tools, chosen
+        self.found, self.lane, self.key, self.xcode, self.tools, self.chosen = found, lane, key, xcode, tools, chosen
         self.revision = app.git("rev-parse", "HEAD").strip()
         self.holder = f"{found['testLane']} bin/check-ios from {socket.gethostname()} for {self.revision[:12]}"
         self.arguments = ["--test-timeout", f"{args.test_timeout:g}"]
@@ -592,11 +672,13 @@ class RunThere:
             return False
         self.output = evidence
         prune_runs(evidence)
+        same = remote.get("key") == self.key and remote.get("toolchain") == self.tools
         if remote.get("result") != "passed" or status:
+            if same:
+                record_failure(self.found, self.key, self.tools, remote.get("failedTests"), evidence, self.lane.host)
             raise CheckFailure(f"bin/check-ios failed on the second Mac, {self.lane.host}: {remote.get('error')}; its "
                                f"evidence is in {evidence}")
-        if (remote.get("key") != self.key or remote.get("toolchain") != self.tools
-                or remote.get("uiTests") != self.chosen):
+        if not same or remote.get("uiTests") != self.chosen:
             raise CheckFailure("The second Mac's run checked other files or UI tests, or used another toolchain, than "
                                f"this check asked for; its evidence is in {evidence}")
         return True
@@ -709,6 +791,8 @@ def main():
     if found_pass:
         print(f"{command} already passed for these covered files with {tools} at {found_pass['passedAt']}"
               f"{reran(found_pass.get('reruns'))}; evidence: {found_pass['evidence']}.", flush=True)
+        if args.reuse:
+            report_flaky(found, key, tools, found_pass.get("uiTests"))
         return
     status = simulators.call(["xcodebuild", "-checkFirstLaunchStatus"]).returncode
     if status:
@@ -747,6 +831,7 @@ def main():
                 report["error"] = str(error).strip().splitlines()[-1] if str(error).strip() else type(error).__name__
                 # For the issue that bin/testflight files when this is its release gate.
                 report["detail"] = str(getattr(error, "findings", error)).strip()
+                report["failedTests"] = getattr(error, "tests", [])
                 raise
             finally:
                 # A run on the second Mac left its own report.
@@ -755,6 +840,7 @@ def main():
                     report["stopped"] = stops.State.stopped
                     report["finishedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
                     (output / "run.json").write_text(json.dumps(report, indent=2) + "\n")
+                    record_failure(found, key, tools, report.get("failedTests"), output)
     host = there.lane.host if there.output else None
     where = f" on the second Mac, {host}," if host else ""
     # The second Mac's own report, for a run there.
@@ -767,11 +853,11 @@ def main():
     if key and app.working_key(found) == key:
         try:
             app.record(key, tools, output, host, reruns, ui_tests=chosen)
+            print("Recorded this pass for these covered files, so bin/pre-push-ios accepts pushes of them and "
+                  f"{command} --reuse skips them.", flush=True)
         except (OSError, subprocess.CalledProcessError) as error:
             print(f"This pass could not be recorded: {error}", flush=True)
-            return
-        print("Recorded this pass for these covered files, so bin/pre-push-ios accepts pushes of them and "
-              f"{command} --reuse skips them.", flush=True)
+        report_flaky(found, key, tools, chosen)
     else:
         print("This pass is not recorded, since the covered files differ from HEAD or changed during the check.",
               flush=True)

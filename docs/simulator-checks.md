@@ -140,6 +140,9 @@ with off takes two runs; no option changes a setting partway through one.
   iOS 27.3 on 2026-12-27, the window measured 466 × 678 points closed and
   951 × 669 open, and `XCUIDevice.shared.orientation = .landscapeRight` turned
   the open one to 669 × 951.
+- The closed device shows the tabs, toolbar buttons, and back button in a column
+  at the side, outside `app.tabBars` and the navigation bar, so find them with
+  `app.buttons`, on iOS 27.3 on 2026-12-29.
 - Screenshots of the open device come out turned a quarter: rotate them 90°
   clockwise.
 - On the open device, a drag between two coordinates of the app opened no swipe
