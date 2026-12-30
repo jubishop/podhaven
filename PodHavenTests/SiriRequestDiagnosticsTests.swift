@@ -127,7 +127,7 @@ import UIKit
   @Test("a search that finds nothing is reported, and so is one Siri takes no further")
   func searches() async throws {
     _ = try await AudioSearchQuery().values(for: AudioSearch(criteria: .searchQuery("missing")))
-    _ = try await AudioSearchQuery().values(for: AudioSearch(criteria: .unspecified))
+    _ = try await AudioSearchQuery().values(for: AudioSearch(criteria: .searchQuery("?")))
     await diagnostics.sendFinished()
     #expect(Set(reports.map { $0["outcome"] }) == ["noMatch", "needsName"])
     #expect(reports.first { $0["outcome"] == "noMatch" }?["matches"] == "0")
@@ -140,6 +140,39 @@ import UIKit
     #expect(reports.count == 3)
     #expect(reports.last?["outcome"] == "abandoned")
     #expect(reports.last?["matches"] == "2")
+  }
+
+  @Test("a fixed phrase has a route of its own, and isn't what an audio search led to")
+  func fixedPhrases() async throws {
+    freeze(at: now)
+    diagnostics.searched(diagnostics.beginSearch(), matches: 1)
+    freeze(at: now.addingTimeInterval(1))
+    await #expect(throws: PlayAudioFailure.nothingToPlay) {
+      _ = try await PlayNextEpisodeIntent().perform()
+    }
+    await diagnostics.sendFinished()
+    #expect(reports.count == 1)
+    let record = try #require(reports.first)
+    #expect(record["route"] == "appShortcut")
+    #expect(record["outcome"] == "nothingToPlay")
+    #expect(record["matches"] == "unknown")
+    #expect(record["otherRoute"] == "appIntents")
+
+    freeze(at: now.addingTimeInterval(2))
+    let playback = diagnostics.beginPlayback(.appIntents)
+    diagnostics.finish(playback, .played)
+    await diagnostics.sendFinished()
+    #expect(reports.last?["matches"] == "1")
+    #expect(reports.last?["otherRoute"] == "appShortcut")
+
+    freeze(at: now.addingTimeInterval(30))
+    await #expect(throws: PlayAudioFailure.nothingToPlay) {
+      _ = try await AudioSearchQuery().values(for: AudioSearch(criteria: .unspecified))
+    }
+    await diagnostics.sendFinished()
+    #expect(reports.last?["route"] == "appIntents")
+    #expect(reports.last?["outcome"] == "nothingToPlay")
+    #expect(reports.last?["matches"] == "0")
   }
 
   // MARK: - SiriKit

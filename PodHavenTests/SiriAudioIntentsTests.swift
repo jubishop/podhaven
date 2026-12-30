@@ -71,9 +71,33 @@ import UIKit
     #expect(episode.showName == "A saved show")
 
     let url = try #require(URL(string: "https://example.com/feed"))
-    for criteria: AudioSearch.Criteria in [.unspecified, .searchQuery("missing"), .url([url])] {
+    for criteria: AudioSearch.Criteria in [.searchQuery("missing"), .url([url])] {
       #expect(try await AudioSearchQuery().values(for: AudioSearch(criteria: criteria)).isEmpty)
     }
+  }
+
+  @Test("a request that names nothing plays the current episode, or else the top of Up Next")
+  func unnamed() async throws {
+    let episodes = try await seed([
+      Create.unsavedEpisode(title: "Playing"), Create.unsavedEpisode(title: "Queued"),
+    ])
+    let playing = try #require(episodes.first { $0.title == "Playing" })
+    let queued = try #require(episodes.first { $0.title == "Queued" })
+    try await Container.shared.queue().append(queued.id)
+    func playUnnamed() async throws {
+      let found = try await AudioSearchQuery().values(for: AudioSearch(criteria: .unspecified))
+      try #require(found.count == 1)
+      try await play(found[0])
+      #expect(sharedState.playbackStatus.playing)
+    }
+
+    try await playUnnamed()
+    #expect(sharedState.currentEpisodeID == queued.id)
+
+    try await play("playing")
+    await Container.shared.playManager().pause()
+    try await playUnnamed()
+    #expect(sharedState.currentEpisodeID == playing.id)
   }
 
   @Test("entities are found again by ID, in order, without deleted ones")
