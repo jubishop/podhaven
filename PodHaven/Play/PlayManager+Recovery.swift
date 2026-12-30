@@ -21,6 +21,12 @@ extension PlayManager {
 
   // MARK: - Playback Recovery
 
+  func isRecoveringFromFailure(_ episodeID: Episode.ID) -> Bool {
+    guard let playbackFailureRecovery else { return false }
+    return playbackFailureRecovery.episodeID == episodeID
+      && playbackFailureRecovery.requestID == playbackRequestRevision
+  }
+
   func handlePlaybackFailure(
     preserving revision: UUID? = nil,
     intent: PlaybackFailureIntent = .play
