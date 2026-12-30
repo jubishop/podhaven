@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Usage: bin/fetch-embedding-model FOLDER
+
+Put the BGESmall folder in FOLDER: the BGE-small embedding model for Core AI, its vocabulary, and its MIT license. The
+app target's Fetch Embedding Model build phase runs this for the app bundle. The 61 MB download stays in
+~/.cache/podhaven/embedding-model, so only a Mac's first build needs the network, and a download unused for 30 days is
+removed. The file must match the checksum below, whoever serves it. A stalled download fails after a few tries, since
+the build waiting for it may have no time limit, as a release's archive has none."""
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+URL = "https://github.com/jubishop/podhaven/releases/download/bge-small-en-v1.5-coreai-1/BGESmall.zip"
+SHA256 = "127f8f54b96ad2376075cbe0323727ee74d743bc6417060d342aa32baceb397f"
+CACHE = Path.home() / ".cache/podhaven/embedding-model"
+KEPT_SECONDS = 30 * 24 * 60 * 60
+
+
+def checksum(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def cached_archive():
+    """The checked download, fetched when the cache has none. Builds may run this at once, so it appears whole."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    archive = CACHE / f"{SHA256}.zip"
+    if not archive.is_file() or checksum(archive) != SHA256:
+        with tempfile.TemporaryDirectory(dir=CACHE) as temporary:
+            download = Path(temporary) / "BGESmall.zip"
+            subprocess.run(["curl", "--fail", "--location", "--silent", "--show-error", "--retry", "3",
+                            "--connect-timeout", "30", "--speed-limit", "10000", "--speed-time", "60",
+                            "--output", str(download), URL], check=True)
+            if (found := checksum(download)) != SHA256:
+                raise RuntimeError(f"{URL} has the SHA-256 {found}, not {SHA256}")
+            os.replace(download, archive)
+    os.utime(archive)
+    return archive
+
+
+def remove_unused():
+    for path in CACHE.iterdir():
+        try:
+            if time.time() - path.stat().st_mtime > KEPT_SECONDS:
+                shutil.rmtree(path) if path.is_dir() else path.unlink()
+        except FileNotFoundError:
+            continue  # Another build removed it.
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
+        asked = sys.argv[1:] in (["-h"], ["--help"])
+        print(__doc__, file=sys.stdout if asked else sys.stderr)
+        return 0 if asked else 2
+    folder = Path(sys.argv[1])
+    try:
+        archive = cached_archive()
+        shutil.rmtree(folder / "BGESmall", ignore_errors=True)
+        with zipfile.ZipFile(archive) as contents:
+            contents.extractall(folder)
+        remove_unused()
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        # Xcode shows a line that starts with "error:" as the build's own.
+        print(f"error: Could not fetch the embedding model: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

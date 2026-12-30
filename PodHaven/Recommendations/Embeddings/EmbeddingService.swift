@@ -649,7 +649,7 @@ enum EmbeddingService {
     )
   }
 
-  private static func computeEpisodeEmbedding(
+  static func computeEpisodeEmbedding(
     cleanedTitle: String,
     cleanedDescription: String,
     embedding: ContextualEmbedding,
