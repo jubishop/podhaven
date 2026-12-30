@@ -171,19 +171,19 @@ import UIKit
   // MARK: - Background Time Tests
 
   @Test(
-    "that no task begins while the background time that expired one runs out",
-    arguments: [7.6, 8.1]
+    "that no task is held while the background time that expired one runs out",
+    arguments: [3.6, 5.1]
   )
-  func testNoTaskBeginsAfterExpiration(estimatedTime: TimeInterval) async throws {
-    fakeApplication.backgroundTimeRemaining = 8
+  func testNoTaskIsHeldAfterExpiration(estimatedTime: TimeInterval) async throws {
     let expired = BackgroundTask.start(withName: "Expired")
+    fakeApplication.backgroundTimeRemaining = 5
     fakeApplication.expireTask(expired.id)
 
     fakeApplication.backgroundTimeRemaining = estimatedTime
     let late = BackgroundTask.start(withName: "Late")
 
     #expect(late.id == .invalid)
-    #expect(fakeApplication.taskIdentifiers(named: "Late").isEmpty)
+    #expect(fakeApplication.activeTaskCount == 0)
     #expect(try LaunchTimeline.laterLaunchExecutions().execution(named: "Late") == nil)
 
     fakeApplication.clearAllCalls()
@@ -192,29 +192,37 @@ import UIKit
   }
 
   @Test(
-    "that no task begins in a grant's last seconds, though none expired",
+    "that no task is held in a grant's last seconds, though none expired",
     arguments: [0, 1, 5.1]
   )
-  func testNoTaskBeginsInLastSeconds(remainingTime: TimeInterval) async throws {
+  func testNoTaskIsHeldInLastSeconds(remainingTime: TimeInterval) async throws {
     fakeApplication.backgroundTimeRemaining = remainingTime
     let late = BackgroundTask.start(withName: "Late")
 
     #expect(late.id == .invalid)
-    #expect(fakeApplication.taskIdentifiers(named: "Late").isEmpty)
+    #expect(fakeApplication.activeTaskCount == 0)
+  }
 
-    fakeApplication.backgroundTimeRemaining = 30
-    let renewed = BackgroundTask.start(withName: "Renewed")
-    #expect(fakeApplication.hasActiveTask(identifier: renewed.id))
-    renewed.end()
+  @Test("that a task is held when iOS grants time only as it begins")
+  func testTaskIsHeldWhenBeginningItBringsTime() async throws {
+    fakeApplication.backgroundTimeRemaining = 0
+    fakeApplication.backgroundTimeGrantedToNextTask = 30
+    let granted = BackgroundTask.start(withName: "Granted")
+
+    #expect(fakeApplication.hasActiveTask(identifier: granted.id))
+    #expect(
+      try LaunchTimeline.laterLaunchExecutions().execution(named: "Granted")?.heldAtExit == 1
+    )
+    granted.end()
   }
 
   @Test(
-    "that tasks begin again once iOS grants more background time",
+    "that tasks are held again once iOS grants more background time",
     arguments: [30, TimeInterval.greatestFiniteMagnitude]
   )
-  func testTasksBeginOnceTimeIsRenewed(renewedTime: TimeInterval) async throws {
-    fakeApplication.backgroundTimeRemaining = 8
+  func testTasksAreHeldOnceTimeIsRenewed(renewedTime: TimeInterval) async throws {
     let expired = BackgroundTask.start(withName: "Expired")
+    fakeApplication.backgroundTimeRemaining = 5
     fakeApplication.expireTask(expired.id)
 
     fakeApplication.backgroundTimeRemaining = renewedTime
@@ -227,18 +235,6 @@ import UIKit
 
     renewed.end()
     beforeNextExpiration.end()
-  }
-
-  @Test("that an expiration delivered once time is unlimited holds back no later task")
-  func testOutdatedExpirationHoldsBackNoTask() async throws {
-    let expired = BackgroundTask.start(withName: "Expired")
-    fakeApplication.expireTask(expired.id)
-
-    fakeApplication.backgroundTimeRemaining = 30
-    let later = BackgroundTask.start(withName: "Later")
-
-    #expect(fakeApplication.hasActiveTask(identifier: later.id))
-    later.end()
   }
 
   // MARK: - Multiple Tasks Tests

@@ -100,7 +100,7 @@ Read a reported launch whose `lastActivity` falls near the kill:
   seconds of the kill, it began too late for iOS to call its handler, as in
   [#1410](https://github.com/jubishop/podhaven/issues/1410).
   `BackgroundTask.start` now
-  [begins none then](sentry-termination-diagnostics.md#background-executions),
+  [holds none then](sentry-termination-diagnostics.md#background-executions),
   so only an earlier build should show this. Otherwise it points at a blocked
   main thread: look for an App Hang event with the launch's `sessionID`.
 - A `uiApplication` execution held after an expiration: the handler stalled

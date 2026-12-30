@@ -278,13 +278,14 @@ import UIKit
     application.expireAllTasks()
 
     cachePurger.schedulePurge()
-    #expect(application.taskIdentifiers(named: Self.purgeTaskName) == [expiredTask])
+    #expect(application.activeTaskCount == 0)
 
     application.backgroundTimeRemaining = 30
     cachePurger.schedulePurge()
-    let purgeTasks = application.taskIdentifiers(named: Self.purgeTaskName)
-    #expect(purgeTasks.count == 2)
-    let renewedTask = try #require(purgeTasks.last)
+    let renewedTask = try #require(
+      application.taskIdentifiers(named: Self.purgeTaskName).last
+    )
+    #expect(renewedTask != expiredTask)
     #expect(application.hasActiveTask(identifier: renewedTask))
 
     try await advancePastPurgeDelay()

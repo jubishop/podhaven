@@ -5,17 +5,8 @@ import Foundation
 import Logging
 import UIKit
 
-extension Container {
-  fileprivate var backgroundTimeAtExpiration: Factory<ThreadSafe<TimeInterval?>> {
-    Factory(self) { ThreadSafe(nil) }.scope(.cached)
-  }
-}
-
 @MainActor final class BackgroundTask {
   private static var application: any ApplicationProviding { Container.shared.uiApplication() }
-  private static var backgroundTimeAtExpiration: ThreadSafe<TimeInterval?> {
-    Container.shared.backgroundTimeAtExpiration()
-  }
   private static var launchTimeline: LaunchTimeline { Container.shared.launchTimeline() }
 
   // Roughly the most time left when iOS calls expiration handlers.
@@ -36,21 +27,10 @@ extension Container {
   }
 
   // iOS calls expiration handlers once, shortly before it kills an app that still holds a task, and
-  // never calls the handler of a task begun after that, until it grants the app more time. When no
-  // task was held then, only the time left shows it.
+  // never calls the handler of a task begun after that, until it grants the app more time. The time
+  // left tells only once a task has begun: it can read zero until then, though iOS grants more.
   private static var isBackgroundTimeSpent: Bool {
-    let remaining = application.backgroundTimeRemaining
-    return backgroundTimeAtExpiration { atExpiration in
-      let spentTime = max(atExpiration ?? 0, expirationWarningTime) + estimateError
-      guard remaining >= spentTime else { return true }
-      atExpiration = nil
-      return false
-    }
-  }
-
-  private static func recordExpiration() {
-    let remaining = application.backgroundTimeRemaining
-    backgroundTimeAtExpiration(remaining < .greatestFiniteMagnitude ? remaining : nil)
+    application.backgroundTimeRemaining < expirationWarningTime + estimateError
   }
 
   // Holds nothing, leaving `id` invalid, once the app's background time is spent.
@@ -60,13 +40,8 @@ extension Container {
   ) -> BackgroundTask {
     Self.log.debug("start: \(name)")
     let backgroundTask = BackgroundTask(withName: name)
-    guard !isBackgroundTimeSpent else {
-      Self.log.info("start: \(name) not begun, since the app's background time is spent")
-      return backgroundTask
-    }
     backgroundTask.id = application.beginBackgroundTask(withName: name) {
       Self.launchTimeline.record(.expired, of: name, kind: .uiApplication)
-      Self.recordExpiration()
       guard backgroundTask.id != .invalid else {
         Self.log.warning("start: \(name) id invalid in expirationHandler?")
         return
@@ -75,9 +50,14 @@ extension Container {
       onExpiration?()
       backgroundTask.release()
     }
-    if backgroundTask.id != .invalid {
-      launchTimeline.record(.began, of: name, kind: .uiApplication)
+    guard backgroundTask.id != .invalid else { return backgroundTask }
+    guard !isBackgroundTimeSpent else {
+      Self.log.info("start: \(name) ended at once, since the app's background time is spent")
+      application.endBackgroundTask(backgroundTask.id)
+      backgroundTask.id = .invalid
+      return backgroundTask
     }
+    launchTimeline.record(.began, of: name, kind: .uiApplication)
     return backgroundTask
   }
 

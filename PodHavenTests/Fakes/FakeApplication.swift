@@ -15,6 +15,7 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
   var isProtectedDataAvailable = true
   var hasCarPlayScene = false
   var backgroundTimeRemaining = TimeInterval.greatestFiniteMagnitude
+  var backgroundTimeGrantedToNextTask: TimeInterval?
 
   private var nextTaskIdentifier: Int = 1
   private var activeTasks: [UIBackgroundTaskIdentifier: (@MainActor @Sendable () -> Void)?] = [:]
@@ -36,6 +37,9 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
     nextTaskIdentifier += 1
     activeTasks[identifier] = handler
     begunTasks.append((identifier, taskName))
+    if let grantedTime = backgroundTimeGrantedToNextTask.take() {
+      backgroundTimeRemaining = grantedTime
+    }
     if let taskName { firstBeginLatch(named: taskName).open(identifier) }
     return identifier
   }
