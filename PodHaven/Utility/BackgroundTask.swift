@@ -5,8 +5,17 @@ import Foundation
 import Logging
 import UIKit
 
+extension Container {
+  fileprivate var backgroundTimeAtExpiration: Factory<ThreadSafe<TimeInterval?>> {
+    Factory(self) { ThreadSafe(nil) }.scope(.cached)
+  }
+}
+
 @MainActor final class BackgroundTask {
   private static var application: any ApplicationProviding { Container.shared.uiApplication() }
+  private static var backgroundTimeAtExpiration: ThreadSafe<TimeInterval?> {
+    Container.shared.backgroundTimeAtExpiration()
+  }
   private static var launchTimeline: LaunchTimeline { Container.shared.launchTimeline() }
 
   private static let log = Log.as(LogSubsystem.App.backgroundTask)
@@ -20,14 +29,38 @@ import UIKit
     self.name = name
   }
 
+  // iOS calls expiration handlers once, shortly before it kills an app that still holds a task, so
+  // one begun after that would never hear of it. The time left only grows when iOS grants more.
+  private static var isBackgroundTimeSpent: Bool {
+    let remaining = application.backgroundTimeRemaining
+    return backgroundTimeAtExpiration { atExpiration in
+      guard let expired = atExpiration, remaining <= expired else {
+        atExpiration = nil
+        return false
+      }
+      return true
+    }
+  }
+
+  private static func recordExpiration() {
+    let remaining = application.backgroundTimeRemaining
+    backgroundTimeAtExpiration(remaining < .greatestFiniteMagnitude ? remaining : nil)
+  }
+
+  // Holds nothing, leaving `id` invalid, once the app's background time is spent.
   static func start(
     withName name: String = #function,
     onExpiration: (@MainActor @Sendable () -> Void)? = nil
   ) -> BackgroundTask {
     Self.log.debug("start: \(name)")
     let backgroundTask = BackgroundTask(withName: name)
+    guard !isBackgroundTimeSpent else {
+      Self.log.info("start: \(name) not begun, since the app's background time is spent")
+      return backgroundTask
+    }
     backgroundTask.id = application.beginBackgroundTask(withName: name) {
       Self.launchTimeline.record(.expired, of: name, kind: .uiApplication)
+      Self.recordExpiration()
       guard backgroundTask.id != .invalid else {
         Self.log.warning("start: \(name) id invalid in expirationHandler?")
         return

@@ -14,6 +14,7 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
   var applicationState: UIApplication.State = .active
   var isProtectedDataAvailable = true
   var hasCarPlayScene = false
+  var backgroundTimeRemaining = TimeInterval.greatestFiniteMagnitude
 
   private var nextTaskIdentifier: Int = 1
   private var activeTasks: [UIBackgroundTaskIdentifier: (@MainActor @Sendable () -> Void)?] = [:]

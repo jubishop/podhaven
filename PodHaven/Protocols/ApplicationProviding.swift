@@ -7,6 +7,7 @@ import UIKit
   var applicationState: UIApplication.State { get }
   var isProtectedDataAvailable: Bool { get }
   var hasCarPlayScene: Bool { get }
+  var backgroundTimeRemaining: TimeInterval { get }
 
   func beginBackgroundTask(
     withName taskName: String?,

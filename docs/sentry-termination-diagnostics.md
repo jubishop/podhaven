@@ -270,6 +270,14 @@ records its background executions, in slots keyed by name and kind:
 - A `BackgroundTaskScheduler` run records when iOS launches it, when its
   expiration handler starts, and as it calls `setTaskCompleted`.
 
+iOS calls expiration handlers once, about five seconds before it kills an app
+that still holds a task, and never calls the handler of a task begun after that,
+[as WebKit found](https://github.com/WebKit/WebKit/commit/c6c96b174fd3e325fca065a16770bf933edaa254).
+So after an expiration, `BackgroundTask.start` begins no task, and records
+none, until `backgroundTimeRemaining` exceeds what it was at that expiration,
+which means that iOS has granted more time. The caller's work still runs, and
+iOS may suspend it partway.
+
 A slot counts the executions held and the expirations, and keeps the latest
 begin, expiration, and end times. A file has `LaunchTimeline.executionCapacity`
 slots.

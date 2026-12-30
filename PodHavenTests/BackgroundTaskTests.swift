@@ -168,6 +168,59 @@ import UIKit
     #expect(afterEnd.execution(named: "Held")?.heldAtExit == 0)
   }
 
+  // MARK: - Background Time Tests
+
+  @Test("that no task begins while the background time that expired one runs out")
+  func testNoTaskBeginsAfterExpiration() async throws {
+    fakeApplication.backgroundTimeRemaining = 5
+    let expired = BackgroundTask.start(withName: "Expired")
+    fakeApplication.expireTask(expired.id)
+
+    fakeApplication.backgroundTimeRemaining = 4.6
+    let late = BackgroundTask.start(withName: "Late")
+
+    #expect(late.id == .invalid)
+    #expect(fakeApplication.taskIdentifiers(named: "Late").isEmpty)
+    #expect(try LaunchTimeline.laterLaunchExecutions().execution(named: "Late") == nil)
+
+    fakeApplication.clearAllCalls()
+    late.end()
+    try fakeApplication.expectNoCall(methodName: "endBackgroundTask")
+  }
+
+  @Test(
+    "that tasks begin again once iOS grants more background time",
+    arguments: [30, TimeInterval.greatestFiniteMagnitude]
+  )
+  func testTasksBeginOnceTimeIsRenewed(renewedTime: TimeInterval) async throws {
+    fakeApplication.backgroundTimeRemaining = 5
+    let expired = BackgroundTask.start(withName: "Expired")
+    fakeApplication.expireTask(expired.id)
+
+    fakeApplication.backgroundTimeRemaining = renewedTime
+    let renewed = BackgroundTask.start(withName: "Renewed")
+    #expect(fakeApplication.hasActiveTask(identifier: renewed.id))
+
+    fakeApplication.backgroundTimeRemaining = 4
+    let beforeNextExpiration = BackgroundTask.start(withName: "BeforeNextExpiration")
+    #expect(fakeApplication.hasActiveTask(identifier: beforeNextExpiration.id))
+
+    renewed.end()
+    beforeNextExpiration.end()
+  }
+
+  @Test("that an expiration delivered once time is unlimited holds back no later task")
+  func testOutdatedExpirationHoldsBackNoTask() async throws {
+    let expired = BackgroundTask.start(withName: "Expired")
+    fakeApplication.expireTask(expired.id)
+
+    fakeApplication.backgroundTimeRemaining = 30
+    let later = BackgroundTask.start(withName: "Later")
+
+    #expect(fakeApplication.hasActiveTask(identifier: later.id))
+    later.end()
+  }
+
   // MARK: - Multiple Tasks Tests
 
   @Test("that multiple background tasks can run concurrently")
