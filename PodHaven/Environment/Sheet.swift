@@ -77,8 +77,10 @@ extension View {
     _ config: Binding<SheetConfig?>,
     alert alertConfig: Binding<AlertConfig?>? = nil
   ) -> some View {
-    sheet(item: config) { sheetConfig in
-      SheetContentView(config: config, sheetConfig: sheetConfig, alertConfig: alertConfig)
+    keyboardSafe(config) { view, readyConfig in
+      view.sheet(item: readyConfig) { sheetConfig in
+        SheetContentView(config: config, sheetConfig: sheetConfig, alertConfig: alertConfig)
+      }
     }
   }
 }

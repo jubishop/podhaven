@@ -10,14 +10,12 @@ struct TagEditorView: View {
 
   @FocusState private var nameFocused: Bool
 
-  @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 24
-
   init(viewModel: TagEditorViewModel) {
     self.viewModel = viewModel
   }
 
   var body: some View {
-    NavigationStack {
+    IconPickerStack(icon: $viewModel.icon) {
       Form {
         Section {
           TextField("Name", text: $viewModel.name)
@@ -26,15 +24,7 @@ struct TagEditorView: View {
             .focused($nameFocused)
             .onSubmit { viewModel.save() }
 
-          NavigationLink {
-            IconPickerView(selection: $viewModel.icon)
-          } label: {
-            LabeledContent("Icon") {
-              LucideIconView(icon: viewModel.icon)
-                .frame(width: iconSize, height: iconSize)
-                .foregroundStyle(.primary)
-            }
-          }
+          IconPickerLink(icon: viewModel.icon)
         }
 
         if case .edit = viewModel.mode {
@@ -50,7 +40,7 @@ struct TagEditorView: View {
       }
       .navigationTitle(viewModel.mode == .create ? "New Tag" : "Edit Tag")
       .navigationBarTitleDisplayMode(.inline)
-      .onAppear {
+      .onFirstAppear {
         if viewModel.mode == .create {
           nameFocused = true
         }

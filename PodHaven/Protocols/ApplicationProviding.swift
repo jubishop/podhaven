@@ -20,6 +20,8 @@ import UIKit
     options: [UIApplication.OpenExternalURLOptionsKey: Any],
     completionHandler completion: (@MainActor @Sendable (Bool) -> Void)?
   )
+
+  func endEditing()
 }
 
 extension ApplicationProviding {

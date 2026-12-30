@@ -22,6 +22,7 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
   private var endLatches: [UIBackgroundTaskIdentifier: AsyncLatch<Void>] = [:]
 
   var openedURLs: [URL] = []
+  var onEndEditing: (@MainActor () -> Void)?
 
   // MARK: - Background Tasks
 
@@ -57,6 +58,14 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
 
     openedURLs.append(url)
     completion?(true)
+  }
+
+  // MARK: - Text Editing
+
+  func endEditing() {
+    recordCall(methodName: "endEditing")
+
+    onEndEditing?()
   }
 
   // MARK: - Test Helpers
