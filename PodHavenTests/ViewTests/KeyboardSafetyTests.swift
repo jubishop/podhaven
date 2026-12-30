@@ -104,6 +104,39 @@ import UIKit
     }
   }
 
+  @Test("editing ends before the database share sheet opens")
+  func databaseShareSheet() async throws {
+    let viewModel = Container.shared.databaseExportViewModel()
+    let host = TestHostingController(rootView: Color.clear.modifier(DatabaseExportPresenter()))
+    try await withHostedTestWindow(host) { _ in
+      let endedEditing = try EndedEditing { Self.presentedCount(over: host) }
+
+      await viewModel.startSharing()
+      try await Self.waitForPresented(1, over: host)
+      #expect(endedEditing.screenCounts == [0])
+
+      viewModel.sharedSnapshot = nil
+      try await Self.waitForPresented(0, over: host)
+    }
+  }
+
+  @Test("editing ends before the database file mover opens")
+  func databaseFileMover() async throws {
+    let viewModel = Container.shared.databaseExportViewModel()
+    let host = TestHostingController(rootView: Color.clear.modifier(DatabaseExportPresenter()))
+    try await withHostedTestWindow(host) { _ in
+      // Cancelling the export as editing ends keeps its panel off the Mac that runs this.
+      let endedEditing = try EndedEditing {
+        viewModel.isExporting = false
+        return Self.presentedCount(over: host)
+      }
+
+      viewModel.isExporting = true
+      Self.layOut(host)
+      #expect(endedEditing.screenCounts == [0])
+    }
+  }
+
   @Test("editing ends before a new screen is pushed, and a pop keeps it")
   func navigation() async throws {
     let manager = Navigation.PathManager()
