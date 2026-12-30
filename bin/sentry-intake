@@ -22,6 +22,7 @@ writes through gh. With no projects listed, it has nothing to do. See .agents/sc
 import argparse
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import http.client
 import json
 import os
 from pathlib import Path
@@ -117,7 +118,7 @@ class Sentry:
             # The response body is not reported; it could echo feedback or an error.
             raise Failure(f"Sentry returned HTTP {error.code} for {method} "
                           f"{urllib.parse.urlsplit(url).path}.") from None
-        except (OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             raise Failure(f"Sentry gave no readable response for {method} {urllib.parse.urlsplit(url).path}.") from None
         following = NEXT_PAGE.search(link)
         if following is None:

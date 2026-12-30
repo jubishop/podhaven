@@ -6,11 +6,11 @@ everything else a full check runs. The uiTestMap setting names the adopter's map
   {"target": "AppUITests", "folder": "ios/AppUITests", "smoke": ["LaunchTests"],
    "covers": {"LaunchTests": [], "ListTests": ["ios/App/List*"]}, "none": ["server/*"]}
 
-covers maps every UI test class that the test plan runs to the covered files it exercises, as fnmatch globs in which *
-also crosses folders. A changed file in folder that declares test classes selects those. Any other changed file selects
-each class whose globs match it, or nothing when only a none glob does. One that nothing matches, such as a helper the
-UI tests share, selects the smoke classes, and so does a change to the settings a check reads. A class that covers
-leaves out, or a name that no class has, is an error, so the map can't fall behind the tests.
+covers maps every UI test class that the test plan runs to the covered files it tests most directly, as fnmatch globs in
+which * also crosses folders. A changed file in folder that declares test classes selects those. Any other changed file
+selects each class whose globs match it, or nothing when only a none glob does. One that nothing matches, such as a
+helper the UI tests share, selects the smoke classes, and so does a change to the settings a check reads. A class that
+covers leaves out, or a name that no class has, is an error, so the map can't fall behind the tests.
 
 A selection is a sorted list of classes, or None for every test: without a map, or without a default branch to compare
 with. bin/check-ios records it with a landing check's pass, and bin/pre-push-ios accepts that pass only for a push
@@ -146,3 +146,13 @@ def only_testing(found, targets, selected):
     target = _load(found["uiTestMap"], None)["target"]
     others = [entry["target"]["name"] for entry in targets if entry["target"]["name"] != target]
     return [*others, *(f"{target}/{name}" for name in selected)]
+
+
+def ran(found, selected, test):
+    """Report whether a check of this selection ran this test, or test bundle, given by its -only-testing name."""
+    if selected is None:
+        return True
+    target, _, name = test.partition("/")
+    if target != _load(found["uiTestMap"], None)["target"]:
+        return True
+    return name.partition("/")[0] in selected if name else bool(selected)
