@@ -125,6 +125,9 @@ episode's average rank share:
   podcasts puts its lead at −0.8 to +3.5. A lead that small and unsure
   doesn't justify 603 MB against 67 MB, and 603 MB is over the
   [download limit](#hard-constraints) of about 550 MB.
+- **Focused's held-out lead over Exploratory isn't certain.** The 4.3 points
+  are above zero in 99% of held-out draws, but resampling whole podcasts puts
+  them at −0.8 to +8.4. The replayed lead is firm, at 7.2 to 11.1 points.
 - **Within a podcast, BGE-small's lead is less sure.** Resampling episodes puts
   it at −0.2 to +7.9 points over Exploratory and 0.7 to 7.5 over Focused.
 - **Ratings alone are too few.** On the 23 loved or liked episodes BGE leads
