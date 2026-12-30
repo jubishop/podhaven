@@ -11,9 +11,7 @@ import UIKit
 
 @Suite("of the routes Siri can take to PodHaven", .container, .timeLimit(.minutes(5)))
 @MainActor struct SiriRoutesTests {
-  // Siri ignores one half without the other, and the build warns about neither.
-  @Test("the built app offers Siri both an audio search and a way to play what it finds")
-  func builtAudioIntents() throws {
+  private func builtMetadata() throws -> [String: Any] {
     let url = try #require(
       Bundle.main.url(
         forResource: "extract",
@@ -21,9 +19,15 @@ import UIKit
         subdirectory: "Metadata.appintents"
       )
     )
-    let metadata = try #require(
+    return try #require(
       JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
     )
+  }
+
+  // Siri ignores one half without the other, and the build warns about neither.
+  @Test("the built app offers Siri both an audio search and a way to play what it finds")
+  func builtAudioIntents() throws {
+    let metadata = try builtMetadata()
     let actions = try #require(metadata["actions"] as? [String: [String: Any]])
     let queries = try #require(metadata["queries"] as? [String: [String: Any]])
     let playAudio = try #require(
@@ -45,6 +49,29 @@ import UIKit
     for entity in ["PodcastShowEntity", "PodcastEpisodeEntity"] {
       #expect(found.contains(entity))
       #expect(String(describing: playAudio["parameters"]).contains(entity))
+    }
+  }
+
+  @Test(
+    "the built app offers Siri fixed phrases for the next episode and for resuming",
+    arguments: ["PlayNextEpisodeIntent", "ResumeEpisodeIntent"]
+  )
+  func builtPhrases(action: String) throws {
+    let metadata = try builtMetadata()
+    let actions = try #require(metadata["actions"] as? [String: [String: Any]])
+    // Zero lets it run on a locked phone.
+    #expect(actions[action]?["isAuthPolExplicit"] as? Bool == true)
+    #expect(actions[action]?["authenticationPolicy"] as? Int == 0)
+
+    let shortcuts = try #require(metadata["autoShortcuts"] as? [[String: Any]])
+    let shortcut = try #require(shortcuts.first { $0["actionIdentifier"] as? String == action })
+    let templates = try #require(shortcut["phraseTemplates"] as? [[String: Any]])
+    let phrases = templates.compactMap { $0["key"] as? String }
+    #expect(phrases.count > 1)
+    // Siri ignores a phrase without the app's name.
+    #expect(phrases.allSatisfy { $0.contains("${applicationName}") })
+    for word in ["episode", "podcast"] {
+      #expect(phrases.contains { $0.contains(word) })
     }
   }
 
