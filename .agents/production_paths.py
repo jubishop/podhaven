@@ -14,6 +14,8 @@ import subprocess
 APPLICATION = ("PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenMacros/", "PodHavenShare/",
                "PodHavenWidget/")
 APPLICATION_TESTS = "PodHavenMacros/Tests/"
+# The scripts whose build phases write files into the app.
+BUILD_PROGRAMS = ("bin/fetch-embedding-model",)
 # The program that the com.jubi.podhaven.worktree-cleanup LaunchAgent runs from the primary checkout every hour, then
 # the module it loads, which also writes the agent's plist. Name any other module it comes to load here or in LEFT_OUT.
 # bin/install-cleanup-agent only installs the agent, so it doesn't count.
@@ -29,4 +31,5 @@ def production_paths(checkout: Path, commit: str) -> set[str]:
     listing = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", "--full-tree", commit], cwd=checkout,
                              capture_output=True, check=True).stdout
     return {path for path in listing.decode(errors="surrogateescape").split("\0")
-            if path in CLEANUP_AGENT or path.startswith(APPLICATION) and not path.startswith(APPLICATION_TESTS)}
+            if path in CLEANUP_AGENT + BUILD_PROGRAMS
+            or path.startswith(APPLICATION) and not path.startswith(APPLICATION_TESTS)}

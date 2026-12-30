@@ -417,6 +417,7 @@
 				8BD7F91C2CF2A49000CEDAA7 /* Sources */,
 				8BD7F91D2CF2A49000CEDAA7 /* Frameworks */,
 				8BD7F91E2CF2A49000CEDAA7 /* Resources */,
+				8BE3B0D12CF2A49000CEDAA1 /* Fetch Embedding Model */,
 				8BBD96992E2701F500BE32DD /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -591,6 +592,27 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		8BE3B0D12CF2A49000CEDAA1 /* Fetch Embedding Model */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/bin/fetch-embedding-model",
+			);
+			name = "Fetch Embedding Model";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BGESmall/LICENSE",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BGESmall/model.aimodel/main.hash",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BGESmall/model.aimodel/main.mlirb",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BGESmall/model.aimodel/metadata.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BGESmall/vocab.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/bin/fetch-embedding-model\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n";
+			showEnvVarsInLog = 0;
+		};
 		8BLINTFMT2CF2A49000CEDAA1 /* Lint Swift */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;

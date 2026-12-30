@@ -131,6 +131,20 @@ that release until a newer one ships. As with Sentry tracking, only issues
 opened by the workflow's bot or the repository owner count. A failed registry
 lookup fails the run after the other packages are checked.
 
+## The embedding model
+
+A build phase runs `bin/fetch-embedding-model`, which puts BGE-small, its
+vocabulary, and its MIT license in the app. It downloads them once per Mac
+from a release of this repository, checks their pinned SHA-256, and keeps
+them in `~/.cache/podhaven/embedding-model`, so only the first build needs the
+network. The 67 MB model stays out of Git, whose history can never shrink,
+while a release's file can be deleted.
+
+To change the model, run `bin/convert-embedding-model`, which pins its sources,
+publish the zip as a new prerelease, and update the URL and checksum in
+`bin/fetch-embedding-model`. A conversion isn't reproducible byte for byte, so
+never replace a published file.
+
 ## Diagnostics
 
 `bin/doctor` checks the shared foundation; see

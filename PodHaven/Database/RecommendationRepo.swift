@@ -529,6 +529,14 @@ struct RecommendationRepo: Recommending {
     }
   }
 
+  // Shuffles IDs alone, so SQLite never sorts the library's descriptions.
+  func randomEpisodes(limit: Int) async throws -> [EmbeddingSourceEpisode] {
+    try await reader.read { db in
+      let ids = Episode.select(Episode.Columns.id).order(sql: "RANDOM()").limit(limit)
+      return try EmbeddingSourceEpisode.filter(ids.contains(Episode.Columns.id)).fetchAll(db)
+    }
+  }
+
   func episodesNeedingEmbeddings(
     pipelineVersion: EmbeddingPipelineVersion,
     verifiedBefore: Date? = nil,
