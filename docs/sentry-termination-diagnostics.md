@@ -273,16 +273,21 @@ records its background executions, in slots keyed by name and kind:
 iOS calls expiration handlers once, about five seconds before it kills an app
 that still holds a task, and never calls the handler of a task begun after that,
 [as WebKit found](https://github.com/WebKit/WebKit/commit/c6c96b174fd3e325fca065a16770bf933edaa254).
-So after an expiration, `BackgroundTask.start` begins no task, and records
-none, until `backgroundTimeRemaining` rises clearly above what it was at that
-expiration, which means that iOS has granted more time. The caller's work still
-runs, and iOS may suspend it partway. On 2026-12-29, probe apps in an iOS 27.3
-Simulator showed both sides:
+So `BackgroundTask.start` begins no task, and records none, while
+`backgroundTimeRemaining` is no more than about five seconds, or not clearly
+above what it was at the last expiration. A clear rise means that iOS has
+granted more time. The limit covers an app that held no task as its time ran
+out, so nothing told it. The caller's work still runs, and iOS may suspend it
+partway. On 2026-12-29, probe apps in an iOS 27.3 Simulator showed both sides:
 
-- A task begun 0.2–0.3 seconds after another expired, also as a background
+- A task begun up to 0.3 seconds after another expired, also as a background
   download finished, never had its handler called. RunningBoard killed each app
   about four seconds later with code `0x2182BAD2`, `Timed-out waiting for process
   ... to invalidate assertion`. An app that began none was only suspended.
+- The same happened to an app that held no task as its time ran out, only a
+  `ProcessInfo` expiring activity, and began one just after that expired. A task
+  begun with under five seconds left but before the expirations did have its
+  handler called, but an app that holds no task can't tell the two apart.
 - Returning to the foreground, or a background download waking the suspended
   app, brought a fresh 30 seconds, and a task begun then had its handler called.
 

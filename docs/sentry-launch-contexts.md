@@ -96,8 +96,8 @@ Read a reported launch whose `lastActivity` falls near the kill:
 - A `bgTaskScheduler` execution held after an expiration: that run's work
   outlived the time left after its cooperative cancellation.
 - A `uiApplication` execution held with no expiration: its handler never ran.
-  If it began within seconds after another `uiApplication` execution's
-  `lastExpired`, it began too late for iOS to call its handler, as in
+  If it began within seconds after another execution's `lastExpired`, or within
+  seconds of the kill, it began too late for iOS to call its handler, as in
   [#1410](https://github.com/jubishop/podhaven/issues/1410).
   `BackgroundTask.start` now
   [begins none then](sentry-termination-diagnostics.md#background-executions),

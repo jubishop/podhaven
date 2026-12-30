@@ -18,6 +18,9 @@ extension Container {
   }
   private static var launchTimeline: LaunchTimeline { Container.shared.launchTimeline() }
 
+  // Roughly the most time left when iOS calls expiration handlers.
+  private static let expirationWarningTime: TimeInterval = 5
+
   // `backgroundTimeRemaining` is an estimate that can rise slightly without a new grant.
   private static let estimateError: TimeInterval = 1
 
@@ -33,15 +36,15 @@ extension Container {
   }
 
   // iOS calls expiration handlers once, shortly before it kills an app that still holds a task, and
-  // never calls the handler of a task begun after that, until it grants the app more time.
+  // never calls the handler of a task begun after that, until it grants the app more time. When no
+  // task was held then, only the time left shows it.
   private static var isBackgroundTimeSpent: Bool {
     let remaining = application.backgroundTimeRemaining
     return backgroundTimeAtExpiration { atExpiration in
-      guard let expired = atExpiration, remaining < expired + estimateError else {
-        atExpiration = nil
-        return false
-      }
-      return true
+      let spentTime = max(atExpiration ?? 0, expirationWarningTime) + estimateError
+      guard remaining >= spentTime else { return true }
+      atExpiration = nil
+      return false
     }
   }
 
