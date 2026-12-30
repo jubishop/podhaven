@@ -7,7 +7,8 @@ that, settled for TEMPLATE_SETTLE_SECONDS, and was muted, since a Simulator play
 template's name gives its device type, runtime, Xcode, and TEMPLATE_VERSION. A command that finds none that fits makes
 one, holding a Mac-wide lock, which each command that clones a template shares. It first deletes the templates of other
 runtimes and Xcodes and of older versions, but keeps newer versions', so checkouts on either side of a new version don't
-take turns making theirs. No test runs on a template.
+take turns making theirs. No test runs on a template. None is made again for its age, which renew_tasks() makes up for
+in each clone.
 
 Each check names its Simulator after its checkout and process ID, and a command names a template after its process ID
 until it is made, so a later check can delete what one stopped with SIGKILL left. Any other stop deletes both. No
@@ -15,6 +16,7 @@ cleanup here matches a name that bin/new-simulator accepts, so its caller delete
 """
 
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
+from datetime import timedelta
 import fcntl
 import json
 import os
@@ -43,6 +45,8 @@ TESTING = ("--set", "testing")
 MISSING_SET = "Provided set path does not exist"
 # Where a Simulator's data folder holds the file that sets its volume.
 AUDIO_SETTINGS = Path("var/run/simulatoraudio/audiosettings.plist")
+# Where it records when each background task last ran, by task, under the key TASK_DATES.
+TASK_RECORD, TASK_DATES = Path("Library/Preferences/com.apple.xpc.activity2.plist"), "ActivityBaseDates"
 # The Mac's own, since GNU's, which Homebrew can put first on PATH, sets no access rules. Tests on Linux name a fake.
 CHMOD = os.environ.get("IOS_APP_CHECK_CHMOD", "/bin/chmod")
 # Raise this when a template is made differently, so checks make theirs again.
@@ -296,6 +300,27 @@ def mute(data):
         "ProgramArguments": ["/bin/launchctl", "bootout", "user/foreground/com.apple.audio.systemsoundserver-simd"]}))
 
 
+def renew_tasks(udid):
+    """Have a shut-down clone count its background tasks from now, by moving their last runs forward by the template's
+    age.
+
+    Over half of those that repeat do so daily, so they are all due in a clone of a template over a day old. VoiceOver
+    first moved about 20 seconds later in such clones on a busy Mac (jubishop/project-starter#296). Nothing else
+    depends on this, so when an update has changed the record, say so and go on."""
+    try:
+        ((_, clone),) = [pair for pair in named(re.compile(".*")) if pair[1]["udid"] == udid]
+        record = Path(clone["dataPath"]) / TASK_RECORD
+        stored = plistlib.loads(record.read_bytes())
+        # The template last wrote it as it was made, and a clone keeps that time.
+        age = timedelta(seconds=time.time() - record.stat().st_mtime)
+        stored[TASK_DATES] = {task: ran + age for task, ran in stored[TASK_DATES].items()}
+        record.write_bytes(plistlib.dumps(stored, fmt=plistlib.FMT_BINARY))
+    except Exception as error:
+        # A damaged record can fail to parse in ways that plistlib doesn't document. A stop isn't an Exception.
+        print("The Simulator may take longer to set itself up, since its background tasks could not be renewed: "
+              f"{error!r}", flush=True)
+
+
 def make_template(kind, runtime, tools, name, boot):
     """Make the template of this name, once those that no longer fit are gone, and return its UDID. The caller holds the
     template lock exclusively, having found no template of this name that can be cloned."""
@@ -351,6 +376,7 @@ def clone_template(kind, runtime, name, held, delete_clone, boot, making=nullcon
                 print(f"{error}\nMaking the template again, unless another command has.", flush=True)
                 broken = source
                 continue
+        renew_tasks(udid)
         print(f"Cloned {kind['name']} Simulator {name} ({udid}) on {runtime['name']} from its template.", flush=True)
         return udid
 
