@@ -52,6 +52,7 @@ class RebuildDebounceTests {
     do {
       try await Wait.until(
         maxAttempts: 50,
+        countLatePolls: true,
         delay: .milliseconds(20),
         { fakeSleeper.pendingCount() > pendingSleeps },
         { "" }

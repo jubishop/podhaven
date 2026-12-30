@@ -175,6 +175,17 @@ struct LaunchTimelineTests {
     }
   }
 
+  @Test("a crash that names no process isn't matched to a launch")
+  func crashWithoutPIDIsNotMatched() throws {
+    at(1)
+    launch(pid: 10, startingAfter: 0).record(.loggingStarted)
+
+    let current = launch(pid: 11, startingAfter: 60)
+    let context = current.crashContext(pid: nil, endingBy: Self.processStart + 120)
+
+    #expect(context as? [String: String] == ["attribution": "missing_pid"])
+  }
+
   @Test("retention keeps only the newest launches")
   func retentionIsBounded() throws {
     let launches = LaunchTimeline.capacity + 3

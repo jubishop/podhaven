@@ -20,6 +20,9 @@ messages with h, and the one that says the check starts with s, and writes them 
 evidence folder, which the check names in a "Check evidence: " line, to stdout as a tar archive. bin/check-ios writes a
 line to stdin every few seconds; when stdin ends or goes quiet for HEARTBEAT_TIMEOUT_SECONDS, the connection is gone, so
 it stops the check, and the helper then frees the lane.
+
+fetch FOLDER writes the evidence folder of a check that ended by itself, which its lane keeps as bin/check-ios does, to
+stdout the same way, for a connection that failed before run could, and exits as that check did.
 """
 
 import contextlib
@@ -70,6 +73,7 @@ CONSOLE = "/dev/console"
 # a failed connection.
 LANE_FAILED = 3
 STOPPED = 4
+UNFINISHED = 5
 WRITE = threading.Lock()
 
 
@@ -336,15 +340,28 @@ def run(app, revision, expected_xcode, *arguments):
     return process.returncode
 
 
+def fetch(folder):
+    """Send the evidence of a check that ended by itself, and return its exit status. Return UNFINISHED for a check that
+    still runs or was stopped, or left nothing in the folder."""
+    try:
+        report = json.loads((Path(folder) / "run.json").read_text())
+    except (OSError, ValueError):
+        return UNFINISHED
+    if report["stopped"]:
+        return UNFINISHED
+    send_evidence(Path(folder))
+    return 0 if report["result"] == "passed" else 1
+
+
 def main():
     mode, args = sys.argv[1], sys.argv[2:]
     if mode == "probe":
         return probe(*args)
     if mode == "receive":
         return receive(*args)
-    if mode == "run":
+    if mode in ("run", "fetch"):
         try:
-            return run(*args)
+            return run(*args) if mode == "run" else fetch(*args)
         except Exception as error:
             # Only the check's own result may read as a pass or a failure; anything else sends the check back.
             say("The second Mac's lane failed: " + repr(error))

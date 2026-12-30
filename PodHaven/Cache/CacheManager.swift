@@ -172,15 +172,21 @@ struct CacheManager {
     }
   }
 
+  // Until this returns, a download that an earlier launch claimed but never started still looks
+  // like it is running.
+  func startAndReconcile() async throws {
+    start()
+    try await observing.wait()
+  }
+
   // A background launch can suspend once its work finishes, before the queue
   // observation sees that work's queue changes. Runs even if the caller is
   // cancelled, since queue handling records IDs before their downloads start.
   func handOffQueuedDownloads() async {
-    start()
     await Task {
       let queuedEpisodeIDs: [Episode.ID]
       do {
-        try await observing.wait()
+        try await startAndReconcile()
         queuedEpisodeIDs = try await repo.queuedEpisodeIDs()
       } catch {
         Self.log.caughtError("handOffQueuedDownloads failed", error)

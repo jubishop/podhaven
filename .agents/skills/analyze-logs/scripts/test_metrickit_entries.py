@@ -52,6 +52,20 @@ def hang() -> dict:
                       ("PodHaven", APP_UUID, 0x400))
 
 
+def report(category: str, details: dict, *root_to_leaf: tuple[str, str, int]) -> dict:
+    """Build a DiagnosticReport, which names its frames' binaries in one list, holding one diagnostic."""
+    node = None
+    for _, binary_uuid, offset in reversed(root_to_leaf):
+        node = {"binaryUUID": binary_uuid, "offsetIntoBinaryTextSegment": offset, "sampleCount": 1,
+                "subFrames": [node] if node else []}
+    names = {binary_uuid: name for name, binary_uuid, _ in root_to_leaf}
+    tree = {"callStackPerThread": True, "callStackThreads": [{"threadAttributed": True, "rootFrames": [node]}],
+            "binaryInfo": [{"uuid": binary_uuid, "name": name} for binary_uuid, name in names.items()]}
+    return {"version": "2.0.0", "timeRange": {"begin": NOON / 1000 - 978_307_200, "end": NOON / 1000 - 978_307_140},
+            "environment": {"applicationBuildVersion": "640", "pid": 4242},
+            f"{category}Diagnostic": {**details, "callStackTree": tree}}
+
+
 def entry(category: str, timestamp_ms: int, payload: dict | str | None) -> dict:
     """Build a log entry holding a diagnostic or, without one, the stand-in a recent-log file keeps for it."""
     raw = payload if isinstance(payload, str) else json.dumps(payload)
@@ -97,6 +111,31 @@ class MetricKitEntriesTests(unittest.TestCase):
     def test_the_logged_kind_decides_the_order_when_the_metadata_names_none(self) -> None:
         output = self.run_cli([entry("crash", NOON, crash(metadata={"appBuildVersion": "597"}))], "--offline")
         self.assertEqual(heaviest_paths(output)[0][0], "dyld 0x20")
+
+    def test_a_report_prints_as_a_lone_diagnostic_does_with_its_time_range(self) -> None:
+        stack = (("libsystem_kernel.dylib", KERNEL_UUID, 0x10), ("PodHaven", APP_UUID, 0x300),
+                 ("PodHaven", APP_UUID, 0x200))
+        records = [entry("memoryException", NOON, report("memoryException", {}, *stack)),
+                   entry("crash", NOON, report("crash", {"terminationCategory": "watchdog"}, *stack)),
+                   entry("hang", NOON, report("hang", {}, *reversed(stack))), entry("crash", NOON, crash())]
+        output = self.run_cli(records, "--offline")
+        self.assertEqual(re.findall(r"^Diagnostic (\d), (\w+): .* line (\d)$", output, re.MULTILINE),
+                         [("1", "crash", "2"), ("2", "crash", "4"), ("3", "hang", "3"), ("4", "memoryException", "1")])
+        self.assertEqual(re.findall(r"^Diagnostic (\d) of 4, ([^:]+):", output, re.MULTILINE),
+                         [("1", "crash"), ("2", "crash"), ("3", "hang"), ("4", "memory exception")])
+        paths = heaviest_paths(output)
+        self.assertEqual([paths[0], paths[2], paths[3]],
+                         [["PodHaven 0x200", "PodHaven 0x300", "libsystem_kernel.dylib 0x10"]] * 3)
+        self.assertIn('  applicationBuildVersion: "640"\n  pid: 4242\n  terminationCategory: "watchdog"\n'
+                      '  timeRange: "2026-12-23 12:00:00.000 PST to 2026-12-23 12:01:00.000 PST"\n', output)
+
+    def test_a_report_without_readable_details_still_prints_its_call_stacks(self) -> None:
+        for change in ({"timeRange": None}, {"timeRange": {"begin": "now"}}, {"environment": []}):
+            with self.subTest(change):
+                logged = {**report("crash", {"signal": 9}, ("PodHaven", APP_UUID, 0x300)), **change}
+                output = self.run_cli([entry("crash", NOON, logged)], "--offline")
+                self.assertEqual(heaviest_paths(output), [["PodHaven 0x300"]])
+                self.assertIn("  signal: 9\n", output)
 
     def test_entries_are_numbered_as_the_summarizer_numbers_their_stacks(self) -> None:
         output = self.run_cli([entry("appLaunch", NOON, hang()), entry("hang", NOON + 1, hang()),

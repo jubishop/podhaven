@@ -21,8 +21,9 @@ those whose files couldn't.
 
 ## Launch timeline
 
-- `attribution`: `pid_match`, `not_retained`, or `unavailable` when the files
-  can't be listed. `not_retained` means no retained earlier launch has the
+- `attribution`: `pid_match`, `not_retained`, `missing_pid` when MetricKit's
+  report named no process to look for, or `unavailable` when the files can't be
+  listed. `not_retained` means no retained earlier launch has the
   diagnostic's `pid`. That launch may have run a build without launch timelines,
   been killed before `loggingStarted`, failed to create its file, or been
   pruned.

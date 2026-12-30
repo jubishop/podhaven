@@ -34,6 +34,30 @@ download-to-analysis journey in their dedicated tests.
 Foreground silence-priority tests use an already-analyzed cache fixture to
 verify real worker priority and completion without waiting for audio I/O.
 
+## Polled waits
+
+`Wait.until` and `Wait.forValue` poll for a condition. New tests await its
+event instead, as [AGENTS.md](../AGENTS.md#testing) says, and poll only where
+no event exists.
+
+A wait gives up once its budget of polls has passed on time, or after five
+minutes. A poll is late, and uses up no budget, when its delay overran or the
+main actor didn't answer during it: the test host is then too busy for the
+awaited work too. So a real failure still fails in about 10 seconds on a quiet
+host, and a wait on a busy one lasts until the work is done. A check that
+something never happens expects its wait to run out, so it passes
+`countLatePolls: true`, or a busy host could hold it for the full five minutes.
+
+Both signs matter. On 2026-12-29, with every test started at once, 97% of the
+polls' delays ended on time while the main actor took 0.8 seconds to answer at
+the median and 7.4 at worst.
+
+**Decision, 2026-12-29:** this replaced the rule against lengthening polls,
+for `Wait` itself only (jubishop/podhaven#1397). That rule had tests converted
+to events as they failed, but on a loaded Mac each full run failed new ones.
+Don't raise a call site's budget, add retries, weaken assertions, or serialize
+suites instead.
+
 ## Hosted view tests
 
 Hosted view tests use `withHostedTestWindow` to perform their first layout

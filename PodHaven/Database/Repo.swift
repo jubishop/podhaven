@@ -446,7 +446,7 @@ struct Repo: Databasing {
         }
       }
     }
-    return NewEpisodeAutomation(podcast: podcast, episodes: newEpisodes)
+    return try NewEpisodeAutomationStore.insert(newEpisodes, of: podcast, in: db)
   }
 
   // MARK: - Podcast Writers

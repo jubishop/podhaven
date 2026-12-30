@@ -237,7 +237,8 @@ struct LaunchTimeline: Sendable {
 
   // The latest retained earlier launch with the crashed pid that started by the
   // diagnostic's end, so a pid reused after a reboot or the crash isn't matched.
-  func crashContext(pid: Int32, endingBy end: Date) -> [String: Any] {
+  func crashContext(pid: Int32?, endingBy end: Date) -> [String: Any] {
+    guard let pid else { return ["attribution": "missing_pid"] }
     let launches: [Launch]
     let unreadable: Int
     do {

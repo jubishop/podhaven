@@ -4,6 +4,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import Logging
+import MetricKit
 import Sentry
 import Testing
 
@@ -11,48 +12,7 @@ import Testing
 
 @Suite("of MetricKit crash forwarding tests", .container)
 struct MetricKitCrashForwardingTests {
-  private struct StackFrame {
-    let binary: String
-    let uuid: String
-    let offset: UInt64
-  }
-
-  private struct StackThread {
-    var attributed = false
-    let frames: [StackFrame]
-  }
-
-  private struct Crash: MetricKitCrashReporting {
-    var applicationVersion = "1.4"
-    var crashMetadata = MetricKitCrashMetadata(
-      applicationBuildVersion: "612",
-      osVersion: "iPhone OS 26.1 (23B85)",
-      platformArchitecture: "arm64e",
-      deviceType: "iPhone17,1",
-      bundleIdentifier: "com.artisanalsoftware.PodHaven",
-      pid: 4242
-    )
-    var exceptionType: NSNumber? = 10
-    var exceptionCode: NSNumber? = 0
-    var signal: NSNumber? = 9
-    var terminationReason: String? = "Namespace FRONTBOARD, Code 0x8badf00d"
-    var objectiveCException: MetricKitObjectiveCException?
-    var callStackTreeJSON: Data
-    var raw: Data?
-
-    func jsonRepresentation() -> Data {
-      if let raw { return raw }
-      return Data(#"{"diagnosticMetaData":{"signal":9},"callStackTree":"#.utf8) + callStackTreeJSON
-        + Data("}".utf8)
-    }
-  }
-
-  private struct Payload: MetricKitDiagnosticReporting {
-    var timeStampBegin = Date(timeIntervalSince1970: 1_790_000_000)
-    var timeStampEnd = Date(timeIntervalSince1970: 1_790_003_600)
-    var crashReports: [any MetricKitCrashReporting] = []
-    var otherDiagnostics: [MetricKitDiagnosticRecord] = []
-  }
+  private typealias Samples = MetricKitSamples
 
   private struct Capture: Sendable {
     let event: Data
@@ -139,13 +99,14 @@ struct MetricKitCrashForwardingTests {
     let platformArchitecture: String
     let deviceType: String
     let bundleIdentifier: String
-    let pid: Int32
+    let pid: Int32?
     let periodStart: String
     let periodEnd: String
     let exceptionType: Int?
     let exceptionCode: Int?
     let signal: Int?
     let terminationReason: String?
+    let terminationCategory: String?
     let objectiveCException: WireObjectiveCException?
     let threads: Int
     let omittedThreads: Int
@@ -157,7 +118,7 @@ struct MetricKitCrashForwardingTests {
 
   private struct WireLaunchTimeline: Decodable {
     let attribution: String
-    let pid: Int32
+    let pid: Int32?
     let prewarmed: Bool?
     let sessionID: String?
     let lastMilestone: String?
@@ -183,102 +144,20 @@ struct MetricKitCrashForwardingTests {
     let contexts: WireContexts
   }
 
-  private static let imageBases: [String: UInt64] = [
-    "PodHaven": 0x1_0000_0000,
-    "dyld": 0x1_8000_0000,
-    "UIKitCore": 0x1_9000_0000,
-    "libsystem_kernel.dylib": 0x1_a000_0000,
-    #"Plug-In "{[\ Bundle"#: 0x1_b000_0000,
-  ]
-
-  private static let start = StackFrame(
-    binary: "dyld",
-    uuid: "3A1E7F20-4B6C-3D5E-8F90-A1B2C3D4E5F6",
-    offset: 0x5f0c
-  )
-  private static let appMain = StackFrame(
-    binary: "PodHaven",
-    uuid: "9C2D4E6F-1A3B-3C5D-9E7F-0A1B2C3D4E5F",
-    offset: 0x1a2b0
-  )
-  private static let applicationMain = StackFrame(
-    binary: "UIKitCore",
-    uuid: "5B7C9D1E-2F3A-3B4C-8D5E-6F7A8B9C0D1E",
-    offset: 0x30c4c8
-  )
-  private static let appWork = StackFrame(
-    binary: "PodHaven",
-    uuid: "9C2D4E6F-1A3B-3C5D-9E7F-0A1B2C3D4E5F",
-    offset: 0x8f4c0
-  )
-  private static let trap = StackFrame(
-    binary: "libsystem_kernel.dylib",
-    uuid: "7D8E9F0A-1B2C-3D4E-8F5A-6B7C8D9E0F1A",
-    offset: 0x1234
-  )
-  private static let plugIn = StackFrame(
-    binary: #"Plug-In "{[\ Bundle"#,
-    uuid: "2E4F6A8B-0C1D-3E2F-9A4B-5C6D7E8F9A0B",
-    offset: 0x2468
-  )
-
-  private static let mainThread = StackThread(
-    attributed: true,
-    frames: [start, appMain, applicationMain, appWork, trap]
-  )
-  private static let workerThread = StackThread(frames: [appWork, trap])
-
   private static func hex(_ value: UInt64) -> String { "0x" + String(value, radix: 16) }
 
-  private static func base(_ binary: String, slide: UInt64) -> UInt64 {
-    (imageBases[binary] ?? 0) + slide
-  }
-
-  private static func wireFrames(_ frames: [StackFrame]) -> [WireFrame] {
+  private static func wireFrames(_ frames: [Samples.StackFrame]) -> [WireFrame] {
     frames.map { frame in
       WireFrame(
         package: frame.binary,
-        instructionAddr: hex(base(frame.binary, slide: 0) + frame.offset),
-        imageAddr: hex(base(frame.binary, slide: 0)),
+        instructionAddr: hex(Samples.base(frame.binary) + frame.offset),
+        imageAddr: hex(Samples.base(frame.binary)),
         inApp: frame.binary == "PodHaven"
       )
     }
   }
 
-  // Like MetricKit, roots each stack at the crashing frame and nests callers in subFrames.
-  // Written as text because JSONSerialization recurses per level and deep stacks
-  // overflow a test thread's stack.
-  private static func tree(_ threads: [StackThread], slide: UInt64 = 0) -> Data {
-    let stacks = threads.map { thread in
-      let frames = thread.frames.reversed()
-        .map { frame in
-          let binary = frame.binary.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
-          return """
-            {"binaryUUID":"\(frame.uuid)","binaryName":"\(binary)",\
-            "offsetIntoBinaryTextSegment":\(frame.offset),\
-            "address":\(base(frame.binary, slide: slide) + frame.offset),"sampleCount":1
-            """
-        }
-      let roots =
-        frames.isEmpty
-        ? ""
-        : frames.joined(separator: #","subFrames":["#)
-          + String(repeating: "}]", count: frames.count - 1) + "}"
-      return #"{"threadAttributed":\#(thread.attributed),"callStackRootFrames":[\#(roots)]}"#
-    }
-    return Data(
-      #"{"callStackPerThread":true,"callStacks":[\#(stacks.joined(separator: ","))]}"#.utf8
-    )
-  }
-
-  private static func crash(
-    threads: [StackThread] = [mainThread, workerThread],
-    slide: UInt64 = 0
-  ) -> Crash {
-    Crash(callStackTreeJSON: tree(threads, slide: slide))
-  }
-
-  private func captures(_ payloads: [Payload]) -> [Capture] {
+  private func captures(_ reports: [DiagnosticReport]) -> [Capture] {
     let captured = ThreadSafe<[Capture]>([])
     Container.shared.metricKitCrashCapture.context(.test) {
       { event, attachments in
@@ -300,9 +179,9 @@ struct MetricKitCrashForwardingTests {
         captured { $0.append(capture) }
       }
     }
-    let monitor = MetricKitMonitor()
-    for payload in payloads {
-      monitor.receive(payload)
+    let monitor = Container.shared.metricKitMonitor()
+    for report in reports {
+      monitor.receive(report)
     }
     return captured()
   }
@@ -313,30 +192,44 @@ struct MetricKitCrashForwardingTests {
     return try decoder.decode(WireEvent.self, from: capture.event)
   }
 
+  // Early MetricKit 27 lacks the reports' own ==, and it lists binaries in no fixed order.
+  private func json(_ data: Data) throws -> NSDictionary {
+    let object = try JSONSerialization.jsonObject(with: data, options: .mutableContainers)
+    let report = try #require(object as? NSMutableDictionary)
+    for case let diagnostic as NSDictionary in report.allValues {
+      guard let tree = diagnostic["callStackTree"] as? NSMutableDictionary else { continue }
+      tree["binaryInfo"] = NSSet(array: try #require(tree["binaryInfo"] as? [Any]))
+    }
+    return report
+  }
+
   // MARK: - Capture
 
-  @Test("a crash from a period when reports were off is neither logged nor sent")
-  @MainActor func crashFromBeforeReportsIsSkipped() throws {
-    let payload = Payload(crashReports: [Self.crash()])
+  @Test(
+    "a crash or memory exception from a period when reports were off is neither logged nor sent"
+  )
+  @MainActor func diagnosticsFromBeforeReportsAreSkipped() throws {
+    let samples = [
+      try Samples.crash(), try Samples.diagnostic("memoryExceptionDiagnostic"),
+    ]
     let reports = Container.shared.problemReports()
     try reports.turn(on: false)
-    Container.shared.fakeDate().freeze(at: payload.timeStampBegin.addingTimeInterval(1))
+    Container.shared.fakeDate().freeze(at: Samples.period.start.addingTimeInterval(1))
     try reports.turn(on: true)
 
     let (captured, logs) = LogCapture.withSink { sink in
-      (captures([payload]), sink.captured().filter { $0.label == "App/MetricKit" })
+      (captures(samples), sink.captured().filter { $0.label == "App/MetricKit" })
     }
 
     #expect(captured.isEmpty)
-    #expect(logs.map(\.level) == [.debug])
+    #expect(logs.map(\.level) == [.debug, .debug])
   }
 
   @Test("a watchdog crash diagnostic produces one Sentry capture attributed to its own build")
   func watchdogCrashIsCaptured() throws {
-    let crash = Self.crash()
-    let payload = Payload(crashReports: [crash])
+    let report = try Samples.crash()
     let (captured, logs) = LogCapture.withSink { sink in
-      (captures([payload]), sink.captured().filter { $0.label == "App/MetricKit" })
+      (captures([report]), sink.captured().filter { $0.label == "App/MetricKit" })
     }
 
     #expect(captured.count == 1)
@@ -349,7 +242,7 @@ struct MetricKitCrashForwardingTests {
     #expect(
       event.release != "\(AppInfo.bundleIdentifier)@\(AppInfo.version)+\(AppInfo.buildNumber)"
     )
-    #expect(event.timestamp == payload.timeStampBegin.timeIntervalSince1970)
+    #expect(event.timestamp == Samples.period.start.timeIntervalSince1970)
     #expect(event.tags?["metrickit-crash"] == "watchdog")
     #expect(event.contexts.app?.appVersion == "1.4")
     #expect(event.contexts.app?.appBuild == "612")
@@ -357,8 +250,7 @@ struct MetricKitCrashForwardingTests {
     let exception = try #require(event.exception.values.first)
     #expect(event.exception.values.count == 1)
     #expect(exception.type == "MXCrashDiagnostic")
-    #expect(exception.value?.contains("EXC_CRASH") == true)
-    #expect(exception.value?.contains("SIGKILL") == true)
+    #expect(exception.value == "Watchdog termination (EXC_CRASH, SIGKILL)")
     #expect(exception.mechanism?.type == "MXCrashDiagnostic")
     #expect(exception.mechanism?.handled == false)
     #expect(exception.mechanism?.synthetic == true)
@@ -368,17 +260,17 @@ struct MetricKitCrashForwardingTests {
     #expect(event.threads.values.map(\.id) == [0, 1])
     #expect(event.threads.values.map(\.crashed) == [true, false])
     #expect(exception.threadId == 0)
-    let expectedFrames = Self.wireFrames(Self.mainThread.frames)
+    let expectedFrames = Self.wireFrames(Samples.mainThread.frames)
     #expect(exception.stacktrace?.frames == expectedFrames)
     #expect(event.threads.values.first?.stacktrace.frames == expectedFrames)
 
     let images = event.debugMeta.images
     #expect(images.count == 4)
-    #expect(Set(images.compactMap(\.debugId)) == Set(Self.mainThread.frames.map(\.uuid)))
+    #expect(Set(images.compactMap(\.debugId)) == Set(Samples.mainThread.frames.map(\.uuid)))
     #expect(images.allSatisfy { $0.type == "macho" })
     let app = try #require(images.first { $0.codeFile == "PodHaven" })
-    #expect(app.debugId == Self.appMain.uuid)
-    #expect(app.imageAddr == Self.hex(Self.base("PodHaven", slide: 0)))
+    #expect(app.debugId == Samples.appMain.uuid)
+    #expect(app.imageAddr == Self.hex(Samples.base("PodHaven")))
 
     let context = event.contexts.metrickitCrash
     #expect(context.termination == "watchdog")
@@ -392,23 +284,23 @@ struct MetricKitCrashForwardingTests {
     #expect(context.deviceType == "iPhone17,1")
     #expect(context.bundleIdentifier == "com.artisanalsoftware.PodHaven")
     #expect(context.pid == 4242)
-    #expect(context.periodStart == payload.timeStampBegin.ISO8601Format())
-    #expect(context.periodEnd == payload.timeStampEnd.ISO8601Format())
+    #expect(context.periodStart == Samples.period.start.ISO8601Format())
+    #expect(context.periodEnd == Samples.period.end.ISO8601Format())
     #expect(context.exceptionType == 10)
     #expect(context.exceptionCode == 0)
     #expect(context.signal == 9)
     #expect(context.terminationReason == "Namespace FRONTBOARD, Code 0x8badf00d")
+    #expect(context.terminationCategory == "watchdog")
     #expect(context.objectiveCException == nil)
     #expect(context.threads == 2)
     #expect(context.omittedThreads == 0)
     #expect(context.frames == 7)
     #expect(context.truncatedThreads == 0)
 
-    let raw = crash.jsonRepresentation()
+    let raw = try #require(capture.attachment)
+    #expect(try json(raw) == json(JSONEncoder().encode(report)))
     #expect(capture.attachmentName == "metrickit-crash-diagnostic.json")
     #expect(capture.attachmentType == "application/json")
-    #expect(capture.attachment == raw)
-    #expect(raw.count <= MetricKitCrashReport.maximumAttachmentBytes)
     #expect(context.rawPayloadBytes == raw.count)
     #expect(context.rawPayloadAttachment == "included")
     #expect(event.contexts.launchTimeline?.attribution == "not_retained")
@@ -420,8 +312,46 @@ struct MetricKitCrashForwardingTests {
     #expect(local.first?.metadata["metricKitDiagnostic"] == String(decoding: raw, as: UTF8.self))
   }
 
-  @Test("a forwarded crash carries the retained timeline of the launch it killed")
-  func crashCarriesKilledLaunchTimeline() throws {
+  @Test("a memory exception produces one Sentry capture with its call stack and build")
+  func memoryExceptionIsCaptured() throws {
+    let report = try Samples.diagnostic("memoryExceptionDiagnostic")
+    let (captured, logs) = LogCapture.withSink { sink in
+      (captures([report]), sink.captured().filter { $0.label == "App/MetricKit" })
+    }
+
+    #expect(captured.count == 1)
+    let capture = try #require(captured.first)
+    let event = try decode(capture)
+    #expect(event.level == "fatal")
+    #expect(event.release == "com.artisanalsoftware.PodHaven@1.4+612")
+    #expect(event.fingerprint == ["{{ default }}", "metrickit-crash", "memory_limit"])
+    #expect(event.tags?["metrickit-crash"] == "memory_limit")
+
+    let exception = try #require(event.exception.values.first)
+    #expect(exception.type == "MXCrashDiagnostic")
+    #expect(exception.value == "Memory-limit termination")
+    #expect(exception.mechanism?.handled == false)
+    #expect(exception.mechanism?.meta?.signal == nil)
+    #expect(exception.stacktrace?.frames == Self.wireFrames(Samples.mainThread.frames))
+    #expect(event.debugMeta.images.count == 4)
+
+    let context = event.contexts.metrickitCrash
+    #expect(context.termination == "memory_limit")
+    #expect(context.appBuild == "612")
+    #expect(context.pid == 4242)
+    #expect(context.exceptionType == nil)
+    #expect(context.signal == nil)
+    #expect(event.contexts.launchTimeline?.pid == 4242)
+    let raw = try #require(capture.attachment)
+    #expect(try json(raw) == json(JSONEncoder().encode(report)))
+
+    let local = logs.filter { $0.message == "MetricKit memoryException diagnostic received" }
+    #expect(local.map(\.level) == [.notice])
+    #expect(local.first?.metadata["metricKitDiagnostic"] == String(decoding: raw, as: UTF8.self))
+  }
+
+  // Leaves this process a later launch than one with the pid of the sample crash.
+  private func retainKilledLaunch() {
     let start = Date(timeIntervalSince1970: 1_789_999_000)
     Container.shared.launchProcess.register {
       LaunchProcess(pid: 4242, start: start, prewarmed: false)
@@ -432,8 +362,13 @@ struct MetricKitCrashForwardingTests {
       LaunchProcess(pid: 5353, start: start.addingTimeInterval(7_200), prewarmed: false)
     }
     Container.shared.launchTimeline.reset(.scope)
+  }
 
-    let captured = captures([Payload(crashReports: [Self.crash()])])
+  @Test("a forwarded crash carries the retained timeline of the launch it killed")
+  func crashCarriesKilledLaunchTimeline() throws {
+    retainKilledLaunch()
+
+    let captured = captures([try Samples.crash()])
 
     let event = try decode(try #require(captured.first))
     let timeline = try #require(event.contexts.launchTimeline)
@@ -445,24 +380,50 @@ struct MetricKitCrashForwardingTests {
     #expect(timeline.millisecondsAfterOrigin == ["sentryStarted": 8_500])
   }
 
+  // MetricKit leaves the process ID out or gives zero when it has none.
+  @Test(
+    "a crash without a process ID is reported but not matched to a launch",
+    arguments: [nil, 0] as [Int32?]
+  )
+  func crashWithoutPIDIsUnmatched(pid: Int32?) throws {
+    retainKilledLaunch()
+
+    let captured = captures([try Samples.crash(pid: pid)])
+
+    #expect(captured.count == 1)
+    let event = try decode(try #require(captured.first))
+    #expect(event.fingerprint == ["{{ default }}", "metrickit-crash", "watchdog"])
+    #expect(
+      event.exception.values.first?.stacktrace?.frames
+        == Self.wireFrames(Samples.mainThread.frames)
+    )
+    #expect(event.contexts.metrickitCrash.appBuild == "612")
+    #expect(event.contexts.metrickitCrash.pid == nil)
+    #expect(event.contexts.launchTimeline?.attribution == "missing_pid")
+    #expect(event.contexts.launchTimeline?.pid == nil)
+    #expect(event.contexts.launchTimeline?.sessionID == nil)
+  }
+
   @Test("the grouping key ignores per-occurrence values and separates termination categories")
   func groupingKeyIsStable() throws {
-    var first = Self.crash(slide: 0)
-    first.terminationReason =
-      "Namespace FRONTBOARD, Code 0x8badf00d, application<com.artisanalsoftware.PodHaven>:101"
-    var second = Self.crash(slide: 0x4c_0000)
-    second.terminationReason =
-      "Namespace FRONTBOARD, Code 0x8badf00d, application<com.artisanalsoftware.PodHaven>:202"
-    second.exceptionCode = 7
-    var killed = Self.crash()
-    killed.terminationReason = nil
+    let first = Samples.Crash(
+      terminationReason:
+        "Namespace FRONTBOARD, Code 0x8badf00d, application<com.artisanalsoftware.PodHaven>:101"
+    )
+    let second = Samples.Crash(
+      exceptionCode: 7,
+      terminationReason:
+        "Namespace FRONTBOARD, Code 0x8badf00d, application<com.artisanalsoftware.PodHaven>:202"
+    )
+    let killed = Samples.Crash(terminationReason: nil, terminationCategory: nil)
+    let later = DateInterval(
+      start: Date(timeIntervalSince1970: 1_791_000_000),
+      duration: 86_400
+    )
     let captured = captures([
-      Payload(crashReports: [first]),
-      Payload(
-        timeStampBegin: Date(timeIntervalSince1970: 1_791_000_000),
-        timeStampEnd: Date(timeIntervalSince1970: 1_791_086_400),
-        crashReports: [second, killed]
-      ),
+      try Samples.crash(first),
+      try Samples.crash(second, slide: 0x4c_0000, period: later),
+      try Samples.crash(killed, period: later),
     ])
 
     let events = try captured.map(decode)
@@ -485,30 +446,32 @@ struct MetricKitCrashForwardingTests {
     "kills the in-process reporter cannot observe are forwarded with their termination category",
     arguments: [
       (9, 10, nil, "sigkill"),
-      (nil, nil, "Namespace SPRINGBOARD, Code 0x8badf00d", "watchdog"),
-      (
-        9, 10, "Namespace FRONTBOARD, Code 2343432205 scene-update watchdog transgression",
-        "watchdog"
-      ),
+      (nil, nil, "watchdog", "watchdog"),
+      (9, 10, "watchdog", "watchdog"),
+      (9, 10, "fileLock", "sigkill"),
+      (9, 10, "taskTimeout", "sigkill"),
       (9, 11, nil, "resource_limit"),
-      (nil, 12, "Namespace GUARD, Code 0x0", "guard"),
+      (nil, 12, nil, "guard"),
     ] as [(Int?, Int?, String?, String)]
   )
   func eligibleTerminations(
     signal: Int?,
     exceptionType: Int?,
-    terminationReason: String?,
+    terminationCategory: String?,
     expected: String
   ) throws {
-    var crash = Self.crash()
-    crash.signal = signal.map { NSNumber(value: $0) }
-    crash.exceptionType = exceptionType.map { NSNumber(value: $0) }
-    crash.terminationReason = terminationReason
-    let captured = captures([Payload(crashReports: [crash])])
+    let crash = Samples.Crash(
+      exceptionType: exceptionType,
+      signal: signal,
+      terminationReason: nil,
+      terminationCategory: terminationCategory
+    )
+    let captured = captures([try Samples.crash(crash)])
 
     #expect(captured.count == 1)
     let event = try decode(try #require(captured.first))
     #expect(event.contexts.metrickitCrash.termination == expected)
+    #expect(event.contexts.metrickitCrash.terminationCategory == terminationCategory)
     #expect(event.contexts.metrickitCrash.signal == signal)
     #expect(event.contexts.metrickitCrash.exceptionType == exceptionType)
   }
@@ -516,25 +479,28 @@ struct MetricKitCrashForwardingTests {
   @Test(
     "crashes the in-process reporter captures stay local",
     arguments: [
-      (11, 1, nil),
-      (6, 10, nil),
+      (11, 1, "badAccess"),
+      (6, 10, "abnormal"),
       (5, 6, nil),
-      (4, 2, nil),
-      (15, nil, "Namespace SIGNAL, Code 0xf"),
+      (4, 2, "illegalInstruction"),
+      (15, nil, nil),
       (nil, nil, nil),
     ] as [(Int?, Int?, String?)]
   )
   func ineligibleCrashesStayLocal(
     signal: Int?,
     exceptionType: Int?,
-    terminationReason: String?
+    terminationCategory: String?
   ) throws {
-    var crash = Self.crash()
-    crash.signal = signal.map { NSNumber(value: $0) }
-    crash.exceptionType = exceptionType.map { NSNumber(value: $0) }
-    crash.terminationReason = terminationReason
+    let crash = Samples.Crash(
+      exceptionType: exceptionType,
+      signal: signal,
+      terminationReason: nil,
+      terminationCategory: terminationCategory
+    )
+    let report = try Samples.crash(crash)
     let (captured, logs) = LogCapture.withSink { sink in
-      (captures([Payload(crashReports: [crash])]), sink.captured())
+      (captures([report]), sink.captured())
     }
 
     #expect(captured.isEmpty)
@@ -544,77 +510,84 @@ struct MetricKitCrashForwardingTests {
     )
   }
 
-  @Test("hang, CPU, disk-write, and launch diagnostics stay with the native integration")
-  func otherDiagnosticsAreNotCaptured() {
-    let categories: [MetricKitDiagnosticCategory] = [
-      .hang, .cpuException, .diskWriteException, .appLaunch,
+  @Test(
+    "hang, CPU, disk-write, and launch diagnostics stay with the native integration",
+    arguments: [
+      ("hang", #","hangDuration":{"unit":"s","value":2}"#),
+      (
+        "cpuException",
+        #","totalCPUTime":{"unit":"s","value":9},"totalSampledTime":{"unit":"s","value":9}"#
+      ),
+      ("diskWriteException", #","totalBytesWritten":{"unit":"B","value":1024}"#),
+      ("appLaunch", #","launchDuration":{"unit":"s","value":4}"#),
     ]
-    let payload = Payload(
-      otherDiagnostics: categories.map {
-        MetricKitDiagnosticRecord(category: $0, json: Data(#"{"callStackTree":{}}"#.utf8))
-      }
-    )
+  )
+  func otherDiagnosticsAreNotCaptured(category: String, extraFields: String) throws {
+    let report = try Samples.diagnostic("\(category)Diagnostic", extraFields: extraFields)
     let (captured, logs) = LogCapture.withSink { sink in
-      (captures([payload]), sink.captured().filter { $0.label == "App/MetricKit" })
+      (captures([report]), sink.captured().filter { $0.label == "App/MetricKit" })
     }
 
     #expect(captured.isEmpty)
-    #expect(
-      logs.map(\.message) == categories.map { "MetricKit \($0.rawValue) diagnostic received" }
-    )
-    #expect(logs.allSatisfy { $0.level == .notice })
+    #expect(logs.map(\.message) == ["MetricKit \(category) diagnostic received"])
+    #expect(logs.map(\.level) == [.notice])
+    let raw = try #require(logs.first?.metadata["metricKitDiagnostic"])
+    #expect(try json(Data(raw.utf8)) == json(JSONEncoder().encode(report)))
   }
 
   // MARK: - Bounds
 
   @Test("an oversized raw payload is reported without its attachment")
   func oversizedPayloadOmitsAttachment() throws {
-    var crash = Self.crash()
-    crash.raw = Data(repeating: 0x20, count: MetricKitCrashReport.maximumAttachmentBytes + 1)
-    let captured = captures([Payload(crashReports: [crash])])
+    let crash = Samples.Crash(
+      terminationReason: String(repeating: "x", count: MetricKitCrashReport.maximumAttachmentBytes)
+    )
+    let captured = captures([try Samples.crash(crash)])
 
     let capture = try #require(captured.first)
     #expect(captured.count == 1)
     #expect(capture.attachment == nil)
     let context = try decode(capture).contexts.metrickitCrash
     #expect(context.rawPayloadAttachment == "omitted_over_limit")
-    #expect(context.rawPayloadBytes == MetricKitCrashReport.maximumAttachmentBytes + 1)
+    #expect(context.rawPayloadBytes > MetricKitCrashReport.maximumAttachmentBytes)
+    #expect(context.terminationReason?.count == MetricKitCrashReport.maximumReasonLength)
   }
 
   @Test("an Objective-C exception message never leaves the device")
   func objectiveCExceptionOmitsAttachment() throws {
-    var crash = Self.crash()
-    crash.objectiveCException = MetricKitObjectiveCException(
-      name: "NSInternalInconsistencyException",
-      className: "NSException",
-      type: "NSInternalInconsistencyException"
-    )
-    let captured = captures([Payload(crashReports: [crash])])
+    let reason = Samples.ExceptionReason()
+    let captured = captures([try Samples.crash(Samples.Crash(exceptionReason: reason))])
 
     let capture = try #require(captured.first)
     #expect(capture.attachment == nil)
+    #expect(!String(decoding: capture.event, as: UTF8.self).contains(reason.composedMessage))
     let context = try decode(capture).contexts.metrickitCrash
     #expect(context.rawPayloadAttachment == "omitted_exception_message")
     #expect(context.objectiveCException?.name == "NSInternalInconsistencyException")
     #expect(context.objectiveCException?.className == "NSException")
   }
 
-  @Test("threads, frames, and termination text stay bounded")
+  // Encoding a report recurses once per nested frame on the caller's stack, so this also shows that
+  // the deepest one MetricKit makes fits a cooperative thread.
+  @Test("threads and frames stay bounded at MetricKit's deepest call stack")
   func eventSizeIsBounded() throws {
-    let deep = StackThread(
+    let deep = Samples.StackThread(
       attributed: true,
-      frames: [Self.start]
-        + (0..<(MetricKitCrashReport.maximumFramesPerThread + 20))
+      frames: [Samples.start]
+        + (0..<(Samples.deepestCallStack - 2))
         .map {
-          StackFrame(binary: "PodHaven", uuid: Self.appMain.uuid, offset: UInt64(0x1000 + $0))
+          Samples.StackFrame(
+            binary: "PodHaven",
+            uuid: Samples.appMain.uuid,
+            offset: UInt64(0x1000 + $0)
+          )
         }
-        + [Self.trap]
+        + [Samples.trap]
     )
     let threads =
-      Array(repeating: Self.workerThread, count: MetricKitCrashReport.maximumThreads + 3) + [deep]
-    var crash = Self.crash(threads: threads)
-    crash.terminationReason = "watchdog " + String(repeating: "x", count: 5_000)
-    let captured = captures([Payload(crashReports: [crash])])
+      Array(repeating: Samples.workerThread, count: MetricKitCrashReport.maximumThreads + 3)
+      + [deep]
+    let captured = captures([try Samples.crash(threads: threads)])
 
     let event = try decode(try #require(captured.first))
     let context = event.contexts.metrickitCrash
@@ -625,77 +598,43 @@ struct MetricKitCrashForwardingTests {
     let crashed = try #require(event.threads.values.first { $0.crashed == true })
     #expect(crashed.id == threads.count - 1)
     #expect(event.exception.values.first?.threadId == crashed.id)
-    #expect(crashed.stacktrace.frames.count == MetricKitCrashReport.maximumFramesPerThread)
-    #expect(crashed.stacktrace.frames.last?.package == "libsystem_kernel.dylib")
-    #expect(crashed.stacktrace.frames.first?.package == "PodHaven")
+    #expect(
+      crashed.stacktrace.frames
+        == Self.wireFrames(Array(deep.frames.suffix(MetricKitCrashReport.maximumFramesPerThread)))
+    )
     #expect(
       context.frames
-        == MetricKitCrashReport.maximumThreads * Self.workerThread.frames.count
+        == MetricKitCrashReport.maximumThreads * Samples.workerThread.frames.count
         + MetricKitCrashReport.maximumFramesPerThread
     )
-    let reason = try #require(context.terminationReason)
-    #expect(reason.count == MetricKitCrashReport.maximumReasonLength)
   }
 
-  @Test("a call stack nested deeper than JSON parsers allow keeps the frames nearest the crash")
-  func deepCallStackIsCaptured() throws {
-    let deep = StackThread(
-      attributed: true,
-      frames: [Self.start]
-        + (0..<1_000)
-        .map {
-          StackFrame(binary: "PodHaven", uuid: Self.appMain.uuid, offset: UInt64(0x1000 + $0))
-        }
-        + [Self.plugIn, Self.trap]
+  @Test("captures per reporting period are capped and the overflow is logged")
+  func capturesPerPeriodAreCapped() throws {
+    let report = try Samples.crash()
+    let later = try Samples.crash(
+      period: DateInterval(start: Samples.period.end, duration: 3_600)
     )
-    let crash = Self.crash(threads: [deep, Self.workerThread])
-    let captured = captures([Payload(crashReports: [crash])])
-
-    #expect(captured.count == 1)
-    let capture = try #require(captured.first)
-    let event = try decode(capture)
-    let expectedFrames = Self.wireFrames(
-      Array(deep.frames.suffix(MetricKitCrashReport.maximumFramesPerThread))
-    )
-    #expect(event.threads.values.map(\.crashed) == [true, false])
-    #expect(event.threads.values.first?.stacktrace.frames == expectedFrames)
-    #expect(event.exception.values.first?.stacktrace?.frames == expectedFrames)
-    #expect(
-      event.threads.values.last?.stacktrace.frames == Self.wireFrames(Self.workerThread.frames)
-    )
-    let context = event.contexts.metrickitCrash
-    #expect(context.truncatedThreads == 1)
-    #expect(
-      context.frames
-        == MetricKitCrashReport.maximumFramesPerThread + Self.workerThread.frames.count
-    )
-    #expect(capture.attachment == crash.jsonRepresentation())
-  }
-
-  @Test("captures per payload are capped and the overflow is logged")
-  func capturesPerPayloadAreCapped() throws {
-    let crash = Self.crash()
-    let count = MetricKitCrashReport.maximumCapturesPerPayload + 2
+    let count = MetricKitCrashReport.maximumCapturesPerPeriod + 2
     let (captured, logs) = LogCapture.withSink { sink in
       (
-        captures([Payload(crashReports: Array(repeating: crash, count: count))]),
+        captures(Array(repeating: report, count: count) + [later]),
         sink.captured().filter { $0.label == "App/MetricKit" }
       )
     }
 
-    #expect(captured.count == MetricKitCrashReport.maximumCapturesPerPayload)
+    #expect(captured.count == MetricKitCrashReport.maximumCapturesPerPeriod + 1)
     #expect(
-      logs.filter { $0.message == "MetricKit crash diagnostic received" }.count == count
+      logs.filter { $0.message == "MetricKit crash diagnostic received" }.count == count + 1
     )
-    #expect(logs.contains { $0.level == .warning && $0.message.contains("2 eligible") })
+    #expect(logs.filter { $0.level == .warning }.count == 2)
   }
 
-  @Test("an unreadable call stack is logged and not reported without its stack")
-  func unreadableCallStackIsNotCaptured() throws {
-    var crash = Self.crash()
-    crash.callStackTreeJSON = Data("not json".utf8)
+  @Test("a crash without a call stack is logged and not reported")
+  func missingCallStackIsNotCaptured() throws {
+    let report = try Samples.crash(threads: [])
     let (captured, logs) = LogCapture.withSink { sink in
-      (captures([Payload(crashReports: [crash])]), sink.captured())
+      (captures([report]), sink.captured())
     }
 
     #expect(captured.isEmpty)

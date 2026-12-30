@@ -25,6 +25,8 @@ struct FreshnessMetadataItem: View {
       HStack(spacing: 4) {
         icon(size: compactIconSize)
         Text(value)
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
       }
       .foregroundStyle(.secondary)
     case .detailed:

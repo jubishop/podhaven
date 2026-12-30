@@ -26,25 +26,32 @@ ATTACHMENT = "metrickit-crash-diagnostic.json"
 ATTACHMENT_LIMIT = 256 * 1024
 FUNCTIONS = (
     ("AppLauncher.bootstrap", "PodHaven.AppLauncher.bootstrap("),
-    ("MetricKitMonitor.receive", "PodHaven.MetricKitMonitor.receive(PodHaven.MetricKitDiagnosticReporting) -> ()"),
+    ("MetricKitMonitor.receive", "PodHaven.MetricKitMonitor.receive(MetricKit.DiagnosticReport) -> ()"),
     ("MetricKitCrashReport.init", "PodHaven.MetricKitCrashReport.init("),
 )
 SYSTEM_UUID = "7D8E9F0A-1B2C-3D4E-8F5A-6B7C8D9E0F1A"
 # A path's frame as summarize_metrickit_diagnostic.py prints it: depth, binary, offset, samples, and any function.
 SUMMARY_FRAME = re.compile(r" +\d+  (\S+)  0x[0-9a-f]+  \d+(?:  (.+))?")
-METADATA = {
-    "appVersion": VERSION, "appBuildVersion": BUILD, "bundleIdentifier": BUNDLE,
-    "osVersion": "iPhone OS 27.0 (24A430)", "platformArchitecture": "arm64", "deviceType": "iPhone18,1",
-    "exceptionType": 10, "exceptionCode": 0, "signal": 9,
+DEVICE = {
+    "bundleIdentifier": BUNDLE, "platformArchitecture": "arm64", "deviceType": "iPhone18,1", "regionFormat": "US",
+    "osVersion": {"platform": "iPhone OS", "number": "27.0", "buildNumber": "24A430"},
+    "lowPowerModeEnabled": False, "isTestFlightApp": False,
+}
+OS_VERSION = "iPhone OS 27.0 (24A430)"
+ENVIRONMENT = dict(DEVICE, applicationVersion=VERSION, applicationBuildVersion=BUILD, signpostData=[], states=[])
+CRASH = {
+    "exceptionType": 10, "exceptionCode": 0, "signal": 9, "terminationCategory": "watchdog",
     "terminationReason": "Namespace FRONTBOARD, Code 0x8badf00d",
 }
+# MetricKit's times count seconds from 2001-01-01 UTC.
+REFERENCE_DATE = 978_307_200
 
 
 CONTEXT_KEYS = {
     "termination", "attribution", "observation", "deliverySessionID", "appVersion", "appBuild",
     "osVersion", "platformArchitecture", "deviceType", "bundleIdentifier", "pid", "periodStart", "periodEnd",
-    "exceptionType", "exceptionCode", "signal", "terminationReason", "threads", "omittedThreads",
-    "frames", "truncatedThreads", "rawPayloadBytes", "rawPayloadAttachment",
+    "exceptionType", "exceptionCode", "signal", "terminationReason", "terminationCategory", "threads",
+    "omittedThreads", "frames", "truncatedThreads", "rawPayloadBytes", "rawPayloadAttachment",
 }
 LAUNCH_KEYS = {
     "attribution", "pid", "prewarmed", "sessionID", "appVersion", "appBuild", "gitCommitHash", "origin",
@@ -79,22 +86,44 @@ def in_app_offsets(binary):
     return offsets
 
 
-def diagnostic(binary_uuid, offsets, pid):
-    """Build MetricKit crash JSON whose call tree roots at the crashing frame and nests each caller."""
-    frames = [("PodHaven", binary_uuid, offset) for offset in offsets]
-    frames.append(("libsystem_kernel.dylib", SYSTEM_UUID, 0x1234))
+def time_range(end, seconds):
+    """Return MetricKit's form of the seconds before a Unix time."""
+    return {"begin": end - REFERENCE_DATE - seconds, "end": end - REFERENCE_DATE}
+
+
+def diagnostic(binary_uuid, offsets, pid, end):
+    """Build the JSON of a crash's DiagnosticReport, whose call tree roots at the crashing frame and nests each
+    caller."""
+    frames = [(binary_uuid, 0x1_0000_0000, offset) for offset in offsets]
+    frames.append((SYSTEM_UUID, 0x1_a000_0000, 0x1234))
     node = None
-    for name, image, offset in frames:
-        base = 0x1_0000_0000 if name == "PodHaven" else 0x1_a000_0000
-        entry = {"binaryUUID": image, "binaryName": name, "offsetIntoBinaryTextSegment": offset,
-                 "address": base + offset, "sampleCount": 1}
-        if node is not None:
-            entry["subFrames"] = [node]
-        node = entry
-    return {"version": "1.0.0",
-            "callStackTree": {"callStackPerThread": True,
-                              "callStacks": [{"threadAttributed": True, "callStackRootFrames": [node]}]},
-            "diagnosticMetaData": dict(METADATA, pid=pid)}
+    for image, base, offset in frames:
+        node = {"binaryUUID": image, "offsetIntoBinaryTextSegment": offset, "address": base + offset,
+                "sampleCount": 1, "subFrames": [node] if node else []}
+    tree = {"callStackPerThread": True, "callStackThreads": [{"threadAttributed": True, "rootFrames": [node]}],
+            "binaryInfo": [{"uuid": binary_uuid, "name": "PodHaven"},
+                           {"uuid": SYSTEM_UUID, "name": "libsystem_kernel.dylib"}]}
+    return {"version": "2.0.0", "timeRange": time_range(end, 60), "environment": dict(ENVIRONMENT, pid=pid),
+            "crashDiagnostic": dict(CRASH, callStackTree=tree)}
+
+
+def exit_metrics(end):
+    """Build the JSON of a MetricReport whose only abnormal exit is a background assertion timeout."""
+    reasons = ("normal", "memoryLimit", "highCPU", "systemPressure", "badAccess", "abnormal", "illegalInstruction",
+               "watchdog", "fileLock", "taskTimeout")
+    counts = {f"{reason}TerminationCount": int(reason == "taskTimeout") for reason in reasons}
+    return {"version": "2.0.0", "timeRange": time_range(end, 3_600), "stateEntries": [],
+            "intervalEntries": [{"states": [], "duration": {"unit": "s", "value": 3_600},
+                                 "values": [{"backgroundTerminationMetric": counts}]}],
+            "environment": dict(DEVICE, latestApplicationVersion=VERSION, applicationBuildVersion=BUILD,
+                                includesMultipleApplicationVersions=False, hasExceededStateLimit=False)}
+
+
+def report(data):
+    """Read a DiagnosticReport's JSON, whose list of binaries MetricKit writes in no fixed order."""
+    payload = json.loads(data)
+    payload["crashDiagnostic"]["callStackTree"]["binaryInfo"].sort(key=lambda binary: binary["uuid"])
+    return payload
 
 
 def verify_launch(timeline, killed):
@@ -164,10 +193,9 @@ def verify_summary(summary):
 
 def verify(event, data, remote_size, sent, summary, uploader_release, run, killed):
     assert 0 < len(data) <= ATTACHMENT_LIMIT and len(data) == remote_size, "Invalid attachment bounds"
-    assert data == sent, "Attachment is not the forwarded raw diagnostic"
-    payload = json.loads(data)
-    assert set(payload) == {"version", "callStackTree", "diagnosticMetaData"}, "Unexpected payload sections"
-    assert payload["diagnosticMetaData"] == dict(METADATA, pid=killed["pid"]), "Unexpected diagnostic metadata"
+    payload = report(data)
+    assert payload == report(sent), "Attachment is not the forwarded report"
+    assert payload["environment"] == dict(ENVIRONMENT, pid=killed["pid"]), "Unexpected diagnostic environment"
     exceptions = [value for entry in event["entries"] if entry["type"] == "exception"
                   for value in entry["data"]["values"]]
     assert len(exceptions) == 1, "Expected one exception"
@@ -185,8 +213,9 @@ def verify(event, data, remote_size, sent, summary, uploader_release, run, kille
     assert fields == CONTEXT_KEYS, f"Unexpected crash context fields: {sorted(fields ^ CONTEXT_KEYS)}"
     assert context["attribution"] == "diagnostic_metadata" and context["termination"] == "watchdog"
     assert context["appVersion"] == VERSION and context["appBuild"] == BUILD
-    assert context["osVersion"] == METADATA["osVersion"] and context["pid"] == killed["pid"]
-    assert context["rawPayloadAttachment"] == "included" and context["rawPayloadBytes"] == len(sent)
+    assert context["osVersion"] == OS_VERSION and context["pid"] == killed["pid"]
+    assert context["terminationCategory"] == CRASH["terminationCategory"]
+    assert context["rawPayloadAttachment"] == "included" and context["rawPayloadBytes"] == len(data)
     frames = exception["stacktrace"]["frames"]
     in_app = [frame for frame in frames if frame.get("inApp")]
     assert [frame.get("package") for frame in frames] == ["PodHaven"] * len(FUNCTIONS) + ["libsystem_kernel.dylib"]
@@ -285,12 +314,14 @@ def main():
     command("xcrun", "simctl", "install", args.device, str(app))
     try:
         killed = kill_launch(args.device, run, evidence)
-        sent = json.dumps(diagnostic(uuids[0], offsets, killed["pid"]), separators=(",", ":")).encode()
+        end = int(time.time())
+        sent = json.dumps(diagnostic(uuids[0], offsets, killed["pid"], end), separators=(",", ":")).encode()
         (evidence / "sent-diagnostic.json").write_bytes(sent)
         command("xcrun", "simctl", "launch", "--terminate-running-process", args.device, BUNDLE,
                 env=dict(os.environ, SIMCTL_CHILD_PODHAVEN_METRICKIT_RUN=run,
                          SIMCTL_CHILD_PODHAVEN_METRICKIT_PHASE="deliver",
-                         SIMCTL_CHILD_PODHAVEN_METRICKIT_DIAGNOSTIC=sent.decode()))
+                         SIMCTL_CHILD_PODHAVEN_METRICKIT_DIAGNOSTIC=sent.decode(),
+                         SIMCTL_CHILD_PODHAVEN_METRICKIT_METRICS=json.dumps(exit_metrics(end))))
         print(f"Controlled MetricKit crash run {run}; waiting for remote ingestion", flush=True)
         event_id = arrived(run, "metrickit-crash:watchdog")
         exit_id = arrived(run, "metrickit-exit:background")

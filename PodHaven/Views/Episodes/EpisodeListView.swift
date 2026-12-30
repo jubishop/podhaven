@@ -59,13 +59,13 @@ struct EpisodeListView<Episode: EpisodeListable>: View {
       Spacer(minLength: 4)
 
       // Metadata Row
-      HStack {
+      HStack(spacing: 0) {
         CompactMetadataItem(appIcon: .publishDate, value: episode.pubDate.usShort)
-        Spacer()
+        Spacer(minLength: 4)
         if let middleIcon {
           middleIcon.label
             .labelStyle(.iconOnly)
-          Spacer()
+          Spacer(minLength: 4)
         }
         CompactMetadataItem(appIcon: .duration, value: durationText)
       }
