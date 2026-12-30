@@ -170,13 +170,16 @@ import UIKit
 
   // MARK: - Background Time Tests
 
-  @Test("that no task begins while the background time that expired one runs out")
-  func testNoTaskBeginsAfterExpiration() async throws {
+  @Test(
+    "that no task begins while the background time that expired one runs out",
+    arguments: [4.6, 5.1]
+  )
+  func testNoTaskBeginsAfterExpiration(estimatedTime: TimeInterval) async throws {
     fakeApplication.backgroundTimeRemaining = 5
     let expired = BackgroundTask.start(withName: "Expired")
     fakeApplication.expireTask(expired.id)
 
-    fakeApplication.backgroundTimeRemaining = 4.6
+    fakeApplication.backgroundTimeRemaining = estimatedTime
     let late = BackgroundTask.start(withName: "Late")
 
     #expect(late.id == .invalid)
