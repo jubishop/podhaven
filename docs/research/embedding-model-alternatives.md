@@ -20,11 +20,19 @@ current model at either of the app's diversity settings, and its 16-bit file is
 size. [#1394](https://github.com/jubishop/podhaven/issues/1394) measures it in a
 TestFlight build, then adopts it only if the numbers are acceptable.
 
-Until then the app keeps `NLContextualEmbedding` with **mean centering + top-3
-principal-component removal** ("variant E3" / Mu et al.'s "All-but-the-top"),
-the Exploratory setting. The same test found that setting worse than Focused,
-which only centers;
-[#1395](https://github.com/jubishop/podhaven/issues/1395) decides the default.
+Until then the app keeps `NLContextualEmbedding`.
+
+**Decision, 2026-12-29
+([#1395](https://github.com/jubishop/podhaven/issues/1395)): Recommendation
+Diversity defaults to Focused**, which only centers on the corpus mean (variant
+B below). It had defaulted to Exploratory, which also removes the top three
+principal components ("variant E3" / Mu et al.'s "All-but-the-top"), since May
+2026, when that gave the most varied top 50. On the newer data Focused does
+better on [accuracy and variety](#results). A stored choice stays as it is, and
+Exploratory stays available until #1394 is decided. Rejected: keeping
+Exploratory as the default, since it now loses on both, and removing the setting
+now so everyone gets Focused. This is one library, so the better setting may
+differ for others.
 
 Reopen the choice of model if any of these happens:
 
@@ -74,7 +82,7 @@ document template for single text.
 
 | Model and setup | Held-out episodes outrank | Top-50 podcasts | Largest podcast's share |
 | --- | --- | --- | --- |
-| Current, Exploratory (default) | 80.7% | 10 | 72% |
+| Current, Exploratory (then the default) | 80.7% | 10 | 72% |
 | Current, Focused | 85.0% | 27 | 26% |
 | BGE-small, drop-in | 88.2% | 15 | 28% |
 | **BGE-small, single text** | **90.3%** | **30** | **8%** |
@@ -82,8 +90,8 @@ document template for single text.
 | EmbeddingGemma 2, single text | 91.4% | 35 | 8% |
 
 Read the drop-in top 50s loosely. Estimating the three components from the
-sample, as the new models had to, instead of the whole library changes the
-current default's largest share from 72% to 50%. Setups that only center
+sample, as the new models had to, instead of the whole library changes
+Exploratory's largest share from 72% to 50%. Setups that only center
 barely move.
 
 | Single text, difference in points | Mean | Central 97.5% |
@@ -117,10 +125,13 @@ episode's average rank share:
   podcasts puts its lead at −0.8 to +3.5. A lead that small and unsure
   doesn't justify 603 MB against 67 MB, and 603 MB is over the
   [download limit](#hard-constraints) of about 550 MB.
+- **Focused's held-out lead over Exploratory isn't certain.** The 4.3 points
+  are above zero in 99% of held-out draws, but resampling whole podcasts puts
+  them at −0.8 to +8.4. The replayed lead is firm, at 7.2 to 11.1 points.
 - **Within a podcast, BGE-small's lead is less sure.** Resampling episodes puts
-  it at −0.2 to +7.9 points over the default and 0.7 to 7.5 over Focused.
+  it at −0.2 to +7.9 points over Exploratory and 0.7 to 7.5 over Focused.
 - **Ratings alone are too few.** On the 23 loved or liked episodes BGE leads
-  the default by 11.9 points, but anywhere from −12 to +38. Listening progress
+  Exploratory by 11.9 points, but anywhere from −12 to +38. Listening progress
   carries the result.
 - **It is one library, with its listening concentrated in a few podcasts.**
   Resampling whole podcasts still leaves BGE ahead of both current settings, by
@@ -237,7 +248,7 @@ Tested before the corpus-mean centering landed, to validate it was the right app
 | variant | max raw | episodes >0.55 | episodes >0.70 | top-50 podcasts |
 |---|---|---|---|---|
 | **A** baseline (no post-processing) | 0.553 | 79 | 0 | **100% Gastropod** |
-| **B** corpus-mean centering + re-normalize *(shipped)* | 0.718 | 2,071 | 1 | 23 Science History, 21 Gastropod, 3 Fresh From the Labs, 1 Dylan Curious (weekly, 1d), 1 Doom Debates (weekly, 3d), 1 Land of the Giants |
+| **B** corpus-mean centering + re-normalize *(shipped; now Focused)* | 0.718 | 2,071 | 1 | 23 Science History, 21 Gastropod, 3 Fresh From the Labs, 1 Dylan Curious (weekly, 1d), 1 Doom Debates (weekly, 3d), 1 Land of the Giants |
 | **C** empirical baseline/spread remap of `(sim_pos − sim_neg)` | 0.983 | 5,984 | 3,764 | 21 Gastropod, 21 Science History, +misc |
 
 Why B over C: C technically maxes out near 1.0 but is mis-calibrated — it stretches whatever the candidate distribution looks like onto `[0, 1]`, so 3,764 episodes scoring above 0.70 means "0.70" no longer means anything. C also doesn't address the underlying anisotropy — same Gastropod bias, just rescaled.
@@ -249,10 +260,10 @@ Tested seven more post-processing variants on top of variant B's foundation. Fiv
 | variant | what it does | max raw | episodes >0.55 | top-50 distinct podcasts | top-1 podcast share |
 |---|---|---|---|---|---|
 | A baseline | none | 0.553 | 79 | 1 | 100% |
-| **B** mean center *(originally shipped)* | subtract corpus mean, re-normalize | 0.718 | 2,071 | 6 | 46% |
+| **B** mean center *(originally shipped; now Focused, the default)* | subtract corpus mean, re-normalize | 0.718 | 2,071 | 6 | 46% |
 | E1 all-but-the-top (k=1) | mean center + remove top-1 PC | 0.684 | 4,004 | 11 | 56% |
 | E2 all-but-the-top (k=2) | mean center + remove top-2 PCs | 0.687 | 4,087 | 11 | 46% |
-| **E3 all-but-the-top (k=3)** *(now shipped)* | mean center + remove top-3 PCs | 0.662 | 2,243 | **13** | **22%** |
+| **E3 all-but-the-top (k=3)** *(shipped next; now Exploratory)* | mean center + remove top-3 PCs | 0.662 | 2,243 | **13** | **22%** |
 | E4 all-but-the-top (k=4) | mean center + remove top-4 PCs | 0.675 | 2,657 | 10 | 36% |
 | E5 all-but-the-top (k=5) | mean center + remove top-5 PCs | 0.644 | 1,350 | 4 | **84%** *(catastrophic)* |
 | H ZCA whitening | full covariance normalization | 0.588 | 70 | 3 | 96% |
@@ -301,7 +312,7 @@ The general lesson: **top-k PC removal is not monotonically better**. There's a 
 
 ## Future directions
 
-Things worth revisiting if E3 starts to feel stale or another piece of the puzzle changes.
+Things worth revisiting if another piece of the puzzle changes.
 
 ### Other models to convert
 
@@ -321,9 +332,9 @@ at 16 bits, from each model's published parameter count:
 
 Out of scope today — explicitly ruled out by the "no paid service or self-hosted server" constraint — but the architectural option still exists. Server bulk-embeds via the best cloud model, ships vectors as part of podcast metadata; clients do similarity math locally. This is how Spotify/Apple Music actually work. Best quality + on-device retrieval + zero per-user cost + perfect privacy (the server only sees public podcast feeds, not who's listening). Cost: standing up the embedding pipeline + a vector distribution channel.
 
-### Re-derive E3's `k` per user
+### Derive `k` per user
 
-We picked `k=3` from a single library (mine). The right `k` likely depends on the signal composition: a user with a heavily news-skewed library might want a different stripping depth, and a user whose loved/liked content is nearly uniform across formats might do best at `k=0` (mean centering only). The December test bears this out: on the same library, seven months of signals later, `k=0` beat `k=3`. To personalize the depth, pick `k` by held-out ranking, not by top-50 diversity alone.
+We picked `k=3`, then the `k=0` default, from a single library (mine). The right `k` likely depends on the signal composition: a user with a heavily news-skewed library might want a different stripping depth, and a user whose loved/liked content is nearly uniform across formats might do best at `k=0` (mean centering only). The December test bears this out: on the same library, seven months of signals later, `k=0` beat `k=3`. To personalize the depth, pick `k` by held-out ranking, not by top-50 diversity alone.
 
 ### Things tried and confirmed not to work
 

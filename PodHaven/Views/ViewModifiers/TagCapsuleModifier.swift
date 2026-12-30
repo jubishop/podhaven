@@ -11,8 +11,13 @@ struct TagCapsuleModifier: ViewModifier {
       .padding(.horizontal, 10)
       .padding(.vertical, 6)
       .background(color.opacity(0.15))
-      .clipShape(Capsule())
+      .clipShape(.chip)
   }
+}
+
+extension Shape where Self == RoundedRectangle {
+  // Rounds one line of text like a capsule, but doesn't cut into text that wraps.
+  static var chip: RoundedRectangle { RoundedRectangle(cornerRadius: 24) }
 }
 
 extension View {

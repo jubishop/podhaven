@@ -22,7 +22,9 @@ existing stack choices.
 ## Test-driven development
 
 Regression fixes and functional changes need automated tests of the changed
-behavior. Use red-green TDD when practical:
+behavior. Extend or replace an existing test before adding one, and add one
+only for a distinct break that no other test would catch. Use red-green TDD
+when practical:
 
 1. **Red:** write or update a focused test and confirm it fails for the
    expected reason. A setup error or a run with no tests does not count.
@@ -45,8 +47,12 @@ so the project's own logic runs.
 Use the cheapest test level that establishes the behavior. Prepare
 prerequisites through fixtures or public interfaces when setup is not under
 test, and keep end-to-end tests for complete journeys and behavior that
-depends on the real interaction surface. Moving or removing a slow case must
-keep equivalent evidence.
+depends on the real interaction surface. Moving a slow case must keep
+equivalent evidence.
+
+Delete each test that a change makes redundant. A change may also delete one
+whose break is too minor to justify its cost, if it says what would now go
+unnoticed.
 
 Measure representative runs before and after test-performance work, and
 report failed or retried runs separately. Parallelize only after giving shared
@@ -366,7 +372,10 @@ read through `bundle_settings` in `bin/_checks.py` and name when one is
 missing. Settings are tracked, so keep secrets out of them; a setting may
 name an untracked file that holds them. A bundle may also add lines to the
 managed `.gitignore` block, under a comment naming it; when sync names lines
-it adds, remove the project's own lines that they cover. Link each page a
+it adds, remove the project's own lines that they cover. It may also share
+rules for agents, in a managed block of the `AGENTS.md` that its settings
+place; add the project's own rules after the block, with each deliberate
+exception and its reason. Link each page a
 bundle syncs under `docs/`, such as `vps-service`'s
 `docs/vps-service/README.md`, from `docs/README.md` or a README index it
 links, as `bin/check` requires, and remove the link with the bundle. Improve

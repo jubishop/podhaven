@@ -23,6 +23,10 @@ supersedes the older.
 requests between them is unknown until the [request records](#request-records)
 show it.
 
+A request that names no podcast or episode has two ways of its own: a
+[fixed phrase](#fixed-phrases), or an [unnamed request](#unnamed-requests) on the
+App Intents route. SiriKit still refuses one.
+
 ### App Intents
 
 Siri needs both halves: the query that finds audio for a spoken name and the
@@ -31,8 +35,8 @@ action that plays it. Xcode doesn't warn when one is missing, so
 
 `SiriLibrary` narrows the library with the title search index, then ranks those
 titles with the catalog's own rules. It lists podcasts first, then the newest
-episodes, up to a limit. A search that names nothing, or gives a URL, finds
-nothing. The whole phrase must match a title, so "an episode by a podcast"
+episodes, up to a limit. A search that gives a URL finds nothing. The whole
+phrase must match a title, so "an episode by a podcast"
 doesn't.
 
 An action plays a podcast's current unfinished episode, or else its newest, as
@@ -40,6 +44,51 @@ SiriKit does. Queueing a podcast adds its newest unfinished episode other than
 the current one. The action runs on a locked phone without an unlock, needs no
 Siri authorization, and says why when it can't play. A request that a newer one
 superseded ends quietly.
+
+### Unnamed requests
+
+When Siri passes on a request that names nothing, as
+`AudioSearch.Criteria.unspecified`, the search returns the current episode, or
+else the top of Up Next, for the playback action to play. With neither, it
+throws an error saying that there is nothing to play. How Siri presents that
+error is unverified.
+
+### Fixed phrases
+
+`SiriShortcuts` offers two App Shortcuts, with a few phrasings each, for both
+"episode" and "podcast". Siri has run
+[App Shortcuts](https://developer.apple.com/documentation/appintents/app-shortcuts)
+since iOS 16, so unlike the `.audio` schema's actions they shouldn't need Siri
+AI. That is unverified on a phone: the Simulator's older Siri
+[ran none](research/siri-app-intents.md#fixed-phrases), not even a control
+phrase.
+
+| | Such as | With a current episode | With only Up Next |
+| --- | --- | --- | --- |
+| Next | "Play the next episode in PodHaven" | Marks it finished, then plays what follows | Plays the top |
+| Resume | "Resume PodHaven" | Plays it | Plays the top |
+
+An episode that is still loading counts as the current one for resume and for an
+[unnamed request](#unnamed-requests), and next plays it instead of skipping it.
+The episode it replaces goes back to the top of Up Next, unfinished. If the
+current episode is itself starting to reload, as after a launch that couldn't
+load it, next ends the reload and finishes it.
+
+Next goes through `finishEpisode()`, as the Next Track button does when set to
+Next Episode. Stop After This Episode therefore stops it, and an empty Up Next
+leads to the top recommendation when that setting is on. On December 28, 2026,
+the owner accepted the cost, that a misheard request can finish an episode
+someone was still playing, over two alternatives:
+
+- Moving the current episode to the end of Up Next, which nothing else in the
+  app does.
+- Returning it to the top, where a second "next" would go straight back to it.
+
+Both run on a locked phone without an unlock. Each says why when it plays
+nothing, including when next finished an episode that nothing followed.
+
+A newer request supersedes next, but doesn't stop it partway, so the current
+episode is still marked finished.
 
 ## Process boundary
 
@@ -335,8 +384,8 @@ Sentry Logs one bounded `siriRequest` record. It names no title, query, or ID.
 
 | Field | Meaning |
 | --- | --- |
-| `route` | `sirikitExtension` or `sirikitApp`, whichever process resolved it; `sirikitUnknown` when the app was asked to play with no resolution found in either; or `appIntents` |
-| `outcome` | `played`, `queued`, or why not. `abandoned` means Siri went no further after a match; `interrupted`, that the process ended first; `handoffLost`, that the extension handed over a request the app never got |
+| `route` | `sirikitExtension` or `sirikitApp`, whichever process resolved it; `sirikitUnknown` when the app was asked to play with no resolution found in either; `appIntents`, for the `.audio` schema; or `appShortcut`, for a [fixed phrase](#fixed-phrases) |
+| `outcome` | `played`, `queued`, or why not. `abandoned` means Siri went no further after a match; `interrupted`, that the process ended first; `handoffLost`, that the extension handed over a request the app never got; `nothingToPlay`, that nothing was current or in Up Next, or nothing followed the episode it finished; `stoppedAfterEpisode`, that next stopped for Stop After This Episode |
 | `matches` | How many titles matched before Siri asked anyone to choose |
 | `queue` | `now`, `next`, or `last` |
 | `launchedApp`, `launchToPlayMs` | Whether the request launched the app, and if it then played, the time from launch to playing |
@@ -356,6 +405,11 @@ request that ended in the extension.
   live to finish goes out at the next launch. So do requests that ended in the
   extension, which can't send its own; its journal keeps only the last 16 calls.
   One that Siri abandons goes out with the next request or launch.
+- **`appShortcut` isn't always speech.** The same two actions can run from
+  Shortcuts, Spotlight, or the Action button. Its record doesn't hold the phrase,
+  and its `matches` is always `unknown`.
+- **Unnamed requests look like searches.** One that finds an episode reads
+  `matches=1` and one that doesn't reads `nothingToPlay`, both by `appIntents`.
 - **`otherRoute` is one-sided.** Only a request that ends after the other began
   can name it, so count a pair when either has it. In it, `sirikitApp` means any
   SiriKit request that reached the app.

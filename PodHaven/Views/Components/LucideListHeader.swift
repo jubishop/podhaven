@@ -9,14 +9,16 @@ struct LucideListHeader: View {
   let icon: LucideIcon
   let title: String
 
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @ScaledMetric(relativeTo: .title3) private var iconSize: CGFloat = 22
+  @ScaledMetric(relativeTo: .title3) private var wordSpacing: CGFloat = 5
 
   var body: some View {
     HStack(spacing: 8) {
       LucideIconView(icon: icon)
         .frame(width: iconSize, height: iconSize)
         .foregroundStyle(.primary)
-      Text(title)
+      titleText
         .font(.title3.weight(.semibold))
       Spacer(minLength: 0)
     }
@@ -24,5 +26,16 @@ struct LucideListHeader: View {
     .padding(.vertical, 8)
     .glassEffect(in: RoundedRectangle(cornerRadius: 12))
     .listMargins()
+  }
+
+  @ViewBuilder
+  private var titleText: some View {
+    if dynamicTypeSize.isAccessibilitySize {
+      FlowLayout(horizontalSpacing: wordSpacing, verticalSpacing: 0) {
+        WholeWords(title: title)
+      }
+    } else {
+      Text(title)
+    }
   }
 }

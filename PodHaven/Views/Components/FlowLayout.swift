@@ -25,40 +25,48 @@ struct FlowLayout: Layout {
       in: ProposedViewSize(width: bounds.width, height: bounds.height),
       subviews: subviews
     )
-    for (index, position) in result.positions.enumerated() {
+    for (index, placement) in result.placements.enumerated() {
       subviews[index]
         .place(
-          at: CGPoint(x: bounds.minX + position.x, y: bounds.minY + position.y),
-          proposal: .unspecified
+          at: CGPoint(
+            x: bounds.minX + placement.position.x,
+            y: bounds.minY + placement.position.y
+          ),
+          proposal: placement.proposal
         )
     }
   }
 
   private func arrange(in proposal: ProposedViewSize, subviews: Subviews) -> (
-    positions: [CGPoint], size: CGSize
+    placements: [(position: CGPoint, proposal: ProposedViewSize)], size: CGSize
   ) {
-    var positions: [CGPoint] = []
+    var placements: [(position: CGPoint, proposal: ProposedViewSize)] = []
     var x: CGFloat = 0
     var y: CGFloat = 0
     var rowHeight: CGFloat = 0
     var maxLineWidth: CGFloat = 0
-    let maxWidth = proposal.width ?? .greatestFiniteMagnitude
+    let maxWidth = proposal.width ?? .infinity
 
     for subview in subviews {
-      let size = subview.sizeThatFits(.unspecified)
+      var subviewProposal = ProposedViewSize.unspecified
+      var size = subview.sizeThatFits(subviewProposal)
+      if size.width > maxWidth {
+        subviewProposal = ProposedViewSize(width: maxWidth, height: nil)
+        size = subview.sizeThatFits(subviewProposal)
+      }
       if x + size.width > maxWidth && x > 0 {
         maxLineWidth = max(maxLineWidth, x - horizontalSpacing)
         x = 0
         y += rowHeight + verticalSpacing
         rowHeight = 0
       }
-      positions.append(CGPoint(x: x, y: y))
+      placements.append((position: CGPoint(x: x, y: y), proposal: subviewProposal))
       x += size.width + horizontalSpacing
       rowHeight = max(rowHeight, size.height)
     }
 
     maxLineWidth = max(maxLineWidth, x - horizontalSpacing)
-    let finalWidth = proposal.width ?? max(maxLineWidth, 0)
-    return (positions: positions, size: CGSize(width: finalWidth, height: y + rowHeight))
+    let finalWidth = maxWidth.isFinite ? maxWidth : max(maxLineWidth, 0)
+    return (placements: placements, size: CGSize(width: finalWidth, height: y + rowHeight))
   }
 }

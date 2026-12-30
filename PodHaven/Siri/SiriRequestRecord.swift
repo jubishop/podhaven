@@ -13,6 +13,10 @@ enum SiriRequestOutcome: String, Codable, Sendable {
   // The matched media was deleted or changed before it could play.
   case missing
   case noUnplayedEpisode
+  // Nothing was current or in Up Next, or nothing followed the episode it finished.
+  case nothingToPlay
+  // It finished the current episode, then stopped there as someone had asked.
+  case stoppedAfterEpisode
   case unavailable
   case superseded
   case timedOut
@@ -33,7 +37,10 @@ struct SiriRequestRecord: Codable, Equatable, Sendable {
     case sirikitApp
     // Reached the app to play with no resolution found in either process.
     case sirikitUnknown
+    // Siri's audio search and playback actions.
     case appIntents
+    // A fixed phrase, or its action run some other way, such as from Shortcuts.
+    case appShortcut
   }
 
   enum QueueLocation: String, Codable, Sendable {
@@ -47,6 +54,7 @@ struct SiriRequestRecord: Codable, Equatable, Sendable {
     case sirikitExtension
     case sirikitApp
     case appIntents
+    case appShortcut
   }
 
   var route: Route

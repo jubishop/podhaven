@@ -348,14 +348,13 @@ struct SettingsView: View {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(
               infoText: """
-                Controls how aggressively the engine strips out shared structure \
-                from podcast embeddings before scoring. \
-                'Focused' centers vectors against the corpus mean only, so recommendations \
-                stay close to the podcasts you've already rated. \
-                'Exploratory' additionally removes the top three principal components — \
-                which empirically encode podcast *format* (daily news vs. long-form narrative) \
-                rather than topic — opening up topical discovery across shows you haven't \
-                engaged with yet.
+                Controls how much of what your episodes have in common is removed \
+                before comparing them with what you've liked and listened to. \
+                'Focused', the default, removes only what's average across your library. \
+                'Exploratory' also removes the strongest patterns that remain, \
+                which mostly reflect a podcast's format \
+                (daily news vs. long-form narrative). \
+                Which one recommends a wider range of podcasts depends on your library.
                 """
             ) {
               Text("Recommendation Diversity")
