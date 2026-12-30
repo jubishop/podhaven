@@ -96,6 +96,12 @@ bin/check-swift-results .cache/FocusedTests.xcresult --build-log .cache/focused-
 Use a new result-bundle path for each run. `bin/with-my-mac-lock` waits for any
 other My Mac test run on this Mac to finish first, and for a free
 [validation slot and build slot](docs/swift-validation.md#validation-slots-and-the-my-mac-test-lock).
+
+On an iPhone Simulator, use [`bin/test-ios`](docs/ios-app/README.md#focused-runs) instead. It makes
+its own Simulator, checks the results itself, and uses the second Mac when a lane there is free:
+```sh
+bin/test-ios -only-testing:PodHavenTests/SomeSuite
+```
 </details>
 
 ## Releases

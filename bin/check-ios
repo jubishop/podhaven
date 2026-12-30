@@ -6,10 +6,13 @@ under lintRoots against .swift-format; runs each packageTests package's tests wi
 scheme's Release variant for the Simulator; and runs the scheme's test plan on each destination: a Simulator of the
 newest iPhone or iPad on the newest iOS runtime, which it clones from a settled template and deletes afterward
 (bin/_ios_simulators.py), or My Mac, under the Mac-wide My Mac test lock with the display awake. It boots its own
-Simulator only when tests run on that one, not just on xcodebuild's clones of it. bin/check-swift-results reads each
-result bundle. Xcode's output goes in .build/xcode/; each run's logs, result bundles, and run.json report go in a folder
-of .build/xcode/check/, which it names in a "Check evidence: " line, and it keeps the newest RETAINED_RUNS of those
-folders.
+Simulator only when tests run on that one, not just on xcodebuild's clones of it. Then it runs each further test plan
+that the moreTestPlans setting names on each destination in the same way, but one that runs alone goes one test at a
+time, on the check's own Simulator once that has settled. bin/check-swift-results reads each result bundle, and the
+check passes only once every plan has. Xcode's output goes in .build/xcode/; each run's logs, result bundles, and
+run.json report go in a folder of .build/xcode/check/, which it names in a "Check evidence: " line, and it keeps the
+newest few of those folders. bin/_ios_tests.py runs the steps and the test plans, for bin/test-ios too, which runs some
+of the tests and records no pass.
 
 A warning fails every run until it is fixed, though a build that keeps an earlier one's output prints none of its
 warnings: the builds make Swift warnings errors, except in the remote packages whose warnings Xcode turns off, and once
@@ -36,57 +39,53 @@ with this macOS for My Mac. On any other checkout, the check says before its fir
 When tests fail a check whose pass would count, and not from outside, they are recorded beside the passes, with their
 failure text. The next check of those files, scripts, and toolchain, in any worktree, that passes with these tests, or
 whose --reuse finds a pass that ran them, reports them once as flaky, and passes all the same.
-With --landing, the check runs everything but the UI tests that the change since the default branch can't affect, which
-bin/_ios_ui_tests.py chooses by the uiTestMap setting's map. Its pass is recorded apart, with the UI tests it ran, and
-counts only for landings: for --landing with --reuse or --verify, and for bin/pre-push-ios. A release needs a full
-check's pass, which counts for a landing too. Without a map, or a default branch to compare with, a landing check is a
-full one.
+With --landing, the check runs everything but the testPlan setting's UI tests that the change since the default branch
+can't affect, which bin/_ios_ui_tests.py chooses by the uiTestMap setting's map. Its pass is recorded apart, with the UI
+tests it ran, and counts only for landings: for --landing with --reuse or --verify, and for bin/pre-push-ios. A release
+needs a full check's pass, which counts for a landing too. Without a map, or a default branch to compare with, a landing
+check is a full one.
 
 With --reuse, the check skips itself when such a pass is under 7 days old, and --verify only reports whether one
 exists. bin/pre-push-ios refuses a push that changes the covered files without one. The CHECK_SCRIPTS aren't covered
 files, so a change to them alone needs no pass to push, though it makes --reuse run the check again.
 
-One check at a time runs in a checkout; another waits. Then, where the Git config key that testHostConfig names
-holds a second Mac's SSH destination, a check of a commit whose covered files and scripts match HEAD runs there
-whenever one of that Mac's lanes is free, and otherwise here once a validation slot and a build slot here are, waiting
-for whichever comes first; its output streams back, its evidence comes back into .build/xcode/check/, and a pass there
-is recorded here. It stays here, saying why, when the second Mac is unreachable, has no one logged in at its desktop,
-refuses commands there, runs another Xcode, or lacks home-infra's lane lock helper, and comes back here when the run
-ends without a result. When the connection fails during the run, the check fetches the result over a new one if the run
-had ended, or else starts over once, in the first lane or slots to free. A failure there fails the check. On this Mac,
-the check holds one of the Mac-wide validation slots that every ios-app adopter shares while it works. Where xcodebuild
-on PATH is a wrapper that limits builds Mac-wide, it then takes one build slot through the wrapper after the format
-check and holds it to the end, so no step waits for one within its time limit (bin/_ios_build_slot.py), and while it waits
-for that slot, it gives its validation slot back. It runs at most its lane's limit of Simulators at once, or here
-IOS_APP_SIMULATORS_ALONE, 3 by default, or while another check holds a validation slot,
-IOS_APP_SIMULATORS_BESIDE_ANOTHER, 2 by default; a test plan whose tests can run in parallel uses that many.
+One check at a time runs in a checkout; another waits, as it does for a run of bin/test-ios here. Then, where the Git
+config key that testHostConfig names holds a second Mac's SSH destination, a check of a commit whose covered files and
+scripts match HEAD runs there whenever one of that Mac's lanes is free, and otherwise here once a validation slot and a
+build slot here are, waiting for whichever comes first; its output streams back, its evidence comes back into
+.build/xcode/check/, and a pass there is recorded here. It stays here, saying why, when the second Mac is unreachable,
+has no one logged in at its desktop, refuses commands there, runs another Xcode, or lacks home-infra's lane lock helper,
+and comes back here when the run ends without a result. When the connection fails during the run, the check fetches the
+result over a new one if the run had ended, or else starts over once, in the first lane or slots to free. A failure
+there fails the check. On this Mac, the check holds one of the Mac-wide validation slots that every ios-app adopter
+shares while it works. Where xcodebuild on PATH is a wrapper that limits builds Mac-wide, it then takes one build slot
+through the wrapper after the format check and holds it to the end, so no step waits for one within its time limit
+(bin/_ios_build_slot.py), and while it waits for that slot, it gives its validation slot back. It runs at most its
+lane's limit of Simulators at once, or here IOS_APP_SIMULATORS_ALONE, 3 by default, or while another check holds a
+validation slot, IOS_APP_SIMULATORS_BESIDE_ANOTHER, 2 by default; a test plan whose tests can run in parallel uses that
+many.
 
-Each step starts with a soft limit of OPEN_FILES open files, whichever Mac runs it. It runs under a supervisor that
-stops every process it started when the step outlasts its time limit, prints nothing for QUIET_MINUTES, or the check
+Each step starts with the same soft limit on open files, whichever Mac runs it. It runs under a supervisor that
+stops every process it started when the step outlasts its time limit, prints nothing for 15 minutes, or the check
 ends, however it ends. At its time limit or the quiet one, its xcodebuild first finishes its result bundle, which names
 the test that hung, and that can take over half a minute. Any other stop leaves no bundle.
 
 A step's output goes only to its log. So that whoever watches the check can tell a long step from a stuck one, the check
-prints a line for a step every PROGRESS_MINUTES in which that log grew.
+prints a line for a step every 10 minutes in which that log grew.
 """
 
 import argparse
 from collections import Counter
-from contextlib import ExitStack, contextmanager, suppress
-from datetime import datetime, timezone
+from contextlib import ExitStack
 import functools
 import json
 import os
 from pathlib import Path
 import re
-import resource
 import shutil
 import socket
 import subprocess
 import sys
-import tempfile
-import threading
-import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -95,40 +94,13 @@ import _ios_build_slot as build_slot  # noqa: E402
 import _ios_lane as lanes  # noqa: E402
 import _ios_simulators as simulators  # noqa: E402
 import _ios_slots as slots  # noqa: E402
-import _ios_step as steps  # noqa: E402
-import _ios_stops as stops  # noqa: E402
+import _ios_tests as tests  # noqa: E402
 import _ios_ui_tests as ui_tests  # noqa: E402
+from _ios_tests import CheckFailure  # noqa: E402
 
 ROOT = app.ROOT
 RUNS = app.XCODE_OUTPUT / "check"
-DERIVED_DATA = app.XCODE_OUTPUT / "DerivedData"
 PACKAGE_BUILDS = app.XCODE_OUTPUT / "packages"
-# Xcode turns off a remote package's warnings with SWIFT_SUPPRESS_WARNINGS, which the Swift driver refuses to combine
-# with warnings as errors, so each target gets the opposite of its own value.
-WARNINGS_AS_ERRORS = ("SWIFT_TREAT_WARNINGS_AS_ERRORS=$(IOS_APP_ERRORS_WHEN_SILENCED_"
-                      "$(SWIFT_SUPPRESS_WARNINGS:default=NO))",
-                      "IOS_APP_ERRORS_WHEN_SILENCED_NO=YES", "IOS_APP_ERRORS_WHEN_SILENCED_YES=NO")
-RUN_NAME = re.compile(r"\d{8}-\d{6}-\w+")
-RETAINED_RUNS = 3
-# A step that outlasts its limit, or prints nothing for QUIET_MINUTES, is stuck. Tests shorten these times.
-BUILD_MINUTES = float(os.environ.get("IOS_APP_CHECK_BUILD_MINUTES", 60))
-TEST_MINUTES = 120
-QUIET_MINUTES = float(os.environ.get("IOS_APP_CHECK_QUIET_MINUTES", 15))
-# Each try of the second Mac's lane opens SSH connections, so a waiting check tries it less often than a slot here.
-REMOTE_POLL_SECONDS = float(os.environ.get("IOS_APP_CHECK_REMOTE_POLL_SECONDS", 30))
-LANE_POLL_SECONDS = 1
-# How often, REMOTE_POLL_SECONDS apart, a check asks the second Mac for its result there after the connection failed.
-FETCH_TRIES = 10
-MY_MAC_DESTINATION = "platform=macOS,name=My Mac"
-# xcodebuild's exit status once its build or tests failed. One that is interrupted ends with another, such as 73, and
-# its result bundle says nothing of the tests that never ran.
-FAILED = 65
-# Each step's soft limit on open files. macOS starts a process with 256, as over SSH on the second Mac, which package
-# tests that all run at once, each with its databases, run out of. This is what a terminal or an agent may set. macOS
-# accepts it, but stops a process at its own kern.maxfilesperproc, which can be lower.
-OPEN_FILES = 1_048_576
-# Runs the tests on the check's own Simulator, those of targets that the test plan runs in parallel too.
-ONE_AT_A_TIME = ("-parallel-testing-enabled", "NO")
 # The second Mac runs its check from the commit, so the check's own files must match HEAD too.
 CHECK_FILES = ("bin/check-ios", "bin/check-swift-results", "bin/format-swift", ":(glob)bin/_ios_*.py",
                "bin/_checks.py", ".project-starter.json")
@@ -137,14 +109,6 @@ SWIFT_TESTING_RAN = re.compile(r"Test run with [1-9]\d* tests?\b.* passed")
 # XCTest's count, and a skipped test's own line, as XCTest and Swift Testing end it; a passing test whose name
 # mentions skipping, such as Test "Skipped episodes" passed, doesn't count.
 SKIPPED = re.compile(r"\b[1-9]\d* tests? skipped\b|\b(?:Test|Suite)\b.*\bskipped(?:\.$|: | \(\d)", re.IGNORECASE)
-# A build's or test's error in a log, as xcodebuild and XCTest or Swift Testing print it, and how many findings quote.
-ERROR_LINE = re.compile(r"error:|\*\* .+ FAILED \*\*|\brecorded an issue\b")
-ERROR_LINES = 20
-# The end of a test, as XCTest and Swift Testing print it, and as xcodebuild does for one that a test plan runs in
-# parallel, with its name and whether it ran on My Mac.
-TEST_ENDED = re.compile(r"\bTest (?:Case '.+' (?:passed|failed|skipped) |"
-                        r"(?!run with |case passing ).+ (?:passed|failed) after )")
-PARALLEL_TEST_ENDED = re.compile(r"\bTest case '([^']+)' (?:passed|failed|skipped) on '(My Mac)?")
 # How swift test's log says that a test began or ended, for XCTest and for Swift Testing.
 PACKAGE_TEST = re.compile(r"^(?:Test Case '|\W*Test (?!run |case passing |(?:Suite|Case) '))(.+?)"
                           r"(?:'|(?: with \d+ test cases?)?) "
@@ -157,182 +121,6 @@ PACKAGE_TEST_FAILURE = re.compile(r": error: (-\[.+?\]) : (.*(?:\n(?!Test Case '
 # How it says that tests crashed, with any signal but SIGKILL and SIGTERM, which come from outside.
 PACKAGE_CRASH = re.compile(r"exited with unexpected signal code (?!(?:9|15)\b)\d+")
 FATAL_ERROR = re.compile(r".*Fatal error: .*")
-# Descriptors of the slots and lock the check holds, which each step inherits so they stay held until it ends.
-held_descriptors = []
-
-
-class CheckFailure(Exception):
-    """A failed check. findings is what its report keeps of the message, for a GitHub issue that may be public, and
-    tests names each test that failed by itself, with its failure text and its destination or package."""
-
-    def __init__(self, message, findings=None):
-        super().__init__(message)
-        self.findings = findings or message
-        self.tests = []
-
-
-def run(label, command, log, minutes, environment=None, builds=None):
-    """Run a step with its output in log, failing when it outlasts minutes or prints nothing for QUIET_MINUTES, and
-    return its exit status. A warning marks builds, the folder the step builds in, for app.prepare_builds(). The failure
-    names the log and any result bundle the stopped step finished, and shows the log as it was before the stop, since an
-    interrupted xcodebuild ends its own with long backtraces. While the log grows, print the step's progress every
-    PROGRESS_MINUTES."""
-    print(f"==> {label}; log: {log}", flush=True)
-    expired, silent, stopping, stop_lock = threading.Event(), threading.Event(), threading.Event(), threading.Lock()
-    started = last_line = reported = time.monotonic()
-    shown = ""
-    with log.open("w", buffering=1) as stream:
-        step = steps.Step(command, passed=tuple(held_descriptors), cwd=ROOT,
-                          env={**app.environment(), **(environment or {})}, text=True, errors="replace",
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        process, timers = step.process, []
-
-        def stop_step(reason):
-            # For one limit only, and only while the step runs.
-            nonlocal shown
-            with stop_lock:
-                if stopping.is_set() or process.poll() is not None:
-                    return
-                stopping.set()
-                reason.set()
-                # The step must stop even when its log is gone, as once something deleted the run's folder.
-                with suppress(OSError):
-                    shown = tail(log)
-                if command[0] == "xcodebuild":
-                    simulators.note(f"Stopping {label}. xcodebuild can take over half a minute to finish its result "
-                                    "bundle.", sys.stdout)
-                step.stop(keep_bundle=True)
-
-        def watch(seconds, check):
-            timer = threading.Timer(seconds, check)
-            timer.daemon = True
-            timers.append(timer)
-            stops.start(timer)
-
-        def listen():
-            quiet = time.monotonic() - last_line
-            if quiet >= QUIET_MINUTES * 60:
-                stop_step(silent)
-            elif not stopping.is_set() and process.poll() is None:
-                watch(QUIET_MINUTES * 60 - quiet, listen)
-
-        def progress():
-            nonlocal reported
-            # The end of the step waits for the lock, so this prints before the next step does.
-            with stop_lock:
-                if stopping.is_set() or process.poll() is not None:
-                    return
-                if last_line > reported:
-                    reported, finished = last_line, 0
-                    # As in stop_step, the log may be gone.
-                    with suppress(OSError):
-                        finished = finished_tests(log)
-                    simulators.note(f"{label}: still running after {(time.monotonic() - started) / 60:.0f} minutes"
-                                    + (f"; tests finished: {finished}" if finished else ""), sys.stdout)
-                watch(simulators.PROGRESS_MINUTES * 60, progress)
-
-        watch(minutes * 60, lambda: stop_step(expired))
-        watch(QUIET_MINUTES * 60, listen)
-        watch(simulators.PROGRESS_MINUTES * 60, progress)
-        try:
-            for line in process.stdout:
-                last_line = time.monotonic()
-                if builds and app.build_warning_lines(line):
-                    app.warned(builds).touch()
-                stream.write(line)
-            status = process.wait()
-        except BaseException:
-            # Without the lock, which a limit's stop holds while it waits for the result bundle: this ends that wait.
-            stopping.set()
-            step.stop()
-            raise
-        finally:
-            for timer in timers:
-                timer.cancel()
-            # Wait for a timer that is stopping the step, so none writes to the step's closed control pipe, or that is
-            # printing its progress.
-            with stop_lock:
-                pass
-            step.close()
-    if expired.is_set() or silent.is_set():
-        reason = f"{minutes:g} minutes without finishing" if expired.is_set() else \
-            f"{QUIET_MINUTES:g} minutes without output"
-        bundles = [value for option, value in zip(command, command[1:])
-                   if option == "-resultBundlePath" and Path(value, "Info.plist").is_file()]
-        problem = f"{label}: stopped after {reason}; see {' and '.join([str(log), *bundles])}"
-        raise CheckFailure(f"{shown}\n{problem}", problem)
-    return status
-
-
-def finished_tests(log):
-    """Count the tests that a step's log shows finished, or nearly, since processes can write over each other's lines.
-
-    xcodebuild names a test that ran in parallel once for each of its arguments. On My Mac, the log also holds what that
-    test itself printed as it ended."""
-    text = log.read_text(errors="replace")
-    parallel = dict(PARALLEL_TEST_ENDED.findall(text))
-    return len(parallel) + (0 if "My Mac" in parallel.values() else len(TEST_ENDED.findall(text)))
-
-
-def tail(log, lines=40, quotes=True):
-    """Return a log's last lines, or, when quotes is false, the last that don't quote an app's own log."""
-    kept = [line for line in log.read_text(errors="replace").splitlines()
-            if quotes or not line.startswith(app.LOG_QUOTE)]
-    return "\n".join(kept[-lines:])
-
-
-def failed_step(log, problem):
-    """Return the failure of a step, which shows its log's end, while the findings quote only the log's errors."""
-    lines = app.TERMINAL_ESCAPE.sub("", log.read_text(errors="replace")).splitlines()
-    errors = [line for line in lines if ERROR_LINE.search(line)][-ERROR_LINES:]
-    return CheckFailure(f"{tail(log)}\n{problem}", "\n".join([*errors, problem]))
-
-
-def checked(label, command, log, minutes, builds=None, failed_tests=None):
-    """Run a step, failing on an error status, with the tests that failed_tests finds in its log, or a warning line."""
-    status = run(label, command, log, minutes, builds=builds)
-    if status:
-        failure = failed_step(log, f"{label} failed with status {status}; see {log}")
-        failure.tests = failed_tests(log) if failed_tests else []
-        raise failure
-    warnings = app.warning_lines(log.read_text(errors="replace"))
-    if warnings:
-        raise CheckFailure("\n".join([*warnings, f"{label} reported {len(warnings)} warning(s); see {log}"]))
-
-
-@contextmanager
-def phase(report, name):
-    """Record a phase's result and duration in the run's report."""
-    entry = report.setdefault("phases", {})[name] = {"result": "failed"}
-    started = time.monotonic()
-    try:
-        yield
-        entry["result"] = "passed"
-    finally:
-        entry["seconds"] = round(time.monotonic() - started, 1)
-
-
-def slug(text):
-    return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-")
-
-
-def xcodebuild(found, *arguments):
-    return ["xcodebuild", "-hideShellScriptEnvironment", "-project", found["project"], "-scheme", found["scheme"],
-            "-derivedDataPath", str(DERIVED_DATA), "-skipMacroValidation", *WARNINGS_AS_ERRORS, *arguments]
-
-
-def check_results(label, bundle, log, *options):
-    """Fail unless bin/check-swift-results, given these options, finds the result bundle clean, or with --outside, only
-    failures from outside the tests, and return whether it found those. It keeps its report beside the logs."""
-    report = log.with_name(log.stem + "-results.log")
-    status = run(f"{label} results", [str(ROOT / "bin/check-swift-results"), str(bundle), "--build-log", str(log),
-                                      *options], report, BUILD_MINUTES)
-    if status == app.OUTSIDE:
-        return True
-    if status:
-        problem = f"{label} failed; see {log} and {report}"
-        raise CheckFailure(f"{tail(report)}\n{problem}", f"{tail(report, quotes=False)}\n{problem}")
-    return False
 
 
 def failed_package_tests(package, log):
@@ -355,13 +143,14 @@ def failed_package_tests(package, log):
 
 def package_tests(found, output, report):
     for package in found["packageTests"]:
-        with phase(report, f"package tests {package}"):
-            log, builds = output / f"package-{slug(package)}.log", PACKAGE_BUILDS / slug(package)
+        with tests.phase(report, f"package tests {package}"):
+            log, builds = output / f"package-{tests.slug(package)}.log", PACKAGE_BUILDS / tests.slug(package)
             app.prepare_builds(builds, found)
             # swift test leaves this flag out of the remote packages it builds, whose warnings it turns off.
-            checked(f"Package tests in {package}", ["swift", "test", "--package-path", package, "--scratch-path",
-                                                    str(builds), "-Xswiftc", "-warnings-as-errors"],
-                    log, BUILD_MINUTES, builds, functools.partial(failed_package_tests, package))
+            tests.checked(f"Package tests in {package}",
+                          ["swift", "test", "--package-path", package, "--scratch-path", str(builds), "-Xswiftc",
+                           "-warnings-as-errors"],
+                          log, tests.BUILD_MINUTES, builds, functools.partial(failed_package_tests, package))
             text = app.TERMINAL_ESCAPE.sub("", log.read_text(errors="replace"))
             if not (XCTEST_RAN.search(text) or SWIFT_TESTING_RAN.search(text)):
                 raise CheckFailure(f"Package tests in {package}: no test ran; see {log}")
@@ -370,152 +159,39 @@ def package_tests(found, output, report):
                 raise CheckFailure("\n".join([*skipped, f"Package tests in {package} skipped tests; see {log}"]))
 
 
-def failed_outside(failures):
-    """Name each test and bundle that failed from outside the tests, with how its failure text begins."""
-    return {**{name: texts[0].partition(" (")[0] for name, texts in failures["bundles"].items()}, **failures["tests"]}
-
-
-def rerun(name, failures, report, run_tests, workers, start_simulator, settle, only):
-    """Run what failed from outside the tests once more, and a bundle whose runner failed to launch again a last time,
-    failing the check on any other failure.
-
-    run_tests runs these tests with these options and returns their failures from outside, if any. A last run, and a
-    run of tests without a bundle, go one at a time on the check's own Simulator, once start_simulator has booted it and
-    settle has waited until it set itself up. On My Mac, which has none, each runs as before, with no last time. only
-    names the part of the test plan that this check runs, so a bundle runs again without its other tests."""
-    names = [test for bundle in failures["bundles"]
-             for test in [test for test in only if test.partition("/")[0] == bundle] or [bundle]]
-    names += failures["tests"]
-    for kind in ("Rerun", "Last rerun"):
-        failed = failed_outside(failures)
-        report.setdefault("reruns", []).append({"destination": name, "run": kind, "failures": failed})
-        print(f"The tests on {name} failed only from outside them, so these run again:\n"
-              + "\n".join(f"  {test}: {text}" for test, text in failed.items()), flush=True)
-        options = workers
-        if start_simulator and (kind == "Last rerun" or not failures["bundles"]):
-            start_simulator(f"{name} Simulator boot before the {kind.lower()}")
-            settle()
-            options = ONE_AT_A_TIME
-        failures = run_tests(kind, options, names)
-        if not failures:
-            return
-        if failures["tests"] or not start_simulator:
-            break
-        names = [test for test in names if test.partition("/")[0] in failures["bundles"]]
-    raise CheckFailure(f"{kind} on {name} failed from outside the tests too: " + "; ".join(
-        f"{test}: {text}" for test, text in failed_outside(failures).items()))
-
-
-def test_destination(found, name, output, minutes, report, limit, only=()):
-    """Run the test plan, or only these of its targets and test classes, on one destination, on at most this many
-    Simulators, and check its result bundle, running what failed only from outside the tests again."""
-    with ExitStack() as held, phase(report, f"tests on {name}"):
-        if name == app.MY_MAC:
-            descriptor = held.enter_context(slots.my_mac_lock(f"bin/check-ios in {ROOT}"))
-            held_descriptors.append(descriptor)
-            held.callback(held_descriptors.remove, descriptor)
-            destination, workers, start_simulator, settle = MY_MAC_DESTINATION, [], None, None
-            environment = {slots.MY_MAC_VARIABLE: str(descriptor)}
-        else:
-            def boot(label, udid):
-                checked(label, ["xcrun", "simctl", "bootstatus", udid, "-b"], output / f"{slug(label)}.log",
-                        simulators.BOOT_MINUTES)
-
-            udid = simulators.create(name, held, boot)
-            start_simulator, settle = functools.partial(boot, udid=udid), functools.partial(simulators.settle, udid)
-            destination, environment = f"platform=iOS Simulator,id={udid}", None
-            workers = ["-parallel-testing-worker-count", str(limit)]
-            if simulators.needs_boot(found, limit):
-                # Its boot could outlast a UI test's launch timeout. xcodebuild would shut down one it only clones.
-                start_simulator(f"{name} Simulator boot")
-
-        def run_tests(kind, options, names=()):
-            """Run the test plan, or its part that this check runs, or of the last build, only these tests and bundles.
-            Each test, class, and bundle named must then have a test that passed or failed as expected. Return the
-            failures from outside the tests when it has no others, or None for a clean run."""
-            label, stem = f"{kind} on {name}", slug(kind)
-            bundle, chosen = output / f"{stem}-{slug(name)}.xcresult", names or only
-            log = output / f"{stem.lower()}-{slug(name)}.log"
-            outside = log.with_name(log.stem + "-outside.json")
-            # Collecting diagnostics after a failed UI test can take many minutes or never finish.
-            status = run(label, xcodebuild(found, "-testPlan", found["testPlan"], "-destination", destination, *options,
-                                           "-collect-test-diagnostics", "never", "-resultBundlePath", str(bundle),
-                                           *(f"-only-testing:{test}" for test in chosen),
-                                           "test-without-building" if names else "test"),
-                         log, minutes, environment, DERIVED_DATA)
-            if not bundle.is_dir():
-                raise failed_step(log, f"{label} made no result bundle (status {status}); see {log}")
-            try:
-                found_outside = check_results(label, bundle, log, "--outside", str(outside),
-                                              *(option for test in chosen for option in ("--ran", test)))
-            except CheckFailure as failure:
-                failed = bundle.with_suffix(".validation") / "failed-tests.json"
-                # Whatever interrupted xcodebuild may have failed the tests too.
-                if status == FAILED and failed.is_file():
-                    failure.tests = [{"test": test, "destination": name, "text": text}
-                                     for test, text in json.loads(failed.read_text()).items()]
-                raise
-            if found_outside and status == FAILED:
-                return json.loads(outside.read_text())
-            if found_outside or status:
-                raise failed_step(log, f"{label} failed with status {status}; see {log}")
-            return None
-
-        app.prepare_builds(DERIVED_DATA, found)
-        failures = run_tests("Tests", workers)
-        if failures:
-            rerun(name, failures, report, run_tests, workers, start_simulator, settle, only)
-
-
 def check_here(found, args, output, report, place, there, only):
-    """Run every phase on this Mac, with the part of the test plan that only names, or all of it when that is None,
-    failing unless each passes, or, while it waits for a build slot, run in a lane on the second Mac that frees
-    first."""
-    with phase(report, "swift format"):
-        checked("Swift format check", [str(ROOT / "bin/format-swift"), "--check"], output / "format.log",
-                BUILD_MINUTES)
-    shown = None
-
-    def elsewhere(leave):
-        nonlocal shown
-        passed = there.attempt(leave, output)
-        if there.lane and there.lane.holder and there.lane.holder != shown:
-            shown = there.lane.holder
-            print(f"Waiting for a build slot here or a lane on the second Mac, busy with {shown}, whichever frees "
-                  "first.", flush=True)
-        return passed
-
-    with build_slot.held(app.environment(), ROOT, place, elsewhere) as descriptor:
+    """Run every phase on this Mac, with the part of the testPlan setting's plan that only names, or all of it when that
+    is None, and each further plan whole, failing unless each passes, or, while it waits for a build slot, run in a
+    lane on the second Mac that frees first."""
+    with tests.phase(report, "swift format"):
+        tests.checked("Swift format check", [str(ROOT / "bin/format-swift"), "--check"], output / "format.log",
+                      tests.BUILD_MINUTES)
+    with build_slot.held(app.environment(), ROOT, place, there.elsewhere(output)) as descriptor:
         if there.output:
             return
         if descriptor is not None:
-            held_descriptors.append(descriptor)
+            tests.held_descriptors.append(descriptor)
             print("Took a build slot for the rest of the check.", flush=True)
         package_tests(found, output, report)
-        with phase(report, "release build"):
+        with tests.phase(report, "release build"):
             bundle, log = output / "Release.xcresult", output / "release-build.log"
-            app.prepare_builds(DERIVED_DATA, found)
-            status = run("Release build", xcodebuild(found, "-configuration", "Release", "-destination",
-                                                     "generic/platform=iOS Simulator", "-resultBundlePath",
-                                                     str(bundle), "build"), log, BUILD_MINUTES,
-                         builds=DERIVED_DATA)
+            app.prepare_builds(tests.DERIVED_DATA, found)
+            status = tests.run("Release build", tests.xcodebuild(
+                found, "-configuration", "Release", "-destination", "generic/platform=iOS Simulator",
+                "-resultBundlePath", str(bundle), "build"), log, tests.BUILD_MINUTES, builds=tests.DERIVED_DATA)
             if status:
-                raise failed_step(log, f"Release build failed with status {status}; see {log}")
-            check_results("Release build", bundle, log, "--build-only")
-        # A plan of UI tests alone, none of them selected, leaves nothing to run.
-        waiting = [] if only == [] else list(found["destinations"])
-        while waiting:
-            # While another check's My Mac tests hold their lock, this one's tests elsewhere go first.
-            name = next((name for name in waiting if name != app.MY_MAC or slots.my_mac_holder() is None),
-                        waiting[0])
-            waiting.remove(name)
-            test_destination(found, name, output, args.test_timeout, report, place.simulator_limit(), only or ())
-
-
-def reran(reruns):
-    """Say what a pass ran again, or nothing."""
-    names = list(dict.fromkeys(name for entry in reruns or [] for name in entry["failures"]))
-    return f", after a rerun of what failed only from outside the tests: {', '.join(names)}" if names else ""
+                raise tests.failed_step(log, f"Release build failed with status {status}; see {log}")
+            tests.check_results("Release build", bundle, log, "--build-only")
+        for plan in (tests.Plan(found["testPlan"], args.test_timeout), *tests.further_plans(found, args.test_timeout)):
+            part = None if plan.further else only
+            # A plan of UI tests alone, none of them selected, leaves nothing to run.
+            waiting = [] if part == [] else list(found["destinations"])
+            while waiting:
+                # While another check's My Mac tests hold their lock, this one's tests elsewhere go first.
+                name = next((name for name in waiting if name != app.MY_MAC or slots.my_mac_holder() is None),
+                            waiting[0])
+                waiting.remove(name)
+                tests.test_destination(found, plan, name, output, report, place.simulator_limit(), part or ())
 
 
 def selection(found, args, key):
@@ -540,13 +216,13 @@ def selection(found, args, key):
     return chosen, ui_tests.only_testing(found, targets, chosen)
 
 
-def record_failure(found, key, tools, tests, evidence, host=None):
+def record_failure(found, key, tools, failed, evidence, host=None):
     """Record the tests that failed a check of these covered files, so that one that passes them can report them."""
     # The Mac that sent the check here records its failure, once it has this evidence.
-    if not tests or not key or lanes.host_side.LANE_NUMBER in os.environ or app.working_key(found) != key:
+    if not failed or not key or lanes.host_side.LANE_NUMBER in os.environ or app.working_key(found) != key:
         return
     try:
-        app.record_failure(key, tools, tests, evidence, host)
+        app.record_failure(key, tools, failed, evidence, host)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"This check's failed tests could not be recorded: {error}", flush=True)
 
@@ -555,7 +231,8 @@ def report_flaky(found, key, tools, chosen):
     """Report the tests that failed a check of these covered files with this toolchain, though a passing check, with
     these UI tests chosen, ran them too. The pass stands whatever happens here."""
     try:
-        failed = app.take_failures(key, tools, lambda test: "destination" not in test
+        # A landing check runs all of a package's tests and of a further plan's.
+        failed = app.take_failures(key, tools, lambda test: "destination" not in test or "plan" in test
                                    or ui_tests.ran(found, chosen, test["test"]))
         if failed:
             print("These tests are flaky: each failed a check of these same covered files with this toolchain, and "
@@ -566,6 +243,7 @@ def report_flaky(found, key, tools, chosen):
             print(f"The check that failed at {check['failedAt']} in {where}; evidence: {check['evidence']}{gone}")
             for test in check["tests"]:
                 place = f"on {test['destination']}" if "destination" in test else f"in {test['package']}"
+                place += f" in the {test['plan']} plan" if "plan" in test else ""
                 text = "\n    ".join(test["text"].splitlines()) or "no failure text"
                 print(f"  {test['test']} {place}: {text}")
         sys.stdout.flush()
@@ -577,164 +255,37 @@ def named(chosen):
     return ", ".join(chosen) if chosen else "none"
 
 
-def new_run():
-    RUNS.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix=datetime.now().strftime("%Y%m%d-%H%M%S-"), dir=RUNS))
-
-
-def prune_runs(current):
-    """Keep the newest RETAINED_RUNS run folders, counting current."""
-    earlier = sorted((path for path in RUNS.iterdir() if path != current and RUN_NAME.fullmatch(path.name)
-                      and path.is_dir() and not path.is_symlink()), key=lambda path: path.name, reverse=True)
-    for path in earlier[RETAINED_RUNS - 1:]:
-        shutil.rmtree(path, ignore_errors=True)
-
-
 def second_mac(found, args, key, xcode, macos):
     """Return the second Mac when the testHostConfig key names one that can run this check, else None, saying why."""
     host = lanes.configured_host(ROOT, app.environment(), found["testHostConfig"])
-    if not host:
-        return None
-    if args.here:
+    if not host or args.here:
         return None
     if not key or app.git("status", "--porcelain", "--untracked-files=all", "--", *CHECK_FILES):
-        reason = "the covered files or the check's own differ from HEAD, and the second Mac checks only a commit"
-    else:
-        lane = lanes.SecondMac(host, found["testLane"], ROOT, app.environment())
-        refusal = lane.refusal(xcode, macos)
-        if not refusal:
-            return lane
-        reason = f"the second Mac, {host}, can't run it: {refusal}"
-    print(f"Running on this Mac: {reason}.", flush=True)
-    return None
+        print("Running on this Mac: the covered files or the check's own differ from HEAD, and the second Mac checks "
+              "only a commit.", flush=True)
+        return None
+    return lanes.second_mac(host, found["testLane"], ROOT, app.environment(), "bin/check-ios", xcode, macos)
 
 
-# The statuses of a run there that ended with its connection, before its check did.
-LOST = (lanes.host_side.UNFINISHED, lanes.host_side.STOPPED)
-
-
-class RunThere:
-    """The check's run on the second Mac, in the first lane it finds free while it waits for what it needs here. It
-    records the tests that fail there.
-
-    lane is None once the check can run only here. output is the folder with the evidence of a run there that ended with
-    a result, passed or failed."""
-
-    def __init__(self, found, args, lane, key, xcode, tools, chosen):
-        self.found, self.lane, self.key, self.xcode, self.tools, self.chosen = found, lane, key, xcode, tools, chosen
-        self.revision = app.git("rev-parse", "HEAD").strip()
-        self.holder = f"{found['testLane']} bin/check-ios from {socket.gethostname()} for {self.revision[:12]}"
-        self.arguments = ["--test-timeout", f"{args.test_timeout:g}"]
-        if chosen is not None:
-            # The lane's checkout has no default branch to compare with.
-            self.arguments.append("--ui-tests=" + ",".join(chosen))
-        self.tried = self.output = None
-        # Whether a run there was lost with its connection, so that the check started over.
-        self.restarted = False
-
-    def attempt(self, started, output=None):
-        """Try for a lane, unless the last try began under REMOTE_POLL_SECONDS ago, and run in one it gets, calling
-        started once it has it. Return whether the check passed there, and fail the check when it failed there.
-
-        The evidence goes in the folder output, when given, or else in one of its own. When the connection is lost
-        before the check there ends, try once more at once. When the second Mac can't take the check, or the run there
-        ends without a result, say so and leave the check to this Mac."""
-        if not self.lane or self.tried is not None and time.monotonic() - self.tried < REMOTE_POLL_SECONDS:
-            return False
-        self.tried = time.monotonic()
-        failure = self.lane.push(self.revision)
-        if failure:
-            self.give_up(f"the second Mac, {self.lane.host}, can't run it: {failure}")
-            return False
-        evidence = output or new_run()
-        status = self.lane.attempt(self.revision, self.xcode, self.holder, self.arguments, evidence, started)
-        if status is None:
-            if not output:
-                evidence.rmdir()
-            return False
-        if status == lanes.UNREACHABLE:
-            # A check that never named its evidence folder has no result there to wait for.
-            status = self.fetch(evidence) if self.lane.remote else lanes.host_side.UNFINISHED
-        try:
-            remote = json.loads((evidence / "run.json").read_text())
-        except (OSError, ValueError):
-            remote = None
-        if status not in (0, 1) or not isinstance(remote, dict):
-            shutil.rmtree(evidence, ignore_errors=True)
-            if output:
-                output.mkdir(exist_ok=True)
-            if status in LOST and not self.restarted:
-                print(f"The check on the second Mac, {self.lane.host}, hadn't finished, so it starts over, there or "
-                      "here.", flush=True)
-                self.restarted, self.tried = True, None
-                return self.attempt(started, output)
-            self.give_up(self.no_result(status))
-            return False
-        self.output = evidence
-        prune_runs(evidence)
-        same = remote.get("key") == self.key and remote.get("toolchain") == self.tools
-        if remote.get("result") != "passed" or status:
+def run_there(found, args, lane, key, xcode, tools, chosen):
+    """Return the check's run on the second Mac, which records the tests that fail there."""
+    def judge(report, status, evidence):
+        same = report.get("key") == key and report.get("toolchain") == tools
+        if report.get("result") != "passed" or status:
             if same:
-                record_failure(self.found, self.key, self.tools, remote.get("failedTests"), evidence, self.lane.host)
-            raise CheckFailure(f"bin/check-ios failed on the second Mac, {self.lane.host}: {remote.get('error')}; its "
+                record_failure(found, key, tools, report.get("failedTests"), evidence, lane.host)
+            raise CheckFailure(f"bin/check-ios failed on the second Mac, {lane.host}: {report.get('error')}; its "
                                f"evidence is in {evidence}")
-        if not same or remote.get("uiTests") != self.chosen:
+        if not same or report.get("uiTests") != chosen:
             raise CheckFailure("The second Mac's run checked other files or UI tests, or used another toolchain, than "
                                f"this check asked for; its evidence is in {evidence}")
-        return True
 
-    def fetch(self, evidence):
-        """After the connection failed during the run there, ask for its result until the second Mac answers, and return
-        the last answer, as the lane's fetch() does."""
-        print(f"The connection to the second Mac, {self.lane.host}, failed during its run, so this Mac asks it for the "
-              "check's result.", flush=True)
-        for number in range(FETCH_TRIES):
-            if number:
-                time.sleep(REMOTE_POLL_SECONDS)
-            # Without what an earlier connection brought.
-            shutil.rmtree(evidence, ignore_errors=True)
-            evidence.mkdir(exist_ok=True)
-            status = self.lane.fetch(evidence)
-            if status != lanes.UNREACHABLE:
-                break
-        return status
-
-    def no_result(self, status):
-        host = self.lane.host
-        if status == lanes.UNREACHABLE:
-            return (f"the connection to the second Mac, {host}, failed during its run, and each try to fetch the "
-                    "check's result failed too")
-        if status == lanes.host_side.UNFINISHED:
-            return f"the connection to the second Mac, {host}, failed during its run again"
-        if status == lanes.USAGE:
-            return (f"home-infra's lane lock helper on the second Mac, {host}, doesn't take {lanes.FOLDER_PER_LANE}; "
-                    "install the current one with home-infra's bin/deploy-mac-mini")
-        if status == lanes.host_side.STOPPED:
-            return f"the second Mac, {host}, stopped its check when this Mac's heartbeat ended"
-        return f"the second Mac, {host}, ended its run with exit status {status} and no result"
-
-    def give_up(self, reason):
-        print(f"Running on this Mac: {reason}.", flush=True)
-        self.lane = None
-
-
-def wait_for_lane_or_slot(there, place):
-    """Run in a lane on the second Mac, or have place take a validation slot here, whichever is free first. Return
-    without either once the check can run only here."""
-    shown = None
-    # A run there leaves the queue here once it holds a lane, so it holds up no run here.
-    while not there.attempt(place.leave) and there.lane:
-        busy = there.lane.holder
-        if place.poll():
-            print(f"Running on this Mac: the second Mac is busy with {busy}, and a validation slot here is free.",
-                  flush=True)
-            return
-        holders = (busy, *place.holders)
-        if holders != shown and "" not in place.holders:
-            print(f"Waiting for a lane on the second Mac, busy with {busy}, or a validation slot here, held by: "
-                  + "; ".join(slots.held_by(held) for held in place.holders), flush=True)
-            shown = holders
-        time.sleep(LANE_POLL_SECONDS)
+    revision = app.git("rev-parse", "HEAD").strip()
+    holder = f"{found['testLane']} bin/check-ios from {socket.gethostname()} for {revision[:12]}"
+    # The lane's checkout has no default branch to compare with.
+    selected = [] if chosen is None else ["--ui-tests=" + ",".join(chosen)]
+    return lanes.LaneRun(lane, revision, xcode, holder, ["--test-timeout", f"{args.test_timeout:g}", *selected],
+                         RUNS, judge)
 
 
 def arguments():
@@ -751,8 +302,9 @@ def arguments():
                              "that counts for landings but not for releases")
     parser.add_argument("--ui-tests", metavar="CLASSES", help=argparse.SUPPRESS)
     parser.add_argument("--here", action="store_true", help="run on this Mac even when a second Mac is configured")
-    parser.add_argument("--test-timeout", type=float, default=TEST_MINUTES, metavar="MINUTES",
-                        help=f"stop each destination's tests and fail after this many minutes (default {TEST_MINUTES})")
+    parser.add_argument("--test-timeout", type=float, default=tests.TEST_MINUTES, metavar="MINUTES",
+                        help="stop a test plan's tests on a destination and fail after this many minutes, unless "
+                             f"moreTestPlans gives the plan a limit of its own (default {tests.TEST_MINUTES})")
     args = parser.parse_args()
     if args.test_timeout <= 0:
         parser.error("--test-timeout must be positive")
@@ -761,9 +313,6 @@ def arguments():
 
 def main():
     args = arguments()
-    # The same whatever this check started with, so tests that pass on one Mac don't run out on the other.
-    hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
-    resource.setrlimit(resource.RLIMIT_NOFILE, (min(OPEN_FILES, hard), hard))
     found = app.settings(*app.CHECKS)
     if not shutil.which("xcodebuild", path=app.environment().get("PATH")):
         raise CheckFailure("bin/check-ios needs macOS with Xcode.")
@@ -790,22 +339,16 @@ def main():
         found_pass = app.passed(key, tools, ui_tests=chosen) if args.reuse else None
     if found_pass:
         print(f"{command} already passed for these covered files with {tools} at {found_pass['passedAt']}"
-              f"{reran(found_pass.get('reruns'))}; evidence: {found_pass['evidence']}.", flush=True)
+              f"{tests.reran(found_pass.get('reruns'))}; evidence: {found_pass['evidence']}.", flush=True)
         if args.reuse:
             report_flaky(found, key, tools, found_pass.get("uiTests"))
         return
-    status = simulators.call(["xcodebuild", "-checkFirstLaunchStatus"]).returncode
-    if status:
-        raise CheckFailure(f"Xcode's first-launch install is pending (xcodebuild -checkFirstLaunchStatus exited with "
-                           f"status {status}), and Simulator tools would wait for an administrator's password to "
-                           "run it. Run: sudo xcodebuild -runFirstLaunch")
+    tests.require_first_launch()
     if not key:
         print("This check's pass won't be recorded, since the covered files or .project-starter.json differ from HEAD "
               "or are missing there, so bin/pre-push-ios won't accept a push of them. Committing them before starting "
               "the check avoids a second run.", flush=True)
-    report = {"schema": 1, "result": "failed", "startedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "revision": app.git("rev-parse", "HEAD").strip(), "key": key, "toolchain": tools,
-              "destinations": found["destinations"], "uiTests": chosen}
+    report = tests.new_report(key=key, toolchain=tools, destinations=found["destinations"], uiTests=chosen)
     if chosen is not None:
         print(f"This landing check runs these UI tests: {named(chosen)}. A release needs a full bin/check-ios.",
               flush=True)
@@ -814,39 +357,28 @@ def main():
         place = slots.Place(holder)
         held.callback(place.leave)
         macos = tools.partition("; macOS ")[2].partition(";")[0] if app.MY_MAC in found["destinations"] else None
-        there = RunThere(found, args, second_mac(found, args, key, xcode, macos), key, xcode, tools, chosen)
-        wait_for_lane_or_slot(there, place)
+        there = run_there(found, args, second_mac(found, args, key, xcode, macos), key, xcode, tools, chosen)
+        lanes.wait_for_lane_or_slot(there, place)
         output = there.output
         if not output:
             descriptor = held.enter_context(slots.validation_slot(holder, place))
             if descriptor is not None:
-                held_descriptors.append(descriptor)
-            output = new_run()
+                tests.held_descriptors.append(descriptor)
+            output = tests.new_run(RUNS)
             print(f"Check evidence: {output}", flush=True)
-            prune_runs(output)
+            tests.prune_runs(output)
             try:
-                check_here(found, args, output, report, place, there, only)
-                report["result"] = "passed"
-            except BaseException as error:
-                report["error"] = str(error).strip().splitlines()[-1] if str(error).strip() else type(error).__name__
-                # For the issue that bin/testflight files when this is its release gate.
-                report["detail"] = str(getattr(error, "findings", error)).strip()
-                report["failedTests"] = getattr(error, "tests", [])
-                raise
+                with tests.reported(report, output, there):
+                    check_here(found, args, output, report, place, there, only)
             finally:
-                # A run on the second Mac left its own report.
                 if not there.output:
-                    # A stopped check's failure says nothing of the app.
-                    report["stopped"] = stops.State.stopped
-                    report["finishedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                    (output / "run.json").write_text(json.dumps(report, indent=2) + "\n")
                     record_failure(found, key, tools, report.get("failedTests"), output)
     host = there.lane.host if there.output else None
     where = f" on the second Mac, {host}," if host else ""
     # The second Mac's own report, for a run there.
     reruns = json.loads((output / "run.json").read_text()).get("reruns", [])
-    print(f"iOS {'checks' if chosen is None else 'landing checks'} passed{where} with no warnings{reran(reruns)}. "
-          f"Evidence: {output}", flush=True)
+    print(f"iOS {'checks' if chosen is None else 'landing checks'} passed{where} with no warnings"
+          f"{tests.reran(reruns)}. Evidence: {output}", flush=True)
     if lanes.host_side.LANE_NUMBER in os.environ:
         # The Mac that sent the check here records its pass, once it has this evidence.
         return
@@ -864,16 +396,4 @@ def main():
 
 
 if __name__ == "__main__":
-    # A terminated check, or one whose terminal closes, stops its running step and deletes its Simulator, as Control-C
-    # does.
-    stops.catch()
-    try:
-        main()
-    except KeyboardInterrupt:
-        print("bin/check-ios stopped before it finished.", file=sys.stderr)
-        sys.exit(130)
-    except (CheckFailure, simulators.SimulatorFailure, build_slot.NoBuildSlot, OSError, ValueError, KeyError,
-            subprocess.CalledProcessError) as error:
-        detail = getattr(error, "stderr", None)
-        print("\n".join(str(part).strip() for part in (error, detail) if part), file=sys.stderr)
-        sys.exit(1)
+    tests.command(main)

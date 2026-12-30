@@ -49,6 +49,8 @@ CANCELLABLE = ("READY_FOR_REVIEW", "WAITING_FOR_REVIEW", "IN_REVIEW", "WAITING_F
                "PENDING_APPLE_RELEASE", "PENDING_DEVELOPER_RELEASE")
 SUBMITTED = ("WAITING_FOR_REVIEW", "IN_REVIEW", "ACCEPTED", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_DISTRIBUTION",
              "READY_FOR_DISTRIBUTION")
+# Those of a submitted version that a person must settle in App Store Connect first.
+UNSETTLED = ("REJECTED", "METADATA_REJECTED", "INVALID_BINARY", "WAITING_FOR_EXPORT_COMPLIANCE")
 LIVE = "READY_FOR_DISTRIBUTION"
 FINISHED = (LIVE, "REPLACED_WITH_NEW_VERSION")
 OPEN_REVIEWS = "READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES,CANCELING,COMPLETING"
@@ -66,12 +68,22 @@ class Unready(Failure):
     """A failure that only whoever ran the command can settle, such as uncommitted changes, so it needs no fix."""
 
 
+class Held(Failure):
+    """A build or request that Apple holds up until a person acts in App Store Connect or their Apple account, such as
+    a build it rejected. bin/appstore leaves it to whoever releases; bin/testflight files it as it does other
+    failures."""
+
+
 class AppleError(Failure):
     """A request App Store Connect refused, with the HTTP status and Apple's error codes it answered."""
 
     def __init__(self, message, status, codes=()):
         super().__init__(message)
         self.status, self.codes = status, codes
+
+
+class AgreementMissing(AppleError, Held):
+    """A request refused until the account's holder accepts Apple's agreement."""
 
 
 @dataclass(frozen=True)
@@ -203,8 +215,9 @@ class Client:
                 except urllib.error.HTTPError as error:
                     # The connection can be lost during this read too.
                     answer = error.read().decode(errors="replace")
-                    failure = AppleError(f"{where} failed with {error.code}: {problem(answer)}", error.code,
-                                         problem_codes(answer))
+                    why = problem(answer)
+                    refusal = AgreementMissing if why.endswith(AGREEMENT_REMEDY) else AppleError
+                    failure = refusal(f"{where} failed with {error.code}: {why}", error.code, problem_codes(answer))
                     transient = error.code in TRANSIENT
             except http.client.IncompleteRead:
                 failure, transient = Failure(f"{where} failed: the connection closed partway through the answer"), True
@@ -478,18 +491,18 @@ def processed_build(client, app, version, number, waiting, group=None, retry="bi
         attributes = (found or {}).get("attributes") or {}
         state = attributes.get("processingState")
         if state in ("FAILED", "INVALID"):
-            raise Failure(f"App Store Connect marked {label} {state}. Check the build's email from Apple and "
-                          "TestFlight's Build Uploads.")
+            raise Held(f"App Store Connect marked {label} {state}. Check the build's email from Apple and "
+                       "TestFlight's Build Uploads.")
         testing = ""
         if found and group:
             testing = _build(found, page.get("included") or []).state(group)
         if found and state == "VALID" and testing != "PROCESSING":
             if attributes.get("expired"):
-                raise Failure(f"{label} has expired in App Store Connect.")
+                raise Held(f"{label} has expired in App Store Connect.")
             # Info.plist's ITSAppUsesNonExemptEncryption answers export compliance.
             if attributes.get("usesNonExemptEncryption") is None:
-                raise Failure(f"{label} is missing export compliance. Answer it in TestFlight in App Store Connect, "
-                              f"then run {retry}.")
+                raise Held(f"{label} is missing export compliance. Answer it in TestFlight in App Store Connect, "
+                           f"then run {retry}.")
             return found
         if waited + waiting.interval > waiting.timeout:
             raise Failure(f"{label} did not finish processing in {duration(waiting.timeout)}. The upload is kept; "
@@ -787,7 +800,8 @@ def localizations(client, version_id):
     return data
 
 
-def wait_for_version(client, version_id, states, waiting):
+def wait_for_version(client, version_id, states, waiting, unsettled=()):
+    """Return the version once it is in one of the states. One left in an unsettled state is for a person to settle."""
     for attempt in range(STATE_TRIES):
         found = store_version(client, version_id)
         if found.state in states:
@@ -795,8 +809,9 @@ def wait_for_version(client, version_id, states, waiting):
         waiting.log(f"==> Waiting for Apple to confirm the App Store version's state, now {found.state}")
         if attempt < STATE_TRIES - 1:
             waiting.sleep(waiting.interval / 6)
-    raise Failure("Apple has not confirmed the App Store version's state. Run bin/appstore --status to inspect it, "
-                  "then repeat the same bin/appstore command.")
+    raise (Unready if found.state in unsettled else Failure)(
+        "Apple has not confirmed the App Store version's state. Run bin/appstore --status to inspect it, then repeat "
+        "the same bin/appstore command.")
 
 
 def verify_release(client, version_id, build_id, notes):
@@ -824,49 +839,49 @@ class Plan:
 
 def plan_submission(client, app, version, build_number):
     """Check that an App Store version can be submitted with this build, and return how, or None when it already
-    has been, failing on anything that a submission must not change on its own."""
+    has been, failing on anything that a submission must not change on its own, which is for a person to settle."""
     versions = store_versions(client, app)
     matching = [found for found in versions if version_key(found.version) == version_key(version)]
     if len(matching) > 1:
-        raise Failure(f"More than one App Store version matches {version}.")
+        raise Unready(f"More than one App Store version matches {version}.")
     target = matching[0] if matching else None
     if target and target.state in SUBMITTED:
         if build_number is None or target.build != str(build_number):
-            raise Failure(f"App Store {version} is already submitted, with build {target.build or 'none'}; choose "
+            raise Unready(f"App Store {version} is already submitted, with build {target.build or 'none'}; choose "
                           "another version with --release.")
         return None
     if target and target.state not in EDITABLE + ("READY_FOR_REVIEW",):
-        raise Failure(f"App Store {version} can't be submitted in state {target.state}.")
+        raise Unready(f"App Store {version} can't be submitted in state {target.state}.")
     conflicts = [found for found in versions if found.state not in FINISHED and found is not target]
     replacement = None
     if (not target and len(conflicts) == 1 and version_key(conflicts[0].version) < version_key(version)
             and conflicts[0].state in EDITABLE + CANCELLABLE):
         replacement = conflicts[0]
     if conflicts and not replacement:
-        raise Failure("Cannot replace the pending App Store versions "
+        raise Unready("Cannot replace the pending App Store versions "
                       + ", ".join(f"{found.version} ({found.state})" for found in conflicts)
                       + ". Expected one older editable version or cancellable submission.")
     if any(version_key(found.version) >= version_key(version) for found in live_versions(versions)):
-        raise Failure(f"App Store {version} isn't newer than the live version; choose a higher one with --release.")
+        raise Unready(f"App Store {version} isn't newer than the live version; choose a higher one with --release.")
     reviews = open_reviews(client, app)
     if len(reviews) > 1:
-        raise Failure("More than one App Store review submission is open; resolve them in App Store Connect.")
+        raise Unready("More than one App Store review submission is open; resolve them in App Store Connect.")
     review = reviews[0] if reviews else None
     items = review_items(client, review.id) if review else []
     if replacement:
         if review:
             if review.state == "COMPLETING" or items != [replacement.id]:
-                raise Failure("The pending review can't be replaced: it is completing or holds other items. "
+                raise Unready("The pending review can't be replaced: it is completing or holds other items. "
                               "Resolve it in App Store Connect.")
         elif replacement.state not in EDITABLE:
-            raise Failure(f"No cancellable review was found for App Store {replacement.version}. Check App Store "
+            raise Unready(f"No cancellable review was found for App Store {replacement.version}. Check App Store "
                           "Connect before retrying.")
     else:
         if review and review.state != "READY_FOR_REVIEW":
-            raise Failure(f"An App Store review is already open: {review.state}. Run bin/appstore --status to "
+            raise Unready(f"An App Store review is already open: {review.state}. Run bin/appstore --status to "
                           "check it.")
         if items and not (target and items == [target.id]):
-            raise Failure("The draft review holds other items. Resolve it in App Store Connect before submitting.")
+            raise Unready("The draft review holds other items. Resolve it in App Store Connect before submitting.")
     first = all(found is target or found is replacement for found in versions)
     return Plan(target, replacement, review, items, first)
 
@@ -910,6 +925,18 @@ def replace_version(client, plan, version, waiting):
                       "command.")
     waiting.log(f"==> Replaced the App Store {older.version} draft with {version}")
     return found
+
+
+def review_step(send, path, body):
+    """Send a step of a version's submission for review. Apple refuses one with a STATE_ERROR while the version lacks
+    something that only App Store Connect takes, such as an answer to the age rating's newest question. Its other
+    refusals, such as ENTITY_ERROR for a malformed request, can have the same status, 409, but need a fix."""
+    try:
+        return send(path, body)
+    except AppleError as error:
+        if not any(code.startswith("STATE_ERROR") for code in error.codes):
+            raise
+        raise Unready(str(error)) from None
 
 
 def submit_version(client, app, version, build, notes, waiting):
@@ -958,13 +985,14 @@ def submit_version(client, app, version, build, notes, waiting):
     else:
         review_id = review.id
     if not items:
-        client.post("/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
-            "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": review_id}},
-            "appStoreVersion": {"data": {"type": "appStoreVersions", "id": target.id}}}}})
+        review_step(client.post, "/v1/reviewSubmissionItems", {"data": {
+            "type": "reviewSubmissionItems", "relationships": {
+                "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": review_id}},
+                "appStoreVersion": {"data": {"type": "appStoreVersions", "id": target.id}}}}})
     wait_for_version(client, target.id, ("READY_FOR_REVIEW",), waiting)
     waiting.log(f"==> Submitting App Store {version} for App Review")
-    client.patch(f"/v1/reviewSubmissions/{review_id}", {"data": {
+    review_step(client.patch, f"/v1/reviewSubmissions/{review_id}", {"data": {
         "type": "reviewSubmissions", "id": review_id, "attributes": {"submitted": True}}})
-    confirmed = wait_for_version(client, target.id, SUBMITTED, waiting)
+    confirmed = wait_for_version(client, target.id, SUBMITTED, waiting, UNSETTLED)
     verify_release(client, target.id, build["id"], None if plan.first else notes)
     return confirmed.state

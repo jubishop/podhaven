@@ -363,26 +363,28 @@ def create(family, held, boot):
     return clone_template(kind, runtime, own_name(), held, delete_own, boot)
 
 
-def plan_targets(found):
-    """Return the test plan's targets that it runs, each as the plan lists it, or None when the plan can't be read."""
+def plan_targets(found, name=None):
+    """Return the targets that the test plan with this name, or else the testPlan setting's, runs, each as the plan
+    lists it, or None when the plan can't be read."""
     project = app.ROOT / found["project"]
     scheme = project / "xcshareddata/xcschemes" / f"{found['scheme']}.xcscheme"
     try:
         # A container: path starts at the folder that holds the project.
         plans = [project.parent / element.get("reference", "").removeprefix("container:")
                  for element in ElementTree.parse(scheme).iter("TestPlanReference")]
-        (plan,) = [path for path in plans if path.name == f"{found['testPlan']}.xctestplan"]
+        (plan,) = [path for path in plans if path.name == f"{name or found['testPlan']}.xctestplan"]
         targets = [target for target in json.loads(plan.read_text())["testTargets"] if target.get("enabled", True)]
         return targets if all(isinstance(target["target"]["name"], str) for target in targets) else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ElementTree.ParseError):
         return None
 
 
-def needs_boot(found, limit):
-    """Return whether xcodebuild, on at most this many Simulators, runs any test on the check's Simulator itself.
+def needs_boot(found, name, limit):
+    """Return whether xcodebuild, on at most this many Simulators, runs any test of the test plan with this name on the
+    check's Simulator itself.
 
     It runs a target that the test plan runs in parallel on clones of that Simulator, which it makes while that is shut
     down, unless the limit is 1. It runs any other target on the Simulator itself, as every target of a plan that can't
     be read here may be."""
-    targets = plan_targets(found)
+    targets = plan_targets(found, name)
     return limit < 2 or targets is None or not all(target.get("parallelizable") is True for target in targets)

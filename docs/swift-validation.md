@@ -173,7 +173,12 @@ a complete suite/class with `-only-testing:PodHavenTests/SomeSuite`; method
 filters can report success while running zero tests. The timing suites need
 `-testPlan PodHavenTiming`, since the main plan skips them.
 
-Run focused tests with the README's
+On an iPhone Simulator, run them with `bin/test-ios` instead, as
+[focused runs](ios-app/README.md#focused-runs) describes, with
+`--test-plan PodHavenTiming` for the timing suites. It applies
+`bin/check-ios`'s rules itself, so it needs none of the commands below.
+
+Run focused tests on My Mac with the README's
 [suite command](../README.md#run-a-specific-test-suite). Its
 `bin/with-my-mac-lock env -u SDKROOT` prefix takes a validation slot, a build
 slot, and the My Mac test lock, and lets Xcode select the SDK for the requested

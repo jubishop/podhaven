@@ -1,28 +1,28 @@
-"""The second Mac's side of bin/check-ios's lanes, which bin/check-ios sends over SSH to /usr/bin/python3 -c.
+"""The second Mac's side of the lanes, which bin/check-ios and bin/test-ios send over SSH to /usr/bin/python3 -c.
 
 It runs under the host's Python 3.9, so it uses nothing newer. APP is the adopter's testLane setting, which names its
-folder on the host: one mirror, which bin/check-ios pushes each commit to, and a checkout for each lane its checks have
-used there, so its checks in different lanes run at once.
+folder on the host: one mirror, which those commands push each commit to, and a checkout for each lane its checks have
+used there, so its checks in different lanes run at once. A run of bin/test-ios is a check here too.
 
 probe APP prints, as one JSON line, who holds the host's desktop, whether FileVault is on, whether the desktop session
 takes commands, whether the host has home-infra's lane lock helper, the host's Xcode and macOS, the app's folder, and
-the disk's free space, with the build output its lanes hold when that decides, so bin/check-ios can refuse the host. It
+the disk's free space, with the build output its lanes hold when that decides, so the command can refuse the host. It
 also creates the mirror.
 
 receive APP PATH takes a push to the mirror, as git receive-pack does for the PATH that git push adds.
 
-run APP REVISION XCODE [ARGUMENTS...] runs once that helper holds a lane on the host, whose number and Simulator limit
-it gives in LANE_NUMBER and SIMULATOR_LIMIT, and the host's scheduled-jobs lock, shared. It refuses an Xcode other than
-XCODE and a disk too full for that lane, checks out REVISION in the lane's checkout with only that commit's files
-besides the build output in .build/, and runs that checkout's bin/check-ios --here with ARGUMENTS in the desktop session
-under nice. It prefixes each line of the check's output with 1 or 2 for the stream it came from, each of its own
-messages with h, and the one that says the check starts with s, and writes them to stderr, then writes the check's
-evidence folder, which the check names in a "Check evidence: " line, to stdout as a tar archive. bin/check-ios writes a
-line to stdin every few seconds; when stdin ends or goes quiet for HEARTBEAT_TIMEOUT_SECONDS, the connection is gone, so
-it stops the check, and the helper then frees the lane.
+run APP REVISION XCODE COMMAND [ARGUMENTS...] runs once that helper holds a lane on the host, whose number and Simulator
+limit it gives in LANE_NUMBER and SIMULATOR_LIMIT, and the host's scheduled-jobs lock, shared. It refuses an Xcode other
+than XCODE and a disk too full for that lane, checks out REVISION in the lane's checkout with only that commit's files
+besides the build output in .build/, and runs that checkout's COMMAND, bin/check-ios or bin/test-ios, with --here and
+ARGUMENTS in the desktop session under nice. It prefixes each line of the check's output with 1 or 2 for the stream it
+came from, each of its own messages with h, and the one that says the check starts with s, and writes them to stderr,
+then writes the check's evidence folder, which the check names in a line that EVIDENCE_LINE matches, to stdout as a tar
+archive. The command on the primary Mac writes a line to stdin every few seconds; when stdin ends or goes quiet for
+HEARTBEAT_TIMEOUT_SECONDS, the connection is gone, so it stops the check, and the helper then frees the lane.
 
-fetch FOLDER writes the evidence folder of a check that ended by itself, which its lane keeps as bin/check-ios does, to
-stdout the same way, for a connection that failed before run could, and exits as that check did.
+fetch FOLDER writes the evidence folder of a check that ended by itself, which its lane keeps as the primary Mac does,
+to stdout the same way, for a connection that failed before run could, and exits as that check did.
 """
 
 import contextlib
@@ -60,7 +60,7 @@ BUILDS = (".build/xcode/DerivedData", ".build/xcode/packages")
 GB = 1000 ** 3
 BUILD_BYTES = 20 * GB
 RESERVE_BYTES = 20 * GB
-EVIDENCE_LINE = re.compile(rb"^Check evidence: (.+)$")
+EVIDENCE_LINE = re.compile(rb"^(?:Check|Test) evidence: (.+)$")
 HEARTBEAT_TIMEOUT_SECONDS = 120
 # How long a stopped check gets before SIGKILL, since it first stops its step, then deletes its Simulators, and how long
 # anything else that is ending gets.
@@ -69,7 +69,7 @@ STOP_GRACE_SECONDS = 20
 HOMEBREW = ("/opt/homebrew/bin", "/usr/local/bin")
 # Its owner is the user at the desktop.
 CONSOLE = "/dev/console"
-# Exit statuses besides bin/check-ios's 0 and 1; the helper adds 75 when it has no lane for the check, and ssh 255 for
+# Exit statuses besides the command's 0 and 1; the helper adds 75 when it has no lane for the check, and ssh 255 for
 # a failed connection.
 LANE_FAILED = 3
 STOPPED = 4
@@ -283,7 +283,7 @@ def send_evidence(folder):
     sys.stdout.buffer.flush()
 
 
-def run(app, revision, expected_xcode, *arguments):
+def run(app, revision, expected_xcode, command, *arguments):
     user = pwd.getpwuid(os.getuid())
     # The host swaps Xcode only under the scheduled-jobs lock, so it can't change during the check.
     selected = xcode()
@@ -312,7 +312,7 @@ def run(app, revision, expected_xcode, *arguments):
     beats = {"last": time.monotonic(), "ended": False}
     threading.Thread(target=watch_heartbeat, args=(beats,), daemon=True).start()
     evidence = []
-    process = subprocess.Popen(desktop(user, [str(worktree / "bin/check-ios"), "--here"] + list(arguments)),
+    process = subprocess.Popen(desktop(user, [str(worktree / command), "--here"] + list(arguments)),
                                cwd=str(worktree), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, start_new_session=True)
     relays = [threading.Thread(target=relay, args=(stream, tag, evidence))
@@ -322,9 +322,9 @@ def run(app, revision, expected_xcode, *arguments):
     while process.poll() is None:
         quiet = time.monotonic() - beats["last"]
         if beats["ended"] or quiet > HEARTBEAT_TIMEOUT_SECONDS:
-            say("bin/check-ios's connection to the second Mac ended; stopping its check there" if beats["ended"] else
-                "bin/check-ios on the primary Mac went " + str(round(quiet)) + " seconds without a heartbeat; "
-                "stopping its check there")
+            say(command + "'s connection to the second Mac ended; stopping its run there" if beats["ended"] else
+                command + " on the primary Mac went " + str(round(quiet)) + " seconds without a heartbeat; "
+                "stopping its run there")
             stop(process)
             for thread in relays:
                 thread.join(STOP_GRACE_SECONDS)
@@ -333,7 +333,7 @@ def run(app, revision, expected_xcode, *arguments):
     for thread in relays:
         thread.join(STOP_GRACE_SECONDS)
     if process.returncode not in (0, 1):
-        say("bin/check-ios ended on the second Mac with exit status " + str(process.returncode))
+        say(command + " ended on the second Mac with exit status " + str(process.returncode))
         return LANE_FAILED
     if evidence:
         send_evidence(evidence[-1])

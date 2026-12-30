@@ -1,13 +1,16 @@
-"""bin/check-ios's lanes on the second Mac that the Git config key in the testHostConfig setting names.
+"""The lanes on the second Mac that the Git config key in the testHostConfig setting names, for bin/check-ios and
+bin/test-ios.
 
-The value is an SSH destination, set outside the repository, which may be public. bin/check-ios probes the host,
-pushes the exact commit to the adopter's mirror there, and runs _ios_lane_host.py there under home-infra's lane lock
-helper. That holds one of the host's lanes, which every app shares, and the host's scheduled-jobs lock, shared, both
-without waiting, so checks in every lane, or a host job holding or waiting for that lock, mean a busy host. The helper
-knows the adopter by its testLane setting, and lets it hold several lanes, since each has a folder of its own. The
-check's output streams back as it happens, and its evidence comes back as a tar archive once it ends. While the check
-lasts, a heartbeat on the SSH session's input tells the host the connection is alive. When the connection fails, another
-can fetch the evidence of a check that had ended, since its lane keeps that.
+The value is an SSH destination, set outside the repository, which may be public. The command probes the host, pushes
+the exact commit to the adopter's mirror there, and runs _ios_lane_host.py there under home-infra's lane lock helper.
+That holds one of the host's lanes, which every app shares, and the host's scheduled-jobs lock, shared, both without
+waiting, so checks in every lane, or a host job holding or waiting for that lock, mean a busy host. The helper knows the
+adopter by its testLane setting, and lets it hold several lanes, since each has a folder of its own. The check's output
+streams back as it happens, and its evidence comes back as a tar archive once it ends. While the check lasts, a
+heartbeat on the SSH session's input tells the host the connection is alive. When the connection fails, another can
+fetch the evidence of a check that had ended, since its lane keeps that.
+
+LaneRun is a command's run there, in the first lane that frees while the command waits for what it needs here.
 """
 
 import contextlib
@@ -15,6 +18,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -23,7 +27,9 @@ import time
 from pathlib import Path
 
 import _ios_lane_host as host_side
+import _ios_slots as slots
 import _ios_stops as stops
+import _ios_tests as tests
 
 # ServerAlive ends the client when the host stops answering, and the host ends the check when the heartbeat stops.
 SSH_OPTIONS = ("-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
@@ -41,7 +47,13 @@ BUSY = 75
 UNREACHABLE = 255
 # The helper's exit status for arguments it doesn't take, as one from before FOLDER_PER_LANE.
 USAGE = 64
-EVIDENCE_PREFIX = "Check evidence: "
+# The statuses of a run there that ended with its connection, before its check did.
+LOST = (host_side.UNFINISHED, host_side.STOPPED)
+# Each try for a lane opens SSH connections, so a waiting command tries less often than it looks for a slot here.
+REMOTE_POLL_SECONDS = float(os.environ.get("IOS_APP_CHECK_REMOTE_POLL_SECONDS", 30))
+LANE_POLL_SECONDS = 1
+# How often, REMOTE_POLL_SECONDS apart, a command asks the second Mac for its result after the connection failed.
+FETCH_TRIES = 10
 # The host's run tags each line it writes to stderr: 1 and 2 for the check's stdout and stderr, h for its own, and s for
 # its own that says the check starts.
 TAGS = {"1 ": sys.stdout, "2 ": sys.stderr, "h ": sys.stderr, "s ": sys.stderr}
@@ -82,8 +94,9 @@ def end(process):
 
 
 class SecondMac:
-    def __init__(self, host, app, root, environment):
+    def __init__(self, host, app, root, environment, command):
         self.host = host
+        self.command = command
         self.app = app
         self.root = root
         self.environment = environment
@@ -152,14 +165,14 @@ class SecondMac:
         return f"sending the commit to it failed: {lines[0].strip() if lines else 'no output'}"
 
     def attempt(self, revision, xcode, holder, arguments, evidence, started=lambda: None):
-        """Run bin/check-ios in a lane on the host, unless none is free, which leaves self.holder naming who holds them.
+        """Run the command in a lane on the host, unless none is free, which leaves self.holder naming who holds them.
 
         Call started once the check starts there, which a lane that can't run it never says, so the check then keeps its
         place in line here. Return None when it got no lane, else the SSH session's exit status, with the check's
         evidence, if it sent any, in the folder evidence, whose path replaces the host's in the check's output."""
         helper = '"$HOME"/' + shlex.quote(host_side.LANE_LOCK)
         command = (f"/usr/bin/python3 {helper} {FOLDER_PER_LANE} {shlex.quote(self.app)} {shlex.quote(holder)} "
-                   f"{self.host_command('run', self.app, revision, xcode, *arguments)}")
+                   f"{self.host_command('run', self.app, revision, xcode, self.command, *arguments)}")
         process = subprocess.Popen(self.ssh(command), cwd=self.root, env=self.environment, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         ended = threading.Event()
@@ -190,8 +203,8 @@ class SecondMac:
                     tag, text = "2 ", line
                 elif tag == "s ":
                     started()
-                if tag == "1 " and text.startswith(EVIDENCE_PREFIX):
-                    self.remote = text.removeprefix(EVIDENCE_PREFIX)
+                if tag == "1 " and (named := host_side.EVIDENCE_LINE.match(os.fsencode(text))):
+                    self.remote = os.fsdecode(named[1])
                 if self.remote:
                     text = text.replace(self.remote, str(evidence))
                 if tag in ("1 ", "2 ") and self.checkout:
@@ -226,3 +239,150 @@ class SecondMac:
             raise
         finally:
             process.stdout.close()
+
+
+def second_mac(host, app, root, environment, command, xcode, macos=None):
+    """Return the second Mac when it can run the command with this Xcode, and this macOS when given, or None, saying
+    why it can't."""
+    lane = SecondMac(host, app, root, environment, command)
+    refusal = lane.refusal(xcode, macos)
+    if not refusal:
+        return lane
+    print(f"Running on this Mac: the second Mac, {host}, can't run it: {refusal}.", flush=True)
+    return None
+
+
+class LaneRun:
+    """A command's run on the second Mac, in the first lane it finds free while the command waits for what it needs
+    here.
+
+    lane is None once the command can run only here. output is the folder with the evidence of a run there that ended
+    with a result, passed or failed, by default a new one in runs. Given the run's report, its exit status, and that
+    folder, judge raises the command's failure unless the run passed. kind is what the messages call the run. release
+    gives back what the command holds here that a run there doesn't need, once one starts."""
+
+    def __init__(self, lane, revision, xcode, holder, arguments, runs, judge, kind="check", release=lambda: None):
+        self.lane, self.revision, self.xcode, self.holder, self.arguments = lane, revision, xcode, holder, arguments
+        self.runs, self.judge, self.kind, self.release = runs, judge, kind, release
+        self.tried = self.output = None
+        # Whether a run there was lost with its connection, so that the command started over.
+        self.restarted = False
+
+    def attempt(self, started, output=None):
+        """Try for a lane, unless the last try began under REMOTE_POLL_SECONDS ago, and run in one it gets, calling
+        started once it has it. Return whether the run there passed, and raise judge's failure when it failed.
+
+        The evidence goes in the folder output, when given, or else in one of its own. When the connection is lost
+        before the run there ends, try once more at once. When the second Mac can't take the run, or it ends there
+        without a result, say so and leave it to this Mac."""
+        if not self.lane or self.tried is not None and time.monotonic() - self.tried < REMOTE_POLL_SECONDS:
+            return False
+        self.tried = time.monotonic()
+        failure = self.lane.push(self.revision)
+        if failure:
+            self.give_up(f"the second Mac, {self.lane.host}, can't run it: {failure}")
+            return False
+        evidence = output or tests.new_run(self.runs)
+
+        def begin():
+            started()
+            self.release()
+
+        status = self.lane.attempt(self.revision, self.xcode, self.holder, self.arguments, evidence, begin)
+        if status is None:
+            if not output:
+                evidence.rmdir()
+            return False
+        if status == UNREACHABLE:
+            # A run that never named its evidence folder has no result there to wait for.
+            status = self.fetch(evidence) if self.lane.remote else host_side.UNFINISHED
+        try:
+            report = json.loads((evidence / "run.json").read_text())
+        except (OSError, ValueError):
+            report = None
+        if status not in (0, 1) or not isinstance(report, dict):
+            shutil.rmtree(evidence, ignore_errors=True)
+            if output:
+                output.mkdir(exist_ok=True)
+            if status in LOST and not self.restarted:
+                print(f"The {self.kind} on the second Mac, {self.lane.host}, hadn't finished, so it starts over, there "
+                      "or here.", flush=True)
+                self.restarted, self.tried = True, None
+                return self.attempt(started, output)
+            self.give_up(self.no_result(status))
+            return False
+        self.output = evidence
+        tests.prune_runs(evidence)
+        self.judge(report, status, evidence)
+        return True
+
+    def elsewhere(self, output=None):
+        """Return what a wait for a build slot here calls, as _ios_build_slot.held() says, to run in a lane instead."""
+        shown = None
+
+        def attempt(leave):
+            nonlocal shown
+            passed = self.attempt(leave, output)
+            if self.lane and self.lane.holder and self.lane.holder != shown:
+                shown = self.lane.holder
+                print(f"Waiting for a build slot here or a lane on the second Mac, busy with {shown}, whichever frees "
+                      "first.", flush=True)
+            return passed
+        return attempt
+
+    def fetch(self, evidence):
+        """After the connection failed during the run there, ask for its result until the second Mac answers, and return
+        the last answer, as the lane's fetch() does."""
+        print(f"The connection to the second Mac, {self.lane.host}, failed during its run, so this Mac asks it for the "
+              f"{self.kind}'s result.", flush=True)
+        for number in range(FETCH_TRIES):
+            if number:
+                time.sleep(REMOTE_POLL_SECONDS)
+            # Without what an earlier connection brought.
+            shutil.rmtree(evidence, ignore_errors=True)
+            evidence.mkdir(exist_ok=True)
+            status = self.lane.fetch(evidence)
+            if status != UNREACHABLE:
+                break
+        return status
+
+    def no_result(self, status):
+        host = self.lane.host
+        if status == UNREACHABLE:
+            return (f"the connection to the second Mac, {host}, failed during its run, and each try to fetch the "
+                    f"{self.kind}'s result failed too")
+        if status == host_side.UNFINISHED:
+            return f"the connection to the second Mac, {host}, failed during its run again"
+        if status == USAGE:
+            return (f"home-infra's lane lock helper on the second Mac, {host}, doesn't take {FOLDER_PER_LANE}; "
+                    "install the current one with home-infra's bin/deploy-mac-mini")
+        if status == host_side.STOPPED:
+            return f"the second Mac, {host}, stopped its {self.kind} when this Mac's heartbeat ended"
+        return f"the second Mac, {host}, ended its run with exit status {status} and no result"
+
+    def give_up(self, reason):
+        print(f"Running on this Mac: {reason}.", flush=True)
+        self.lane = None
+
+
+def wait_for_lane_or_slot(there, place, free=lambda: True):
+    """Run in a lane on the second Mac, or have place take a validation slot here, whichever is free first. Return
+    without either once the run can go only here. Look for a slot only while free says that this checkout is, too."""
+    shown = None
+    # A run there leaves the queue here once it holds a lane, so it holds up no run here.
+    while not there.attempt(place.leave) and there.lane:
+        busy = there.lane.holder
+        if not free():
+            if shown != busy:
+                print(f"Waiting for a lane on the second Mac, busy with {busy}, or for the other run in this checkout "
+                      "to finish.", flush=True)
+                shown = busy
+        elif place.poll():
+            print(f"Running on this Mac: the second Mac is busy with {busy}, and a validation slot here is free.",
+                  flush=True)
+            return
+        elif (busy, *place.holders) != shown and "" not in place.holders:
+            print(f"Waiting for a lane on the second Mac, busy with {busy}, or a validation slot here, held by: "
+                  + "; ".join(slots.held_by(held) for held in place.holders), flush=True)
+            shown = (busy, *place.holders)
+        time.sleep(LANE_POLL_SECONDS)

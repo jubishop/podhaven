@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make a muted iOS Simulator for work outside bin/check-ios, such as trying the app or running one test, and print its
+"""Make a muted iOS Simulator for work outside bin/check-ios and bin/test-ios, such as trying the app, and print its
 UDID.
 
 It clones the settled template that bin/check-ios clones (bin/_ios_simulators.py), for the newest iPhone on the newest

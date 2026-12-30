@@ -1,4 +1,5 @@
-"""The Mac-wide validation slots and My Mac test lock, and the per-checkout lock, that bin/check-ios takes.
+"""The Mac-wide validation slots and My Mac test lock, and the per-checkout lock, that bin/check-ios and bin/test-ios
+take.
 
 Validation slots limit how many heavy iOS checks do their work at once across every ios-app adopter, checkout, and
 session on this Mac, since they share its cores. Each slot is an advisory file lock, so the system frees a slot when
@@ -17,8 +18,8 @@ a test host kills the host of a run already in progress, and UIKit on the Mac se
 while the displays sleep, which fails hosted tests. Take a validation slot, and the build slot for whatever the run
 builds or tests, before the lock, never while holding it, so runs that need them can't deadlock.
 
-The checkout lock keeps two checks in one checkout from sharing its derived data. It lives in the checkout's own Git
-directory, so checks in other worktrees don't wait for it.
+The checkout lock keeps two runs of those commands in one checkout from sharing its derived data. It lives in the
+checkout's own Git directory, so runs in other worktrees don't wait for it.
 """
 
 from contextlib import contextmanager, suppress
@@ -455,17 +456,26 @@ def try_lock(path):
         return None
 
 
-def hold_checkout(git_directory, what):
-    """Wait while another check runs in this checkout, then hold it until this process exits; return whether it
-    waited."""
-    path = Path(git_directory) / CHECKOUT_LOCK
-    if try_lock(path) is not None:
-        return False
+def try_checkout(git_directory):
+    """Hold this checkout until this process exits, unless another run does, and return the lock's descriptor or None."""
+    return try_lock(Path(git_directory) / CHECKOUT_LOCK)
+
+
+def wait_for_checkout(git_directory, what):
+    """Hold this checkout as try_checkout() does, first waiting while another run does. Return the lock's descriptor and
+    whether it waited."""
+    descriptor = try_checkout(git_directory)
+    if descriptor is not None:
+        return descriptor, False
     started = time.monotonic()
-    print(f"Waiting for the other bin/check-ios run in this checkout to finish, since both would use {what}.",
-          flush=True)
-    while try_lock(path) is None:
+    print(f"Waiting for the other run in this checkout to finish, since both would use {what}.", flush=True)
+    while (descriptor := try_checkout(git_directory)) is None:
         time.sleep(POLL_SECONDS)
-    print(f"The other bin/check-ios run in this checkout ended after a wait of "
-          f"{(time.monotonic() - started) / 60:.1f} minutes.", flush=True)
-    return True
+    print(f"The other run in this checkout ended after a wait of {(time.monotonic() - started) / 60:.1f} minutes.",
+          flush=True)
+    return descriptor, True
+
+
+def hold_checkout(git_directory, what):
+    """Hold this checkout as wait_for_checkout() does, and return whether it waited."""
+    return wait_for_checkout(git_directory, what)[1]

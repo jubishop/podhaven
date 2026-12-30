@@ -8,6 +8,8 @@ not here. The bundle gives an iOS app built with Xcode and Swift packages:
 - Swift checks: `bin/format-swift` and the rules in `.swift-format`,
   `bin/check-ios`, which can run on a second Mac, `bin/check-swift-results`,
   and the push gate `bin/pre-push-ios`.
+- `bin/test-ios`, which runs [some of the tests](#focused-runs), on the second
+  Mac too.
 - `bin/new-simulator`, which makes a
   [Simulator for your own work](#simulators-of-your-own).
 - Release commands: `bin/testflight`, its alias `bin/shipit`,
@@ -95,6 +97,7 @@ the [release commands](#releases) share `project`, `scheme`, and
 | `project` | The Xcode project's path, such as `ios/App.xcodeproj` |
 | `scheme` | The app's shared scheme |
 | `testPlan` | The scheme's test plan that `bin/check-ios` runs |
+| `moreTestPlans` | The [further test plans](#further-test-plans) that it runs after that one; optional |
 | `destinations` | Where the test plan runs: `iPhone`, `iPad`, or `My Mac`, each at most once |
 | `packageTests` | Swift package folders whose tests run with `swift test` on the Mac; may be `[]` |
 | `lintRoots` | Folders whose Swift files `bin/format-swift` formats and checks |
@@ -102,6 +105,54 @@ the [release commands](#releases) share `project`, `scheme`, and
 | `uiTestMap` | The path of the [map](#landing-checks) by which a landing check chooses UI tests, such as `ios/ui-tests.json`; `""` to run them all |
 | `testHostConfig` | The Git config key that holds the second Mac's SSH destination, such as `app.testHost` |
 | `testLane` | The name the adopter's checks go by in the second Mac's lanes, such as `app`, which no other app there uses |
+
+#### Focused runs
+
+Run part of the tests on a Simulator with `bin/test-ios`, not with `xcodebuild`
+yourself. It takes a lane on the second Mac or a slot on this one, whichever is
+free first, makes and deletes its Simulator, and holds the run to the check's
+rules:
+
+```sh
+# The working tree as it is, uncommitted changes and new files included.
+bin/test-ios -only-testing:AppUITests/ListTests
+# A new test on the code from before its fix, where it should fail.
+bin/test-ios --at HEAD~1 --with ios/AppUITests/ListTests.swift \
+  -only-testing:AppUITests/ListTests/testAdd
+# A test that may be flaky, until it fails.
+bin/test-ios -only-testing:AppUITests/ListTests/testAdd \
+  -test-iterations 20 -run-tests-until-failure
+```
+
+It prints each test that failed, with why, and names a folder of
+`.build/xcode/tests/` that holds the logs and the result bundle, wherever it ran.
+Set a variable for the tests with the prefix `TEST_RUNNER_`, which they see
+without it. Files that a test writes elsewhere on the second Mac stay there, so
+attach what you need to the test's result. Stopping the command stops its run on
+either Mac. It records no pass: only `bin/check-ios` does.
+
+#### Further test plans
+
+`moreTestPlans` lists test plans of the scheme that each check runs after
+`testPlan`'s, on the same `destinations`. Leave it unset for none:
+
+```json
+"moreTestPlans": [
+  {"name": "Timing", "minutes": 30, "alone": true},
+  {"name": "Database"}
+]
+```
+
+- `minutes` is the plan's time limit on each destination, or else the check's own,
+  120 minutes.
+- `alone` runs its tests one at a time, on a Simulator that has finished setting
+  itself up, for tests that measure time.
+
+Each plan gets a test host, a log, and a result bundle of its own, so give suites
+that must not share a host a plan each. A plan's environment variables can run
+the same suites in another mode, such as on another kind of database. The check's
+rules hold for each plan, so one that the scheme lacks, or that runs no test, fails
+the check. A pass covers them all, and a landing check runs each whole.
 
 #### Landing checks
 
@@ -186,8 +237,8 @@ test can still read its speech. Each system sound ends at once, and an app's
 audio plays silently, at an output volume of 0, once the app activates its
 `AVAudioSession`. Audio that an app plays without that is still heard.
 
-Make a Simulator for anything else with
-[`bin/new-simulator`](#simulators-of-your-own), which is muted too.
+So are those of a [focused run](#focused-runs), and for anything else, make one
+with [`bin/new-simulator`](#simulators-of-your-own), which is muted too.
 
 When tests fail only because something stopped their runner, as quitting
 Xcode's Simulator app does, or because a Simulator didn't launch it, the check
@@ -266,15 +317,14 @@ way, instead of skipping it.
 
 #### Simulators of your own
 
-To try the app or run one test outside `bin/check-ios`, make a Simulator with
-`bin/new-simulator` and delete it once done. Its name says whose it is, and its
-UDID is all the command prints on standard output:
+To try the app, make a Simulator with `bin/new-simulator` and delete it once done.
+[Focused runs](#focused-runs) of tests make their own. Its name says whose it is,
+and its UDID is all the command prints on standard output:
 
 ```sh
 udid=$(bin/new-simulator app-dev)
 xcrun simctl boot "$udid"
-# Install and launch the app, or run a test with
-# -destination "platform=iOS Simulator,id=$udid".
+# Install and launch the app.
 xcrun simctl delete "$udid"
 ```
 
@@ -347,18 +397,35 @@ commit, and say what production lacks. When they can't tell, they stop too.
 
 #### A failed TestFlight release
 
-When `bin/testflight` fails, it files a GitHub issue in this repository, labeled
-`bug` and `p1` where those labels exist, or comments on the open one that tracks
-the same failure. The issue gives the commit, the version, the last step, and
-the error, and for a release gate that ran `bin/check-ios`, what that check
-found, such as the failing tests. An app's repository may be public, so it leaves
-out email addresses and home folders, and copies only the errors from the logs it
-names. What a failed test printed can be among them, so give tests only sample
-data.
+When `bin/testflight` or `bin/appstore` fails, it files a GitHub issue in this
+repository, labeled `bug` and `p1` where those labels exist, or comments on the
+open one that tracks the same failure, even one that the other command filed. The
+issue names the command and gives the commit, the version being released, the last
+step, and the error, and for a release gate that ran `bin/check-ios`, what that
+check found, such as the failing tests. An app's repository may be public, so it
+leaves out email addresses and home folders, and copies only the errors from the
+logs it names. What a failed test printed can be among them, so give tests only
+sample data.
 
-It files nothing when someone stops the release, or when only the person who ran
-it can go on: with uncommitted changes, off `origin/main`, while another release
-runs, without the drafted notes, or while `gh` isn't signed in.
+Neither files anything when someone stops the release, or when only the person who
+ran it can go on: with uncommitted changes, off `origin/main`, while another
+release runs, without the drafted notes, or while `gh` isn't signed in.
+`bin/appstore` leaves these to that person too:
+
+- app changes that the testers lack, or no build in testing
+- arguments that don't match an unfinished release, a version that isn't newer, or
+  a version change still to be pushed
+- an app whose `appStore` setting is `false`
+- no `--notes`, and no live version for a draft to start from
+- a build or version that Apple rejected, that waits for an answer in App Store
+  Connect, or that the versions and reviews already there rule out, and an Apple
+  agreement to accept
+
+`bin/appstore --status` files nothing.
+
+An issue about an App Store release asks whoever fixes it to show that without
+running `bin/appstore`, since only the person releasing the app submits it to App
+Review.
 
 #### A TestFlight-only app
 

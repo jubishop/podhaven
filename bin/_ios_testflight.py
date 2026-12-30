@@ -3,12 +3,9 @@ list the group's testers. _ios_release.py describes the settings, versions, tags
 bin/appstore and bin/version."""
 
 import argparse
-from datetime import datetime
 import os
 import re
-import subprocess
 import sys
-import traceback
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -19,9 +16,6 @@ import _ios_release_issue as release_issue  # noqa: E402
 
 log = rel.log
 EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
-# What ends a release with a message that says why, as SystemExit does for settings that are missing or wrong. Any other
-# exception is a crash.
-EXPLAINED = (*rel.FAILURES, OSError, subprocess.CalledProcessError, SystemExit)
 RETRY = ("Run bin/testflight again from its commit to retry, or, once main has moved past it, bin/testflight "
          "--distribute-only to distribute it; the next release then lists its commits on Sentry.")
 DESCRIPTION = """\
@@ -253,38 +247,8 @@ def main(prog):
     os.chdir(rel.ROOT)
     if args.manage:
         return manage_testers(args)
-    started = datetime.now().astimezone()
-    try:
+    with release_issue.tracking("bin/testflight", "TestFlight", lambda: rel.read_version(rel.settings(sentry=False))):
         return release(prog, args)
-    except asc.Unready:
-        raise
-    except (Exception, SystemExit) as error:
-        track(error, started)
-        raise
-
-
-def set_version():
-    """Return the version that the checkout sets, or None when its settings or version file, which may be what stopped
-    the release, can't say."""
-    try:
-        return rel.read_version(rel.settings(sentry=False))
-    except (asc.Failure, SystemExit):
-        return None
-
-
-def track(error, started):
-    """File the failure as a GitHub issue, a crash with its traceback. Without one, the release still fails with its own
-    error."""
-    # Not a crash's repr, which can hold the data it failed on, such as the bytes of a buildSecrets file.
-    why = error if isinstance(error, EXPLAINED) else \
-        f"bin/testflight crashed with {type(error).__name__} ({error}).\n{''.join(traceback.format_exception(error))}"
-    try:
-        url = release_issue.file("bin/testflight", why, started, rel.STEPS[-1],
-                                 rel.git("rev-parse", "--short=12", "HEAD"), set_version())
-    except Exception as problem:
-        log(f"==> Couldn't file a GitHub issue about this failure: {problem}")
-    else:
-        log(f"==> This failure is tracked in {url}")
 
 
 def release(prog, args):

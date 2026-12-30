@@ -79,7 +79,10 @@ bin/check-swift-results .cache/carplay-validation/integration.xcresult \
   --build-log .cache/carplay-validation/integration.log
 ```
 
-Use a new result-bundle path for each attempt. After committing the complete
+Use a new result-bundle path for each attempt. To run the suite on an iPhone
+Simulator instead, use
+`bin/test-ios -only-testing:PodHavenTests/CarPlayIntegrationTests`; see
+[focused runs](ios-app/README.md#focused-runs). After committing the complete
 change, run `bin/check --full` from a clean checkout and retain the evidence
 folders its output names with the operation. Follow the
 [Swift validation workflow](swift-validation.md#current-revision-swift-validation).

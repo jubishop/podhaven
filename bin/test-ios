@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""Run some of the iOS app's tests on a Simulator, on the second Mac when one of its lanes is free, and record no pass.
+
+Use it for a focused run, such as one test class, a new test on the code from before its fix, or a test repeated to
+catch a flake. bin/check-ios checks the whole app, and only that records a pass.
+
+It tests the working tree as it is, with its uncommitted changes and the new files that Git doesn't ignore, or with
+--at, a revision. --with then takes these files or folders from the working tree, such as new tests that the revision
+lacks. The options after its own are xcodebuild's, those in OPTIONS, such as -only-testing:AppUITests/ListTests, which
+can repeat, or -test-iterations 20. Without -only-testing, it runs the whole test plan: the testPlan setting's, or the
+one --test-plan names, by its rules in the moreTestPlans setting if that lists it. It makes and deletes its Simulator,
+and never tests on My Mac.
+
+It builds and tests as bin/check-ios does, and fails for the same reasons: a failed or skipped test, one named by
+-only-testing that didn't run, a warning, or a runtime diagnostic. It prints each test that failed, with why. What
+failed only from outside the tests runs again as in a check. Each variable in its environment that begins TEST_RUNNER_
+reaches the tests, without that prefix, on either Mac. The logs, result bundles, and run.json report go in a folder of
+.build/xcode/tests/, which it names in a "Test evidence: " line, and it keeps the newest few of those folders. What
+tests write elsewhere on the second Mac stays there, so have them attach what you need to the result bundle.
+
+It runs where the first place frees: a lane of the second Mac that the testHostConfig setting names, or here, once it
+has a validation slot and then a build slot. In a lane it keeps to the lane's rules as a check does, on the same build
+output. For that, it makes a commit of the files it tests, which no branch holds, and leaves the index alone. Here, the
+working tree is tested in place, once no other run uses this checkout, and a revision in a checkout of its own under
+.build/xcode/, which is deleted afterward with what it built. Stopping the command stops its run on either Mac, and so
+does killing it.
+"""
+
+import argparse
+from contextlib import ExitStack, contextmanager, suppress
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _ios_app as app  # noqa: E402
+import _ios_build_slot as build_slot  # noqa: E402
+import _ios_lane as lanes  # noqa: E402
+import _ios_slots as slots  # noqa: E402
+import _ios_stops as stops  # noqa: E402
+import _ios_tests as tests  # noqa: E402
+from _ios_tests import CheckFailure  # noqa: E402
+
+ROOT = app.ROOT
+RUNS = app.XCODE_OUTPUT / "tests"
+REVISION = app.XCODE_OUTPUT / "revision"
+NAME = "bin/test-ios"
+# What a run needs in the checkout it runs in, which a revision may lack or have in an older form.
+TOOLS = ("bin/test-ios", "bin/check-swift-results", "bin/format-swift", ":(glob)bin/_ios_*.py", "bin/_checks.py")
+# The options of xcodebuild's that choose or repeat tests, and whether each takes a value. This command sets the rest
+# itself, since they decide where the tests run and what they build, by the rules of the lanes and of bin/check-ios.
+OPTIONS = {"-only-test-configuration": True, "-skip-test-configuration": True, "-test-iterations": True,
+           "-retry-tests-on-failure": False, "-run-tests-until-failure": False,
+           "-test-repetition-relaunch-enabled": True, "-test-timeouts-enabled": True,
+           "-default-test-execution-time-allowance": True, "-maximum-test-execution-time-allowance": True,
+           "-testLanguage": True, "-testRegion": True}
+CHOSEN = re.compile(r"(-only-testing|-skip-testing):(.+)")
+VARIABLE = "TEST_RUNNER_"
+# The author of the commits it makes, whose date is fixed too, so that the same files always make the same commit.
+AUTHOR = {f"GIT_{role}_{field}": value for role in ("AUTHOR", "COMMITTER")
+          for field, value in (("NAME", NAME), ("EMAIL", "test-ios@localhost"), ("DATE", "2000-01-01T00:00:00Z"))}
+
+
+def arguments():
+    parser = argparse.ArgumentParser(
+        prog="test-ios", description=__doc__.strip().splitlines()[0], allow_abbrev=False,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        usage="bin/test-ios [--at REVISION [--with PATH]...] [--test-plan NAME] [--alone] [--destination NAME] "
+              "[--here] [--test-timeout MINUTES] [XCODEBUILD OPTION]...",
+        epilog="\n  ".join(["the xcodebuild options it takes:", "-only-testing:TEST", "-skip-testing:TEST",
+                             *(f"{option} VALUE" if value else option for option, value in OPTIONS.items())])
+        + "\n\nSee the comments at the top of bin/test-ios for the details.")
+    parser.add_argument("--at", metavar="REVISION", help="test this revision instead of the working tree")
+    parser.add_argument("--with", dest="paths", action="append", default=[], metavar="PATH",
+                        help="with --at, take this file or folder from the working tree; may repeat")
+    parser.add_argument("--test-plan", metavar="NAME", help="run this test plan of the scheme's, not the testPlan "
+                                                            "setting's")
+    parser.add_argument("--alone", action="store_true",
+                        help="run one test at a time, on a Simulator that has settled, as for a timing budget")
+    parser.add_argument("--destination", choices=("iPhone", "iPad"),
+                        help="the Simulator's kind (default: the first in the destinations setting, or iPhone)")
+    parser.add_argument("--here", action="store_true", help="run on this Mac even when a second Mac is configured")
+    parser.add_argument("--test-timeout", type=float, metavar="MINUTES",
+                        help=f"stop the tests and fail after this many minutes (default {tests.TEST_MINUTES}, or the "
+                             "plan's own in the moreTestPlans setting)")
+    # Where the run that another copy of this command started leaves its evidence, the pipe that ends once that copy
+    # has, and the variables it passes on.
+    parser.add_argument("--evidence", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--starter", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--variable", action="append", default=[], help=argparse.SUPPRESS)
+    args, rest = parser.parse_known_args()
+    if args.paths and not args.at:
+        parser.error("--with needs --at")
+    if args.test_timeout is not None and args.test_timeout <= 0:
+        parser.error("--test-timeout must be positive")
+    args.only, args.options, given = [], [], iter(rest)
+    for option in given:
+        chosen = CHOSEN.fullmatch(option)
+        if chosen and chosen[1] == "-only-testing":
+            args.only.append(chosen[2])
+        elif chosen:
+            args.options.append(option)
+        elif option in OPTIONS:
+            args.options.append(option)
+            if OPTIONS[option]:
+                value = next(given, None)
+                if value is None:
+                    parser.error(f"{option} needs a value")
+                args.options.append(value)
+        else:
+            parser.error(f"unknown option {option}")
+    return args
+
+
+def forwarded(args):
+    """Return the arguments that have another copy of this command run the same tests."""
+    named = [f"{option}={value}" for option, value in (("--test-plan", args.test_plan),
+                                                       ("--destination", args.destination),
+                                                       ("--test-timeout", args.test_timeout)) if value is not None]
+    return [*named, *(["--alone"] if args.alone else []), *(f"-only-testing:{test}" for test in args.only),
+            *args.options]
+
+
+def commit_of(revision, paths):
+    """Return a commit of the working tree as it is now, or of the revision with the working tree's TOOLS and copies of
+    these paths, and what to call it. That is an existing commit when one holds the same files."""
+    base = app.git("rev-parse", "--verify", "--end-of-options", f"{revision or 'HEAD'}^{{commit}}").strip()
+    with tempfile.TemporaryDirectory(prefix="ios-app-tests-") as folder:
+        env = {**app.environment(), **AUTHOR, "GIT_INDEX_FILE": os.path.join(folder, "index")}
+        if revision:
+            app.git("read-tree", base, env=env)
+            inside = [os.path.relpath(os.path.abspath(path), ROOT) for path in paths]
+            app.git("add", "--all", "--", *TOOLS, *(f":(literal){path}" for path in inside), env=env)
+            label = f"{revision} ({base[:12]})" + (f" with this checkout's {', '.join(inside)}" if inside else "")
+        else:
+            # The checkout's own index knows which files are unchanged, and holds any that Git was told to add.
+            shutil.copy(app.git("rev-parse", "--path-format=absolute", "--git-path", "index").strip(),
+                        env["GIT_INDEX_FILE"])
+            app.git("add", "--all", env=env)
+        tree = app.git("write-tree", env=env).strip()
+        changed = tree != app.git("rev-parse", f"{base}^{{tree}}").strip()
+        if not revision:
+            label = f"the working tree, {base[:12]} with {'its' if changed else 'no'} uncommitted changes"
+        return (app.git("commit-tree", tree, "-p", base, "-m", f"{NAME}: {label}", env=env).strip() if changed
+                else base), label
+
+
+@contextmanager
+def checked_out(commit):
+    """Yield a checkout of the commit, which this deletes afterward with what was built there."""
+    def remove():
+        with stops.held():
+            shutil.rmtree(REVISION, ignore_errors=True)
+            # It fails when Git knows no such checkout, as before the first.
+            with suppress(subprocess.CalledProcessError):
+                app.git("worktree", "remove", "--force", "--force", str(REVISION))
+
+    # What a run that was killed left.
+    remove()
+    try:
+        app.git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", str(REVISION), commit)
+        yield REVISION
+    finally:
+        remove()
+
+
+def stop_after(starter):
+    """Stop this run, as a SIGTERM does, once the copy of this command that started it has ended, however it did: only
+    that copy holds the other end of the pipe starter, so a SIGKILL closes it too."""
+    def watch():
+        os.read(starter, 1)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    stops.start(threading.Thread(target=watch, daemon=True))
+
+
+def run_revision(args, commit, label, output, lock):
+    """Run the commit's tests here in a checkout of its own, by that checkout's copy of this command."""
+    with checked_out(commit) as checkout, ExitStack() as pipe:
+        starter, ours = os.pipe()
+        pipe.callback(os.close, ours)
+        # It reuses the slots that this run holds. If this run is killed, it stops, but first deletes its Simulator, so
+        # it holds the lock on this checkout too, or the next run could delete the one it works in.
+        with subprocess.Popen([str(checkout / NAME), "--here", f"--evidence={output}", f"--starter={starter}",
+                               *forwarded(args)], cwd=checkout, env=app.environment(),
+                              pass_fds=(*tests.held_descriptors, lock, starter)) as process:
+            os.close(starter)
+            try:
+                status = process.wait()
+            except BaseException:
+                # It deletes its Simulator first.
+                process.terminate()
+                process.wait()
+                raise
+    if status:
+        raise CheckFailure(f"{NAME} failed on {label}; its evidence is in {output}")
+
+
+def run_plan(args, xcode, output, place):
+    """Run the tests in this checkout as it is."""
+    found = app.settings("project", "scheme", "testPlan", "moreTestPlans", "destinations", "packageTests")
+    name = args.test_plan or found["testPlan"]
+    plan = next((plan for plan in tests.further_plans(found, tests.TEST_MINUTES) if plan.name == name),
+                tests.Plan(name, tests.TEST_MINUTES))
+    plan = plan._replace(minutes=args.test_timeout or plan.minutes, alone=args.alone or plan.alone, further=False)
+    destination = args.destination or next((name for name in found["destinations"] if name != app.MY_MAC), "iPhone")
+    report = tests.new_report(toolchain=xcode, testPlan=plan.name, only=args.only, options=args.options)
+    with tests.reported(report, output):
+        try:
+            tests.test_destination(found, plan, destination, output, report, place.simulator_limit(), args.only,
+                                   args.options)
+        except CheckFailure as failure:
+            for test in failure.tests:
+                text = "\n    ".join(test["text"].splitlines()) or "no failure text"
+                print(f"{test['test']} failed on {destination}: {text}", file=sys.stderr, flush=True)
+            raise
+
+
+def second_mac(args, xcode):
+    """Return the second Mac when the testHostConfig key names one that can run these tests, else None, saying why."""
+    if args.here:
+        return None
+    found = app.settings("testHostConfig", "testLane")
+    host = lanes.configured_host(ROOT, app.environment(), found["testHostConfig"])
+    return host and lanes.second_mac(host, found["testLane"], ROOT, app.environment(), NAME, xcode)
+
+
+def run_there(args, lane, commit, xcode, release):
+    """Return the run of the commit's tests on the second Mac, which calls release once it starts there."""
+    def judge(report, status, evidence):
+        if status or report.get("result") != "passed":
+            raise CheckFailure(f"{NAME} failed on the second Mac, {lane.host}: {report.get('error')}; its evidence is "
+                               f"in {evidence}")
+
+    holder = f"{lane.app} {NAME} from {socket.gethostname()} for {commit[:12]}" if lane else None
+    variables = [f"--variable={name}={value}" for name, value in os.environ.items() if name.startswith(VARIABLE)]
+    return lanes.LaneRun(lane, commit, xcode, holder, [*variables, *forwarded(args)], RUNS, judge, "run",
+                         release)
+
+
+def main():
+    args = arguments()
+    os.environ.update(variable.split("=", 1) for variable in args.variable)
+    if not shutil.which("xcodebuild", path=app.environment().get("PATH")):
+        raise CheckFailure(f"{NAME} needs macOS with Xcode.")
+    xcode = app.run_text("xcodebuild", "-version")
+    if not xcode:
+        raise CheckFailure(f"{NAME} could not read the selected Xcode's version.")
+    tests.require_first_launch()
+    commit, label = commit_of(args.at, args.paths)
+    if args.starter is not None:
+        stop_after(args.starter)
+    # Whether another copy of this command started this one, and says what it tests and how that went.
+    inner = args.evidence or lanes.host_side.LANE_NUMBER in os.environ
+    if not inner:
+        print(f"Testing {label}.", flush=True)
+    git_directory = app.git("rev-parse", "--path-format=absolute", "--git-dir").strip()
+    holder, checkout = f"{NAME} in {ROOT}", None
+
+    def free():
+        """Hold this checkout, unless another run does, and return whether this one holds it."""
+        nonlocal checkout
+        if checkout is None:
+            checkout = slots.try_checkout(git_directory)
+        return checkout is not None
+
+    def release():
+        # Only a run here uses this checkout's build output, so one in a lane holds up no other run in it.
+        nonlocal checkout
+        if checkout is not None:
+            os.close(checkout)
+            checkout = None
+
+    there, output = run_there(args, second_mac(args, xcode), commit, xcode, release), None
+    while not output:
+        tests.held_descriptors.clear()
+        with ExitStack() as held:
+            place = slots.Place(holder)
+            held.callback(place.leave)
+            lanes.wait_for_lane_or_slot(there, place, free)
+            if not there.output:
+                # Before the slots, since the run that has this checkout may wait for them.
+                if not free():
+                    checkout, _ = slots.wait_for_checkout(git_directory, str(app.XCODE_OUTPUT.relative_to(ROOT)))
+                for descriptor in (
+                        held.enter_context(slots.validation_slot(holder, place)),
+                        held.enter_context(build_slot.held(app.environment(), ROOT, place, there.elsewhere()))):
+                    if descriptor is not None:
+                        tests.held_descriptors.append(descriptor)
+            output = there.output
+            # A lane that began this run and lost it gave this checkout back, which another run may have by now. That
+            # one may wait for these slots, so give them back too, and wait again.
+            if output or not free():
+                continue
+            output = args.evidence or tests.new_run(RUNS)
+            if not args.evidence:
+                print(f"Test evidence: {output}", flush=True)
+                tests.prune_runs(output)
+            if args.at:
+                run_revision(args, commit, label, output, checkout)
+            else:
+                if commit_of(None, ())[0] != commit:
+                    print("The working tree changed while this waited, so it tests the files as they are now.",
+                          flush=True)
+                run_plan(args, xcode, output, place)
+    if not inner:
+        report = json.loads((output / "run.json").read_text())
+        where = f" on the second Mac, {there.lane.host}," if there.output else ""
+        print(f"The tests passed{where} with no warnings{tests.reran(report.get('reruns'))}. Only bin/check-ios "
+              f"records a pass. Evidence: {output}", flush=True)
+
+
+if __name__ == "__main__":
+    tests.command(main)
