@@ -17,6 +17,24 @@ struct SiriRequestDiagnostics: Sendable {
   enum System: String, Codable, Sendable {
     case siriKit
     case appIntents
+    case appShortcut
+
+    // The route of a request that reached the app only to play.
+    var playbackRoute: SiriRequestRecord.Route {
+      switch self {
+      case .siriKit: .sirikitUnknown
+      case .appIntents: .appIntents
+      case .appShortcut: .appShortcut
+      }
+    }
+
+    var asOtherRoute: SiriRequestRecord.OtherRoute {
+      switch self {
+      case .siriKit: .sirikitApp
+      case .appIntents: .appIntents
+      case .appShortcut: .appShortcut
+      }
+    }
   }
 
   private struct Request: Codable, DefaultsStorable {
@@ -203,7 +221,7 @@ struct SiriRequestDiagnostics: Sendable {
       }
       ?? open(
         system,
-        route: system == .siriKit ? .sirikitUnknown : .appIntents,
+        route: system.playbackRoute,
         arrival: arrival,
         startedAt: arrival.date
       )
@@ -398,9 +416,9 @@ struct SiriRequestDiagnostics: Sendable {
     // Only this launch's requests are known.
     guard !record.deferred else { return nil }
     let starts = storage { $0.starts }
-    guard starts.contains(where: { $0.system != system && isNear($0.date) })
+    guard let other = starts.last(where: { $0.system != system && isNear($0.date) })
     else { return SiriRequestRecord.OtherRoute.none }
-    return system == .siriKit ? .appIntents : .sirikitApp
+    return other.system.asOtherRoute
   }
 
   private func send(_ record: SiriRequestRecord) {

@@ -1,4 +1,4 @@
-"""The ios-app bundle's settings, toolchain, and records of passing iOS checks, which its commands share.
+"""The ios-app bundle's settings, toolchain, and records of iOS checks, which its commands share.
 
 An adopter's .project-starter.json holds the bundle's settings under bundles.ios-app, which settings() reads and
 checks. bin/check-ios records a pass for the exact covered files it tested, the files checkedPaths names at a commit
@@ -8,6 +8,8 @@ one for each toolchain.
 bin/check-ios --reuse and --verify and the pre-push gate read them.
 A landing check's pass, which ran only some UI tests, has a record of its own that names them, so it never stands for
 a full check's.
+A check that failed on tests leaves a record too, for the same files and toolchain, so that a check that passes them
+can report those tests as flaky.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -46,6 +48,8 @@ DESTINATIONS = {
 MY_MAC = "My Mac"
 STORE = "ios-app-checks"
 LIFETIME = timedelta(days=7)
+# The most that a record keeps of a test's failure text, which can quote whole values that a test compared.
+FAILURE_TEXT_LIMIT = 2000
 # A build log's warning lines; the App Intents extractor prints the second for targets that don't link App Intents,
 # which is no build diagnostic, and result bundles don't count it.
 WARNING = re.compile(r"(?:^|\s)warning:", re.IGNORECASE)
@@ -261,11 +265,11 @@ def store():
     return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / STORE
 
 
-def record_name(key, tools, landing=False):
-    """Name the record of a pass, or of a landing check's pass, for these files and this toolchain, which a pass with
-    another toolchain leaves alone, so worktrees on different check scripts, such as one from before a sync, keep
-    their own passes."""
-    return f"{key}-{hashlib.sha256(tools.encode()).hexdigest()[:16]}{'-landing' if landing else ''}.json"
+def record_name(key, tools, kind=""):
+    """Name the record of a pass, or of another kind, such as a landing check's pass, for these files and this
+    toolchain, which a check with another toolchain leaves alone, so worktrees on different check scripts, such as one
+    from before a sync, keep their own records."""
+    return f"{key}-{hashlib.sha256(tools.encode()).hexdigest()[:16]}{kind and '-' + kind}.json"
 
 
 def passed(key, tools, now=None, ui_tests=None):
@@ -276,18 +280,26 @@ def passed(key, tools, now=None, ui_tests=None):
     found = _recorded(key, tools, now)
     if found or ui_tests is None:
         return found
-    found = _recorded(key, tools, now, landing=True)
+    found = _recorded(key, tools, now, "landing")
     ran = found.get("uiTests") if found else None
     return found if isinstance(ran, list) and set(ui_tests) <= set(ran) else None
 
 
-def _recorded(key, tools, now, landing=False):
+def _recorded(key, tools, now, kind=""):
     if not key or not tools:
         return None
     try:
-        found = json.loads((store() / record_name(key, tools, landing)).read_text())
-        age = (now or datetime.now(timezone.utc)) - datetime.fromisoformat(found["passedAt"])
-    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        return _read(store() / record_name(key, tools, kind), tools, "passedAt", now)
+    except subprocess.CalledProcessError:
+        return None
+
+
+def _read(path, tools, dated, now=None):
+    """Return the record at this path, dated by this field, or None unless it is within LIFETIME."""
+    try:
+        found = json.loads(path.read_text())
+        age = (now or datetime.now(timezone.utc)) - datetime.fromisoformat(found[dated])
+    except (OSError, ValueError, KeyError, TypeError):
         return None
     if found.get("toolchain") != tools or not timedelta(0) <= age <= LIFETIME:
         return None
@@ -296,8 +308,49 @@ def _recorded(key, tools, now, landing=False):
 
 def record(key, tools, evidence, host=None, reruns=(), now=None, ui_tests=None):
     """Record a pass for these files, with what it ran again, as the run's report lists it, and, for a landing check,
-    the UI test classes it ran, and remove records older than LIFETIME."""
+    the UI test classes it ran."""
     now = now or datetime.now(timezone.utc)
+    _write(record_name(key, tools, "" if ui_tests is None else "landing"),
+           {**_entry(key, tools, evidence, host), "passedAt": now.isoformat(timespec="seconds"), "reruns": list(reruns),
+            "uiTests": ui_tests}, now)
+
+
+def record_failure(key, tools, tests, evidence, host=None):
+    """Record a check of these files that failed on these tests, as the run's report lists them. Each such check has a
+    record of its own, named for its evidence folder."""
+    now = datetime.now(timezone.utc)
+    tests = [{**test, "text": test["text"][:FAILURE_TEXT_LIMIT]} for test in tests]
+    _write(record_name(key, tools, f"failed-{Path(evidence).name}"),
+           {**_entry(key, tools, evidence, host), "failedAt": now.isoformat(timespec="seconds"), "tests": tests}, now)
+
+
+def take_failures(key, tools, ran):
+    """Return each check of these files with this toolchain that failed on tests within LIFETIME, oldest first, with
+    only those of its tests that ran() says a pass ran, and drop these from its record, so that one pass reports
+    them."""
+    taken = []
+    for path in store().glob(record_name(key, tools, "failed-*")):
+        found = _read(path, tools, "failedAt")
+        tests = found["tests"] if found else []
+        passed_since = [test for test in tests if ran(test)]
+        left = [test for test in tests if test not in passed_since]
+        if not passed_since:
+            continue
+        if left:
+            _replace(path, {**found, "tests": left})
+        else:
+            path.unlink(missing_ok=True)
+        taken.append({**found, "tests": passed_since})
+    return sorted(taken, key=lambda found: found["failedAt"])
+
+
+def _entry(key, tools, evidence, host):
+    return {"key": key, "toolchain": tools, "commit": git("rev-parse", "HEAD").strip(), "checkout": str(ROOT),
+            "evidence": str(evidence), "host": host}
+
+
+def _write(name, entry, now):
+    """Write a record under this name, and remove those older than LIFETIME."""
     directory = store()
     directory.mkdir(parents=True, exist_ok=True)
     for old in directory.glob("*.json"):
@@ -306,13 +359,14 @@ def record(key, tools, evidence, host=None, reruns=(), now=None, ui_tests=None):
                 old.unlink()
         except OSError:
             pass
-    entry = {"key": key, "toolchain": tools, "passedAt": now.isoformat(timespec="seconds"),
-             "commit": git("rev-parse", "HEAD").strip(), "checkout": str(ROOT), "evidence": str(evidence),
-             "host": host, "reruns": list(reruns), "uiTests": ui_tests}
-    with tempfile.NamedTemporaryFile("w", dir=directory, suffix=".tmp", delete=False) as stream:
+    _replace(directory / name, entry)
+
+
+def _replace(path, entry):
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, suffix=".tmp", delete=False) as stream:
         json.dump(entry, stream)
         stream.write("\n")
-    os.replace(stream.name, directory / record_name(key, tools, ui_tests is not None))
+    os.replace(stream.name, path)
 
 
 def warning_lines(text):

@@ -197,6 +197,14 @@ UI test that only a starved Mac made late, in its app's launch, a query, or an
 [VoiceOver](#voiceover-tests) didn't answer or failed to double tap in. Any other
 failure fails the check.
 
+A test that fails one check and passes another of the same covered files is
+flaky, whichever session or worktree ran each. The passing check, or a `--reuse`
+of its pass, names each such test once, with its failure text and the failed
+check's evidence folder. Fix its cause, or file an issue for it. The pass still
+counts. Failures are kept as passes are: for 7 days, and only on committed files,
+for the same check scripts and Xcode. A landing check names only tests that it
+ran, and leaves the rest for a check that runs them.
+
 Each step's output goes only to the log that the check names as the step starts.
 Every 10 minutes in which that log grew, the check prints that the step is still
 running, with about how many tests have finished.

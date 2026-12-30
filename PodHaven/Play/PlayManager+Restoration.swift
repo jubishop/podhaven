@@ -3,21 +3,27 @@
 import Foundation
 import Logging
 
-extension PlayManager.PendingPlaybackRequest {
-  var episodeID: Episode.ID? {
-    switch self {
-    case .none: nil
-    case .play(let episodeID), .deferred(let episodeID): episodeID
+extension PlayManager {
+  enum PendingPlaybackRequest {
+    case none
+    case play(Episode.ID)
+    // A play whose load stopped before its audio session was ready, which the
+    // first foreground retries.
+    case deferred(Episode.ID)
+
+    var episodeID: Episode.ID? {
+      switch self {
+      case .none: nil
+      case .play(let episodeID), .deferred(let episodeID): episodeID
+      }
+    }
+
+    var isPlay: Bool {
+      guard case .play = self else { return false }
+      return true
     }
   }
 
-  var isPlay: Bool {
-    guard case .play = self else { return false }
-    return true
-  }
-}
-
-extension PlayManager {
   func restorePersistedEpisodeIfNeeded(preserving requestID: UUID) async {
     guard playbackRequestRevision == requestID else { return }
     guard sharedState.onDeck == nil else { return }
