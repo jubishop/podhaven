@@ -25,11 +25,20 @@ extension Container {
   class PathManager {
     @ObservationIgnored @DynamicInjected(\.uiApplication) private var uiApplication
 
-    var path: [Destination] = [] {
-      willSet { uiApplication.endEditing(before: newValue, replaces: path) }
+    // Editing ends before the change begins: a view that updated during the change, as ending
+    // editing can make it do, would keep the old path.
+    var path: [Destination] {
+      get { screens }
+      set {
+        uiApplication.endEditing(before: newValue, replaces: screens)
+        screens = newValue
+      }
+    }
+
+    private var screens: [Destination] = [] {
       didSet {
-        if path.count < oldValue.count {
-          Self.log.debug("Path popped: \(oldValue.count) → \(path.count)")
+        if screens.count < oldValue.count {
+          Self.log.debug("Path popped: \(oldValue.count) → \(screens.count)")
         }
       }
     }

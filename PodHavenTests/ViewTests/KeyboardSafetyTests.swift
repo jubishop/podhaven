@@ -167,6 +167,23 @@ import UIKit
     }
   }
 
+  @Test("a screen pushed from code shows even when ending editing updates the view")
+  func pushThroughAnUpdate() async throws {
+    let manager = Navigation.PathManager()
+    let host = TestHostingController(rootView: NavStack(manager: manager) { Color.clear })
+    try await withHostedTestWindow(host) { _ in
+      let application = try #require(Container.shared.uiApplication() as? FakeApplication)
+      let stack = try #require(Self.navigationController(in: host))
+      application.onEndEditing = { Self.layOut(host) }
+
+      manager.path = [.settingsSection(.opml)]
+      try await Self.waitForScreens(2, in: stack, of: host)
+
+      manager.path.append(.settingsSection(.swipeActions))
+      try await Self.waitForScreens(3, in: stack, of: host)
+    }
+  }
+
   @Test("editing ends before a form pushes the icon picker")
   func iconPicker() async throws {
     let host = TestHostingController(
