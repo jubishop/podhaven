@@ -65,6 +65,7 @@ class BackgroundRescanSuppressionTests {
     do {
       try await Wait.until(
         maxAttempts: 100,
+        countLatePolls: true,
         delay: .milliseconds(20),
         {
           await fakeSleeper.advanceTime(by: .milliseconds(400))
@@ -157,6 +158,7 @@ class BackgroundRescanSuppressionTests {
     do {
       try await Wait.until(
         maxAttempts: 100,
+        countLatePolls: true,
         delay: .milliseconds(20),
         {
           await fakeSleeper.advanceTime(by: .milliseconds(400))
@@ -401,6 +403,7 @@ class BackgroundRescanSuppressionTests {
     do {
       try await Wait.until(
         maxAttempts: 100,
+        countLatePolls: true,
         delay: .milliseconds(20),
         { !sharedState.recommendedEpisodePool.isEmpty },
         { "" }
@@ -488,6 +491,7 @@ class BackgroundRescanSuppressionTests {
     do {
       try await Wait.until(
         maxAttempts: 100,
+        countLatePolls: true,
         delay: .milliseconds(20),
         { engine.scoringRevision != revBeforeBackground },
         { "" }

@@ -10,9 +10,9 @@ which the queue for validation slots goes by too.
 
 held() runs the wrapper as xcodebuild with this file next on PATH under that name, by the link in LINKED. The wrapper
 takes a slot as for any such call and becomes this file, which hands the descriptor to the check over the socket CHANNEL
-names and stays, as the process the slot's record names, until the check lets go. Meanwhile, a check that has to wait
-lends its validation slot to a run that can use it (_ios_slots.py), and leaves the line when it can run elsewhere, as on
-a second Mac.
+names and stays, as the process the slot's record names, until the check lets go, or for a script that becomes its
+command, as by os.execvp, until that command ends. Meanwhile, a check that has to wait lends its validation slot to a
+run that can use it (_ios_slots.py), and leaves the line when it can run elsewhere, as on a second Mac.
 """
 
 from contextlib import contextmanager, ExitStack, suppress
@@ -31,7 +31,13 @@ import _ios_step as steps  # noqa: E402
 WRAPPER = "build-slots"
 TOOL = "xcodebuild"
 DESCRIPTOR = "BUILD_SLOT_FD"
+# The home repository's ~/bin/build-slots, in jubishop/zshrc, reads this name too, and takes the process at the socket's
+# other end for the script that keeps the slot to its end. That script's later calls must never give the slot up, since
+# one that then waited in line with the My Mac test lock held could stop every build. No test fails when the two
+# disagree, so change this name, or which process opens the socket, only along with HANDOVER_VARIABLE there.
 CHANNEL = "IOS_APP_BUILD_SLOT_CHANNEL"
+# Names the process that calls held(), which the call that took the slot never outlasts.
+HOLDER = "IOS_APP_BUILD_SLOT_HOLDER"
 # The folder, in this file's checkout, whose TOOL is a link to this file. Every run shares it, so one that is killed
 # leaves nothing that only it used.
 LINKED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".build/xcode/build-slot")
@@ -96,7 +102,8 @@ def join(line, wrapper, name, environment, root, passed):
     channel, theirs = socket.socketpair()
     line.enter_context(channel)
     environment = {key: value for key, value in environment.items() if passed or key != DESCRIPTOR}
-    environment.update({"PATH": linked_folder() + os.pathsep + environment["PATH"], CHANNEL: str(theirs.fileno())})
+    environment.update({"PATH": linked_folder() + os.pathsep + environment["PATH"], CHANNEL: str(theirs.fileno()),
+                        HOLDER: str(os.getpid())})
     # The slot's record shows this name, then the checkout. The wrapper reports its wait on the check's standard error.
     with theirs:
         step = steps.Step([wrapper, name], passed=(theirs.fileno(), *passed), cwd=root, env=environment,
@@ -151,6 +158,10 @@ def held(environment, root, place=None, elsewhere=None):
             raise NoBuildSlot(f"{name} got no build slot: {wrapper} exited with status {step.process.returncode}")
         if descriptors:
             line.callback(os.close, descriptors[0])
+            # A script that becomes its command keeps these open, and so the call that took the slot, whose end the
+            # wrapper records as the slot's.
+            for descriptor in (channel.fileno(), step.control):
+                os.set_inheritable(descriptor, True)
         if place:
             place.retake()
         if not descriptors:
@@ -165,7 +176,7 @@ def held(environment, root, place=None, elsewhere=None):
 
 def hand_over():
     """As the tool the wrapper became, send the check the slot's descriptor and stay until the check closes the
-    channel."""
+    channel, or has ended, since what the command it became left running can keep the channel open."""
     with socket.socket(fileno=int(os.environ[CHANNEL])) as channel:
         try:
             slot = int(os.environ[DESCRIPTOR])
@@ -174,7 +185,9 @@ def hand_over():
             channel.send(b"-")
             return
         socket.send_fds(channel, [b"+"], [slot])
-        channel.recv(1)
+        with suppress(ProcessLookupError, PermissionError):
+            while not select.select([channel], [], [], POLL_SECONDS)[0]:
+                os.kill(int(os.environ[HOLDER]), 0)
 
 
 if __name__ == "__main__":

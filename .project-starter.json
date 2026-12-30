@@ -1,7 +1,7 @@
 {
-  "version": "4.54.1",
+  "version": "4.57.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.54.1",
+  "ref": "v4.57.0",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "9d6d4a9be11105d27ffa128533a1b070c3e47edc56ad11607dfe5ad70a30d978",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "fd762e6a3dc23eb004f805aadbdf9af3996c795367d24aee859e4ad197c98634",
@@ -30,25 +30,27 @@
     "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryConfiguration.swift": "4decf048c39ae2ee4b70de65d314d1e2e91cd861fb675aa968caf800934febf4",
     "Packages/AppTelemetry/Sources/AppTelemetry/TelemetryPrivacy.swift": "fc4e70b19614461b01fe17655e30753861f50a37016b2bda5f145c2a453562db",
     "Packages/AppTelemetry/Sources/AppTelemetry/UploadGate.swift": "5420604ec13c328ff9caa256ec48166aeea6bce38aea81b2f9ec4235bc71dc3a",
-    "bin/_app_store_connect.py": "75ebdaaeee0d0c21fa8ece955248014ced704a3ff55381130249dc9a895a530e",
+    "bin/_app_store_connect.py": "48519ee9622024e8849a33ec150a952f20a33346c1bc12164bbd96c0af5c0563",
     "bin/_checks.py": "c18a22270cc6dc832bbf4c1ea4c4e4cce40c600bce61e0459b38cde33554a271",
-    "bin/_ios_app.py": "2dc854618c7f7b71b4acbefff4b9297b78df63716dba290de01f7f6e44c13eef",
-    "bin/_ios_build_slot.py": "56ef88f97e78f32e8191b4c970bdcf22bbc9c200e97f90107657f07757190032",
-    "bin/_ios_lane.py": "540df3011a3d3126bf768976448e0c1a1065d15e5452bba1352db57fe1c3f2b4",
-    "bin/_ios_lane_host.py": "56d505ae0b75f2fd72390138f3c5c6cdddd2c85f4215af9593a90fcf1f2fc4af",
-    "bin/_ios_release.py": "ca6cb8513e706ef57cae186cf5a064b1438fb6b72b2059217413cdb18344c40d",
-    "bin/_ios_simulators.py": "fcfba2f8b7a383bed3fb412c59b1ba323688a99de1be565f2019ae28ac5918c7",
-    "bin/_ios_slots.py": "8dfc6de1661afc5c965c4f1a01ad36dd7c1f3a586ad17487a00766bd46391bf4",
+    "bin/_ios_app.py": "930120f6d8ec0849910f0c91bb238c014ccae10a1554335d286bfc053a598005",
+    "bin/_ios_build_slot.py": "e0dfe3690b844a2d3588cb665e8a327fa27c0457fb92f74f3242cd47ef47adaf",
+    "bin/_ios_lane.py": "7ca0c62a7a5eb8b3425b006f5d70d6e5d43e27ea161824aae99cab0a245e09f2",
+    "bin/_ios_lane_host.py": "8bb5d44399bfd22556c3d4a230f8e749301f2ab70201e45a289744e273c4f06a",
+    "bin/_ios_release.py": "84f7f3298b28122dba0d4a24f35ab446e87da0f9dc9295ef3252b886d2877296",
+    "bin/_ios_release_issue.py": "2c066dd379001bba9489f6e08a92e821ad7902952fff0edcaf58ba647ce9219c",
+    "bin/_ios_simulators.py": "e850db7f5b849cbb65d73bf3260b3a861b995b7afedbedab9a7532db7f08e0be",
+    "bin/_ios_slots.py": "22e5a2881bfa14524688251fdeb904b511dada689063b9e5a5f5d796a25a72ce",
     "bin/_ios_step.py": "c137761116d71602f58a346991b50ff6b31cc4a24c056b512c364ee185908e5f",
     "bin/_ios_stops.py": "eef259714027f3d764325851d6ddc6acc6eff2f780fd4a0b08ed4ed3e9fb423a",
-    "bin/_ios_testflight.py": "e312c0c315b6594f3176e4beee7ce7058d80e6896690ab105a3d855621051925",
+    "bin/_ios_testflight.py": "7ba9af85a0a6aa79c91fb914fa9d7686606b2009d1dbef222327782d57f10143",
+    "bin/_ios_ui_tests.py": "f151f0ec1ec64fa5dd8536386aa21c21ae56e6c822ec190ec95bafbf53649f6a",
     "bin/_knowledge.py": "09d7e014333bffbca22ed5898e7a76cb636e60f5ec90da1d817134c92178d2a0",
     "bin/_sentry.py": "59f6091a5b11f82be3c4ce9feae487d255ba8b28320fa16a1ab1923c375461d0",
     "bin/_sentry_events.py": "effe06fe5ca4ee48f4a324f166f5176ee93e01dd033dc863af3bedcdf3303c62",
     "bin/appstore": "38a7b40787c0ce80ae2f7f26212fb60591992d10965cce0ac136f6fc91118518",
     "bin/check": "1eb794b0695f4840553f89d5be40060c58a749e9b3a261ac6992b5617c3ab57f",
-    "bin/check-ios": "cb7bbc53b2140e74e5d92b96658f24ddfa678cd3ef8f4ac8220f9645e4aed39b",
-    "bin/check-swift-results": "5cd7d56eeda0d23ef881bb7c8ae2628987fbd2d230a68a1c50600720a2754236",
+    "bin/check-ios": "336685871fdc597d0ef4ecb6ca818185530c3ac01a223102f9296232786a4c50",
+    "bin/check-swift-results": "0a7e8310d3ab93b469fb57bc8490d9efacac3263256108426a0dbfe5263777b2",
     "bin/doctor": "bafccb584f6e9fb9fe161d3021f9d3832dc1e51ccabb9bee5794b0222894b79f",
     "bin/format-swift": "ff5c37604ca144514a832511957cbba22a22b08b41cc232173326585e7b3233b",
     "bin/hooks/post-checkout": "521c755dea87b8f54d29aa4cad151d636f3bea6803720a05af137f11f35fe795",
@@ -59,7 +61,7 @@
     "bin/knowledge": "15fb18f13967a2f9e87cda954a3f8f23636fb6104587a64797eea35cece95d93",
     "bin/knowledge-hook": "c91ebb3dd7f4096d0e08945dee8b3acda2b555756a8678af89b6ebd257215a95",
     "bin/new-simulator": "c60473a9fb96eb36ea6945cb28c3d6a27dcaca0cf138843d34089828d3a2afbe",
-    "bin/pre-push-ios": "f0fe7c30f6b432e5d72cbd9b7a6d2c5e604171287c28b4d7f121b4855af65212",
+    "bin/pre-push-ios": "18f01911346886518e22abecd4f31d6fd9f083fdd35bfdfbccfed1dd6885c2ea",
     "bin/prep-worktree": "b95e77ebc0ef3bae7d868f5e5bcdb35a05e94aa2695dfc5fd44117edc72f9294",
     "bin/qmd-index": "8e7de8dcc353a768878f52c9fa5b4b9bbfab6db00a0d229f55b7af3a6f008fc5",
     "bin/refresh-testflight": "e746ac42280660fceb32d06ee84d93d3789143e3680b94838a5d297151f94d4d",
@@ -71,12 +73,12 @@
     "bin/testflight": "0cb432e1c3e220eae5e6c835cdf0517f173e8479052b78bd6953e5ecc82c0aaa",
     "bin/version": "b9ba638b4d0314d51ea90fce6a50264879c5b1824d0b463143b65c5cf83ce39f",
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
-    "docs/foundation/engineering-policy.md": "6688cc1631a7af1a8bfd42de1f7e34242271bae710e6a2c22c85b61fd10961ab",
+    "docs/foundation/engineering-policy.md": "9c3040a0a2d722586cce43290f74a8b831efb0c5661c479ac8bde5231f607b2b",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
-    "docs/ios-app/README.md": "bf186ded650a3460d0c7eb068c0b8b13c14c94a5ad94705faa867e4ea201e4a6"
+    "docs/ios-app/README.md": "d79c63c441e6ebfb2c638648345069ead4a95a682e4edd68d7adeafb2b1d9b4d"
   },
   "blocks": {
-    "AGENTS.md": "3251f8ec9a9e97af8e26ea983163a49d35e748f2b95290b360887ee21bd90adb",
+    "AGENTS.md": "eb7712c2b0d2f2c54b38eca3f5b09c44b58cbe1e95a82a35605e08b310844711",
     ".gitignore": "bac597e540eb98c6190b1853171e0ba3f4307832950858734087adde1dd99c19"
   },
   "overrides": {},
@@ -129,7 +131,8 @@
         "podhaven"
       ],
       "sentryLabels": {},
-      "sentryIntakePriority": "p2"
+      "sentryIntakePriority": "p2",
+      "uiTestMap": ""
     }
   },
   "production": [
@@ -148,6 +151,7 @@
     ".swift-format",
     "bin/_ios_app.py",
     "bin/_ios_simulators.py",
+    "bin/_ios_ui_tests.py",
     "bin/check-ios",
     "bin/check-swift-results",
     "bin/format-swift"

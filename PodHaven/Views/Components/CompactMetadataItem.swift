@@ -13,6 +13,8 @@ struct CompactMetadataItem: View {
         .foregroundStyle(.secondary)
       Text(value)
         .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
     }
   }
 }

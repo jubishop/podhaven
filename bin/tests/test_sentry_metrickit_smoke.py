@@ -25,6 +25,7 @@ OFFSETS = [0xC66508, 0xC82C58, 0xC75238]
 RUN = "controlled-run"
 UPLOADER = "com.artisanalsoftware.PodHaven.metrickitsmoke@1.4.1+1"
 NAMES = [name for name, _ in smoke.FUNCTIONS]
+END = 1_790_000_000
 KILLED = {"pid": 4711, "sessionID": "8E5D0C7A-3B2F-4C1E-9A6D-1F2E3D4C5B6A", "build": "1"}
 
 
@@ -67,7 +68,7 @@ def bundle_summary():
             (base / name).write_text(f"#!/bin/sh\n{script}\n")
             (base / name).chmod(0o755)
         attachment = base / smoke.ATTACHMENT
-        attachment.write_text(json.dumps(smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"])))
+        attachment.write_text(json.dumps(smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"], END)))
         return hang_guard.run(
             [sys.executable, str(ROOT / ".agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py"), str(attachment)],
             capture_output=True, text=True, check=True,
@@ -76,13 +77,14 @@ def bundle_summary():
 
 
 def fixture():
-    sent = json.dumps(smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"]), separators=(",", ":")).encode()
+    sent = json.dumps(smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"], END), separators=(",", ":")).encode()
     frames = [{"package": "PodHaven", "inApp": True, "symbolicatorStatus": "symbolicated", "function": name}
               for name in NAMES]
     frames.append({"package": "libsystem_kernel.dylib", "inApp": False, "symbolicatorStatus": "missing"})
     context = dict.fromkeys(smoke.CONTEXT_KEYS)
     context.update(type="default", attribution="diagnostic_metadata", termination="watchdog",
-                   appVersion=smoke.VERSION, appBuild=smoke.BUILD, osVersion=smoke.METADATA["osVersion"],
+                   appVersion=smoke.VERSION, appBuild=smoke.BUILD, osVersion="iPhone OS 27.0 (24A430)",
+                   terminationCategory="watchdog",
                    pid=KILLED["pid"], rawPayloadAttachment="included", rawPayloadBytes=len(sent))
     mechanism = {"type": "MXCrashDiagnostic", "handled": False, "synthetic": True,
                  "meta": {"signal": {"number": 9, "name": "SIGKILL"}}}
@@ -101,11 +103,14 @@ def fixture():
 
 class MetricKitSmokeTests(unittest.TestCase):
     def test_fixture_roots_the_call_tree_at_the_crashing_frame(self):
-        node = smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"])["callStackTree"]["callStacks"][0]["callStackRootFrames"][0]
+        tree = smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"], END)["crashDiagnostic"]["callStackTree"]
+        names = {binary["uuid"]: binary["name"] for binary in tree["binaryInfo"]}
+        frames = tree["callStackThreads"][0]["rootFrames"]
         chain = []
-        while node is not None:
-            chain.append((node["binaryName"], node["offsetIntoBinaryTextSegment"]))
-            node = (node.get("subFrames") or [None])[0]
+        while frames:
+            node, = frames
+            chain.append((names[node["binaryUUID"]], node["offsetIntoBinaryTextSegment"]))
+            frames = node["subFrames"]
         self.assertEqual(chain, [("libsystem_kernel.dylib", 0x1234)] + [("PodHaven", offset) for offset in reversed(OFFSETS)])
 
     def test_verify_accepts_symbolicated_frames_with_diagnostic_attribution(self):
@@ -128,9 +133,9 @@ class MetricKitSmokeTests(unittest.TestCase):
             "0000000100c459cc T PodHaven.AppLauncher.bootstrap(didFinishLaunchingAt: Foundation.Date) -> ()",
             "0000000100c47968 t closure #1 () async -> () in "
             "PodHaven.AppLauncher.bootstrap(didFinishLaunchingAt: Foundation.Date) -> ()",
-            "0000000100c64d3c T PodHaven.MetricKitMonitor.receive(PodHaven.MetricKitMetricReporting) -> ()",
-            "0000000100c6679c T PodHaven.MetricKitMonitor.receive(PodHaven.MetricKitDiagnosticReporting) -> ()",
-            "0000000100c57708 T PodHaven.MetricKitCrashReport.init(_: PodHaven.MetricKitCrashReporting, "
+            "0000000100c64d3c T PodHaven.MetricKitMonitor.receive(MetricKit.MetricReport) -> ()",
+            "0000000100c6679c T PodHaven.MetricKitMonitor.receive(MetricKit.DiagnosticReport) -> ()",
+            "0000000100c57708 T PodHaven.MetricKitCrashReport.init(_: MetricKit.DiagnosticReport, "
             "termination: PodHaven.MetricKitCrashTermination) throws -> PodHaven.MetricKitCrashReport",
         ]) + "\n"
         outputs = {"otool": "  segname __TEXT\n   vmaddr 0x0000000100000000\n", "nm": "symbols"}
@@ -139,9 +144,18 @@ class MetricKitSmokeTests(unittest.TestCase):
             offsets = smoke.in_app_offsets(Path("PodHaven"))
         self.assertEqual(offsets, [0xC459D4, 0xC667A4, 0xC57710])
 
-    def test_diagnostic_names_the_killed_launch(self):
-        metadata = smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"])["diagnosticMetaData"]
-        self.assertEqual(metadata, dict(smoke.METADATA, pid=KILLED["pid"]))
+    def test_diagnostic_names_the_killed_launch_and_ends_after_it(self):
+        diagnostic = smoke.diagnostic(BINARY_UUID, OFFSETS, KILLED["pid"], END)
+        self.assertEqual(diagnostic["environment"], dict(smoke.ENVIRONMENT, pid=KILLED["pid"]))
+        self.assertEqual(diagnostic["timeRange"], {"begin": END - 60 - 978_307_200, "end": END - 978_307_200})
+
+    def test_verify_accepts_binaries_listed_in_any_order(self):
+        event, sent, summary = fixture()
+        payload = json.loads(sent)
+        payload["crashDiagnostic"]["callStackTree"]["binaryInfo"].reverse()
+        data = json.dumps(payload, separators=(",", ":")).encode()
+        self.assertNotEqual(data, sent)
+        smoke.verify(event, data, len(data), sent, summary, UPLOADER, RUN, KILLED)
 
     def test_verify_rejects_a_timeline_that_is_not_the_killed_launch(self):
         def unmatched(timeline):
