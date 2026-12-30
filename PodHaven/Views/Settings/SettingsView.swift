@@ -586,6 +586,7 @@ struct SettingsView: View {
         }
       }
       .navigationTitle("Settings")
+      .modifier(DatabaseExportPresenter())
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           Menu {

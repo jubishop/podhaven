@@ -79,7 +79,7 @@ struct DebugSection: View {
         label: { AppIcon.shareLogs.label("Share Widget Logs") }
       )
 
-      DatabaseExportButton(label: { AppIcon.shareDatabase.label })
+      DatabaseExportButton()
     }
   }
 }
@@ -160,59 +160,53 @@ private struct LogFileShareItem: Transferable {
   }
 }
 
-private struct DatabaseExportButton<Label: View>: View {
-  let label: () -> Label
-
-  @State private var viewModel = DatabaseExportViewModel()
-
-  init(@ViewBuilder label: @escaping () -> Label) {
-    self.label = label
-  }
+private struct DatabaseExportButton: View {
+  @InjectedObservable(\.databaseExportViewModel) private var viewModel
 
   var body: some View {
+    Button(
+      action: { Task { await export() } },
+      label: {
+        HStack {
+          AppIcon.shareDatabase.label
+          if viewModel.state == .preparing {
+            Spacer()
+            ProgressView()
+          }
+        }
+      }
+    )
+    .disabled(viewModel.state != .idle)
+  }
+
+  private func export() async {
     switch AppInfo.environment {
-    case .macDev:
-      Button(action: viewModel.startExport, label: label)
-        .fileExporter(
-          isPresented: $viewModel.isExporting,
-          document: viewModel.exportDocument,
-          contentType: DatabaseDocument.contentType,
-          defaultFilename: DatabaseDocument.exportFilename,
-          onCompletion: viewModel.completeExport
-        )
-    case .simulator:
-      Button(action: viewModel.copyToHostDesktop, label: label)
-    default:
-      ShareLink(
-        item: DatabaseExportItem(),
-        preview: SharePreview(
-          "PodHaven Database",
-          image: AppIcon.shareDatabase.rawImage
-        ),
-        label: label
-      )
+    case .macDev: await viewModel.startExport()
+    case .simulator: await viewModel.copyToHostDesktop()
+    default: await viewModel.startSharing()
     }
   }
 }
 
-private struct DatabaseExportItem: Transferable {
-  private static let log = Log.as(LogSubsystem.Database.appDB)
+// Belongs on the whole form: a row presents nothing while it is scrolled off screen.
+struct DatabaseExportPresenter: ViewModifier {
+  @InjectedObservable(\.databaseExportViewModel) private var viewModel
 
-  static var transferRepresentation: some TransferRepresentation {
-    FileRepresentation(exportedContentType: DatabaseDocument.contentType) { _ in
-      do {
-        return SentTransferredFile(
-          try Container.shared.appDB()
-            .exportSnapshot(
-              named: DatabaseDocument.exportFilename,
-              in: Container.shared.databaseExportDirectory()
-            ),
-          allowAccessingOriginalFile: true
-        )
-      } catch {
-        Self.log.caughtError("Failed to export database snapshot", error)
-        throw error
-      }
-    }
+  func body(content: Content) -> some View {
+    content
+      .fileMover(
+        isPresented: $viewModel.isExporting,
+        file: viewModel.exportedFile,
+        onCompletion: { result in Task { await viewModel.completeExport(result) } },
+        onCancellation: { Task { await viewModel.removeSnapshot() } }
+      )
+      .sheet(
+        item: $viewModel.sharedSnapshot,
+        onDismiss: { Task { await viewModel.removeSnapshot() } },
+        content: { snapshot in
+          ShareSheet(url: snapshot.url)
+            .presentationDetents([.medium, .large])
+        }
+      )
   }
 }
