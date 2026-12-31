@@ -1,0 +1,16 @@
+// The widget extension in both variants, which the app embeds. The PODHAVEN_
+// values come from Dev.xcconfig or Release.xcconfig.
+PRODUCT_NAME = PodHavenWidget
+PRODUCT_BUNDLE_IDENTIFIER = $(PODHAVEN_BUNDLE_IDENTIFIER).PodHavenWidget
+INFOPLIST_KEY_CFBundleDisplayName = PodHavenWidget
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground
+CODE_SIGN_ENTITLEMENTS = PodHavenWidget/PodHavenWidget.entitlements
+
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = PodHavenWidget/Info.plist
+
+// An extension installs only inside the app.
+SKIP_INSTALL = YES
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) WIDGET_EXTENSION
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

@@ -115,8 +115,8 @@ own preferences.
 
 ## Compilation cache
 
-Every target compiles with Xcode's compilation cache, which the project's
-build configurations enable and `bin/tests/test_xcode_project.py` keeps any
+Every target compiles with Xcode's compilation cache, which
+`Config/Base.xcconfig` enables and `bin/tests/test_xcode_project.py` keeps any
 target from overriding. The cache keys each explicit module by its inputs'
 content. Without it, Xcode keeps a module whose inputs look older than it,
 and a binary package's headers keep the times they were packaged with. So
@@ -143,7 +143,7 @@ reset the caches when `Package.resolved` changes would cost nothing between pin
 changes, which are rare, but was rejected, since Xcode's own builds would still
 fail. The shared cache,
 `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`, stays
-within the 60 GB that the project's `COMPILATION_CACHE_LIMIT_SIZE` sets.
+within the 60 GB that `COMPILATION_CACHE_LIMIT_SIZE` in `Config/Base.xcconfig` sets.
 Under Xcode's default, half the disk's free space, it held 147 GB on
 2026-12-27; the first full check with the limit left 35 GB.
 `xcodebuild -showBuildSettings` still prints the limit as 0, the value Xcode
@@ -151,8 +151,9 @@ gives build scripts so that a nested build never prunes the cache.
 
 To stay within the limit, Xcode drops the cache's oldest generation, which can
 be only a day old. A Sentry probe's kept output names its modules by their IDs
-in the cache, so a probe that hasn't built since then can warn `failed to load
-CAS object` for each dropped one, as `dsymutil` makes its dSYM. When a build on
+in the cache, so a probe with a dSYM, as the MetricKit one has, that hasn't built
+since then can warn `failed to load CAS object` for each dropped one, as
+`dsymutil` makes the dSYM. When a build on
 kept output prints only such warnings, `bin/_sentry_smoke.py` deletes that
 output, builds the probe once more from scratch in the same run, and judges
 only that build. The same warning from a new build, or any other warning,

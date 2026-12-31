@@ -5,7 +5,7 @@
   <key>GitCommitHash</key>
   <string>$(GIT_COMMIT_HASH)</string>
   <key>AppGroupID</key>
-  <string>$(APP_GROUP_ID)</string>
+  <string>$(PODHAVEN_APP_GROUP)</string>
   <key>NSExtension</key>
   <dict>
     <key>NSExtensionAttributes</key>

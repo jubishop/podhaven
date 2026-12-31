@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 
 # The folders that build into the app, and the tests in one of them.
-APPLICATION = ("PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenMacros/", "PodHavenShare/",
+APPLICATION = ("Config/", "PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenMacros/", "PodHavenShare/",
                "PodHavenWidget/")
 APPLICATION_TESTS = "PodHavenMacros/Tests/"
 # The scripts whose build phases write files into the app.

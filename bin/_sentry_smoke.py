@@ -28,6 +28,7 @@ RUN_NAME = re.compile(r"[0-9a-f]{32}")
 # A build for any iOS Simulator needs none. A generic destination builds every architecture in ARCHS, so the builds set
 # ARCHS to Apple silicon's, the only one Xcode 27 runs on.
 DESTINATION = "generic/platform=iOS Simulator"
+CONFIGURATION = "Development"
 # How many of a failed build's errors a smoke prints.
 SHOWN_ERRORS = 20
 # How dsymutil warns that the output a build kept names a module that the compilation cache has since dropped.
@@ -96,11 +97,6 @@ def prepare(output, *, bundle, integration):
             value["relativePath"] = str(ROOT / value["relativePath"])
         if value.get("isa") == "PBXFileSystemSynchronizedBuildFileExceptionSet" and value.get("target") == target_id:
             value["membershipExceptions"].append("PodHavenApp.swift")
-        # The PodHaven scheme's pre-action writes the commit to Generated.xcconfig, which a checkout lacks until Xcode
-        # first builds that scheme; the probe's build sets the commit itself.
-        if (value.get("isa") == "XCBuildConfiguration"
-                and objects.get(value.get("baseConfigurationReference"), {}).get("path") == "Generated.xcconfig"):
-            del value["baseConfigurationReference"]
     group = "644000000000000000000001"
     objects[group] = {"isa": "PBXFileSystemSynchronizedRootGroup", "sourceTree": "<absolute>",
                       "path": str(ROOT / "bin/integration" / integration)}
@@ -163,7 +159,7 @@ def build(integration, bundle, evidence, commit, *settings):
             kept = derived.exists()
             status = subprocess.run([
                 "xcodebuild", "build", "-hideShellScriptEnvironment", "-project", str(project),
-                "-scheme", "PodHaven", "-configuration", "Debug", "-destination", DESTINATION,
+                "-scheme", "PodHaven", "-configuration", CONFIGURATION, "-destination", DESTINATION,
                 "-derivedDataPath", str(derived), "-skipMacroValidation", "-resultBundlePath", str(results),
                 "-clonedSourcePackagesDirPath", str(package_folder(ROOT)),
                 "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "GIT_COMMIT_HASH=" + commit,
@@ -190,7 +186,7 @@ def build(integration, bundle, evidence, commit, *settings):
                               "--build-log", str(log), "--build-only"], cwd=ROOT, text=True, capture_output=True)
     if checked.returncode:
         raise RuntimeError(f"The {integration} probe's build isn't clean; see {log}\n{checked.stderr.strip()}")
-    return derived / "Build/Products/Debug-iphonesimulator"
+    return derived / f"Build/Products/{CONFIGURATION}-iphonesimulator"
 
 
 def build_only(integration, bundle, evidence, *settings):

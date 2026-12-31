@@ -1,13 +1,13 @@
 ---
 name: "coremedia-mediacache-bound"
-description: "CoreMedia keeps AVFoundation's streaming cache in an app's tmp/MediaCache and trims it to its own size limit, so neither PodHaven nor its tooling prunes the debug container's MediaCache."
+description: "CoreMedia keeps AVFoundation's streaming cache in an app's tmp/MediaCache and trims it to its own size limit, so neither PodHaven nor its tooling prunes an app container's MediaCache."
 type: "reference"
 ---
 
 # CoreMedia MediaCache bound
 
-`Data/tmp/MediaCache` in the `com.artisanalsoftware.PodHaven.debug` container
-on My Mac is AVFoundation's streaming cache. It holds `CachedMedia-*` files
+`Data/tmp/MediaCache` in a PodHaven build's container on My Mac is
+AVFoundation's streaming cache. It holds `CachedMedia-*` files
 and `diskcacherepository.plist`, the index CoreMedia's
 `FigDiskCacheRepository` keeps. Streaming a remote `AVURLAsset` writes there,
 and PodHaven sets no cache options. macOS does not purge a container's `tmp`,

@@ -9,7 +9,7 @@ The app's `Info.plist` sets `UIFileSharingEnabled` and
 connected Mac, show the app's `Documents` directory on every build, including
 App Store builds. That directory holds the logs and the live SQLite database,
 `db.sqlite` with its `-wal` and `-shm` files. Development builds keep them in
-a subdirectory, as [build variants](../memory/build-variants-dev-debug-release.md)
+a subdirectory, as [build variants](../memory/build-variants-dev-release.md)
 describes.
 
 App Store builds hide Settings' Debug section, including Share Database and

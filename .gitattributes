@@ -2,3 +2,4 @@
 *.pbxproj -whitespace
 # Xcode writes property lists with tab indentation.
 *.plist whitespace=trailing-space
+*.entitlements whitespace=trailing-space

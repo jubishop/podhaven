@@ -1,0 +1,20 @@
+// PodHaven Dev, which the Development configuration builds: the variant that runs
+// in the Simulator and hosts the tests, with a bundle ID, app group, URL scheme,
+// and icon of its own. Factory's test contexts need packages built for
+// debugging, which Xcode does under this configuration name, as under Debug, but
+// not under every name.
+#include "Base.xcconfig"
+
+PODHAVEN_BUNDLE_IDENTIFIER = com.artisanalsoftware.PodHaven.dev
+PODHAVEN_APP_ICON = DevAppIcon
+PODHAVEN_APP_GROUP = group.podhaven.shared.dev
+PODHAVEN_URL_SCHEME = podhaven-dev
+
+ONLY_ACTIVE_ARCH = YES
+ENABLE_TESTABILITY = YES
+DEBUG_INFORMATION_FORMAT = dwarf
+GCC_OPTIMIZATION_LEVEL = 0
+GCC_PREPROCESSOR_DEFINITIONS = DEBUG=1 $(inherited)
+SWIFT_OPTIMIZATION_LEVEL = -Onone
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG $(inherited)
+MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE

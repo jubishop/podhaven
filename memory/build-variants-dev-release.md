@@ -1,26 +1,31 @@
 ---
-name: "build-variants-dev-debug-release"
-description: "PodHaven's three app build variants — Development (.dev), Debug (.debug), Release (production) — their bundle IDs, isolated on-disk data directories, which scheme action builds each, and how runtime environment (separate axis) drives logging."
+name: "build-variants-dev-release"
+description: "PodHaven's two app build variants, Development (.dev) and Release (production): their bundle IDs, isolated on-disk data directories, which scheme action builds each, and how runtime environment (separate axis) drives logging."
 type: "reference"
 ---
 
-# Build variants: Development / Debug / Release
+# Build variants: Development / Release
 
-The `PodHaven` Xcode scheme has three build configurations. Each produces a
+The `PodHaven` Xcode scheme has two build configurations. Each produces a
 distinct app with its own bundle ID and its own on-disk data directory, so the
-variants never share a database.
+variants never share a database. Their settings are in `Config/Dev.xcconfig` and
+`Config/Release.xcconfig`.
 
 | Config | Scheme action | Bundle ID | Data dir under `Documents/` |
 |---|---|---|---|
-| `Development` | Run | `com.artisanalsoftware.PodHaven.dev` | `PodHavenDev/` |
-| `Debug` | Test | `com.artisanalsoftware.PodHaven.debug` | `PodHavenDebug/` |
+| `Development` | Run, Test + Analyze | `com.artisanalsoftware.PodHaven.dev` | `PodHavenDev/` |
 | `Release` | Profile + Archive | `com.artisanalsoftware.PodHaven` | `Documents/` (root) |
 
-- **Development / `.dev`** — the everyday build @jubishop runs (the scheme's Run action), in the Simulator. Its SQLite DB is `Documents/PodHavenDev/db.sqlite`.
-- **Debug / `.debug`** — the bundle ID used when the **Test** action runs (it hosts the `PodHavenTests` target). The app is not launched manually under this variant; in practice its `PodHavenDebug/` data dir stays empty.
+- **Development / `.dev`** — the everyday build @jubishop runs (the scheme's Run action), in the Simulator. Its SQLite DB is `Documents/PodHavenDev/db.sqlite`. It also hosts the `PodHavenTests` target, on a Simulator that each test run makes for itself.
 - **Release / production** — what ships to TestFlight and the App Store, and what runs on @jubishop's iPhone. Uses root `Documents/db.sqlite` with no subdirectory (the code comment: "preserve existing data"). Bundle ID has no suffix.
 
-`AppInfo.dataDirectoryName` keys off the bundle ID to pick the subdirectory; the production bundle ID returns `nil` → root `Documents`. The widget, share, and intents extensions follow the same suffixing (`<bundleID>.PodHavenWidget`, `.PodHavenShare`, `.PodHavenIntents`), with per-variant app groups `group.podhaven.shared[.dev|.debug]`.
+**Decision — 2026-12-29:** The owner chose to drop a third variant, `Debug`,
+which only hosted the tests, for parity with the other iOS apps
+(jubishop/podhaven#1405). Those apps name their Dev variant's configuration
+`Debug`; PodHaven's stays `Development`, under which Xcode also builds packages
+for debugging.
+
+`AppInfo.dataDirectoryName` keys off the bundle ID to pick the subdirectory; the production bundle ID returns `nil` → root `Documents`. The widget, share, and intents extensions follow the same suffixing (`<bundleID>.PodHavenWidget`, `.PodHavenShare`, `.PodHavenIntents`), with per-variant app groups `group.podhaven.shared[.dev]`.
 
 ## Runtime environment is a separate axis
 

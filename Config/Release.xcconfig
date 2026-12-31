@@ -1,0 +1,14 @@
+// PodHaven, which the Release configuration builds: the TestFlight and App Store
+// variant.
+#include "Base.xcconfig"
+
+PODHAVEN_BUNDLE_IDENTIFIER = com.artisanalsoftware.PodHaven
+PODHAVEN_APP_ICON = AppIcon
+PODHAVEN_APP_GROUP = group.podhaven.shared
+PODHAVEN_URL_SCHEME = podhaven
+
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+SWIFT_COMPILATION_MODE = wholemodule
+ENABLE_NS_ASSERTIONS = NO
+VALIDATE_PRODUCT = YES
+MTL_ENABLE_DEBUG_INFO = NO

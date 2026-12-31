@@ -96,8 +96,8 @@ episode is still marked finished.
 The main app owns the library database and player. The Intents extension reads
 only a versioned JSON catalog in the existing build-specific app group. It
 never opens the app's Documents database, creates the app's dependency graph,
-or starts audio. Debug, Development, and Release keep their existing separate
-app groups and receive distinct extension bundle identifiers.
+or starts audio. Development and Release keep their existing separate app
+groups and receive distinct extension bundle identifiers.
 
 The catalog contains saved podcast and episode names, durable database IDs,
 and source identities. Source identities prevent a reused database ID from

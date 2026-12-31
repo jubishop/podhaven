@@ -14,7 +14,7 @@ The reason `Task.detached` typically gets reached for is to escape `@MainActor` 
 
 **Pattern:** mark the CPU work `@concurrent`: a static method on an `enum`, or a method on a `Sendable` type. `await`-ing it from `@MainActor` runs the body off the caller's actor, while priority, cancellation, and the parent task's lineage all flow through. `EmbeddingService.podcastContextVector` and `RecommendationEngine.similarityScores` use this form.
 
-This project sets `SWIFT_APPROACHABLE_CONCURRENCY = YES` with `SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated` (`PodHaven.xcodeproj/project.pbxproj`). Under that setting, a plain `nonisolated async` function runs on its caller's actor, not the cooperative pool, so it does not move CPU work off the main actor. Use `@concurrent` for that.
+This project sets `SWIFT_APPROACHABLE_CONCURRENCY = YES` with `SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated` (`Config/Base.xcconfig`). Under that setting, a plain `nonisolated async` function runs on its caller's actor, not the cooperative pool, so it does not move CPU work off the main actor. Use `@concurrent` for that.
 
 ```swift
 enum Heavy {

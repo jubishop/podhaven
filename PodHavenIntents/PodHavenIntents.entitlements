@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>com.apple.security.application-groups</key>
-  <array><string>$(APP_GROUP_ID)</string></array>
+  <array><string>$(PODHAVEN_APP_GROUP)</string></array>
 </dict>
 </plist>
