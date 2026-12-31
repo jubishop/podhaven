@@ -131,10 +131,7 @@ import Testing
     )
 
     viewModel.searchText = "growth"
-    try await fakeSleeper.waitForSleepRequests(count: 1)
-    await fakeSleeper.advanceTime(by: SearchViewModel.searchQueryDebounce)
-
-    try await Wait.until(
+    try await RecommendationHelpers.untilAdvancing(
       { @MainActor in viewModel.searchState == .loaded && !viewModel.searchResults.isEmpty },
       { @MainActor in "Expected 'growth' search results to land" }
     )
@@ -157,10 +154,7 @@ import Testing
     )
 
     viewModel.searchText = "emptyterm"
-    try await fakeSleeper.waitForSleepRequests(count: 1)
-    await fakeSleeper.advanceTime(by: SearchViewModel.searchQueryDebounce)
-
-    try await Wait.until(
+    try await RecommendationHelpers.untilAdvancing(
       { @MainActor in
         viewModel.searchState == .loaded && viewModel.searchResults.isEmpty
       },
@@ -227,10 +221,7 @@ import Testing
     )
 
     viewModel.searchText = "growth"
-    try await fakeSleeper.waitForSleepRequests(count: 1)
-    await fakeSleeper.advanceTime(by: SearchViewModel.searchQueryDebounce)
-
-    try await Wait.until(
+    try await RecommendationHelpers.untilAdvancing(
       { @MainActor in viewModel.searchState == .loaded && !viewModel.searchResults.isEmpty },
       { @MainActor in "Expected 'growth' search to land" }
     )
@@ -253,10 +244,7 @@ import Testing
     )
 
     viewModel.searchText = "errorterm"
-    try await fakeSleeper.waitForSleepRequests(count: 1)
-    await fakeSleeper.advanceTime(by: SearchViewModel.searchQueryDebounce)
-
-    try await Wait.until(
+    try await RecommendationHelpers.untilAdvancing(
       { @MainActor in
         guard case .error = viewModel.searchState else { return false }
         return true

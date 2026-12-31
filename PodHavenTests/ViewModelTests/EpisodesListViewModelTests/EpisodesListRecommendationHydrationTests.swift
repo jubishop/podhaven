@@ -84,10 +84,10 @@ import Testing
       )
 
       let fakeSleeper = try #require(Container.shared.sleeper() as? FakeSleeper)
-      let pendingBeforeSearch = fakeSleeper.pendingCount()
+      let debounce = viewModel.filterDebouncer.debounceDuration
       viewModel.filterDebouncer.currentValue = "Alphacand"
-      try await fakeSleeper.waitForSleepRequests(count: pendingBeforeSearch + 1)
-      await fakeSleeper.advanceTime(by: .milliseconds(500))
+      try await fakeSleeper.waitForSleepRequests(for: debounce)
+      await fakeSleeper.advanceTime(by: debounce)
 
       let alphaIDs = Set(alphas.map(\.id))
       try await Wait.until(

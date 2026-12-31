@@ -87,7 +87,9 @@ enum SearchRecommendationCollectorTestHelpers {
   }
 
   static func advanceStableSourceDebounce() async throws {
-    try await fakeSleeper.waitForSleepRequests(count: 1)
+    try await fakeSleeper.waitForSleepRequests(
+      for: SearchRecommendationCollector.stableSourceDebounce
+    )
     await fakeSleeper.advanceTime(by: SearchRecommendationCollector.stableSourceDebounce)
   }
 

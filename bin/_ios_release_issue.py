@@ -41,7 +41,9 @@ VARYING = re.compile(r"\S*/\S*/\S*|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}
 
 def scrubbed(text):
     """Leave out of the text what a public repository shouldn't show."""
-    return HOME.sub("~", EMAIL.sub("<email>", str(text).replace(f"{app.ROOT}/", ""))).strip()
+    for checkout in (app.ROOT, rel.STARTED_FROM):
+        text = str(text).replace(f"{checkout}/", "")
+    return HOME.sub("~", EMAIL.sub("<email>", text)).strip()
 
 
 def quoted(text):
@@ -89,8 +91,8 @@ def description(command, kind, error, since, step, commit, version):
         report, folder = found
         lines += ["", "`bin/check-ios` found:", "",
                   quoted(scrubbed(report.get("detail") or report.get("error") or "It recorded no error.")), "",
-                  f"Its logs and result bundles are in `{scrubbed(folder)}` of the checkout that ran the release, until "
-                  "newer checks replace them, or until that checkout is removed, as bin/refresh-testflight's is."]
+                  f"Its logs and result bundles are in `{scrubbed(folder)}` of the checkout that the release started "
+                  "from, until newer checks replace them."]
     return "\n".join(lines)
 
 

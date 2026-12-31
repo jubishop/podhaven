@@ -166,7 +166,9 @@ enum RecommendationHelpers {
 
   // Same per-iteration FakeSleeper advance as `waitAdvancing`, but for the
   // boolean-condition + error-message shape of `Wait.until`. Use whenever a
-  // VM-level effect is gated on the engine's debounced scoringRevision tick.
+  // VM-level effect is gated on the engine's debounced scoringRevision tick, or
+  // on a sleep that can't be told from another as long, such as SearchViewModel's
+  // query debounce and its collector's.
   static func untilAdvancing(
     priority: TaskPriority = .background,
     _ block: @Sendable @escaping () async throws -> Bool,

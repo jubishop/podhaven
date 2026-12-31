@@ -8,8 +8,9 @@ and its Sentry organization and project. A release runs from a clean origin/main
 of the clone, since two releases would pick the same build number from the tags. Build numbers count up from the newest
 <tagPrefix><version>b<build> tag. App Store versions have zero or one dot, such as 1 or 1.1, and TestFlight versions
 two, such as 1.1.1. A version change commits the version file alone, runs the release gate, and pushes straight to
-main. Each archive and its logs go in .build/xcode/releases/<tag>/, which keeps the newest RELEASES_KEPT. A release of
-an app with a server first requires production to have the server changes of the released commit.
+main. A release runs from a temporary worktree, as _ios_release_worktree.py describes. Each archive and its logs go in
+the .build/xcode/releases/<tag>/ of the checkout it started from, which keeps the newest RELEASES_KEPT. A release of an
+app with a server first requires production to have the server changes of the released commit.
 """
 
 from contextlib import contextmanager, nullcontext
@@ -41,7 +42,12 @@ import _sentry  # noqa: E402
 
 ROOT = app.ROOT
 BRANCH = "main"
-RELEASES = app.XCODE_OUTPUT / "releases"
+# The checkout that a release started from, which tells a release command that it runs from the worktree made for it. It
+# is taken out of the environment, so that nothing the release runs, such as its gate, reads it.
+STARTED_FROM_VARIABLE = "IOS_APP_RELEASE_STARTED_FROM"
+STARTED_FROM = Path(os.environ.pop(STARTED_FROM_VARIABLE, ROOT))
+RELEASES = STARTED_FROM / app.XCODE_OUTPUT.relative_to(ROOT) / "releases"
+NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 RELEASES_KEPT = 3
 LOCK = "ios-app-release.lock"
 UPLOAD_RECEIPT = "ios-app-upload.json"
@@ -151,9 +157,9 @@ def log(line):
     print(line, flush=True)
 
 
-def git(*args, check=True):
-    """Run Git in the checkout and return its output, failing with its message."""
-    result = subprocess.run(["git", *args], cwd=ROOT, env=app.environment(), capture_output=True, text=True)
+def git(*args, check=True, root=ROOT):
+    """Run Git in the checkout, or another one, and return its output, failing with its message."""
+    result = subprocess.run(["git", *args], cwd=root, env=app.environment(), capture_output=True, text=True)
     if check and result.returncode:
         raise asc.Failure(f"git {' '.join(args[:2])} failed: " + (result.stderr.strip() or result.stdout.strip()))
     return result.stdout.strip() if check else result
@@ -424,7 +430,9 @@ def change_version(found, version, why):
     log(f"==> Changing the version to {version}")
     path = ROOT / found.version_file
     path.write_text(with_version(path.read_text(), version))
-    git("commit", "--quiet", "--message", version_message(found, version, why), "--", found.version_file)
+    # A hook would index the knowledge of a worktree that is about to go.
+    hooks = NO_HOOKS if STARTED_FROM != ROOT else ()
+    git(*hooks, "commit", "--quiet", "--message", version_message(found, version, why), "--", found.version_file)
     push_version(found)
 
 
@@ -551,12 +559,12 @@ def build_secrets(found):
     if not found.secrets:
         return {}
     source = Path(found.secrets).expanduser()
-    source = source if source.is_absolute() else ROOT / source
+    source = source if source.is_absolute() else STARTED_FROM / source
     if not source.is_file():
         raise asc.Failure(f"The buildSecrets file, {source}, doesn't exist; add it before releasing.")
-    inside = source.resolve().is_relative_to(ROOT.resolve())
-    if inside and (git("ls-files", "--error-unmatch", "--", str(source), check=False).returncode == 0
-                   or git("check-ignore", "--quiet", "--", str(source), check=False).returncode):
+    inside = source.resolve().is_relative_to(STARTED_FROM.resolve())
+    if inside and (git("ls-files", "--error-unmatch", "--", str(source), check=False, root=STARTED_FROM).returncode == 0
+                   or git("check-ignore", "--quiet", "--", str(source), check=False, root=STARTED_FROM).returncode):
         raise asc.Failure(f"The buildSecrets file, {source}, must be ignored by Git and untracked, so a secret never "
                           "reaches a commit.")
     secrets = {}
@@ -709,7 +717,7 @@ def uploaded(tag):
 
 def archive_and_upload(found, credentials, tag, commit, notes):
     """Archive the Release app at this build number, confirm Sentry has its debug files, and upload it, refusing to
-    upload when the checkout changed during the archive."""
+    upload when what it archived may not be the commit, as after a build that changes its own files."""
     folder = RELEASES / tag.name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -736,7 +744,7 @@ def archive_and_upload(found, credentials, tag, commit, notes):
     changed = git("status", "--porcelain", "--untracked-files=all")
     problems += [f"these files changed:\n{changed}"] if changed else []
     if problems:
-        raise asc.Failure(f"The checkout changed while {tag.name} was archiving, so nothing was uploaded: "
+        raise asc.Failure(f"The build of {tag.name} changed the files it was made from, so nothing was uploaded: "
                           + "; ".join(problems))
     team = check_archive(found, archive, tag)
     upload_debug_files(found, archive, folder, tag)
@@ -760,8 +768,8 @@ def prune_releases(found):
         for tag in old:
             shutil.rmtree(RELEASES / tag.name)
         if old:
-            log(f"==> Removed the output of {', '.join(tag.name for tag in old)}; {RELEASES.relative_to(ROOT)} keeps "
-                f"the newest {RELEASES_KEPT} releases.")
+            log(f"==> Removed the output of {', '.join(tag.name for tag in old)}; "
+                f"{RELEASES.relative_to(STARTED_FROM)} keeps the newest {RELEASES_KEPT} releases.")
     except OSError as error:
         log(f"Could not remove older release output from {RELEASES}: {error}")
 
