@@ -4,6 +4,7 @@ import FactoryKit
 import SwiftUI
 import Testing
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 @testable import PodHaven
 
@@ -233,7 +234,53 @@ import UIKit
     }
   }
 
+  // SwiftUI attaches a row's recognizer only as a real touch reaches the row, so these drive one.
+  @Test(
+    "editing ends when the keyboard hides during a touch, or just after it",
+    arguments: [false, true]
+  )
+  func contextMenu(lifted: Bool) async throws {
+    let application = try #require(Container.shared.uiApplication() as? FakeApplication)
+    let endedEditing = AsyncLatch<Void>()
+    application.onEndEditing = { endedEditing.open() }
+    let recognizer = MenuTouchRecognizer()
+
+    recognizer.touchesBegan([], with: UIEvent())
+    if lifted {
+      recognizer.touchesEnded([], with: UIEvent())
+      recognizer.reset()
+    }
+    #expect(!endedEditing.isOpen)
+
+    Self.hideKeyboard()
+    try await endedEditing.wait()
+  }
+
+  @Test("a keyboard that hides well after a touch keeps editing")
+  func touchLongOver() async throws {
+    let notifier = Container.shared.notifier()
+    let sleeper = try #require(Container.shared.sleeper() as? FakeSleeper)
+    let recognizer = MenuTouchRecognizer()
+
+    recognizer.touchesBegan([], with: UIEvent())
+    recognizer.touchesEnded([], with: UIEvent())
+    recognizer.reset()
+    #expect(notifier.streamCount(for: UIResponder.keyboardWillHideNotification) == 1)
+
+    try await sleeper.awaitSleepRequests()
+    await sleeper.advanceTime(by: MenuTouchRecognizer.menuDelay)
+    try await Wait.until(
+      { notifier.streamCount(for: UIResponder.keyboardWillHideNotification) == 0 },
+      { "The touch still watches the keyboard" }
+    )
+  }
+
   // MARK: - Helpers
+
+  private static func hideKeyboard() {
+    let name = UIResponder.keyboardWillHideNotification
+    Container.shared.notifier().continuation(for: name).yield(Notification(name: name))
+  }
 
   // Updates the view inside the test's dependency context, which a later run-loop turn lacks.
   private static func layOut(_ host: UIViewController) {

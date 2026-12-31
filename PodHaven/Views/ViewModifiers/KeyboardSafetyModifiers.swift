@@ -6,7 +6,8 @@ import SwiftUI
 // iOS 26 and 27 can deadlock an app whose keyboard comes back while SwiftUI animates, as when
 // UIKit restores it behind a closing sheet or a popped screen
 // (http://openradar.appspot.com/FB22832280). So editing ends before a sheet, alert, dialog,
-// popover, or new screen opens, and never starts again as a screen reappears.
+// popover, or new screen opens, and as a context menu does, and never starts again as a screen
+// reappears.
 extension ApplicationProviding {
   // Call as a navigation stack's path is written: by the time a view sees the change, a tapped
   // link has already pushed its screen. A pop, which only removes screens, keeps editing.
@@ -45,6 +46,12 @@ extension View {
     }
   }
 
+  // UIKit hides the keyboard under a context menu but leaves its text field focused, so without
+  // this, it brings the keyboard back as the menu closes.
+  func keyboardSafeContextMenu<Items: View>(@ViewBuilder items: () -> Items) -> some View {
+    gesture(MenuTouches()).contextMenu(menuItems: items)
+  }
+
   // `onAppear` runs again each time a pop uncovers the view, so focus a text field from here.
   func onFirstAppear(perform action: @escaping () -> Void) -> some View {
     modifier(FirstAppearance(action: action))
@@ -71,6 +78,10 @@ private struct KeyboardSafePresenter<Item: Identifiable, Presenter: View>: View 
         ready = item
       }
   }
+}
+
+private struct MenuTouches: UIGestureRecognizerRepresentable {
+  func makeUIGestureRecognizer(context: Context) -> MenuTouchRecognizer { MenuTouchRecognizer() }
 }
 
 private struct FirstAppearance: ViewModifier {

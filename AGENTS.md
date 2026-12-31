@@ -151,7 +151,7 @@ exception, with its reason; those win.
 
 ## Shared Utilities & Helpers
 - Use existing helpers: `ThreadSafe`/`Broadcast` for safe storage, streams, and observability; injected `Sleepable`/`sleeper` for production timing.
-- `Alert`, `Sheet`, and `Navigation` end text editing before they open anything. Open any other sheet, dialog, popover, or picker through `.keyboardSafe`, and focus a text field from `.onFirstAppear`.
+- `Alert`, `Sheet`, and `Navigation` end text editing before they open anything. Open any other sheet, dialog, popover, or picker through `.keyboardSafe`, add a context menu with `.keyboardSafeContextMenu`, and focus a text field from `.onFirstAppear`.
 
 ## Factories
 - Inject dependencies with Factory, which the owner chose on 2026-12-29 to keep: PodHaven registers over 120 services, too many to pass by hand, and Factory's per-test containers let its tests run concurrently.
