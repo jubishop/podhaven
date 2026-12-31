@@ -190,7 +190,7 @@ import Testing
     // the window that previously let it through and skipped the freshly loaded
     // episode. Suppression must still be active that far out. Asserting the
     // flag first also settles the suppression task before the scrub below.
-    try await sleeper.waitForSleepRequests(count: 1)
+    try await sleeper.waitForSleepRequests(for: .seconds(1))
     await sleeper.advanceTime(by: .milliseconds(750))
     #expect(await playManager.ignoreRemoteScrubCommands)
 
@@ -224,7 +224,7 @@ import Testing
     try await PlayHelpers.waitForOnDeck(queuedEpisode)
 
     // Advance past the suppression window
-    try await sleeper.waitForSleepRequests(count: 1)
+    try await sleeper.waitForSleepRequests(for: .seconds(1))
     await sleeper.advanceTime(by: .seconds(2))
     try await Wait.until(
       { await playManager.ignoreRemoteScrubCommands == false },
@@ -251,7 +251,7 @@ import Testing
 
     // Let the blanket time-based suppression lapse so only the position-based
     // guard is left to reject the scrub.
-    try await sleeper.waitForSleepRequests(count: 1)
+    try await sleeper.waitForSleepRequests(for: .seconds(1))
     await sleeper.advanceTime(by: .seconds(2))
     try await Wait.until(
       { await playManager.ignoreRemoteScrubCommands == false },
@@ -309,7 +309,7 @@ import Testing
     // Auto-advance to the queued episode, then let the blanket suppression lapse.
     avPlayer.finishEpisode()
     try await PlayHelpers.waitForOnDeck(queuedEpisode)
-    try await sleeper.waitForSleepRequests(count: 1)
+    try await sleeper.waitForSleepRequests(for: .seconds(1))
     await sleeper.advanceTime(by: .seconds(2))
     try await Wait.until(
       { await playManager.ignoreRemoteScrubCommands == false },
