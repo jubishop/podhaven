@@ -115,10 +115,11 @@ exception, with its reason; those win.
 - **Code placement:** the app's logic stays in the app target, and its tests in `PodHavenTests`, only until jubishop/podhaven#1407 moves them into a package, `PodHavenKit`.
 - **Settings:** build settings stay in `project.pbxproj` only until jubishop/podhaven#1405 moves them into `.xcconfig` files.
 - **Isolation:** every target defaults to `nonisolated`, since much of the app runs off the main actor, such as playback on `@PlayActor`.
-- **Icons:** use `AppIcon`, e.g. `AppIcon.playNow`, not `Image(systemName: "play.fill")`. It gives each action one title, symbol, and color, and about 60 of its icons are used in more than one place. The user's tags and Smart Lists show `LucideIcon` images.
+- **Icons:** use `AppIcon`, e.g. `AppIcon.playNow`, not `Image(systemName: "play.fill")`. It gives each action one title, symbol, and color everywhere it appears. The user's tags and Smart Lists show `LucideIcon` images.
 - **Errors:** `try?` may wrap `Task.checkCancellation()` and `sleeper.sleep()`, whose only error is cancellation, when silent failure is intentional. Use `Assert` rather than `fatalError()`, since it logs first.
-- **Warnings:** in PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation).
+- **Warnings:** in PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). Linker and framework runtime warnings count too, but not the app's own warning and error logs from error-path tests. Keep diagnostic reporting and App Intents extraction enabled.
 - **Dynamic Type:** dense rows clamp it to `.small ... .xxxLarge` so they stay legible: list rows through `ListRowModifier`, the Up Next on-deck row, and the Podcast and Episode Detail header and metadata rows. Keep those clamps; scale fixed sizes inside them with `@ScaledMetric`. `PlayBar`, whose height the tab view fixes, stops growing at `.accessibility1`, the largest size that fits. Its expanded sheet has no limit.
+- **Test destination:** Swift tests, focused runs included, run on My Mac (Designed for iPhone) by default, only until jubishop/podhaven#1402 moves them to an iPhone Simulator.
 - **UI tests:** there are none until jubishop/podhaven#1401 adds them, and no audits or `TextColors.swift` until jubishop/podhaven#1404. Until then, check the running app with a [Simulator check](docs/simulator-checks.md).
 - **Tests and macros:** `PodHavenTests` and `PodHavenMacros` build without strict memory safety, and the tests keep hundreds of force unwraps and other old breaks of the shared Swift rules, only until jubishop/podhaven#1409 fixes them. Add no more.
 
@@ -129,7 +130,7 @@ exception, with its reason; those win.
 - `PodHavenMacros` and `Packages/AppTelemetry` are local SPM packages. When an extension also compiles a `PodHaven` file, keep the file's path current in that extension's `membershipExceptions` in `project.pbxproj`.
 
 ## Shared iOS Tooling
-- Project Starter's [ios-app bundle](docs/ios-app/README.md) provides the Swift checks, release commands, Sentry intake and triage, and Sentry start-up; improve them in Project Starter, not here. PodHaven's own [Swift phases](docs/swift-validation.md#podhavens-own-swift-phases) and [Sentry facts](docs/sentry-triage.md) stay here.
+- Project Starter's [ios-app bundle](docs/ios-app/README.md) provides the Swift checks, release commands, Sentry intake and triage, and Sentry start-up. PodHaven's own [Swift phases](docs/swift-validation.md#podhavens-own-swift-phases) and [Sentry facts](docs/sentry-triage.md) stay here.
 
 ## Release Versions
 - App Store versions have zero or one dot (`2`, `2.1`); TestFlight versions have exactly two (`2.1.1`). Preserve this [deliberate convention](docs/releases.md).
@@ -138,7 +139,6 @@ exception, with its reason; those win.
 ## Repo Guardrails
 - Public repo: no secrets, API keys, tokens, or credentials.
 - Preserve user edits and never reset/revert unknown changes.
-- Warnings include linker and framework runtime ones. Intentional application warning/error logs from error-path tests are allowed; keep diagnostic reporting and App Intents extraction enabled.
 - Never install or run an Xcode-direct/debug build on @jubishop's physical iPhone. See the [device restriction](memory/device-debug-builds-break-background-scheduling.md) for context.
 - The Lint Swift build phase fails before `SwiftCompile`, so a lint-only failure says nothing about whether the code compiles; rebuild after fixing it.
 
@@ -147,11 +147,12 @@ exception, with its reason; those win.
 
 ## Accessibility
 - PodHaven does not support VoiceOver. Add no accessibility labels, values, traits, hints, custom actions or content, focus handling, element grouping or hiding, or VoiceOver tests.
-- Every UI change must support Reduce Motion. Gate motion with `.motionAnimation(_:value:)` and `.motionTransition(_:)`, which honor it.
+- Every UI change must support Reduce Motion: gate motion with `.motionAnimation(_:value:)` and `.motionTransition(_:)`.
 - Keep native control titles, such as `Label`, `Button`, and `AppIcon` titles, even on icon-only controls; menus, toolbar overflow, and layout use them.
 
 ## Shared Utilities & Helpers
-- Use existing helpers: `Assert` for invariants/fatal logging; `ThreadSafe`/`Broadcast` for safe storage, streams, and observability; injected `Sleepable`/`sleeper` for production timing.
+- Use existing helpers: `ThreadSafe`/`Broadcast` for safe storage, streams, and observability; injected `Sleepable`/`sleeper` for production timing.
+- `Alert`, `Sheet`, and `Navigation` end text editing before they open anything. Open any other sheet, dialog, popover, or picker through `.keyboardSafe`, and focus a text field from `.onFirstAppear`.
 
 ## Factories
 - Inject dependencies with Factory, which the owner chose on 2026-12-29 to keep: PodHaven registers over 120 services, too many to pass by hand, and Factory's per-test containers let its tests run concurrently.
@@ -168,9 +169,9 @@ exception, with its reason; those win.
 
 ## Testing
 - Choose checks with the [validation table](docs/development-workflow.md#checks-and-project-extensions), and read [focused tests](docs/swift-validation.md#focused-tests) before a focused Swift run or the [current-revision workflow](docs/swift-validation.md#current-revision-swift-validation) before full validation.
-- Before pushing, merging, or releasing functionally material changes, run `bin/check --full` on the final clean revision; it must pass with zero skipped tests and the warning requirements above. Comments and formatting-only changes use relevant focused checks.
+- Before pushing, merging, or releasing functionally material changes, run `bin/check --full` on the final clean revision; it must pass with zero skipped tests. Comments and formatting-only changes use relevant focused checks.
 - Never substitute a historical revision or copy selected current files onto old source for acceptance. Label historical reproductions as diagnostic experiments.
-- Swift Testing: follow existing fixtures (`@Suite("...", .container)`, `#expect`, `AppDB.inMemory()`, `Create`, `PodHavenTests/Fakes`). `.container` isolates Factory state per test so suites run concurrently; never use `.serialized`.
+- Swift Testing: follow existing fixtures (`@Suite("...", .container)`, `#expect`, `AppDB.inMemory()`, `Create`, `PodHavenTests/Fakes`). `.container` isolates Factory state per test, so never use `.serialized`.
 - Use `FactoryKit` with `scope(.cached)` and then override with `context(.test)` in `PodHavenTests/Extensions/Container.swift` for test injection.
 - Every functional change requires [a regression test that fails before implementation and passes after](docs/writing-tests.md#test-driven-development).
 - Always pass `-hideShellScriptEnvironment` to `xcodebuild`; the shared scheme pre-action otherwise prints inherited environment values into raw logs.
@@ -198,8 +199,7 @@ exception, with its reason; those win.
 ### Production Only
 - Choose captures based on the required lifetime. Use weak captures when stored callbacks must not retain their owner. Finite tasks may retain their owner until completion. Long-lived tasks need an explicit cancellation owner and stopping point; weak capture alone does not establish either.
 - Never resume a continuation, yield to an `AsyncStream`, or cancel a task while holding a lock that a cancellation or `onTermination` handler also takes. The runtime runs those handlers under the cancelled task's lock, which resuming that task also needs, so the two deadlock.
-- Default to no comment whenever possible, or a very succinct one if absolutely necessary. Stable external URLs are fine in one.
-- Don't bake specific constant values into comments; they drift when the constant changes and silently go wrong. Describe behavior relative to the named constant.
+- Keep a needed comment very succinct. It may cite a stable external URL, but never a constant's value, which drifts: name the constant instead.
 - No one-call-site helper unless it earns the hop via early-exit/`guard` flow, recursion, or a clear named phase. Inline linear sequences.
 - Reserve conformance extensions for constrained methods, retroactive external conformance, or `where Self == X`. Splitting a type across files with a plain `extension Foo { … }` is justified only to keep a file under that 1000-line limit (as with `PlayManager`) or to avoid awkward dependency graphs (such as `Database/` depending on `Views/`).
 - Avoid `inout` or passing reference types only to be mutated and read back by the caller; return values instead.
