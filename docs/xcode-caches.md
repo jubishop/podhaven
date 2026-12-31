@@ -157,7 +157,7 @@ kept output prints only such warnings, `bin/_sentry_smoke.py` deletes that
 output, builds the probe once more from scratch in the same run, and judges
 only that build. The same warning from a new build, or any other warning,
 still fails the probe (jubishop/podhaven#1429). Only the probes are known to
-need this: `bin/check-ios` and the test phases keep a cache of their own beside
+need this: `bin/check-ios` and `bin/test-ios` keep a cache of their own beside
 their output. One for each probe was rejected, since the shared cache's one
 limit would no longer bound them all.
 
