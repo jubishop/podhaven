@@ -42,6 +42,7 @@ struct Debounce: Sendable {
   private struct State: Sendable {
     var phase = Phase.idle
     var generation = 0
+    var onIdle: Action?
   }
   private let state = ThreadSafe<State>(State())
 
@@ -55,9 +56,12 @@ struct Debounce: Sendable {
     self.runningActionPolicy = runningActionPolicy
   }
 
-  func callAsFunction(_ action: @escaping Action) {
+  // The latest trigger's `onIdle` runs once no work is left, even when the
+  // action was cancelled before it could run.
+  func callAsFunction(_ action: @escaping Action, onIdle: Action? = nil) {
     let priority = taskPriority(self.priority)
     state { state in
+      state.onIdle = onIdle
       // A cancelled action is already on its way out, so arm afresh.
       if runningActionPolicy == .finishThenRerun,
         case .running(let task, _) = state.phase, !task.isCancelled
@@ -91,14 +95,16 @@ struct Debounce: Sendable {
     let sleeper = self.sleeper
     let task = Task(priority: priority) {
       defer {
-        self.state { state in
-          guard state.generation == generation else { return }
+        let onIdle = self.state { state -> Action? in
+          guard state.generation == generation else { return nil }
           if case .running(_, let rerun?) = state.phase, !Task.isCancelled {
             state = arming(rerun, priority: priority, after: state)
-          } else {
-            state.phase = .idle
+            return nil
           }
+          state.phase = .idle
+          return state.onIdle.take()
         }
+        await onIdle?()
       }
       if duration > .zero {
         do {
@@ -117,6 +123,6 @@ struct Debounce: Sendable {
       guard proceeds else { return }
       await action()
     }
-    return State(phase: .sleeping(task), generation: generation)
+    return State(phase: .sleeping(task), generation: generation, onIdle: current.onIdle)
   }
 }
