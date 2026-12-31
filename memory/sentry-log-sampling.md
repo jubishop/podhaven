@@ -18,7 +18,9 @@ answer that a log didn't arrive, or how often it did.
 
 Fetch logs with `.agents/scripts/sentry-cli/fetch_sentry_logs.sh`, whose
 `--help` gives its query and outputs. It asks for a full scan and fails when
-Sentry doesn't report one. The smokes share its query, in
+Sentry doesn't report one, but leaves out logs below warning, such as the
+[Siri request records](../docs/siri-media-playback.md#request-records), unless
+the query names a severity. The smokes share its query, in
 `bin/_sentry_api.py`.
 
 For fields or aggregates the helper doesn't return, query the events API:

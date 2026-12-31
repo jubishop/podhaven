@@ -64,12 +64,15 @@ log's list of launches, and test known fixes against its build.
 
 ## Structured logs
 
-PodHaven also sends Sentry its log entries of warning level and above. Fetch
-them for a launch or a time that the attached logs miss, in a window of ISO
-times with zones:
+PodHaven also sends Sentry its log entries of warning level and above, and a
+[record of each Siri request](siri-media-playback.md#request-records) at info.
+Fetch them for a launch or a time that the attached logs miss, in a window of
+ISO times with zones:
 
 ```sh
 .agents/scripts/sentry-cli/fetch_sentry_logs.sh <start>..<end> --timeline --out <dir>/logs --query 'logSessionID:<log-session-id>'
 ```
 
-For what the device logged in its other launches, query `user.id:<id>`.
+The helper fetches only warnings and above unless the query names a severity,
+so add `severity:*` to include the Siri records. For what the device logged in
+its other launches, query `user.id:<id>`.

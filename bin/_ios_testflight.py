@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _app_store_connect as asc  # noqa: E402
 import _ios_release as rel  # noqa: E402
 import _ios_release_issue as release_issue  # noqa: E402
+import _ios_release_worktree as release_worktree  # noqa: E402
 
 log = rel.log
 EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
@@ -48,8 +49,9 @@ release also needs the sentry CLI and gh signed in, llm unless --notes is given,
 origin; --distribute-only needs only the key, gh, and Git, and the tester options only the key. Both kinds of release
 also need what the repository's own bin/undeployed-change does, if it has one. Processing waits up to two hours;
 IOS_APP_PROCESSING_TIMEOUT_SECONDS sets another wait in whole seconds, for bin/appstore too. Only one release command
-runs at a time in this clone. Each release's archive and logs stay in .build/xcode/releases/<tag>/, which keeps the
-newest three."""
+runs at a time in this clone. A release runs from a temporary worktree of the commit it starts at, so later changes in
+this checkout don't reach it, and neither do files that Git ignores, except those of buildSecrets. Its archive and logs
+stay in this checkout's .build/xcode/releases/<tag>/, which keeps the newest three."""
 
 
 def arguments(prog, argv):
@@ -185,7 +187,6 @@ class Release:
 
         rel.require_sentry()
         rel.build_secrets(found)  # Fails now, before anything changes, rather than at the archive.
-        rel.require_clean()
         unpushed = rel.require_main(found)
         # What HEAD can add to origin/main is an unpushed version change, which can't have been deployed.
         rel.require_deployed(f"origin/{rel.BRANCH}")
@@ -248,6 +249,8 @@ def main(prog):
     if args.manage:
         return manage_testers(args)
     with release_issue.tracking("bin/testflight", "TestFlight", lambda: rel.read_version(rel.settings(sentry=False))):
+        if rel.STARTED_FROM == rel.ROOT and not args.distribute_only:
+            return release_worktree.restart(prog)
         return release(prog, args)
 
 

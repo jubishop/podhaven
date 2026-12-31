@@ -17,6 +17,7 @@ import time
 import uuid
 
 from _build_warnings import start_over_after_a_warning
+import _ios_app as app
 import _ios_stops as stops
 import _sentry_api
 from _worktrees import derived_data, package_folder
@@ -29,6 +30,8 @@ RUN_NAME = re.compile(r"[0-9a-f]{32}")
 DESTINATION = "generic/platform=iOS Simulator"
 # How many of a failed build's errors a smoke prints.
 SHOWN_ERRORS = 20
+# How dsymutil warns that the output a build kept names a module that the compilation cache has since dropped.
+DROPPED_OBJECT = re.compile(r"warning: (?:failed to load CAS object: |.*llvmcas://\w+: No such file or directory$)")
 
 
 def run_smoke(main):
@@ -149,30 +152,41 @@ def build(integration, bundle, evidence, commit, *settings):
     folder of its products. Fail on a build error or on a warning bin/check-swift-results finds.
 
     Each probe builds in one DerivedData folder of its own, so its later builds stay incremental, until one prints a
-    warning."""
+    warning. When a build on kept output warns only of modules that the compilation cache dropped, build once more from
+    scratch at once, and judge that build alone."""
     project = prepare(ROOT / ".cache" / f"{integration}-smoke", bundle=bundle, integration=integration)
     checkout = derived_data(ROOT)
     derived = checkout / "SentryProbes" / integration
-    log = evidence / "build.log"
-    with start_over_after_a_warning(derived, log), log.open("w") as stream:
-        status = subprocess.run([
-            "xcodebuild", "build", "-hideShellScriptEnvironment", "-project", str(project),
-            "-scheme", "PodHaven", "-configuration", "Debug", "-destination", DESTINATION,
-            "-derivedDataPath", str(derived), "-skipMacroValidation",
-            "-resultBundlePath", str(evidence / "build.xcresult"),
-            "-clonedSourcePackagesDirPath", str(package_folder(ROOT)),
-            "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "GIT_COMMIT_HASH=" + commit,
-            # The compilation cache that Xcode's builds of every checkout share, rather than one in each probe's
-            # DerivedData, so Xcode's one size limit bounds the probes' cache too.
-            "COMPILATION_CACHE_CAS_PATH=" + str(checkout.parent / "CompilationCache.noindex"), *settings,
-        ], cwd=ROOT, env={key: value for key, value in os.environ.items() if key != "SDKROOT"},
-            # Keeps the build slot its check holds open for xcodebuild, which would otherwise wait for another.
-            stdout=stream, stderr=subprocess.STDOUT, close_fds=False).returncode
-    lines = log.read_text(errors="replace").splitlines()
+    log, results = evidence / "build.log", evidence / "build.xcresult"
+    while True:
+        with start_over_after_a_warning(derived, log), log.open("w") as stream:
+            kept = derived.exists()
+            status = subprocess.run([
+                "xcodebuild", "build", "-hideShellScriptEnvironment", "-project", str(project),
+                "-scheme", "PodHaven", "-configuration", "Debug", "-destination", DESTINATION,
+                "-derivedDataPath", str(derived), "-skipMacroValidation", "-resultBundlePath", str(results),
+                "-clonedSourcePackagesDirPath", str(package_folder(ROOT)),
+                "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "GIT_COMMIT_HASH=" + commit,
+                # The compilation cache that Xcode's builds of every checkout share, rather than one in each probe's
+                # DerivedData, so Xcode's one size limit bounds the probes' cache too.
+                "COMPILATION_CACHE_CAS_PATH=" + str(checkout.parent / "CompilationCache.noindex"), *settings,
+            ], cwd=ROOT, env={key: value for key, value in os.environ.items() if key != "SDKROOT"},
+                # Keeps the build slot its check holds open for xcodebuild, which would otherwise wait for another.
+                stdout=stream, stderr=subprocess.STDOUT, close_fds=False).returncode
+        text = log.read_text(errors="replace")
+        warnings = app.build_warning_lines(text)
+        # A warning has the next build start over, so that one keeps nothing and is the last.
+        if not (kept and warnings and all(DROPPED_OBJECT.search(line) for line in warnings)):
+            break
+        print(f"The compilation cache dropped modules that the {integration} probe's kept output names; "
+              "building it again from scratch.", flush=True)
+        # xcodebuild refuses to replace a result bundle.
+        shutil.rmtree(results, ignore_errors=True)
+    lines = text.splitlines()
     if status:
         errors = list(dict.fromkeys(line for line in lines if "error:" in line))[:SHOWN_ERRORS]
         raise RuntimeError("\n".join([f"The {integration} probe failed to build; see {log}", *errors]))
-    checked = subprocess.run([str(ROOT / "bin/check-swift-results"), str(evidence / "build.xcresult"),
+    checked = subprocess.run([str(ROOT / "bin/check-swift-results"), str(results),
                               "--build-log", str(log), "--build-only"], cwd=ROOT, text=True, capture_output=True)
     if checked.returncode:
         raise RuntimeError(f"The {integration} probe's build isn't clean; see {log}\n{checked.stderr.strip()}")

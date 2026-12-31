@@ -100,8 +100,7 @@ import Testing
     )
 
     // Fire the typed debounce. The reconcile is now awaiting its observation.
-    try await H.fakeSleeper.waitForSleepRequests(count: 1)
-    await H.fakeSleeper.advanceTime(by: SearchRecommendationCollector.stableSourceDebounce)
+    try await H.advanceStableSourceDebounce()
 
     // User leaves typed search before the reconcile resolves.
     let trendingSource = SearchRecommendationCollector.Source.trending(
@@ -115,8 +114,7 @@ import Testing
 
     // Fire the trending debounce. This gives the stale reconcile ample time
     // to attempt its overlay write under @MainActor too.
-    try await H.fakeSleeper.waitForSleepRequests(count: 2)
-    await H.fakeSleeper.advanceTime(by: SearchRecommendationCollector.stableSourceDebounce)
+    try await H.advanceStableSourceDebounce()
 
     try await Wait.until(
       { @MainActor in await H.session.requests.contains(trendingFeed.rawValue) },
@@ -201,7 +199,9 @@ import Testing
       podcasts: [H.makeUnsavedRow(feedURL: queryFeed, iTunesID: ITunesPodcastID(2001))]
     )
 
-    try await H.fakeSleeper.waitForSleepRequests(count: 1)
+    try await H.fakeSleeper.waitForSleepRequests(
+      for: SearchRecommendationCollector.stableSourceDebounce
+    )
 
     // User leaves typed search — debouncer must be cancelled.
     let trendingSource = SearchRecommendationCollector.Source.trending(
@@ -267,10 +267,7 @@ import Testing
     )
 
     // Replacing foo cancelled its pending sleep, so the one left is bar's.
-    try await H.fakeSleeper.waitForSleepRequests(
-      for: SearchRecommendationCollector.stableSourceDebounce
-    )
-    await H.fakeSleeper.advanceTime(by: SearchRecommendationCollector.stableSourceDebounce)
+    try await H.advanceStableSourceDebounce()
 
     try await Wait.until(
       { @MainActor in

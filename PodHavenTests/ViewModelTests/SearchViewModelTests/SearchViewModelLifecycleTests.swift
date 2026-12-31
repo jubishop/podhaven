@@ -311,10 +311,8 @@ import Testing
       }
     )
     let growthRequestsBeforeReturn = await searchRequestCount(containing: "growth")
-    let pendingSleepsBeforeEdit = fakeSleeper.pendingCount()
 
     viewModel.searchText = "science"
-    try await fakeSleeper.waitForSleepRequests(count: pendingSleepsBeforeEdit + 1)
     viewModel.appear()
 
     var stayedOnError = false
@@ -327,9 +325,7 @@ import Testing
     )
     #expect(await searchRequestCount(containing: "growth") == growthRequestsBeforeReturn)
 
-    await fakeSleeper.advanceTime(by: SearchViewModel.searchQueryDebounce)
-
-    try await Wait.until(
+    try await RecommendationHelpers.untilAdvancing(
       { @MainActor in
         viewModel.searchState == .loaded
           && viewModel.isShowingSearchResults
@@ -387,10 +383,7 @@ import Testing
     viewModel.appear()
 
     viewModel.searchText = "growth"
-    try await fakeSleeper.waitForSleepRequests(count: 1)
-    await fakeSleeper.advanceTime(by: SearchViewModel.searchQueryDebounce)
-
-    try await Wait.until(
+    try await RecommendationHelpers.untilAdvancing(
       { @MainActor in
         viewModel.searchState == .loaded
           && viewModel.isShowingSearchResults

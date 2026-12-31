@@ -9,10 +9,6 @@ import Testing
 
 @Suite("of SearchViewModel results tests", .container)
 @MainActor final class SearchViewModelResultsTests {
-  @DynamicInjected(\.sleeper) private var sleeper
-
-  private var fakeSleeper: FakeSleeper { sleeper as! FakeSleeper }
-
   @Test("appear loads the top trending podcasts")
   func appearLoadsTopTrendingPodcasts() async throws {
     await SearchViewModelTestHelpers.configureITunesResponses()
@@ -57,10 +53,7 @@ import Testing
     let trendingIDs = viewModel.podcastList.allEntries.ids.elements
 
     viewModel.searchText = " growth "
-    try await fakeSleeper.waitForSleepRequests(count: 1)
-    await fakeSleeper.advanceTime(by: SearchViewModel.searchQueryDebounce)
-
-    try await Wait.until(
+    try await RecommendationHelpers.untilAdvancing(
       { @MainActor in
         viewModel.searchState == .loaded
           && viewModel.isShowingSearchResults
@@ -79,10 +72,7 @@ import Testing
     )
 
     viewModel.searchText = "   "
-    try await fakeSleeper.waitForSleepRequests(count: 1)
-    await fakeSleeper.advanceTime(by: SearchViewModel.searchQueryDebounce)
-
-    try await Wait.until(
+    try await RecommendationHelpers.untilAdvancing(
       { @MainActor in
         !viewModel.isShowingSearchResults
           && viewModel.searchResults.isEmpty

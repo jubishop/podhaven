@@ -30,6 +30,10 @@ SMOKES = sorted((ROOT / "bin").glob("sentry-*-smoke"))
 RUN = subprocess.run
 ERROR = "/checkout/bin/integration/sentry-siri-publication/PublicationProbe.swift:34:14: error: " \
         "type 'Schema' has no member 'migrate'"
+# What dsymutil says of a module that kept output names once the compilation cache has dropped it.
+DROPPED_OBJECT = ("warning: failed to load CAS object: unknown object 'llvmcas://07db1ee1'",
+                  "warning: llvmcas://07db1ee1: No such file or directory",
+                  "warning: /checkout/HangProbe.xcodeproj/llvmcas://07db1ee1: No such file or directory")
 # Succeeds only when the build slot that BUILD_SLOT_FD names, the file in its argument, reached it open.
 HOLDS_SLOT = """
 import os, sys
@@ -76,6 +80,7 @@ class SentrySmokeTests(unittest.TestCase):
         self.build_log = ["SwiftCompile normal arm64 Compiling Probe.swift"]
         self.build_status = 0
         self.link_warning = self.slot = None
+        self.kept_warnings = ()
         self.scanned = "full"
         self.rejected = None
 
@@ -98,10 +103,11 @@ class SentrySmokeTests(unittest.TestCase):
         if self.slot:
             held = RUN([sys.executable, "-c", HOLDS_SLOT, str(self.slot)], **{**kwargs, "stdout": subprocess.PIPE})
             self.assertEqual(held.returncode, 0, held.stdout)
-        lines, linked = self.build_log, Path(args[args.index("-derivedDataPath") + 1]) / "linked"
+        derived = Path(args[args.index("-derivedDataPath") + 1])
+        lines, linked = [*self.build_log, *(self.kept_warnings if derived.exists() else ())], derived / "linked"
+        derived.mkdir(parents=True, exist_ok=True)
         if self.link_warning and not linked.exists():
             # A later build that keeps this one's output doesn't link again.
-            linked.parent.mkdir(parents=True, exist_ok=True)
             linked.touch()
             lines = [*lines, self.link_warning]
         kwargs["stdout"].write("\n".join(lines) + "\n")
@@ -294,6 +300,53 @@ class SentrySmokeTests(unittest.TestCase):
         self.link_warning = None
         self.build_only(ROOT / "bin/sentry-hang-smoke")
         self.assertFalse((self.derived / "SentryProbes/sentry-hang/linked").exists())
+
+    def xcodebuilds(self, smoke):
+        """Build a probe, returning how often xcodebuild ran and why the build failed, if it did."""
+        self.calls.clear()
+        failure = None
+        try:
+            self.build_only(smoke)
+        except RuntimeError as error:
+            failure = str(error)
+        return sum(call[0] == "xcodebuild" for call in self.calls), failure
+
+    def test_a_probe_whose_kept_output_names_dropped_objects_builds_once_more_from_scratch(self):
+        for smoke in SMOKES:
+            with self.subTest(smoke=smoke.name):
+                self.kept_warnings = DROPPED_OBJECT
+                self.assertEqual(self.xcodebuilds(smoke), (1, None))
+                self.assertEqual(self.xcodebuilds(smoke), (2, None))
+                self.assertIn("building it again from scratch", self.output)
+                log = self.root / ".cache" / smoke.name / "build/build.log"
+                self.assertEqual(log.read_text(), self.build_log[0] + "\n")
+                # The new output is kept in turn.
+                self.kept_warnings = ()
+                self.assertEqual(self.xcodebuilds(smoke), (1, None))
+
+    def test_any_other_warning_and_a_dropped_object_from_scratch_still_fail_a_probe(self):
+        smoke, clean = ROOT / "bin/sentry-hang-smoke", self.build_log
+        self.build_log = [*clean, *DROPPED_OBJECT]
+        builds, failure = self.xcodebuilds(smoke)
+        self.assertEqual(builds, 1)
+        self.assertIn(DROPPED_OBJECT[0], failure)
+        self.build_log = clean
+        self.assertEqual(self.xcodebuilds(smoke), (1, None))
+        other = "ld: warning: search path not found"
+        for warnings in ([other], [*DROPPED_OBJECT, other]):
+            self.kept_warnings = warnings
+            builds, failure = self.xcodebuilds(smoke)
+            self.assertEqual(builds, 1)
+            self.assertIn(other, failure)
+            # The failed build's output isn't kept.
+            self.assertEqual(self.xcodebuilds(smoke), (1, None))
+        # Only the second of two builds counts, and here only that one links.
+        (self.derived / "SentryProbes/sentry-hang/linked").touch()
+        self.kept_warnings, self.link_warning = DROPPED_OBJECT, "ld: warning: library not found"
+        builds, failure = self.xcodebuilds(smoke)
+        self.assertEqual(builds, 2)
+        self.assertIn(self.link_warning, failure)
+        self.assertNotIn(DROPPED_OBJECT[0], failure)
 
     def test_a_warning_printed_before_a_stop_fails_the_next_build(self):
         for name in ("_build_warnings.py", "_ios_stops.py", "_sentry_api.py", "_sentry_smoke.py", "_worktrees.py",

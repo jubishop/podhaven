@@ -226,10 +226,10 @@ import Testing
         }
       )
       let fakeSleeper = try #require(Container.shared.sleeper() as? FakeSleeper)
-      let pendingBeforeSearch = fakeSleeper.pendingCount()
+      let debounce = viewModel.filterDebouncer.debounceDuration
       viewModel.filterDebouncer.currentValue = "Betacand"
-      try await fakeSleeper.waitForSleepRequests(count: pendingBeforeSearch + 1)
-      await fakeSleeper.advanceTime(by: .milliseconds(500))
+      try await fakeSleeper.waitForSleepRequests(for: debounce)
+      await fakeSleeper.advanceTime(by: debounce)
       try await Wait.until(
         priority: .userInitiated,
         { @MainActor in
@@ -379,10 +379,10 @@ import Testing
       // restarts the recommendation observation; the Alphacand-tracking
       // hydration from the empty search must be torn down, not left running.
       let fakeSleeper = try #require(Container.shared.sleeper() as? FakeSleeper)
-      let pendingBeforeSearch = fakeSleeper.pendingCount()
+      let debounce = viewModel.filterDebouncer.debounceDuration
       viewModel.filterDebouncer.currentValue = "Betacand"
-      try await fakeSleeper.waitForSleepRequests(count: pendingBeforeSearch + 1)
-      await fakeSleeper.advanceTime(by: .milliseconds(500))
+      try await fakeSleeper.waitForSleepRequests(for: debounce)
+      await fakeSleeper.advanceTime(by: debounce)
 
       try await Wait.until(
         priority: .userInitiated,

@@ -146,7 +146,7 @@ import UniformTypeIdentifiers
   @Test("photo preparation bounds the total encoded attachment payload")
   func photoPreparationBoundsTotalEncodedAttachmentPayload() async throws {
     let viewModel = FeedbackFormViewModel()
-    let sourceData = try Self.highEntropyPhotoData()
+    let sourceData = try await Self.highEntropyPhotoData()
 
     viewModel.selectedPhotosChanged(
       Array(
@@ -174,20 +174,15 @@ import UniformTypeIdentifiers
       .jpegData(compressionQuality: 0.9)
   }
 
-  private static func highEntropyPhotoData() throws -> Data {
+  // Made off the main actor, whose other tests would wait meanwhile with their time
+  // limits running.
+  @concurrent
+  private static func highEntropyPhotoData() async throws -> Data {
     let dimension = 2048
     let bytesPerRow = dimension * 3
-    var bytes = Data(count: bytesPerRow * dimension)
-    bytes.withUnsafeMutableBytes { rawBuffer in
-      guard let buffer = rawBuffer.bindMemory(to: UInt8.self).baseAddress else { return }
-      var state: UInt64 = 0x4D59_5DF4_D0F3_3173
-      for index in 0..<rawBuffer.count {
-        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-        buffer[index] = UInt8(truncatingIfNeeded: state >> 24)
-      }
-    }
+    let noise = Data.random(size: bytesPerRow * dimension)
 
-    let provider = try #require(CGDataProvider(data: bytes as CFData))
+    let provider = try #require(CGDataProvider(data: noise as CFData))
     let image = try #require(
       CGImage(
         width: dimension,
