@@ -296,13 +296,12 @@ struct CacheManager {
       signalDownloadComplete(for: attempt)
       return cachedURL
     }
-    guard current.downloading,
-      downloadRegistry().activeAttempts[episodeID] == attempt
-    else {
+    if current.downloading, downloadRegistry().activeAttempts[episodeID] == attempt {
+      try await latch.wait()
+    } else {
       signalDownloadComplete(for: attempt)
-      return nil
     }
-    try await latch.wait()
+    // Read once more, since the download may have finished after the last read.
     return try await repo.episode(episodeID)?.cachedURL
   }
 
@@ -563,18 +562,19 @@ struct CacheManager {
     }
 
     let description = String(episodeID.rawValue)
-    guard
-      let task = await cacheManagerSession.allCreatedTasks.first(where: {
-        $0.taskDescription == description
-      })
-    else { return nil }
+    let task = await cacheManagerSession.allCreatedTasks.first {
+      $0.taskDescription == description
+    }
 
-    let reattachedAttempt = CacheDownloadAttempt(episodeID: episodeID, taskID: task.taskID)
+    // Check again even without a task: a background session drops one that
+    // finishes meanwhile, but only after the delegate has claimed its completion.
     return downloadRegistry { registry in
       guard !registry.invalidatedEpisodeIDs.contains(episodeID) else { return nil }
       if let activeAttempt = registry.activeAttempts[episodeID] {
         return activeAttempt
       }
+      guard let task else { return nil }
+      let reattachedAttempt = CacheDownloadAttempt(episodeID: episodeID, taskID: task.taskID)
       registry.activeAttempts[episodeID] = reattachedAttempt
       return reattachedAttempt
     }
