@@ -82,6 +82,6 @@ ran on a Mac. A test that compares two captures of a view with a material
 renders them with `layer.render(in:)`, which draws the view's own layers
 (jubishop/podhaven#1204). On a Simulator, that draws neither the material nor
 scroll edge effects, only the view's content, so `PlayBarSheetTests` compares
-only the transcript's text. On a Mac, its captures sometimes differed by 402
-bytes, as many as one full-width row of the panel holds, for a cause never found
-(jubishop/podhaven#1415).
+only the transcript's text. On a Mac, its captures twice differed by 402 bytes,
+as many as the color bytes in one full-width row of the panel, for a cause never
+found (jubishop/podhaven#1415).
