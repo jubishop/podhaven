@@ -27,6 +27,9 @@ actor FakeDataFetchable: DataFetchable {
     IdentifiedArray<URLSessionDownloadTask.ID, FakeURLSessionDownloadTask>
   >(IdentifiedArray(id: \.taskID))
 
+  // Parks `allCreatedTasks` calls before they list the tasks.
+  let allCreatedTasksHold = CallHold()
+
   init(
     defaultHandler: @escaping DataHandler = { url in
       (url.dataRepresentation, URL.response(url))
@@ -88,7 +91,8 @@ actor FakeDataFetchable: DataFetchable {
 
   var allCreatedTasks: IdentifiedArray<URLSessionDownloadTask.ID, any DownloadingTask> {
     get async {
-      IdentifiedArray(
+      await allCreatedTasksHold.park()
+      return IdentifiedArray(
         uniqueElements: downloadTasks().map { $0 as any DownloadingTask },
         id: \.taskID
       )
@@ -176,21 +180,23 @@ actor FakeDataFetchable: DataFetchable {
     return (started: startedSemaphore, finish: finishSemaphore)
   }
 
+  // Like URLSession, these list a terminal task until its delegate callback has
+  // run, and not while the app's asynchronous finalization continues.
   func finishDownload(taskID: URLSessionDownloadTask.ID, didFinishDownloadingTo location: URL) async
   {
     let task = downloadTasks()[id: taskID]!
     await task.assertResumed()
-    // URLSession no longer reports a terminal task as outstanding while the
-    // app's asynchronous finalization continues.
+    let finalization = cacheBackgroundDelegate.finishDownload(task, in: self, at: location)
     downloadTasks { $0.remove(id: taskID) }
-    await cacheBackgroundDelegate.finishDownload(task, in: self, at: location)?.value
+    await finalization?.value
   }
 
   func failDownload(taskID: URLSessionDownloadTask.ID, error: any Error) async {
     let task = downloadTasks()[id: taskID]!
     await task.assertResumed()
+    let finalization = cacheBackgroundDelegate.failDownload(task, in: self, with: error)
     downloadTasks { $0.remove(id: taskID) }
-    await cacheBackgroundDelegate.failDownload(task, in: self, with: error).value
+    await finalization.value
   }
 
   func progressDownload(
