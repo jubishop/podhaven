@@ -79,22 +79,29 @@ because they do not use those tools.
 
 ## Package dependencies
 
-The app's Swift package requirements, and the macro package's swift-syntax
-and swift-tagged, deliberately track each project's development branch,
-`main` or GRDB's `master`, instead of release versions. Fixes and support for
-new toolchains, such as Swift 6.4 and Xcode 27, arrive as soon as they land
-rather than with the next release. Version ranges from the newest releases and
-exact release pins were considered and rejected. Only Sentry differs, as
+**Decision — 2026-12-30:** The owner chose releases for the app's Swift
+packages and for the macro package's swift-syntax and swift-tagged, as their
+other iOS apps use (jubishop/podhaven#1406). Released code has had more
+testing, and an update then says what changed. The accepted cost is waiting for
+a release when a new Xcode breaks a package. Keeping every package on its
+development branch, as PodHaven did before, was rejected.
+
+Each requirement starts at a release and allows later ones up to the next major
+version: `upToNextMajorVersion` in the project, `from:` in the macro package's
+manifest. Every package is on a release. Project Starter pins Sentry, as
 described below.
 
-These safeguards make branch tracking safe:
+These safeguards go with it:
 
-- `Package.resolved` records each package's exact revision, so builds stay
-  reproducible until someone updates packages.
-- Every package update is a reviewed change that passes `bin/check --full`.
-- A package whose development branch breaks the app's deployment target gets
-  an exact release pin until the target or the branch changes. Keep dependency
-  runtime requirements compatible with the app's deployment target.
+- `Package.resolved` records each package's exact release and revision, so
+  builds stay reproducible until someone updates packages.
+- Every package update is a reviewed change that passes `bin/check --full`,
+  which fails on a build warning.
+- A package goes on its development branch only while no release builds
+  without warnings on the current Xcode and has what PodHaven uses. Name it
+  here with the reason, and return it to releases once one works.
+- A release that needs a newer iOS than the app's deployment target waits until
+  that target rises.
 
 Project Starter sets the Sentry SDK's version: the bundle's
 [AppTelemetry](../Packages/AppTelemetry/README.md) package pins one exact

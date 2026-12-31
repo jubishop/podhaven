@@ -1,13 +1,13 @@
 {
-  "originHash" : "cd095c5e71620b545b40843a36fca33f5ff28c25dad3344fee7ed5383b9a0435",
+  "originHash" : "6280cebc10d5214fe7e0b80d23cc413c52de4504a749e76746708f47173bfc33",
   "pins" : [
     {
       "identity" : "swift-syntax",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swiftlang/swift-syntax",
       "state" : {
-        "branch" : "main",
-        "revision" : "d38f4e9257b4123eaf88fa13265b392c462d2d72"
+        "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
+        "version" : "604.0.0"
       }
     },
     {
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-tagged",
       "state" : {
-        "branch" : "main",
-        "revision" : "6a8517578035408b6c14ccba00ee990a1435515c"
+        "revision" : "3907a9438f5b57d317001dc99f3f11b46882272b",
+        "version" : "0.10.0"
       }
     }
   ],

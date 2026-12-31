@@ -35,8 +35,8 @@ let package = Package(
     )
   ],
   dependencies: [
-    .package(url: "https://github.com/swiftlang/swift-syntax", branch: "main"),
-    .package(url: "https://github.com/pointfreeco/swift-tagged", branch: "main"),
+    .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
+    .package(url: "https://github.com/pointfreeco/swift-tagged", from: "0.10.0"),
   ],
   targets: [
     .macro(
