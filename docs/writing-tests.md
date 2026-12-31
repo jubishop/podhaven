@@ -65,7 +65,10 @@ suites instead.
 
 Hosted view tests use `withHostedTestWindow` to perform their first layout
 inside the test's dependency context and await UIKit appearance and teardown.
-Keep views installed and preserve their rendered assertions.
+It lets a push or other transition that the test leaves running end before it
+closes the window. On a busy host, closing during a push made UIKit report
+unbalanced appearance calls, which fails the run (jubishop/podhaven#1433). Keep
+views installed and preserve their rendered assertions.
 
 Views render at the Dynamic Type size that they or their host set, so a hosted
 test can check wrapping and truncation at a large size. A narrower row can stand
