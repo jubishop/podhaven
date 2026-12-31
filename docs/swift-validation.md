@@ -155,7 +155,10 @@ before every full run to show such warnings again.
 Other warnings, such as the linker's or the asset compiler's, stay warnings,
 and an incremental build doesn't repeat them either. A build in the gate that
 prints one therefore fails, and marks its folder even when something stops it
-first, so the next build there starts over and prints it again.
+first, so the next build there starts over and prints it again. The one
+exception is a Sentry probe that warns only of objects its kept output names
+and the [compilation cache](xcode-caches.md#compilation-cache) dropped: it
+builds again from scratch in the same run.
 
 No warning is approved. The two functions that call Sentry's deprecated App
 Hang tracking silence that warning in the source, as

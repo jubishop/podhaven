@@ -25,7 +25,7 @@ STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # holds bin/hold until the test releases it, and fails while its checkout holds bin/broken. Stopped while it waits, it
 # records whether its checkout outlasted its cleanup, or goes on waiting if its checkout holds bin/unstoppable.
 APPLICATION = f"#!{sys.executable}\n" + hang_guard.limited("""
-import os, pathlib, signal, sys, time
+import os, pathlib, select, signal, sys, time
 STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 def clean_up(number, frame):
     for each in STOPS:
@@ -42,11 +42,16 @@ for runs in ("check", "podhaven"):
     run.mkdir(parents=True)
     (run / "tests.log").write_text(f"{runs} in {os.getcwd()}")
 if pathlib.Path("bin/hold").exists():
+    # A stop also writes to this pipe, so one that comes just before the wait begins still ends it.
+    stopped, stopping = os.pipe()
+    os.set_blocking(stopping, False)
+    signal.set_wakeup_fd(stopping)
     for number in STOPS:
         signal.signal(number, signal.SIG_IGN if pathlib.Path("bin/unstoppable").exists() else clean_up)
+    # Opened before the test hears of the wait, so a release can't come first either.
+    hold = os.open(os.environ["CHECK_HOLD"], os.O_RDONLY | os.O_NONBLOCK)
     print("Holding the check", flush=True)
-    with open(os.environ["CHECK_HOLD"]) as hold:
-        hold.read()
+    select.select([hold, stopped], [], [])
 sys.exit(1 if pathlib.Path("bin/broken").exists() else 0)
 """)
 # Stands in for bin/pre-push-ios: it records its arguments and input, and refuses a push while its checkout holds
