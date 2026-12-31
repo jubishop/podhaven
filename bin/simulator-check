@@ -9,7 +9,8 @@ Options turn on Reduce Motion and set the text size before the driver launches t
 video. It then deletes the Simulator and the build output, and removes any that an interrupted earlier run left behind.
 While it works, it holds a validation slot, which it gives back while it waits for a build slot, and one of the Mac's
 build slots where a wrapper limits builds. It keeps the logs, result bundle, attachments, video, and result.json of its
-newest runs under .cache/simulator-check."""
+newest runs under .cache/simulator-check. Among them, app.log holds what the app and its extensions wrote to the
+unified log, debug entries included."""
 
 import argparse
 from contextlib import contextmanager, nullcontext
@@ -33,6 +34,7 @@ from _ios_slots import Place, locked, validation_slot
 from _worktrees import package_folder
 
 ROOT = Path(__file__).resolve().parents[1]
+UNIFIED_LOG = ROOT / ".agents/skills/analyze-logs/scripts/unified_log.py"
 BUNDLE = "com.artisanalsoftware.PodHaven.dev"
 TARGET = "SimulatorCheck"
 SIMULATOR_PREFIX = "PodHaven simulator-check "
@@ -44,6 +46,7 @@ CONTENT_SIZES = ("extra-small", "small", "medium", "large", "extra-large", "extr
                  "extra-extra-extra-large", "accessibility-medium", "accessibility-large", "accessibility-extra-large",
                  "accessibility-extra-extra-large", "accessibility-extra-extra-extra-large")
 RECORDING_TIMEOUT = 60
+APP_LOG_STOP_TIMEOUT = 10
 # The export names a file <attachment name>_<index>_<UUID>.<extension>.
 EXPORT_SUFFIX = re.compile(r"_\d+_[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}(?=\.[^.]*$|$)")
 
@@ -271,6 +274,23 @@ def recording(udid, video):
         raise RuntimeError("The video recording failed: " + messages.decode(errors="replace").strip())
 
 
+@contextmanager
+def app_log(udid, log):
+    """Stream the unified-log entries of the app and its extensions into log while the block runs."""
+    with log.open("w") as output:
+        stream = subprocess.Popen([sys.executable, "-B", UNIFIED_LOG, "stream", "--simulator", udid],
+                                  stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
+    try:
+        yield
+    finally:
+        stream.terminate()
+        try:
+            stream.wait(timeout=APP_LOG_STOP_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            stream.kill()
+            stream.wait()
+
+
 def check(driver, packages, runtime, device_type, run, work, evidence, options):
     """Return the run's result, deleting its Simulator before returning."""
     udid = None
@@ -304,26 +324,27 @@ def check(driver, packages, runtime, device_type, run, work, evidence, options):
         if options.content_size:
             print(f"Setting the text size to {options.content_size}", flush=True)
             simctl("ui", udid, "content_size", options.content_size)
-        print("Installing the app", flush=True)
-        simctl("install", udid, derived / "Build/Products/Development-iphonesimulator/PodHaven.app")
         log = evidence / "test.log"
+        logs = {"log": str(log), "appLog": str(evidence / "app.log")}
         bundle = evidence / "test.xcresult"
         video = evidence / "video.mov"
-        with recording(udid, video) if options.record_video else nullcontext():
-            print("Running the driver" + (f", recording it into {video}" if options.record_video else ""),
-                  flush=True)
-            # Parallel testing would run the driver on a clone of the Simulator, which lacks the app.
-            xcodebuild(log, "test-without-building", "-project", project, "-scheme", TARGET, "-destination",
-                       destination, "-derivedDataPath", work / "DriverData", "-parallel-testing-enabled", "NO",
-                       "-resultBundlePath", bundle)
+        with app_log(udid, evidence / "app.log"):
+            print("Installing the app", flush=True)
+            simctl("install", udid, derived / "Build/Products/Development-iphonesimulator/PodHaven.app")
+            with recording(udid, video) if options.record_video else nullcontext():
+                print("Running the driver" + (f", recording it into {video}" if options.record_video else ""),
+                      flush=True)
+                # Parallel testing would run the driver on a clone of the Simulator, which lacks the app.
+                xcodebuild(log, "test-without-building", "-project", project, "-scheme", TARGET, "-destination",
+                           destination, "-derivedDataPath", work / "DriverData", "-parallel-testing-enabled", "NO",
+                           "-resultBundlePath", bundle)
         recorded = [{"path": str(video), "test": None, "failure": False}] if options.record_video else []
         if not bundle.is_dir():
-            return {"result": "driver did not run", "log": str(log), "errors": error_lines(log),
-                    "attachments": recorded}
+            return {"result": "driver did not run", **logs, "errors": error_lines(log), "attachments": recorded}
         summary = json.loads(subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path",
                                              str(bundle)], check=True, capture_output=True, text=True).stdout)
         passed = summary["result"] == "Passed" and summary["passedTests"] == summary["totalTestCount"] > 0
-        return {"result": "passed" if passed else "failed", "log": str(log), "resultBundle": str(bundle),
+        return {"result": "passed" if passed else "failed", **logs, "resultBundle": str(bundle),
                 "passed": summary["passedTests"], "tests": summary["totalTestCount"],
                 "failures": [f"{failure['testName']}: {failure['failureText']}"
                              for failure in summary["testFailures"]],
@@ -348,6 +369,8 @@ def report(outcome, evidence):
         print("Attachments:")
         for attachment in outcome["attachments"]:
             print("  " + attachment["path"])
+    if "appLog" in outcome:
+        print(f"App log: {outcome['appLog']}")
     print(f"Log: {outcome['log']}")
     print(f"Result: {evidence / 'result.json'}")
 

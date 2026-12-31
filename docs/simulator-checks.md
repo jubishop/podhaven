@@ -21,7 +21,7 @@ Swift file of XCTest UI tests. The command:
   [settings options](#simulator-check-settings);
 - installs the app, runs the driver with parallel testing off, since a cloned
   Simulator lacks the app, and prints the result, any failures or build
-  errors, and the paths of the attachments it exported;
+  errors, and the paths of the attachments it exported and of the app's log;
 - deletes the Simulator and the build output, also when interrupted.
 
 It exits 0 only when at least one test ran and every test passed.
@@ -82,9 +82,10 @@ final class HubCheck: XCTestCase {
 - In an `async` test, a tap on a missing element can hang the run in teardown,
   so wait for the element and throw when it never appears.
 - `print` output isn't kept, so attach any text the driver should report.
-- The app writes its file log at background priority, so on a loaded Mac the
-  driver may not see a line for over 20 seconds. To read what the app logged,
-  run `simctl spawn <udid> log stream` from the Mac during the run instead.
+- To see what the app did, read the run's `app.log`, which holds every entry that
+  it and its extensions wrote to the unified log. Don't have the driver read the
+  app's `log.ndjson`: the app writes it at background priority, so on a loaded
+  Mac the driver may not see a line for over 20 seconds.
 
 ## Siri in a driver
 

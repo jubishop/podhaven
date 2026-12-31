@@ -75,6 +75,15 @@ def inherits_validation_slot():
     return False
 
 
+if name == "xcrun" and args[:2] == ["simctl", "spawn"] and args[3:5] == ["log", "stream"]:
+    # It runs beside the run's steps, so it stays out of the events, whose order the tests check.
+    lock = open(base / "app-log-lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    print(f"PodHaven launched in {args[2]}", flush=True)
+    if "TEST_APP_LOG" in os.environ:
+        open(base / "app-log", "w").close()
+    signal.pause()
+
 with (base / "events").open("a") as stream:
     stream.write(json.dumps([name, args, {"SDKROOT": os.environ.get("SDKROOT"),
                                           "slot": os.environ.get("IOS_APP_VALIDATION_SLOT"),
@@ -149,6 +158,9 @@ elif name == "xcrun" and args[:2] == ["simctl", "shutdown"]:
     device(args[2])["state"] = "Shutdown"
     save()
 elif name == "xcrun" and args[:2] == ["simctl", "delete"]:
+    # The run stops the stream of the app's log before it deletes the Simulator.
+    with open(base / "app-log-lock", "a") as probe:
+        fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
     devices.remove(device(args[2]))
     save()
 elif name == "xcodebuild":
@@ -175,6 +187,10 @@ elif name == "xcodebuild":
         (derived / "Build/Products/Development-iphonesimulator/PodHaven.app").mkdir(parents=True)
     elif action == "test-without-building":
         assert device(udid)["state"] == "Booted" and "PodHaven.app" in device(udid)["apps"]
+        if "TEST_APP_LOG" in os.environ:
+            # The open waits for the stream of the app's log to write its line.
+            signal.alarm(60)
+            open(base / "app-log").close()
         if outcome == "hang":
             with open(base / "started", "w") as started:
                 started.write("started")
@@ -227,6 +243,8 @@ class SimulatorCheckTests(unittest.TestCase):
         for name in ("simulator-check", "_ios_build_slot.py", "_ios_lane_host.py", "_ios_slots.py", "_ios_step.py",
                      "_worktrees.py", "_knowledge.py"):
             shutil.copy2(ROOT / "bin" / name, self.repo / "bin" / name)
+        scripts = ".agents/skills/analyze-logs/scripts"
+        shutil.copytree(ROOT / scripts, self.repo / scripts, ignore=shutil.ignore_patterns("__pycache__", "test_*"))
         (self.repo / ".gitignore").write_text(".cache/\n")
         commands = self.base / "commands"
         commands.mkdir()
@@ -319,9 +337,9 @@ class SimulatorCheckTests(unittest.TestCase):
         self.assertEqual(evidence.parent, self.repo / ".cache/simulator-check")
         shots = [evidence / "attachments/01-hub.png", evidence / "attachments/01-hub-2.png"]
         self.assertEqual(set((evidence / "attachments").iterdir()), set(shots))
-        self.assertEqual(result.stdout.splitlines()[-6:], [
+        self.assertEqual(result.stdout.splitlines()[-7:], [
             "Simulator check passed: 1 of 1 tests passed.", "Attachments:", *(f"  {shot}" for shot in shots),
-            f"Log: {evidence / 'test.log'}", f"Result: {evidence / 'result.json'}"])
+            f"App log: {evidence / 'app.log'}", f"Log: {evidence / 'test.log'}", f"Result: {evidence / 'result.json'}"])
         report = json.loads((evidence / "result.json").read_text())
         self.assertEqual({key: report[key] for key in ("result", "device", "runtime", "revision", "cleanCheckout",
                                                        "reduceMotion", "contentSize")},
@@ -408,6 +426,19 @@ class SimulatorCheckTests(unittest.TestCase):
         self.assertEqual([attachment["failure"] for attachment in report["attachments"]], [False, True])
         self.assert_left_nothing_behind()
 
+    def test_saves_the_apps_unified_log_whether_or_not_the_driver_passes(self):
+        os.mkfifo(self.base / "app-log")
+        for outcome in ("passed", "failed", "no-bundle"):
+            with self.subTest(outcome):
+                (self.base / "events").unlink(missing_ok=True)
+                result = self.check(TEST_OUTCOME=outcome, TEST_APP_LOG="1")
+                udid = next(args[2] for name, args, _ in self.events() if args[:2] == ["simctl", "delete"])
+                log = Path(next(line for line in result.stdout.splitlines()
+                                if line.startswith("App log: ")).removeprefix("App log: "))
+                self.assertIn(f"PodHaven launched in {udid}\n", log.read_text())
+                self.assertEqual(json.loads((log.parent / "result.json").read_text())["appLog"], str(log))
+                self.assert_left_nothing_behind()
+
     def test_driver_that_runs_no_tests_fails(self):
         result = self.check(TEST_OUTCOME="empty")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -477,10 +508,10 @@ class SimulatorCheckTests(unittest.TestCase):
                          ["simctl", "io", udid, "recordVideo", str(video)])
         self.assertEqual(video.read_bytes(), b"video of " + udid.encode())
         self.assertFalse((self.base / "recording").exists())
-        self.assertEqual(result.stdout.splitlines()[-7:], [
+        self.assertEqual(result.stdout.splitlines()[-8:], [
             "Simulator check passed: 1 of 1 tests passed.", "Attachments:",
             f"  {evidence / 'attachments/01-hub.png'}", f"  {evidence / 'attachments/01-hub-2.png'}", f"  {video}",
-            f"Log: {evidence / 'test.log'}", f"Result: {evidence / 'result.json'}"])
+            f"App log: {evidence / 'app.log'}", f"Log: {evidence / 'test.log'}", f"Result: {evidence / 'result.json'}"])
         report = json.loads((evidence / "result.json").read_text())
         self.assertEqual(report["attachments"][-1], {"path": str(video), "test": None, "failure": False})
         self.assert_left_nothing_behind()
