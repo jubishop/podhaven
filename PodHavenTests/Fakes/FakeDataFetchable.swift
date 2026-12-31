@@ -180,8 +180,8 @@ actor FakeDataFetchable: DataFetchable {
     return (started: startedSemaphore, finish: finishSemaphore)
   }
 
-  // Like URLSession, these list a terminal task until its delegate callback has
-  // run, and not while the app's asynchronous finalization continues.
+  // Like a background URLSession, these list a terminal task until its delegate
+  // callback has run, and not while the app's asynchronous finalization continues.
   func finishDownload(taskID: URLSessionDownloadTask.ID, didFinishDownloadingTo location: URL) async
   {
     let task = downloadTasks()[id: taskID]!

@@ -566,8 +566,8 @@ struct CacheManager {
       $0.taskDescription == description
     }
 
-    // Check again even without a task: the session drops one that finishes
-    // meanwhile, but only after the delegate has claimed its completion.
+    // Check again even without a task: a background session drops one that
+    // finishes meanwhile, but only after the delegate has claimed its completion.
     return downloadRegistry { registry in
       guard !registry.invalidatedEpisodeIDs.contains(episodeID) else { return nil }
       if let activeAttempt = registry.activeAttempts[episodeID] {
