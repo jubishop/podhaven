@@ -15,8 +15,8 @@ cancellation check.
 
 Exceptional events log at `.notice` and normal events at `.info`. Both stay in
 local logs (OSLog, the NDJSON file logs, and the recent-log attachments on
-Sentry events and feedback) and stay below the `.warning` level that reaches
-Sentry Logs. They logged at `.warning` until the
+Sentry events and feedback) and stay below `.warning`, the lowest level that
+`SentryLogHandler` forwards to Sentry Logs. They logged at `.warning` until the
 [real-world assessment](#real-world-assessment) found no case for pacing. The
 `suppressedWarnings` and `warningSuppressed` fields keep their names and count
 suppressed notices.

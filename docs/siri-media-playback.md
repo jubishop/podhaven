@@ -421,12 +421,17 @@ request that ended in the extension.
   sending. If iOS suspends the app first and then ends it, the record goes with
   it, most likely for a request that played nothing.
 
-`SentryLogHandler` forwards only warnings, so these go through its separate
-`send`, at info level. Turning off
+`SentryLogHandler` forwards only warnings and above, so these go through its
+separate `send`, at info level. Turning off
 [Send Problem Reports](problem-reports-switch.md) stops them. A request made
 while it was off is neither sent nor logged, even if it ends after reports are on
-again, because a later report attaches the log. To read them, search Sentry Logs
-for `message:"siriRequest*"`.
+again, because a later report attaches the log. To read them, name their
+severity, since the [log helper](sentry-triage.md#structured-logs) otherwise
+fetches only warnings and above:
+
+```sh
+.agents/scripts/sentry-cli/fetch_sentry_logs.sh <period> --out <dir>/logs --query 'message:"siriRequest*" severity:info'
+```
 
 Run `bin/sentry-siri-request-smoke --device <iOS-Simulator-UDID>` with Sentry CLI
 access. Its isolated probe seeds a private sentinel library, plays an episode by
