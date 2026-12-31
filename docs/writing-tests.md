@@ -46,6 +46,12 @@ host, and a wait on a busy one lasts until the work is done. A check that
 something never happens expects its wait to run out, so it passes
 `countLatePolls: true`, or a busy host could hold it for the full five minutes.
 
+Polls run at the test's own priority, since work that a polled block starts
+inherits it, a database observation's task included. Until 2026-12-30 they ran
+at `.background`. In a full run on the Mac mini, such work then waited past the
+budget in six tests that start it while they poll, and a seventh's container
+outlived it (jubishop/podhaven#1402).
+
 Both signs matter. On 2026-12-29, with every test started at once, 97% of the
 polls' delays ended on time while the main actor took 0.8 seconds to answer at
 the median and 7.4 at worst.

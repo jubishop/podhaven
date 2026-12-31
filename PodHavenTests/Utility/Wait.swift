@@ -8,9 +8,10 @@ import Testing
 
 @testable import PodHaven
 
-// Polling requests .background, but awaiting the task group can elevate it
-// to the caller's priority. Use completion signals for low-priority workers.
-// Blocks that spawn work can request a higher priority for that child work.
+// Polls keep the caller's priority unless `priority` lowers it, since the work
+// that a block starts, such as a database observation's task, inherits it, and
+// a busy host can leave .background work waiting past any budget. Use
+// completion signals for low-priority workers.
 //
 // A busy test host holds up the awaited work, which mostly needs the main
 // actor, while polls go on. So only polls on time count toward `maxAttempts`,
@@ -26,7 +27,7 @@ enum Wait {
   static func forValue<T: Sendable>(
     maxAttempts: Int = 1000,
     delay: Duration = .milliseconds(10),
-    priority: TaskPriority = .background,
+    priority: TaskPriority? = nil,
     _ block: @Sendable @escaping () async throws -> T?
   ) async throws -> T {
     let value = try await poll(
@@ -43,7 +44,7 @@ enum Wait {
     maxAttempts: Int = 1000,
     countLatePolls: Bool = false,
     delay: Duration = .milliseconds(10),
-    priority: TaskPriority = .background,
+    priority: TaskPriority? = nil,
     _ block: @Sendable @escaping () async throws -> Bool,
     _ errorMessage: @Sendable @escaping () async throws -> String
   ) async throws {
@@ -64,7 +65,7 @@ enum Wait {
     maxAttempts: Int = 1000,
     countLatePolls: Bool = false,
     delay: Duration = .milliseconds(10),
-    priority: TaskPriority = .background,
+    priority: TaskPriority? = nil,
     clock: C = ContinuousClock(),
     askMainActor: @Sendable @escaping (@Sendable @escaping () -> Void) -> Void = { answer in
       DispatchQueue.main.async(execute: answer)
