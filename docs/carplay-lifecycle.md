@@ -8,7 +8,7 @@ CarPlay uses its own `CPTemplateApplicationScene`. Its `CarPlaySceneDelegate`
 conforms to `CPTemplateApplicationSceneDelegate`.
 The phone continues to use the SwiftUI `WindowGroup`. Automatic scene-manifest
 generation overwrites the source manifest with an empty configuration map,
-so it is disabled in all three build configurations. The source manifest
+so it is disabled in both build configurations. The source manifest
 preserves the generated `UIApplicationSupportsMultipleScenes = true` value
 and adds the CarPlay role. SwiftUI still provides the phone scene at runtime;
 no phone scene delegate is replaced.

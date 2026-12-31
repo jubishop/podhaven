@@ -147,12 +147,11 @@ second slot while it holds the first.
 
 ## Warnings
 
-A Swift warning fails every target's build, since the project's build
-configurations set `SWIFT_TREAT_WARNINGS_AS_ERRORS` and
-`bin/tests/test_xcode_project.py` keeps any target from overriding it; the
-macro package treats its own as errors too. An incremental build compiles only
-what changed, so its log misses a warning in a file that an earlier build
-compiled (jubishop/podhaven#1007). As an error, the warning instead fails each
+A Swift warning fails every target's build, since `Config/Base.xcconfig` sets
+`SWIFT_TREAT_WARNINGS_AS_ERRORS` and `bin/tests/test_xcode_project.py` keeps any
+target from overriding it; the macro package treats its own as errors too. An
+incremental build compiles only what changed, so its log misses a warning in a
+file that an earlier build compiled (jubishop/podhaven#1007). As an error, the warning instead fails each
 build until it is fixed. `bin/test-all` used to remove the project's builds
 before every full run to show such warnings again.
 

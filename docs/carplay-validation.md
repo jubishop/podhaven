@@ -52,7 +52,7 @@ without cancelling an accepted shared-player load.
 
 ## Signed-build checks
 
-For the final tree, retain a signed Debug Simulator build and a Release iOS
+For the final tree, retain a signed Development Simulator build and a Release iOS
 archive exported locally with the App Store Connect method and
 `destination = export`. Do not use `bin/testflight` for this validation because
 that command uploads. Inspect the exported app's code signature and embedded

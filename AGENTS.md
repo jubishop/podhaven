@@ -113,7 +113,6 @@ exception, with its reason; those win.
 
 ## Exceptions to the shared iOS rules
 - **Code placement:** the app's logic stays in the app target, and its tests in `PodHavenTests`, only until jubishop/podhaven#1407 moves them into a package, `PodHavenKit`.
-- **Settings:** build settings stay in `project.pbxproj` only until jubishop/podhaven#1405 moves them into `.xcconfig` files.
 - **Isolation:** every target defaults to `nonisolated`, since much of the app runs off the main actor, such as playback on `@PlayActor`.
 - **Icons:** use `AppIcon`, e.g. `AppIcon.playNow`, not `Image(systemName: "play.fill")`. It gives each action one title, symbol, and color everywhere it appears. The user's tags and Smart Lists show `LucideIcon` images.
 - **Errors:** `try?` may wrap `Task.checkCancellation()` and `sleeper.sleep()`, whose only error is cancellation, when silent failure is intentional. Use `Assert` rather than `fatalError()`, since it logs first.

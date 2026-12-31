@@ -115,8 +115,8 @@ own preferences.
 
 ## Compilation cache
 
-Every target compiles with Xcode's compilation cache, which the project's
-build configurations enable and `bin/tests/test_xcode_project.py` keeps any
+Every target compiles with Xcode's compilation cache, which
+`Config/Base.xcconfig` enables and `bin/tests/test_xcode_project.py` keeps any
 target from overriding. The cache keys each explicit module by its inputs'
 content. Without it, Xcode keeps a module whose inputs look older than it,
 and a binary package's headers keep the times they were packaged with. So
@@ -143,7 +143,7 @@ reset the caches when `Package.resolved` changes would cost nothing between pin
 changes, which are rare, but was rejected, since Xcode's own builds would still
 fail. The shared cache,
 `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`, stays
-within the 60 GB that the project's `COMPILATION_CACHE_LIMIT_SIZE` sets.
+within the 60 GB that the file's `COMPILATION_CACHE_LIMIT_SIZE` sets.
 Under Xcode's default, half the disk's free space, it held 147 GB on
 2026-12-27; the first full check with the limit left 35 GB.
 `xcodebuild -showBuildSettings` still prints the limit as 0, the value Xcode

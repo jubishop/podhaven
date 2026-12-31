@@ -53,5 +53,5 @@ The earlier attempts in `AppInfo`/`AppDB`/`AppLauncher` were reverted. They were
 ## Related
 
 - [factory-v3-migration](../factory-v3-migration.md) — Factory v3 / FactoryTesting packaging.
-- [build-variants-dev-debug-release](../build-variants-dev-debug-release.md) — Run = Development/`.dev`, Test = Debug/`.debug`, separate data dirs.
+- [build-variants-dev-release](../build-variants-dev-release.md) — at the time, Test ran a third variant, Debug/`.debug`, with a data dir apart from Development's.
 - [flaky-test-observation-restarts](flaky-test-observation-restarts.md) — parallel Swift Testing + DI timing family.

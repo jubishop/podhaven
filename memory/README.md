@@ -91,9 +91,9 @@ Link every active note from the list below, one list item per note. When the
 [memory audit](../docs/development-workflow.md#scheduled-memory-audit)
 archives a note, it removes that note's entry.
 
-- [Build variants: Development / Debug / Release](build-variants-dev-debug-release.md): PodHaven's three app build variants — Development (.dev), Debug (.debug), Release (production) — their bundle IDs, isolated on-disk data directories, which scheme action builds each, and how runtime environment (separate axis) drives logging.
+- [Build variants: Development / Release](build-variants-dev-release.md): PodHaven's two app build variants, Development (.dev) and Release (production): their bundle IDs, isolated on-disk data directories, which scheme action builds each, and how runtime environment (separate axis) drives logging.
 - [CarPlay artwork test observability](carplay-artwork-test-observability.md): CPListItem.image returns CarPlay's downscaled copy, and Nuke memory-cache hits did not reach the pipeline delegate; observe row artwork size through a recording ImagePipeline delegate on a cache miss
-- [CoreMedia MediaCache bound](coremedia-mediacache-bound.md): CoreMedia keeps AVFoundation's streaming cache in an app's tmp/MediaCache and trims it to its own size limit, so neither PodHaven nor its tooling prunes the debug container's MediaCache.
+- [CoreMedia MediaCache bound](coremedia-mediacache-bound.md): CoreMedia keeps AVFoundation's streaming cache in an app's tmp/MediaCache and trims it to its own size limit, so neither PodHaven nor its tooling prunes an app container's MediaCache.
 - [Device debug builds break background scheduling](device-debug-builds-break-background-scheduling.md): Installing a debug build on @jubishop's iPhone kills iOS background scheduling for every build on that device; the Simulator and TestFlight are the only run targets, and the physical device has no debugger.
 - [Factory v3 migration](factory-v3-migration.md): How to define and migrate Factory closures for @MainActor / global-actor types after Factory v3.0, and why the test target links only FactoryTesting
 - [Finding what holds a leaked test container](leaked-test-container-diagnosis.md): How to find what keeps a finished test's container alive when the .container trait reports that it outlived its test, with the holders found so far.
