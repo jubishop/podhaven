@@ -26,7 +26,6 @@ from typing import NamedTuple
 import _ios_app as app
 import _ios_build_slot as build_slot
 import _ios_simulators as simulators
-import _ios_slots as slots
 import _ios_step as steps
 import _ios_stops as stops
 
@@ -44,7 +43,6 @@ RETAINED_RUNS = 3
 BUILD_MINUTES = float(os.environ.get("IOS_APP_CHECK_BUILD_MINUTES", 60))
 TEST_MINUTES = 120
 QUIET_MINUTES = float(os.environ.get("IOS_APP_CHECK_QUIET_MINUTES", 15))
-MY_MAC_DESTINATION = "platform=macOS,name=My Mac"
 # xcodebuild's exit status once its build or tests failed. One that is interrupted ends with another, such as 73, and
 # its result bundle says nothing of the tests that never ran.
 FAILED = 65
@@ -58,11 +56,11 @@ ONE_AT_A_TIME = ("-parallel-testing-enabled", "NO")
 ERROR_LINE = re.compile(r"error:|\*\* .+ FAILED \*\*|\brecorded an issue\b")
 ERROR_LINES = 20
 # The end of a test, as XCTest and Swift Testing print it, and as xcodebuild does for one that a test plan runs in
-# parallel, with its name and whether it ran on My Mac.
+# parallel, with its name.
 TEST_ENDED = re.compile(r"\bTest (?:Case '.+' (?:passed|failed|skipped) |"
                         r"(?!run with |case passing ).+ (?:passed|failed) after )")
-PARALLEL_TEST_ENDED = re.compile(r"\bTest case '([^']+)' (?:passed|failed|skipped) on '(My Mac)?")
-# Descriptors of the slots and lock the check holds, which each step inherits so they stay held until it ends.
+PARALLEL_TEST_ENDED = re.compile(r"\bTest case '([^']+)' (?:passed|failed|skipped) on '")
+# Descriptors of the slots the check holds, which each step inherits so they stay held until it ends.
 held_descriptors = []
 
 
@@ -102,7 +100,7 @@ def further_plans(found, minutes):
             for plan in found["moreTestPlans"]]
 
 
-def run(label, command, log, minutes, environment=None, builds=None):
+def run(label, command, log, minutes, builds=None):
     """Run a step with its output in log, failing when it outlasts minutes or prints nothing for QUIET_MINUTES, and
     return its exit status. A warning marks builds, the folder the step builds in, for app.prepare_builds(). The failure
     names the log and any result bundle the stopped step finished, and shows the log as it was before the stop, since an
@@ -113,9 +111,8 @@ def run(label, command, log, minutes, environment=None, builds=None):
     started = last_line = reported = time.monotonic()
     shown = ""
     with log.open("w", buffering=1) as stream:
-        step = steps.Step(command, passed=tuple(held_descriptors), cwd=ROOT,
-                          env={**app.environment(), **(environment or {})}, text=True, errors="replace",
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        step = steps.Step(command, passed=tuple(held_descriptors), cwd=ROOT, env=app.environment(), text=True,
+                          errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         process, timers = step.process, []
 
         def stop_step(reason):
@@ -198,11 +195,9 @@ def run(label, command, log, minutes, environment=None, builds=None):
 def finished_tests(log):
     """Count the tests that a step's log shows finished, or nearly, since processes can write over each other's lines.
 
-    xcodebuild names a test that ran in parallel once for each of its arguments. On My Mac, the log also holds what that
-    test itself printed as it ended."""
+    xcodebuild names a test that ran in parallel once for each of its arguments."""
     text = log.read_text(errors="replace")
-    parallel = dict(PARALLEL_TEST_ENDED.findall(text))
-    return len(parallel) + (0 if "My Mac" in parallel.values() else len(TEST_ENDED.findall(text)))
+    return len(set(PARALLEL_TEST_ENDED.findall(text))) + len(TEST_ENDED.findall(text))
 
 
 def tail(log, lines=40, quotes=True):
@@ -277,8 +272,8 @@ def rerun(plan, name, failures, report, run_tests, workers, start_simulator, set
 
     run_tests runs these tests with these options and returns their failures from outside, if any. A last run, and a
     run of tests without a bundle, go one at a time on the check's own Simulator, once start_simulator has booted it and
-    settle has waited until it set itself up. On My Mac, which has none, each runs as before, with no last time. only
-    names the part of the test plan that this command runs, so a bundle runs again without its other tests."""
+    settle has waited until it set itself up. only names the part of the test plan that this command runs, so a bundle
+    runs again without its other tests."""
     names = [test for bundle in failures["bundles"]
              for test in [test for test in only if test.partition("/")[0] == bundle] or [bundle]]
     names += failures["tests"]
@@ -288,14 +283,14 @@ def rerun(plan, name, failures, report, run_tests, workers, start_simulator, set
         print(f"The tests{plan.of} on {name} failed only from outside them, so these run again:\n"
               + "\n".join(f"  {test}: {text}" for test, text in failed.items()), flush=True)
         options = workers
-        if start_simulator and (kind == "Last rerun" or not failures["bundles"]):
+        if kind == "Last rerun" or not failures["bundles"]:
             start_simulator(f"{name} Simulator boot before the {kind.lower()}{plan.of}")
             settle()
             options = ONE_AT_A_TIME
         failures = run_tests(kind, options, names)
         if not failures:
             return
-        if failures["tests"] or not start_simulator:
+        if failures["tests"]:
             break
         names = [test for test in names if test.partition("/")[0] in failures["bundles"]]
     raise CheckFailure(f"{kind}{plan.of} on {name} failed from outside the tests too: " + "; ".join(
@@ -308,27 +303,19 @@ def test_destination(found, plan, name, output, report, limit, only=(), options=
     outside the tests again."""
     with stops.held(), ExitStack() as held, stops.released(), phase(report, f"tests{plan.of} on {name}"):
         named = slug(f"{plan.name} {name}" if plan.further else name)
-        if name == app.MY_MAC:
-            descriptor = held.enter_context(slots.my_mac_lock(f"{command_name()} in {ROOT}"))
-            held_descriptors.append(descriptor)
-            held.callback(held_descriptors.remove, descriptor)
-            destination, workers, start_simulator, settle = MY_MAC_DESTINATION, [], None, None
-            environment = {slots.MY_MAC_VARIABLE: str(descriptor)}
-        else:
-            def boot(label, udid):
-                checked(label, ["xcrun", "simctl", "bootstatus", udid, "-b"], output / f"{slug(label)}.log",
-                        simulators.BOOT_MINUTES)
 
-            udid = simulators.create(name, held, boot)
-            start_simulator, settle = functools.partial(boot, udid=udid), functools.partial(simulators.settle, udid)
-            destination, environment = f"platform=iOS Simulator,id={udid}", None
-            workers = ["-parallel-testing-worker-count", str(limit)]
-            if plan.alone or simulators.needs_boot(found, plan.name, limit):
-                # Its boot could outlast a UI test's launch timeout. xcodebuild would shut down one it only clones.
-                start_simulator(f"{name} Simulator boot{plan.of}")
-            if plan.alone:
-                settle()
+        def boot(label, udid):
+            checked(label, ["xcrun", "simctl", "bootstatus", udid, "-b"], output / f"{slug(label)}.log",
+                    simulators.BOOT_MINUTES)
+
+        udid = simulators.create(name, held, boot)
+        start_simulator, settle = functools.partial(boot, udid=udid), functools.partial(simulators.settle, udid)
+        destination, workers = f"platform=iOS Simulator,id={udid}", ["-parallel-testing-worker-count", str(limit)]
+        if plan.alone or simulators.needs_boot(found, plan.name, limit):
+            # Its boot could outlast a UI test's launch timeout. xcodebuild would shut down one it only clones.
+            start_simulator(f"{name} Simulator boot{plan.of}")
         if plan.alone:
+            settle()
             workers = ONE_AT_A_TIME
 
         def run_tests(kind, how, names=()):
@@ -344,7 +331,7 @@ def test_destination(found, plan, name, output, report, limit, only=(), options=
                                            "-collect-test-diagnostics", "never", "-resultBundlePath", str(bundle),
                                            *(f"-only-testing:{test}" for test in chosen),
                                            "test-without-building" if names else "test"),
-                         log, plan.minutes, environment, DERIVED_DATA)
+                         log, plan.minutes, DERIVED_DATA)
             if not bundle.is_dir():
                 raise failed_step(log, f"{label} made no result bundle (status {status}); see {log}")
             try:

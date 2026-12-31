@@ -5,14 +5,13 @@ The ios-app bundle's settings in .project-starter.json name what it checks. In o
 under lintRoots against .swift-format; runs each packageTests package's tests with swift test on the Mac; builds the
 scheme's Release variant for the Simulator; and runs the scheme's test plan on each destination: a Simulator of the
 newest iPhone or iPad on the newest iOS runtime, which it clones from a settled template and deletes afterward
-(bin/_ios_simulators.py), or My Mac, under the Mac-wide My Mac test lock with the display awake. It boots its own
-Simulator only when tests run on that one, not just on xcodebuild's clones of it. Then it runs each further test plan
-that the moreTestPlans setting names on each destination in the same way, but one that runs alone goes one test at a
-time, on the check's own Simulator once that has settled. bin/check-swift-results reads each result bundle, and the
-check passes only once every plan has. Xcode's output goes in .build/xcode/; each run's logs, result bundles, and
-run.json report go in a folder of .build/xcode/check/, which it names in a "Check evidence: " line, and it keeps the
-newest few of those folders. bin/_ios_tests.py runs the steps and the test plans, for bin/test-ios too, which runs some
-of the tests and records no pass.
+(bin/_ios_simulators.py). It boots its own Simulator only when tests run on that one, not just on xcodebuild's clones
+of it. Then it runs each further test plan that the moreTestPlans setting names on each destination in the same way, but
+one that runs alone goes one test at a time, on the check's own Simulator once that has settled. bin/check-swift-results
+reads each result bundle, and the check passes only once every plan has. Xcode's output goes in .build/xcode/; each
+run's logs, result bundles, and run.json report go in a folder of .build/xcode/check/, which it names in a
+"Check evidence: " line, and it keeps the newest few of those folders. bin/_ios_tests.py runs the steps and the test
+plans, for bin/test-ios too, which runs some of the tests and records no pass.
 
 A warning fails every run until it is fixed, though a build that keeps an earlier one's output prints none of its
 warnings: the builds make Swift warnings errors, except in the remote packages whose warnings Xcode turns off, and once
@@ -34,8 +33,8 @@ none, unless the test runner's log shows that it finished late; and one whose ap
 
 A pass on a checkout whose covered files, those the checkedPaths setting names and the bundle's .swift-format and
 AppTelemetry Package.swift and sources, match HEAD is recorded in the clone's Git directory for those files, the
-CHECKED_SETTINGS and the content of the CHECK_SCRIPTS that _ios_app.py names, this script among them, and this Xcode,
-with this macOS for My Mac. On any other checkout, the check says before its first step that its pass won't count.
+CHECKED_SETTINGS and the content of the CHECK_SCRIPTS that _ios_app.py names, this script among them, and this Xcode.
+On any other checkout, the check says before its first step that its pass won't count.
 When tests fail a check whose pass would count, and not from outside, they are recorded beside the passes, with their
 failure text. The next check of those files, scripts, and toolchain, in any worktree, that passes with these tests, or
 whose --reuse finds a pass that ran them, reports them once as flaky, and passes all the same.
@@ -185,12 +184,7 @@ def check_here(found, args, output, report, place, there, only):
         for plan in (tests.Plan(found["testPlan"], args.test_timeout), *tests.further_plans(found, args.test_timeout)):
             part = None if plan.further else only
             # A plan of UI tests alone, none of them selected, leaves nothing to run.
-            waiting = [] if part == [] else list(found["destinations"])
-            while waiting:
-                # While another check's My Mac tests hold their lock, this one's tests elsewhere go first.
-                name = next((name for name in waiting if name != app.MY_MAC or slots.my_mac_holder() is None),
-                            waiting[0])
-                waiting.remove(name)
+            for name in [] if part == [] else found["destinations"]:
                 tests.test_destination(found, plan, name, output, report, place.simulator_limit(), part or ())
 
 
@@ -255,7 +249,7 @@ def named(chosen):
     return ", ".join(chosen) if chosen else "none"
 
 
-def second_mac(found, args, key, xcode, macos):
+def second_mac(found, args, key, xcode):
     """Return the second Mac when the testHostConfig key names one that can run this check, else None, saying why."""
     host = lanes.configured_host(ROOT, app.environment(), found["testHostConfig"])
     if not host or args.here:
@@ -264,7 +258,7 @@ def second_mac(found, args, key, xcode, macos):
         print("Running on this Mac: the covered files or the check's own differ from HEAD, and the second Mac checks "
               "only a commit.", flush=True)
         return None
-    return lanes.second_mac(host, found["testLane"], ROOT, app.environment(), "bin/check-ios", xcode, macos)
+    return lanes.second_mac(host, found["testLane"], ROOT, app.environment(), "bin/check-ios", xcode)
 
 
 def run_there(found, args, lane, key, xcode, tools, chosen):
@@ -317,9 +311,9 @@ def main():
     if not shutil.which("xcodebuild", path=app.environment().get("PATH")):
         raise CheckFailure("bin/check-ios needs macOS with Xcode.")
     xcode = app.run_text("xcodebuild", "-version")
-    tools = app.toolchain(found)
+    tools = app.toolchain()
     if not xcode or not tools:
-        raise CheckFailure("bin/check-ios could not read the selected Xcode's or macOS's version.")
+        raise CheckFailure("bin/check-ios could not read the selected Xcode's version.")
     key = app.working_key(found)
     if args.verify and not key:
         raise CheckFailure("The covered files differ from HEAD or are missing, so no pass can cover them; commit "
@@ -356,8 +350,7 @@ def main():
     with ExitStack() as held:
         place = slots.Place(holder)
         held.callback(place.leave)
-        macos = tools.partition("; macOS ")[2].partition(";")[0] if app.MY_MAC in found["destinations"] else None
-        there = run_there(found, args, second_mac(found, args, key, xcode, macos), key, xcode, tools, chosen)
+        there = run_there(found, args, second_mac(found, args, key, xcode), key, xcode, tools, chosen)
         lanes.wait_for_lane_or_slot(there, place)
         output = there.output
         if not output:

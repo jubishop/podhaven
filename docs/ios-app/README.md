@@ -98,7 +98,7 @@ the [release commands](#releases) share `project`, `scheme`, and
 | `scheme` | The app's shared scheme |
 | `testPlan` | The scheme's test plan that `bin/check-ios` runs |
 | `moreTestPlans` | The [further test plans](#further-test-plans) that it runs after that one; optional |
-| `destinations` | Where the test plan runs: `iPhone`, `iPad`, or `My Mac`, each at most once |
+| `destinations` | Where the test plan runs: `iPhone`, `iPad`, or both |
 | `packageTests` | Swift package folders whose tests run with `swift test` on the Mac; may be `[]` |
 | `lintRoots` | Folders whose Swift files `bin/format-swift` formats and checks |
 | `checkedPaths` | Git pathspecs, magic included, of the app's own files, which a pass covers and release notes read; both add AppTelemetry's `Package.swift` and sources, and a pass `.swift-format`, so name neither, nor another file the bundle manages, which a sync may change with no checks |

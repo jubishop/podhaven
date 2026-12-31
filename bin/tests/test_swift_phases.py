@@ -102,7 +102,7 @@ elif name == "check-ios":
     sys.path.insert(0, "bin")
     import _ios_app as app
     found = app.settings(*app.CHECKS)
-    key, tools = app.working_key(found), app.toolchain(found)
+    key, tools = app.working_key(found), app.toolchain()
     if "--reuse" in args and (earlier := app.passed(key, tools)):
         print(f"bin/check-ios already passed for these covered files; evidence: {earlier['evidence']}.")
         sys.exit()

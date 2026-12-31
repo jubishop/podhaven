@@ -1,5 +1,4 @@
-"""The Mac-wide validation slots and My Mac test lock, and the per-checkout lock, that bin/check-ios and bin/test-ios
-take.
+"""The Mac-wide validation slots and the per-checkout lock that bin/check-ios and bin/test-ios take.
 
 Validation slots limit how many heavy iOS checks do their work at once across every ios-app adopter, checkout, and
 session on this Mac, since they share its cores. Each slot is an advisory file lock, so the system frees a slot when
@@ -13,11 +12,6 @@ A run that waits for a build slot, through _ios_build_slot.held() with its Place
 it does no work. Once it has the build slot, it takes a validation slot again without waiting, adding one when it finds
 none to take: other runs may hold theirs while they wait for the build slot it has, so waiting could deadlock.
 
-The My Mac test lock serializes tests on My Mac, with the display kept awake: a second xcodebuild test that installs
-a test host kills the host of a run already in progress, and UIKit on the Mac sends every scene to the background
-while the displays sleep, which fails hosted tests. Take a validation slot, and the build slot for whatever the run
-builds or tests, before the lock, never while holding it, so runs that need them can't deadlock.
-
 The checkout lock keeps two runs of those commands in one checkout from sharing its derived data. It lives in the
 checkout's own Git directory, so runs in other worktrees don't wait for it.
 """
@@ -29,7 +23,6 @@ import itertools
 import os
 from pathlib import Path
 import re
-import subprocess
 import time
 from typing import NamedTuple
 
@@ -48,7 +41,6 @@ DEFAULT_BESIDE = 2
 # Names the held slot's file and holder process, so a nested run reuses the slot even when it was started without
 # the holder's descriptors.
 HOLDER_VARIABLE = "IOS_APP_VALIDATION_SLOT"
-MY_MAC_VARIABLE = "IOS_APP_MY_MAC_LOCK_FD"
 POLL_SECONDS = 1
 QUEUE_NAME = "validation-queue"
 SLOT_NAME = re.compile(r"validation-slot-[1-9]\d*\.lock")
@@ -393,56 +385,6 @@ def validation_slot(holder, place=None):
             yield lock.fileno()
         finally:
             place.release()
-
-
-def my_mac_path():
-    return directory() / "my-mac-tests.lock"
-
-
-def my_mac_inherited():
-    try:
-        held = os.fstat(int(os.environ[MY_MAC_VARIABLE]))
-        lock = my_mac_path().stat()
-    except (KeyError, ValueError, OSError):
-        return False
-    return (held.st_dev, held.st_ino) == (lock.st_dev, lock.st_ino)
-
-
-def my_mac_holder():
-    """Return the record of the My Mac test lock's holder, "" for one yet to record itself, or None while it's free."""
-    return holder_of(my_mac_path())
-
-
-@contextmanager
-def my_mac_lock(holder):
-    """Wait for and hold the My Mac test lock and a display-sleep assertion; yield the lock's descriptor."""
-    path = my_mac_path()
-    if my_mac_inherited():
-        yield int(os.environ[MY_MAC_VARIABLE])
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            lock.seek(0)
-            print(f"Waiting for the My Mac test lock {path}, held by {lock.read().strip() or 'another run'}",
-                  flush=True)
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            print("Took the My Mac test lock", flush=True)
-        lock.truncate(0)
-        lock.write(record(holder))
-        lock.flush()
-        try:
-            # -u wakes a display that is already off; -w keeps the assertion until this process exits.
-            with subprocess.Popen(["caffeinate", "-d", "-u", "-w", str(os.getpid())],
-                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL) as display:
-                try:
-                    yield lock.fileno()
-                finally:
-                    display.terminate()
-        finally:
-            lock.truncate(0)
 
 
 def try_lock(path):

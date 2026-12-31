@@ -154,7 +154,7 @@ def check():
     check_macro_pins()
     pass_check_ios()
     found = app.settings(*app.CHECKS)
-    tools, macos = app.toolchain(found), app.run_text("sw_vers", "-productVersion")
+    tools, macos = app.toolchain(), app.run_text("sw_vers", "-productVersion")
     tools = tools and macos and f"{tools}; macOS {macos}; PodHaven phases {PHASES_AT_START}"
     key = app.working_key(found)
     recorded = app.passed(key, tools)

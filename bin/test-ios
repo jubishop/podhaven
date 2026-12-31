@@ -8,8 +8,7 @@ It tests the working tree as it is, with its uncommitted changes and the new fil
 --at, a revision. --with then takes these files or folders from the working tree, such as new tests that the revision
 lacks. The options after its own are xcodebuild's, those in OPTIONS, such as -only-testing:AppUITests/ListTests, which
 can repeat, or -test-iterations 20. Without -only-testing, it runs the whole test plan: the testPlan setting's, or the
-one --test-plan names, by its rules in the moreTestPlans setting if that lists it. It makes and deletes its Simulator,
-and never tests on My Mac.
+one --test-plan names, by its rules in the moreTestPlans setting if that lists it. It makes and deletes its Simulator.
 
 It builds and tests as bin/check-ios does, and fails for the same reasons: a failed or skipped test, one named by
 -only-testing that didn't run, a warning, or a runtime diagnostic. It prints each test that failed, with why. What
@@ -86,8 +85,8 @@ def arguments():
                                                             "setting's")
     parser.add_argument("--alone", action="store_true",
                         help="run one test at a time, on a Simulator that has settled, as for a timing budget")
-    parser.add_argument("--destination", choices=("iPhone", "iPad"),
-                        help="the Simulator's kind (default: the first in the destinations setting, or iPhone)")
+    parser.add_argument("--destination", choices=app.DESTINATIONS,
+                        help="the Simulator's kind (default: the first in the destinations setting)")
     parser.add_argument("--here", action="store_true", help="run on this Mac even when a second Mac is configured")
     parser.add_argument("--test-timeout", type=float, metavar="MINUTES",
                         help=f"stop the tests and fail after this many minutes (default {tests.TEST_MINUTES}, or the "
@@ -216,7 +215,7 @@ def run_plan(args, xcode, output, place):
     plan = next((plan for plan in tests.further_plans(found, tests.TEST_MINUTES) if plan.name == name),
                 tests.Plan(name, tests.TEST_MINUTES))
     plan = plan._replace(minutes=args.test_timeout or plan.minutes, alone=args.alone or plan.alone, further=False)
-    destination = args.destination or next((name for name in found["destinations"] if name != app.MY_MAC), "iPhone")
+    destination = args.destination or found["destinations"][0]
     report = tests.new_report(toolchain=xcode, testPlan=plan.name, only=args.only, options=args.options)
     with tests.reported(report, output):
         try:

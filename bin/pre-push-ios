@@ -110,7 +110,7 @@ def main():
     pending = changed_files(found, remote_name, lines)
     if not pending:
         return 0
-    tools = app.toolchain(found)
+    tools = app.toolchain()
     uncovered = {}
     for key, branches in pending.items():
         found_pass = app.passed(key, tools, ui_tests=needed(found, remote_name, set(branches.values())))

@@ -114,9 +114,8 @@ class SecondMac:
     def host_command(self, *args):
         return shlex.join(["/usr/bin/python3", "-c", self.code, *args])
 
-    def refusal(self, xcode, macos=None):
-        """Return why this check can't use the host, or None when the host can run it with this Xcode, and this macOS
-        when given."""
+    def refusal(self, xcode):
+        """Return why this check can't use the host, or None when the host can run it with this Xcode."""
         try:
             result = subprocess.run(self.ssh(self.host_command("probe", self.app)), cwd=self.root,
                                     env=self.environment, stdin=subprocess.DEVNULL, capture_output=True, text=True,
@@ -138,8 +137,6 @@ class SecondMac:
             return "it lacks home-infra's lane lock helper, which home-infra's bin/deploy-mac-mini installs"
         if facts.get("xcode") != xcode:
             return f"its Xcode is {facts.get('xcode')!r}, not this Mac's {xcode!r}"
-        if macos and facts.get("macos") != macos:
-            return f"its macOS is {facts.get('macos')!r}, not this Mac's {macos!r}"
         if "free" in facts:
             short = host_side.shortage(facts["free"], facts.get("built", 0))
             if short:
@@ -241,11 +238,10 @@ class SecondMac:
             process.stdout.close()
 
 
-def second_mac(host, app, root, environment, command, xcode, macos=None):
-    """Return the second Mac when it can run the command with this Xcode, and this macOS when given, or None, saying
-    why it can't."""
+def second_mac(host, app, root, environment, command, xcode):
+    """Return the second Mac when it can run the command with this Xcode, or None, saying why it can't."""
     lane = SecondMac(host, app, root, environment, command)
-    refusal = lane.refusal(xcode, macos)
+    refusal = lane.refusal(xcode)
     if not refusal:
         return lane
     print(f"Running on this Mac: the second Mac, {host}, can't run it: {refusal}.", flush=True)

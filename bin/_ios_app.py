@@ -40,12 +40,8 @@ PACKAGE_FILES = ("Packages/AppTelemetry/Package.swift", "Packages/AppTelemetry/S
 CHECK_SCRIPTS = ("bin/check-ios", "bin/check-swift-results", "bin/format-swift", "bin/_ios_app.py",
                  "bin/_ios_simulators.py", "bin/_ios_tests.py", "bin/_ios_ui_tests.py")
 MANIFEST = ".project-starter.json"
-DESTINATIONS = {
-    "iPhone": "an iPhone Simulator the check creates and deletes",
-    "iPad": "an iPad Simulator the check creates and deletes",
-    "My Mac": "this Mac, running the iOS app as Designed for iPad",
-}
-MY_MAC = "My Mac"
+# Each is a Simulator that the check creates and deletes.
+DESTINATIONS = ("iPhone", "iPad")
 STORE = "ios-app-checks"
 LIFETIME = timedelta(days=7)
 # The most that a record keeps of a test's failure text, which can quote whole values that a test compared.
@@ -224,13 +220,10 @@ def scripts_digest():
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:12]
 
 
-def toolchain(found):
-    """Name what a pass depends on besides its files: the selected Xcode, the macOS version when the check runs on My
-    Mac, and the check scripts' content; or None when a version can't be read."""
+def toolchain():
+    """Name what a pass depends on besides its files: the selected Xcode and the check scripts' content; or None when
+    Xcode's version can't be read."""
     xcode = run_text("xcodebuild", "-version")
-    if xcode and MY_MAC in found["destinations"]:
-        macos = run_text("sw_vers", "-productVersion")
-        xcode = f"{xcode}; macOS {macos}" if macos else None
     return f"{xcode}; check scripts {scripts_digest()}" if xcode else None
 
 

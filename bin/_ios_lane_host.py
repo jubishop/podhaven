@@ -5,9 +5,9 @@ folder on the host: one mirror, which those commands push each commit to, and a 
 used there, so its checks in different lanes run at once. A run of bin/test-ios is a check here too.
 
 probe APP prints, as one JSON line, who holds the host's desktop, whether FileVault is on, whether the desktop session
-takes commands, whether the host has home-infra's lane lock helper, the host's Xcode and macOS, the app's folder, and
-the disk's free space, with the build output its lanes hold when that decides, so the command can refuse the host. It
-also creates the mirror.
+takes commands, whether the host has home-infra's lane lock helper, the host's Xcode, the app's folder, and the disk's
+free space, with the build output its lanes hold when that decides, so the command can refuse the host. It also creates
+the mirror.
 
 receive APP PATH takes a push to the mirror, as git receive-pack does for the PATH that git push adds.
 
@@ -184,7 +184,6 @@ def probe(app):
         status, text = output_of(desktop(user, ["true"]))
         report["desktop"] = "" if status == 0 else text or "exit status " + str(status)
     report["xcode"] = xcode()
-    report["macos"] = output_of(["sw_vers", "-productVersion"])[1]
     report["lane_lock"] = (home / LANE_LOCK).is_file()
     report["free"] = shutil.disk_usage(str(home)).free
     if shortage(report["free"], 0):
