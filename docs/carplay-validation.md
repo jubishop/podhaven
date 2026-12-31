@@ -68,20 +68,10 @@ or native CarPlay inspection is part of this acceptance run.
 Run from this checkout using the supported Xcode and macOS versions:
 
 ```sh
-mkdir -p .cache/carplay-validation
-bin/with-my-mac-lock env -u SDKROOT xcodebuild test -hideShellScriptEnvironment \
-  -project PodHaven.xcodeproj -scheme PodHaven -testPlan PodHaven \
-  -destination 'platform=macOS,name=My Mac' -skipMacroValidation \
-  -only-testing:PodHavenTests/CarPlayIntegrationTests \
-  -resultBundlePath .cache/carplay-validation/integration.xcresult \
-  > .cache/carplay-validation/integration.log 2>&1
-bin/check-swift-results .cache/carplay-validation/integration.xcresult \
-  --build-log .cache/carplay-validation/integration.log
+bin/test-ios -only-testing:PodHavenTests/CarPlayIntegrationTests
 ```
 
-Use a new result-bundle path for each attempt. To run the suite on an iPhone
-Simulator instead, use
-`bin/test-ios -only-testing:PodHavenTests/CarPlayIntegrationTests`; see
+It checks the results itself; see
 [focused runs](ios-app/README.md#focused-runs). After committing the complete
 change, run `bin/check --full` from a clean checkout and retain the evidence
 folders its output names with the operation. Follow the

@@ -21,9 +21,9 @@ ends. To find what holds it:
   the task waits on, such as an `AsyncStream._Storage` or a GRDB
   `TaskValueObservationScheduler`. Deeper `Swift Metadata` and `Region` roots
   are noise from the conservative scan.
-- `swift-inspect dump-concurrency` would list suspended tasks directly, but on
-  2026-12-01 the toolchain had no copy, and the `/usr/bin` shim couldn't get
-  the host's task port without root.
+- `lldb -b -p <pid> -o "language swift task backtrace <address>"` names the
+  functions that task waits in, Apple's included. Its address is that of the
+  second `Task stack` in the tree, under the one with the `[capture]`.
 
 The holders found then (jubishop/podhaven#1186) were loops that never end on
 their own, in services and view utilities; finite work stuck on a fake, such as
@@ -39,3 +39,17 @@ so a value arriving in between restarted work that nothing cancelled again.
 To reproduce such a race in a diagnostic experiment, write from a task off
 the main actor, then block the main actor with `usleep` before the teardown,
 which queues the value ahead of the cancellation.
+
+jubishop/podhaven#1402 found one of Apple's: on a Simulator, the first text
+selection that UIKit lays out in a process, such as when a window with an
+edited text field hides, asks once whether enhanced Siri is available, and
+WritingTools starts a task to watch that for as long as the process runs. It
+kept the container of whichever test came first, so the trait now lays out a
+selection before any test has a container. Any system task that starts on first
+use can do the same, and then only the first test to use it fails, never its
+repetitions.
+
+To find what starts such a task, attach `lldb` to the test host before its
+first test, break on `swift_task_create` with a Python callback that keeps only
+backtraces whose nearest frames are in the framework, and read the first one.
+Narrowing it down by trying one view operation after another missed it twice.

@@ -52,6 +52,9 @@
             default = "YES">
          </TestPlanReference>
          <TestPlanReference
+            reference = "container:PodHavenDatabase.xctestplan">
+         </TestPlanReference>
+         <TestPlanReference
             reference = "container:PodHavenTiming.xctestplan">
          </TestPlanReference>
       </TestPlans>

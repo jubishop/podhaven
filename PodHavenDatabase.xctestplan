@@ -1,0 +1,99 @@
+{
+  "configurations" : [
+    {
+      "id" : "D3C1A7F4-52B9-4E0C-9A66-1F7B8E2C4D05",
+      "name" : "Test Scheme Action",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "defaultTestExecutionTimeAllowance" : 600,
+    "environmentVariableEntries" : [
+      {
+        "key" : "PODHAVEN_TEST_DATABASE",
+        "value" : "pool"
+      },
+      {
+        "key" : "SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH",
+        "value" : "36"
+      }
+    ],
+    "maximumTestExecutionTimeAllowance" : 600,
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:PodHaven.xcodeproj",
+      "identifier" : "8BD7F91F2CF2A49000CEDAA7",
+      "name" : "PodHaven"
+    },
+    "testTimeoutsEnabled" : true
+  },
+  "testTargets" : [
+    {
+      "selectedTests" : {
+        "suites" : [
+          {
+            "name" : "EmbeddingRepoTests"
+          },
+          {
+            "name" : "MetadataTests"
+          },
+          {
+            "name" : "ObservatoryBoundaryReadTests"
+          },
+          {
+            "name" : "ObservatoryCandidateEpisodesTests"
+          },
+          {
+            "name" : "ObservatoryListableTests"
+          },
+          {
+            "name" : "ObservatoryOnDeckTests"
+          },
+          {
+            "name" : "ObservatoryPlaybackProgressTests"
+          },
+          {
+            "name" : "ObservatoryQueueTests"
+          },
+          {
+            "name" : "ObservatoryScoringContextInputsTests"
+          },
+          {
+            "name" : "PlaybackCoverageRepoTests"
+          },
+          {
+            "name" : "PodcastsTests"
+          },
+          {
+            "name" : "PodcastsWithMetadataTests"
+          },
+          {
+            "name" : "QueueTests"
+          },
+          {
+            "name" : "RepoFreshnessCadenceTests"
+          },
+          {
+            "name" : "SmartListRepoTests"
+          },
+          {
+            "name" : "SmartListUnreadCountsTests"
+          },
+          {
+            "name" : "TagsTests"
+          },
+          {
+            "name" : "WhiteningRepoTests"
+          }
+        ]
+      },
+      "target" : {
+        "containerPath" : "container:PodHaven.xcodeproj",
+        "identifier" : "8BD7F92F2CF2A49100CEDAA7",
+        "name" : "PodHavenTests"
+      }
+    }
+  ],
+  "version" : 2
+}

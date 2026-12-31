@@ -8,11 +8,10 @@ branch isn't checked here, since landing the branch on main checks it.
 Tooling is every path under bin/ and .agents/, whose tests read skill prose, and every other non-Markdown path outside
 the application targets except Project Starter's manifest, which every bin/check mode compares with the managed files.
 The revision is checked in a disposable linked worktree, so uncommitted edits neither hide nor cause a failure, and
-bin/check --full reuses a recent pass for its tree. The worktree is in the clone's Git directory, since macOS won't
-open the My Mac test host of a build under /var, as its temporary folder is, or /tmp. A gate that SIGINT, SIGTERM, or
-SIGHUP stops ends its checks, waits for them to clean up, and then removes its worktree. SIGKILL can't be caught, so
-each run first removes the worktrees and folders that killed gates left, sparing a running gate's, which it locks. The
-logs and result bundles of checks that didn't pass are kept, for the newest RETAINED_FAILURES gates.
+bin/check --full reuses a recent pass for its tree. The worktree is in the clone's Git directory. A gate that SIGINT,
+SIGTERM, or SIGHUP stops ends its checks, waits for them to clean up, and then removes its worktree. SIGKILL can't be
+caught, so each run first removes the worktrees and folders that killed gates left, sparing a running gate's, which it
+locks. The logs and result bundles of checks that didn't pass are kept, for the newest RETAINED_FAILURES gates.
 Git opens an SSH connection before this hook and leaves it idle, so a full run can outlast it; over SSH without
 a keepalive, the gate keeps a full run's recorded pass and refuses the push so that a retry reuses it at once."""
 import contextlib

@@ -12,13 +12,7 @@ import UIKit
 @MainActor struct EpisodeDetailTranscriptViewTests {
   @DynamicInjected(\.appDB) private var appDB
 
-  @Test(
-    "unreadable publisher replacement omits the empty canonical divider",
-    .enabled(
-      if: ProcessInfo.processInfo.isiOSAppOnMac,
-      "SwiftUI rendering differs outside the My Mac destination"
-    )
-  )
+  @Test("unreadable publisher replacement omits the empty canonical divider")
   func unreadablePublisherReplacementOmitsCanonicalDivider() async throws {
     let repo = Container.shared.repo()
     let podcastEpisode = try await Create.podcastEpisode()

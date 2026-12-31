@@ -54,10 +54,9 @@ checkout, caches, locks, and records in a temporary directory of its own, and
 only read the real checkout. That also keeps apart the runs of two worktrees
 at once.
 
-On this Mac on 2026-12-23, at 1-minute loads of 15–157 on 18 cores, all 204
-tests took 151–167 s one file after another, 73 s two at a time, and 61–63 s
-three, four, or six at a time. `test_swift_phases.py` alone takes about 60 s,
-so only a shorter longest file would make the suites end sooner.
+On this Mac on 2026-12-30, at 1-minute loads of 7–15 on 18 cores, all 260 tests
+took 48 s three files at a time, as long as `test_pre_push_application.py` takes
+alone, so only a shorter longest file would make the suites end sooner.
 
 ## Tooling pre-push gate
 
@@ -75,16 +74,8 @@ under `.agents`, on a revision pushed to `main` that changes tooling,
 in a disposable linked worktree, and Git refuses the push when it fails or
 cannot run. Uncommitted edits neither hide nor cause a failure.
 
-The worktree goes in `pre-push-gates/` in the clone's Git directory, never in
-macOS's temporary folder: My Mac tests can't run from a build under `/var` or
-`/tmp`. Those link into `/private`, which Xcode leaves out of the path it
-installs the test host at, and macOS then won't let the host open:
-`syspolicyd` logs `App wrapper check failed` and `Denying target with bad app
-wrapper`. The run seems to hang, then fails after about five minutes with `Test
-crashed with signal kill before establishing connection`. On 2026-12-23, one
-suite failed so from `$TMPDIR` and was denied from `/tmp`, but passed from the
-Git directory, also through an ordinary symlink, which Xcode resolves
-(jubishop/podhaven#1303).
+The worktree goes in `pre-push-gates/` in the clone's Git directory, where each
+gate finds what killed ones left.
 
 When the checks fail or are stopped, the gate moves their Swift logs and result
 bundles to a folder in `pre-push-gates/failed/`, which keeps the newest three,

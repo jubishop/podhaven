@@ -60,6 +60,12 @@ struct WaitTests {
     #expect(clock.elapsed >= Self.budget * 2)
   }
 
+  @Test("work that a polled block starts keeps the waiting test's priority")
+  func startedWorkKeepsPriority() async throws {
+    let priority = try await Wait.forValue { await Task { Task.basePriority }.value }
+    #expect(priority == Task.basePriority)
+  }
+
   @Test("a wait whose polls run on time gives up after its budget")
   func pollsOnTimeSpendBudget() async throws {
     let clock = PollClock()

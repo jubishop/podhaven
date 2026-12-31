@@ -27,7 +27,7 @@ Swift file of XCTest UI tests. The command:
 It exits 0 only when at least one test ran and every test passed.
 
 Each run takes a
-[validation slot](swift-validation.md#validation-slots-and-the-my-mac-test-lock),
+[validation slot](swift-validation.md#validation-slots),
 then one of the Mac's build slots where a wrapper limits builds, giving the
 validation slot back while it waits, and holds both until it ends. It also holds
 a lock of its own under `~/.cache/podhaven/simulator-check`. Before creating its

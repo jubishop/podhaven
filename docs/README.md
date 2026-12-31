@@ -22,7 +22,7 @@ Preserve decision reasons and evidence. Follow the
 - [Project Starter foundation](foundation/README.md): shared engineering and knowledge search policy.
 - [Development workflow](development-workflow.md): setup, toolchain versions, package dependencies, and which checks a change needs
 - [Worktrees and Xcode caches](xcode-caches.md): per-checkout build output and packages, automatic cleanup, and the compilation cache
-- [Writing tests](writing-tests.md): regression tests, test cost and coverage, and hosted view tests on My Mac
+- [Writing tests](writing-tests.md): regression tests, test cost and coverage, and hosted view tests
 - [Swift validation](swift-validation.md): full and focused Swift runs, PodHaven's own phases, warnings, validation slots, and the second Mac
 - [Simulator checks](simulator-checks.md): checking the running app in the iOS Simulator with a throwaway UI test driver
 - [Tooling tests and the push gate](tooling-tests.md): what the tooling suites cover, their guards, and when a push runs them
