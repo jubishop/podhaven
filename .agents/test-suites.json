@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "whole": {
+    "command": ["bin/check", "--full"]
+  }
+}

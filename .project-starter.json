@@ -1,7 +1,7 @@
 {
-  "version": "4.68.1",
+  "version": "4.69.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.68.1",
+  "ref": "v4.69.0",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "9d6d4a9be11105d27ffa128533a1b070c3e47edc56ad11607dfe5ad70a30d978",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "fd762e6a3dc23eb004f805aadbdf9af3996c795367d24aee859e4ad197c98634",
@@ -16,6 +16,7 @@
     ".agents/scripts/sentry-cli/summarize_metrickit_diagnostic.py": "1cd6d798e95285fdc09317cc0a8765fb84706fc0a914e582bb5b3ed25df2ce72",
     ".agents/skills/analyze-sentry-feedback/SKILL.md": "fc26db21a1836eb39a018a69371716b942c4ff2299e48697c42f3558024dbb7b",
     ".agents/skills/analyze-sentry-issue/SKILL.md": "3af9dcfe7837468cddb73a904490f0ee9cc7d4930dd9a6edde9eeab2c4e45aa3",
+    ".agents/test-suites.json": "63370247c4ebfa14131cd302d956e8eec39d07d91c7c42018bca117e631489d0",
     ".github/workflows/sentry-intake.yml": "a9a3eb56fc36e3eeb99dd6dbbe8f9ebf63fff043589976f11faf94c2ef7dc655",
     ".swift-format": "87af6929a7a63f9415600b8fe2c9bde4e74eaf52d3ef1bb74abd9aad804d48dc",
     "LICENSE.project-starter": "93d5102cea84447b5ce6254e9f4a917d232cc101af0fc8c4bd31171d0740e71b",
@@ -78,7 +79,7 @@
     "docs/foundation/README.md": "4f95b4ffa4b64103d895ef3b7a8c047dfd94aceab91da630df8a6d3b4775c0cc",
     "docs/foundation/engineering-policy.md": "83087ad0e3230a06a0d861e2338344b94dda5eeef0f71dcc8f480ffe511d9406",
     "docs/foundation/knowledge-search.md": "72bbb7f354d7d7870d57c67e74c464e597c7e91bd6a7a24adc3fc7f6795830e3",
-    "docs/ios-app/README.md": "9ecb396dd2e53c74328fa5006bcbd72c6efa95f6c11bf5038327501bc964f354"
+    "docs/ios-app/README.md": "53b51948a39b80a2ff3eb1b23be6dad7e97342ce97403a7d622bbcfb182dc3d7"
   },
   "blocks": {
     "AGENTS.md": "b642f6a91d95a37401df6732481f9fbbb3ba578e80e53661cbcd5e090b19034f",

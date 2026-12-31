@@ -10,6 +10,8 @@ not here. The bundle gives an iOS app built with Xcode and Swift packages:
   and the push gate `bin/pre-push-ios`.
 - `bin/test-ios`, which runs [some of the tests](#focused-runs), on the second
   Mac too.
+- `.agents/test-suites.json`, which names the app's
+  [whole check](#the-whole-check-before-a-merge) for automated merges.
 - `bin/new-simulator`, which makes a
   [Simulator for your own work](#simulators-of-your-own).
 - Release commands: `bin/testflight`, its alias `bin/shipit`,
@@ -204,6 +206,32 @@ a bug, add the file that caused it to the entry of the class that caught it.
 A new UI test class needs its entry in `covers`: a landing check fails, before
 it builds, while the map leaves out a class or names one that is gone. An app
 without UI tests sets `uiTestMap` to `""`, and its landing check is a full one.
+
+#### The whole check before a merge
+
+Swift code uses another file's types without naming the file, so nothing can
+tell which tests cover a change. `.agents/test-suites.json` therefore declares
+one whole check, `bin/check --full`. Automated merge preparation runs it on the
+merged code, when the branch changes any file but Markdown, before an agent
+judges whether the merge needs another review.
+
+An app whose own rules call for another check before a merge, or for one only
+when some files change, replaces the file with its own and records the reason
+under `overrides` in `.project-starter.json`:
+
+```json
+{
+  "version": 1,
+  "whole": {
+    "command": ["bin/check-ios", "--landing", "--reuse"],
+    "files": ["ios/*"]
+  }
+}
+```
+
+`command` starts with the path of a file in the repository. `files` holds path
+patterns, where `*` also crosses folders, and only a change to a file they match,
+Markdown aside, calls for the check.
 
 #### Warnings and builds
 
