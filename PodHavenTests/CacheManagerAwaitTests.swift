@@ -67,34 +67,32 @@ struct CacheManagerAwaitTests {
   func cancelledAwaiterDoesNotStrandConcurrentAwaiter() async throws {
     let podcastEpisode = try await Create.podcastEpisode()
     let episodeID = podcastEpisode.id
-    let cacheManager = self.cacheManager
-    let secondResolved = ThreadSafe<CachedURL?>(nil)
+    let fakeRepo = try #require(repo as? FakeRepo)
 
-    // First awaiter starts the download and parks on the per-episode latch.
+    // An awaiter shares the per-episode latch by the time it re-reads the row.
+    fakeRepo.episodeFetchHold.holdNext()
     let first = Task { try await cacheManager.cachedURL(downloadingIfNeeded: episodeID) }
-    let taskID = try await CacheHelpers.waitForDownloadTask(episodeID)
-    try await CacheHelpers.waitForResumed(taskID)
-    try await CacheHelpers.waitForDownloading(episodeID)
+    try await fakeRepo.episodeFetchHold.awaitParked()
+    fakeRepo.episodeFetchHold.release()
 
-    // Second awaiter joins in-flight, sharing the same latch.
-    let second = Task {
-      let url = try await cacheManager.cachedURL(downloadingIfNeeded: episodeID)
-      secondResolved(url)
-    }
-    for _ in 0..<50 { await Task.yield() }
+    fakeRepo.episodeFetchHold.holdNext()
+    let second = Task { try await cacheManager.cachedURL(downloadingIfNeeded: episodeID) }
+    try await fakeRepo.episodeFetchHold.awaitParked()
+    defer { fakeRepo.episodeFetchHold.release() }
 
     // Cancelling the first must not strand the second on the shared latch.
     first.cancel()
+    await #expect(throws: CancellationError.self) {
+      _ = try await first.valueUnlessCancelled()
+    }
+    fakeRepo.episodeFetchHold.release()
+
+    let taskID = try await CacheHelpers.waitForDownloadTask(episodeID)
     try await CacheHelpers.simulateBackgroundFinish(taskID)
 
-    let resolved = try await Wait.forValue { secondResolved() }
+    let resolved = try await second.valueUnlessCancelled()
     let expected = try await CacheHelpers.waitForCached(episodeID)
     #expect(resolved == expected)
-
-    await #expect(throws: CancellationError.self) {
-      _ = try await first.value
-    }
-    _ = try await second.valueUnlessCancelled()
   }
 
   @Test("cachedURL(downloadingIfNeeded:) starts a fresh download after an earlier attempt failed")
@@ -200,29 +198,97 @@ struct CacheManagerAwaitTests {
     #expect(actualData == data)
   }
 
+  @Test("cachedURL(downloadingIfNeeded:) resolves a download that finishes as it re-reads the row")
+  func resolvesDownloadFinishingDuringRowReread() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    let episodeID = podcastEpisode.id
+    let fakeRepo = try #require(repo as? FakeRepo)
+
+    // The held read has already seen the row as downloading.
+    fakeRepo.episodeFetchHold.holdNext()
+    let pending = Task { try await cacheManager.cachedURL(downloadingIfNeeded: episodeID) }
+    try await fakeRepo.episodeFetchHold.awaitParked()
+    defer { fakeRepo.episodeFetchHold.release() }
+
+    let taskID = try await CacheHelpers.waitForDownloadTask(episodeID)
+    let data = Data.random()
+    try await CacheHelpers.simulateBackgroundFinish(taskID, data: data)
+    fakeRepo.episodeFetchHold.release()
+
+    let resolved = try #require(try await pending.valueUnlessCancelled())
+    let actualData = try await CacheHelpers.cachedFileData(for: resolved)
+    #expect(actualData == data)
+  }
+
   @Test("cachedURL(downloadingIfNeeded:) awaits a download reattached after relaunch")
   func awaitsReattachedDownloadWithoutLatch() async throws {
     let podcastEpisode = try await Create.podcastEpisode()
     let episodeID = podcastEpisode.id
+    let fakeRepo = try #require(repo as? FakeRepo)
+    let taskID = try await reattachDownload(for: podcastEpisode)
 
-    // Mimic a relaunch: a live reattached task with downloading == true but no
-    // in-memory latch yet.
-    let task = session.createDownloadTask(
-      with: URLRequest(url: podcastEpisode.episode.mediaURL.rawValue),
-      taskDescription: String(episodeID.rawValue)
-    )
-    task.resume()
-    try await repo.updateDownloading(episodeID, downloading: true)
-
-    // cachedURL must adopt a latch and suspend, not return a premature nil.
-    async let pending = cacheManager.cachedURL(downloadingIfNeeded: episodeID)
-    for _ in 0..<50 { await Task.yield() }
+    // cachedURL must adopt the live task by the time it re-reads the row, and
+    // then suspend, not return a premature nil.
+    fakeRepo.episodeFetchHold.holdNext()
+    let pending = Task { try await cacheManager.cachedURL(downloadingIfNeeded: episodeID) }
+    try await fakeRepo.episodeFetchHold.awaitParked()
+    fakeRepo.episodeFetchHold.release()
+    try #require(session.downloadTasks().map(\.taskID) == [taskID])
 
     let data = Data.random()
-    try await CacheHelpers.simulateBackgroundFinish(task.taskID, data: data)
+    try await CacheHelpers.simulateBackgroundFinish(taskID, data: data)
 
-    let resolved = try #require(try await pending)
+    let resolved = try #require(try await pending.valueUnlessCancelled())
     let actualData = try await CacheHelpers.cachedFileData(for: resolved)
     #expect(actualData == data)
+  }
+
+  @Test("cachedURL(downloadingIfNeeded:) adopts a download that finishes as it looks for the task")
+  func adoptsReattachedDownloadFinishingDuringTaskLookup() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    let episodeID = podcastEpisode.id
+    let fakeRepo = try #require(repo as? FakeRepo)
+
+    // Start-up can list the session's tasks too, so finish it before holding that call.
+    try await cacheManager.startAndReconcile()
+    let taskID = try await reattachDownload(for: podcastEpisode)
+
+    session.allCreatedTasksHold.holdNext()
+    let pending = Task { try await cacheManager.cachedURL(downloadingIfNeeded: episodeID) }
+    try await session.allCreatedTasksHold.awaitParked()
+    defer { session.allCreatedTasksHold.release() }
+
+    // The session drops the finished task, whose finalization is still running.
+    fakeRepo.episodeFetchHold.holdNext()
+    let data = Data.random()
+    let finish = Task { try await CacheHelpers.simulateBackgroundFinish(taskID, data: data) }
+    try await fakeRepo.episodeFetchHold.awaitParked()
+    defer { fakeRepo.episodeFetchHold.release() }
+
+    // cachedURL has chosen its download by the time it re-reads the row.
+    fakeRepo.episodeFetchHold.holdNext()
+    session.allCreatedTasksHold.release()
+    try await fakeRepo.episodeFetchHold.awaitParked(count: 2)
+    try #require(session.downloadTasks().isEmpty, "The finished download started again")
+
+    fakeRepo.episodeFetchHold.release()
+    try await finish.valueUnlessCancelled()
+    let resolved = try #require(try await pending.valueUnlessCancelled())
+    let actualData = try await CacheHelpers.cachedFileData(for: resolved)
+    #expect(actualData == data)
+  }
+
+  // Mimics a relaunch: a live reattached task with downloading == true, but no
+  // attempt or latch in memory yet.
+  private func reattachDownload(for podcastEpisode: PodcastEpisode) async throws
+    -> URLSessionDownloadTask.ID
+  {
+    let task = session.createDownloadTask(
+      with: URLRequest(url: podcastEpisode.episode.mediaURL.rawValue),
+      taskDescription: String(podcastEpisode.id.rawValue)
+    )
+    task.resume()
+    try await repo.updateDownloading(podcastEpisode.id, downloading: true)
+    return task.taskID
   }
 }
