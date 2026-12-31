@@ -1,6 +1,6 @@
 ---
 name: analyze-logs
-description: Reconstruct what PodHaven did from its local logs. Use to diagnose a warning or error, explain what happened around a time or Sentry event, read log.ndjson, widget-log.ndjson, or a Sentry event's recent-log attachments, or read or capture the OS unified log (os_log, Console) of a Simulator or My Mac build.
+description: Reconstruct what PodHaven did from its local logs. Use to diagnose a warning or error, explain what happened around a time or Sentry event, or read log.ndjson, widget-log.ndjson, a recent-log attachment, or a Simulator or My Mac build's OS unified log (os_log, Console).
 disable-model-invocation: false
 ---
 
