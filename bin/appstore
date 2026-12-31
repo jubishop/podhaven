@@ -26,7 +26,8 @@ Needs ASC_KEY_PATH, ASC_KEY_ID, and ASC_ISSUER_ID for the App Store Connect API 
 release that uploads also needs the sentry CLI and gh signed in, llm unless --notes is given, openssl, and Git access
 to push to origin. For an app with a server, every release needs gh signed in, or what the repository's own
 bin/undeployed-change does. Processing waits up to two hours; IOS_APP_PROCESSING_TIMEOUT_SECONDS sets another wait in
-whole seconds. Only one release command runs at a time in this clone; bin/testflight holds the same lock.
+whole seconds. Only one release command runs at a time in this clone; bin/testflight holds the same lock. A release
+runs from a temporary worktree, as bin/testflight's does.
 """
 
 import argparse
@@ -45,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _app_store_connect as asc  # noqa: E402
 import _ios_release as rel  # noqa: E402
 import _ios_release_issue as release_issue  # noqa: E402
+import _ios_release_worktree as release_worktree  # noqa: E402
 
 log = rel.log
 RECEIPT = "ios-app-appstore-release.json"
@@ -298,7 +300,6 @@ def release(args):
     waiting = rel.waiting()
     credentials = asc.credentials()
     with rel.release_lock(f"bin/appstore in {rel.ROOT}"):
-        rel.require_clean()
         rel.fetch()
         client = asc.Client(credentials)
         app = asc.find_app(client, found.bundle_id)
@@ -357,7 +358,7 @@ def main():
     if args.status:
         return status()
     with release_issue.tracking("bin/appstore", "App Store", lambda: releasing(args), (asc.Unready, asc.Held)):
-        return release(args)
+        return release(args) if rel.STARTED_FROM != rel.ROOT else release_worktree.restart("appstore")
 
 
 if __name__ == "__main__":
