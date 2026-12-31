@@ -59,6 +59,10 @@ final class Notifier: NotificationObserving, Sendable {
     Continuation(name: name, notifier: self)
   }
 
+  func streamCount(for name: Notification.Name) -> Int {
+    channels()[name]?.streams.count ?? 0
+  }
+
   @discardableResult
   func observe(
     _ name: Notification.Name,

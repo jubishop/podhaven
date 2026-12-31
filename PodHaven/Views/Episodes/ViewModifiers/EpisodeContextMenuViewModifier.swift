@@ -14,7 +14,7 @@ struct EpisodeContextMenuViewModifier<ViewModel: ManagingEpisodes>: ViewModifier
     let canClearCache = viewModel.canClearCache(episode)
 
     content
-      .contextMenu {
+      .keyboardSafeContextMenu {
         if isEpisodePlaying {
           AppIcon.pauseButton.labelButton {
             viewModel.pauseEpisode(episode)

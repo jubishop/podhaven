@@ -126,8 +126,21 @@ recovers, and two threads of its event show it:
 
 A keyboard breadcrumb or a first-keyboard setup hang, as in
 [#1333](https://github.com/jubishop/podhaven/issues/1333), isn't it. PodHaven
-ends editing before a sheet, alert, dialog, popover, or new screen opens,
-through `KeyboardSafetyModifiers.swift`, so for a match, look first for one
-that opens another way, or for a context menu, which is
-[unguarded](https://github.com/jubishop/podhaven/issues/1423): on iOS 27.3, the
-keyboard comes back as it closes.
+ends editing through `KeyboardSafetyModifiers.swift` before a sheet, alert,
+dialog, popover, or new screen opens, and as a context menu opens, so for a
+match, look first for one that opens another way.
+
+UIKit leaves a text field first responder under a context menu, and so brings
+the keyboard back as the menu closes. SwiftUI has no callback as a menu opens,
+so `MenuTouchRecognizer` ends editing when the keyboard hides during a touch on
+the row, or just after it. On iOS 27.3 on 2026-12-30, other signs of an opening
+menu fell short:
+
+- **`onAppear` in the menu's items, or their `body`:** each ran only the first
+  time a row's menu opened.
+- **UIKit cancelling the touch:** it did so only while the finger stayed down.
+  A finger that lifted 0.4 to 0.65 seconds into its press opened the menu too.
+- **A simultaneous `UILongPressGestureRecognizer`** of 0.3 seconds: it never
+  recognized.
+
+A toolbar's `Menu` keeps the keyboard up while it is open, so it needs no guard.
