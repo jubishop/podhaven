@@ -8,7 +8,7 @@ import Testing
 
 @testable import PodHaven
 
-// Polls keep the caller's priority unless `priority` lowers it, since the work
+// Polls keep the caller's priority unless `priority` sets another, since the work
 // that a block starts, such as a database observation's task, inherits it, and
 // a busy host can leave .background work waiting past any budget. Use
 // completion signals for low-priority workers.

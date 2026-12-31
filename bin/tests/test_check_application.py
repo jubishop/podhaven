@@ -20,8 +20,8 @@ SUITES = ("bin/tests/test_example.py", ".agents/skills/example/scripts/test_exam
 # How many suites bin/check-application runs at a time.
 AT_ONCE = 3
 # bin/check-application and each script it loads. The other suites that run it in a fixture checkout copy these too.
-SCRIPTS = ("check-application", "_build_warnings.py", "_checks.py", "_ios_app.py", "_ios_build_slot.py",
-           "_ios_lane_host.py", "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py")
+SCRIPTS = ("check-application", "_checks.py", "_ios_app.py", "_ios_build_slot.py", "_ios_lane_host.py",
+           "_ios_slots.py", "_ios_step.py", "_knowledge.py", "_swift_phases.py")
 # What the repository checks run. Without xcodebuild on PATH, bin/check-application skips the Swift checks, which
 # test_swift_phases.py covers.
 TOOLS = ("actionlint", "bash", "fish", "git", "shellcheck")

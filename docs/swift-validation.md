@@ -134,9 +134,10 @@ views stopped drawing whenever the host's window left the screen
 - **Embedding model:** `bin/check-embedding-model` has the app's own code embed
   two texts with the bundled model and compares the vectors with the original
   model's. The model needs Core AI, which the Simulator lacks, so the script
-  builds that code for the Mac, with the app target's Swift settings. No other
-  check compiles the code under `canImport(CoreAI)`, since none builds the app
-  for a device; a release's archive is the first build that does.
+  builds that code for the Mac, with the app target's Swift settings. No check
+  builds the app for a device, so this is the only one that compiles the code
+  under `canImport(CoreAI)`. A release's archive is the first build to compile
+  any other device-only code, such as the end of `AppInfo.detectEnvironment()`.
 
 Every phase runs under a [validation slot](#validation-slots) and one of the
 Mac's build slots. A script that a phase runs must start `xcodebuild` with the

@@ -276,8 +276,8 @@ class SwiftPhasesTests(unittest.TestCase):
     def test_a_probe_build_that_fails_or_is_stopped_leaves_what_it_wrote_in_the_run(self):
         # The push gate keeps only the run's folder.
         (self.repo / "bin/sentry-probe-smoke").unlink()
-        for name in ("bin/sentry-hang-smoke", "bin/_sentry_smoke.py", "bin/_sentry_api.py", "bin/_ios_stops.py",
-                     "bin/_worktrees.py", "PodHaven.xcodeproj/project.pbxproj"):
+        for name in ("bin/sentry-hang-smoke", "bin/_sentry_smoke.py", "bin/_build_warnings.py", "bin/_sentry_api.py",
+                     "bin/_ios_stops.py", "bin/_worktrees.py", "PodHaven.xcodeproj/project.pbxproj"):
             shutil.copy2(ROOT / name, self.repo / name)
         earlier = set()
         for fault, status, left in (("xcodebuild fails", 1, {"build.log", "build.xcresult"}),
