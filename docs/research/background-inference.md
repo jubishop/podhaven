@@ -97,9 +97,9 @@ work since the queue's last summary:
 | `unfinishedItems`, `unfinishedSeconds` | Work that failed or was canceled |
 
 Work during which the state changed is left out. At most six summaries in 15
-minutes log as warnings, the lowest level that reaches Sentry, and later ones
-stay on the device as `info`. To read them with each device's model and iOS
-version, query the events API as
+minutes log as warnings, the lowest level that `SentryLogHandler` forwards to
+Sentry, and later ones stay on the device as `info`. To read them with each
+device's model and iOS version, query the events API as
 [Sentry log sampling](../../memory/sentry-log-sampling.md#getting-a-full-answer)
 describes, with the query `message:"event=queueSpeed*"` and the added fields
 `device.model` and `os.version`.
