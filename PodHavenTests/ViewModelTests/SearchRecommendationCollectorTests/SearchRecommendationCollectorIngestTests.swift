@@ -63,7 +63,9 @@ import Testing
       podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(202))]
     )
 
-    try await H.fakeSleeper.waitForSleepRequests(count: 1)
+    try await H.fakeSleeper.waitForSleepRequests(
+      for: SearchRecommendationCollector.stableSourceDebounce
+    )
     let earlyRequests = await H.session.requests
     #expect(!earlyRequests.contains(feedURL.rawValue))
 
@@ -75,6 +77,34 @@ import Testing
         let r = await H.session.requests
         return "Expected RSS request for \(feedURL.rawValue); got \(r)"
       }
+    )
+  }
+
+  // The engine's own debounce is still asleep once it's primed, so waiting for
+  // any sleep would advance time before a slow collector debounce falls asleep.
+  @Test("advancing the stable-source debounce waits for the collector's own sleep")
+  func advanceWaitsForCollectorSleep() async throws {
+    let collector = SearchRecommendationCollector()
+    try await H.primeEngine(embeddable: H.makeScriptedEmbeddable())
+    try await H.fakeSleeper.waitForSleepRequests(count: 1)
+
+    let feedURL = FeedURL(URL(string: "https://example.com/late-debounce.rss")!)
+    await H.respondWithFeed(at: feedURL, title: "Late Debounce", episodes: 1)
+
+    async let advanced: Void = H.advanceStableSourceDebounce()
+    _ = try await H.fakeSleeper.settledPendingDurations()
+
+    let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
+    collector.setActiveSource(source)
+    collector.recordSourcePodcasts(
+      source: source,
+      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(203))]
+    )
+    try await advanced
+
+    try await Wait.until(
+      { @MainActor in collector.visiblePicks.count == 1 },
+      { @MainActor in "Expected picks to land, got \(collector.visiblePicks.count)" }
     )
   }
 

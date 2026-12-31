@@ -104,6 +104,7 @@ actor FakeSleeper: Sleepable {
     }
   }
 
+  // Counts any task's sleeps, so where another task may be asleep, wait by duration.
   nonisolated func waitForSleepRequests(count: Int) async throws {
     try await Wait.until(
       { self.pendingCount() >= count },
