@@ -189,7 +189,6 @@ elif name == "xcodebuild":
         assert device(udid)["state"] == "Booted" and "PodHaven.app" in device(udid)["apps"]
         if "TEST_APP_LOG" in os.environ:
             # The open waits for the stream of the app's log to write its line.
-            signal.alarm(60)
             open(base / "app-log").close()
         if outcome == "hang":
             with open(base / "started", "w") as started:
