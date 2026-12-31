@@ -33,10 +33,11 @@ Swift checks on a Mac, stopping at the first that fails:
 Every test must pass with none skipped and no build warning or runtime
 diagnostic. A pass of steps 2 and 3 is recorded for the app's committed files,
 as the bundle's `checkedPaths` setting names them, the toolchain, and the
-check scripts, so later runs in any worktree of this clone skip them for 7
-days. `bin/check` also reuses its whole pass on the same clean tree for 12
-hours; `bin/check --full --no-reuse` runs the tooling checks again. A run over
-uncommitted app files checks them but records no pass.
+check scripts, and step 3's for this Mac's macOS too, so later runs in any
+worktree of this clone skip them for 7 days. `bin/check` also reuses its whole
+pass on the same clean tree for 12 hours; `bin/check --full --no-reuse` runs the
+tooling checks again. A run over uncommitted app files checks them but records
+no pass.
 
 The bundle keeps its newest runs' logs and result bundles in
 `.build/xcode/check/`, and PodHaven's phases keep theirs in
@@ -133,7 +134,9 @@ views stopped drawing whenever the host's window left the screen
 - **Embedding model:** `bin/check-embedding-model` has the app's own code embed
   two texts with the bundled model and compares the vectors with the original
   model's. The model needs Core AI, which the Simulator lacks, so the script
-  builds that code for the Mac.
+  builds that code for the Mac, with the app target's Swift settings. No other
+  check compiles the code under `canImport(CoreAI)`, since none builds the app
+  for a device; a release's archive is the first build that does.
 
 Every phase runs under a [validation slot](#validation-slots) and one of the
 Mac's build slots. A script that a phase runs must start `xcodebuild` with the
@@ -178,8 +181,9 @@ TEST_RUNNER_PODHAVEN_TEST_DATABASE=pool bin/test-ios -only-testing:PodHavenTests
 bin/test-ios --test-plan PodHavenTiming
 ```
 
-Select a complete suite or class; method filters can report success while
-running zero tests. It makes its own Simulator, holds the run to
+To run one test, add its name with the parentheses, such as
+`SomeSuite/savesQueue()`. Without them it matches no test, and the run fails,
+naming it. The command makes its own Simulator, holds the run to
 `bin/check-ios`'s rules, and uses the second Mac when a lane there frees first.
 
 The live Sentry log test, `.agents/scripts/sentry-cli/test_sentry_skills.sh`,

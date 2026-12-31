@@ -174,7 +174,6 @@ exception, with its reason; those win.
 - Use `FactoryKit` with `scope(.cached)` and then override with `context(.test)` in `PodHavenTests/Extensions/Container.swift` for test injection.
 - Every functional change requires [a regression test that fails before implementation and passes after](docs/writing-tests.md#test-driven-development).
 - Always pass `-hideShellScriptEnvironment` to `xcodebuild`; the shared scheme pre-action otherwise prints inherited environment values into raw logs.
-- Use suite/class-level test filters; method filters can look green while running zero tests.
 - New test waits await their event, such as `PlayHelpers.awaitStatus`, `CallHold.awaitParked`, a `Broadcast` stream, `withObservationTracking`, or an `AsyncLatch` a fake opens. As an exception to the shared rule against polling, a test may poll with [`Wait`](docs/writing-tests.md#polled-waits), only where no event exists. Never `Task.sleep` or thread blockers (`DispatchSemaphore`, `RunLoop.run`, `Thread.sleep`, `NSCondition.wait()`). Use `sleeper.sleep` only to advance production sleeps.
 - Macro tests belong in `PodHavenMacros/Tests`, and [tooling tests](docs/tooling-tests.md) in `bin/tests` or beside a skill's scripts.
 - Migration tests use raw SQL and `Container.shared.standardDefaults()` only; no model types, `Create`, or drifting constructs.

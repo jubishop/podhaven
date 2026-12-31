@@ -12,9 +12,8 @@ What a change's tests must show, and how to keep them reliable.
 Every regression fix and functional change requires an automated test that
 fails before implementation and passes afterward; this is stronger than the
 [shared policy](foundation/engineering-policy.md#test-driven-development),
-which allows exceptions. Preserve PodHaven's Swift Testing fixtures and
-suite-level filters from [AGENTS.md](../AGENTS.md#testing), and use focused
-`unittest` runs for tooling.
+which allows exceptions. Preserve PodHaven's Swift Testing fixtures from
+[AGENTS.md](../AGENTS.md#testing), and use focused `unittest` runs for tooling.
 
 ## Test cost and coverage
 

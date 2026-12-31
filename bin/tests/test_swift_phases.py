@@ -72,7 +72,7 @@ while :; do sleep 0.1 & wait; done
 
 
 if name == "sw_vers":
-    print("27.0")
+    print(os.environ["PHASES_MACOS"])
 elif name == "xcodebuild" and args == ["-version"]:
     print("Xcode 27.0\nBuild version 27A1")
 elif name == "xcodebuild":
@@ -171,8 +171,8 @@ class SwiftPhasesTests(unittest.TestCase):
         self.env = {key: value for key, value in os.environ.items()
                     if not key.startswith(("GIT_", "IOS_APP_", "BUILD_SLOT"))}
         self.env.update(HOME=str(self.base / "home"), PATH=str(commands) + os.pathsep + os.environ["PATH"],
-                        PHASES_FIXTURE=str(self.base), PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_NOSYSTEM="1",
-                        GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="Test",
+                        PHASES_FIXTURE=str(self.base), PHASES_MACOS="27.0", PYTHONDONTWRITEBYTECODE="1",
+                        GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="Test",
                         GIT_AUTHOR_EMAIL="test@example.com", GIT_COMMITTER_NAME="Test",
                         GIT_COMMITTER_EMAIL="test@example.com")
         self.git("init", "--quiet", "--initial-branch=main")
@@ -233,8 +233,12 @@ class SwiftPhasesTests(unittest.TestCase):
         self.assert_passed(result)
         self.assertEqual([call["slot"] for call in calls if call["name"] in PHASES], [True, True])
 
-    def test_a_changed_probe_or_app_file_runs_the_phases_again(self):
+    def test_a_changed_macos_probe_or_app_file_runs_the_phases_again(self):
         self.assert_passed(self.check()[0])
+        # The embedding model runs on this Mac's Core AI.
+        self.env["PHASES_MACOS"] = "27.1"
+        self.assertEqual(self.phases_run(self.check()[1]), PHASES)
+        self.assertEqual(self.phases_run(self.check()[1]), [])
         (self.repo / "bin/integration/sentry-probe/Probe.swift").write_text("struct Changed {}\n")
         self.assertEqual(self.phases_run(self.check()[1]), PHASES)
         self.assertEqual(self.phases_run(self.check()[1]), [])

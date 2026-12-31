@@ -87,8 +87,6 @@ result bundles. A commit's app tests run on the
 and has a free lane.
 
 ### Run a Specific Test Suite
-Swift Testing filters must stay at suite level; method-level filters can report success while
-running zero tests.
 ```sh
 bin/test-ios -only-testing:PodHavenTests/SomeSuite
 ```

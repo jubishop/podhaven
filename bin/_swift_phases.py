@@ -8,8 +8,9 @@ It then runs, on this Mac, the checks that no test plan can hold: each Sentry sm
 bin/check-embedding-model, since the bundled model needs Core AI, which the Simulator lacks.
 
 A pass of these phases is recorded with bin/check-ios's, for the same covered files, toolchain, and 7 days, and for the
-content of the files PHASE_FILES names, so a later run in any worktree skips them. Their logs and result bundles are in
-.build/xcode/podhaven/, which keeps the newest RETAINED_RUNS runs."""
+content of the files PHASE_FILES names and this Mac's macOS, whose Core AI runs the model, so a later run in any
+worktree skips them. Their logs and result bundles are in .build/xcode/podhaven/, which keeps the newest RETAINED_RUNS
+runs."""
 
 from datetime import datetime
 import hashlib
@@ -153,8 +154,8 @@ def check():
     check_macro_pins()
     pass_check_ios()
     found = app.settings(*app.CHECKS)
-    tools = app.toolchain(found)
-    tools = tools and f"{tools}; PodHaven phases {PHASES_AT_START}"
+    tools, macos = app.toolchain(found), app.run_text("sw_vers", "-productVersion")
+    tools = tools and macos and f"{tools}; macOS {macos}; PodHaven phases {PHASES_AT_START}"
     key = app.working_key(found)
     recorded = app.passed(key, tools)
     # Two runs in one checkout would build in the same folders. One that this waited for may have recorded its pass.
