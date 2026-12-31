@@ -282,8 +282,6 @@ enum AppInfo {
     switch bundleIdentifier {
     case "com.artisanalsoftware.PodHaven.dev":
       return "PodHavenDev"
-    case "com.artisanalsoftware.PodHaven.debug":
-      return "PodHavenDebug"
     default:
       return nil  // Use root Documents directory for production
     }

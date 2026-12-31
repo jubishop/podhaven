@@ -1,0 +1,15 @@
+// The share extension in both variants, which the app embeds. The PODHAVEN_
+// values come from Dev.xcconfig or Release.xcconfig.
+PRODUCT_NAME = PodHavenShare
+PRODUCT_BUNDLE_IDENTIFIER = $(PODHAVEN_BUNDLE_IDENTIFIER).PodHavenShare
+INFOPLIST_KEY_CFBundleDisplayName = PodHavenShare
+CODE_SIGN_ENTITLEMENTS = PodHavenShare/PodHavenShare.entitlements
+
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = PodHavenShare/Info.plist
+
+// An extension installs only inside the app.
+SKIP_INSTALL = YES
+// It has no App Intents to extract.
+LM_SKIP_METADATA_EXTRACTION = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

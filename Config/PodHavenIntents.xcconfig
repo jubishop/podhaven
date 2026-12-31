@@ -1,0 +1,18 @@
+// The Siri intents extension in both variants, which the app embeds. The
+// PODHAVEN_ values come from Dev.xcconfig or Release.xcconfig, and
+// GIT_COMMIT_HASH from the file that the scheme writes before each build, which
+// Git ignores.
+#include? "Generated.xcconfig"
+
+PRODUCT_NAME = PodHavenIntents
+PRODUCT_BUNDLE_IDENTIFIER = $(PODHAVEN_BUNDLE_IDENTIFIER).PodHavenIntents
+INFOPLIST_KEY_CFBundleDisplayName = PodHavenIntents
+CODE_SIGN_ENTITLEMENTS = PodHavenIntents/PodHavenIntents.entitlements
+
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = PodHavenIntents/Info.plist
+
+// An extension installs only inside the app.
+SKIP_INSTALL = YES
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) SIRI_EXTENSION
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

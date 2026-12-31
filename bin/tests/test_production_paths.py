@@ -52,7 +52,7 @@ class ProductionPathsTests(unittest.TestCase):
         self.assertLessEqual(LEFT_OUT, set(self.manifest["managed"]))
 
     def test_of_the_tooling_only_the_cleanup_agent_and_build_programs_are_production_code(self):
-        self.assertEqual({path for path in self.production if not path.startswith("PodHaven")}, AGENT | BUILD_PROGRAMS)
+        self.assertEqual({path for path in self.production if not path.startswith(("Config/", "PodHaven"))}, AGENT | BUILD_PROGRAMS)
 
     def test_each_script_a_build_phase_makes_app_files_with_is_production_code(self):
         project = (ROOT / "PodHaven.xcodeproj/project.pbxproj").read_text()
@@ -61,15 +61,15 @@ class ProductionPathsTests(unittest.TestCase):
         self.assertIn("bin/fetch-embedding-model", scripts)
         self.assertEqual(scripts - self.production, set())
 
-    def test_all_swift_the_app_builds_from_is_production_code(self):
+    def test_all_swift_and_settings_the_app_builds_from_are_production_code(self):
         project = (ROOT / "PodHaven.xcodeproj/project.pbxproj").read_text()
         targets = set(re.findall(r"isa = PBXFileSystemSynchronizedRootGroup;.*?\bpath = (\w+);", project, re.S))
         packages = set(re.findall(r"\brelativePath = \"?([^\";]+)\"?;", project))
         self.assertIn("PodHaven", targets)
         self.assertIn("PodHavenMacros", packages)
         folders = tuple(folder + "/" for folder in (targets - {"PodHavenTests"}) | packages)
-        built = {path for path in self.files
-                 if path.startswith(folders) and path.endswith(".swift") and "/Tests/" not in path}
+        built = {path for path in self.files if path.endswith(".xcconfig")
+                 or path.startswith(folders) and path.endswith(".swift") and "/Tests/" not in path}
         self.assertEqual(built - self.production - set(self.manifest["production"]), set())
 
     def test_no_test_is_production_code(self):

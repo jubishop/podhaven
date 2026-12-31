@@ -1,0 +1,15 @@
+// The hosted test target, whose tests run inside the Development app.
+PRODUCT_NAME = PodHavenTests
+PRODUCT_BUNDLE_IDENTIFIER = com.artisanalsoftware.PodHavenTests
+GENERATE_INFOPLIST_FILE = YES
+TEST_HOST = $(BUILT_PRODUCTS_DIR)/PodHaven.app/PodHaven
+BUNDLE_LOADER = $(TEST_HOST)
+// Where the libswiftRegexBuilder that the target links is.
+LIBRARY_SEARCH_PATHS = $(inherited) $(SDKROOT)/usr/lib/swift
+
+// The tests don't meet these rules of the app's yet.
+SWIFT_STRICT_MEMORY_SAFETY = NO
+SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = NO
+SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = NO
+SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = NO
+SWIFT_EMIT_LOC_STRINGS = NO

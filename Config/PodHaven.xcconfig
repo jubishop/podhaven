@@ -1,0 +1,23 @@
+// The PodHaven app target in both variants. The PODHAVEN_ values come from
+// Dev.xcconfig or Release.xcconfig, and GIT_COMMIT_HASH from the file that the
+// scheme writes before each build, which Git ignores.
+#include? "Generated.xcconfig"
+
+PRODUCT_NAME = PodHaven
+PRODUCT_BUNDLE_IDENTIFIER = $(PODHAVEN_BUNDLE_IDENTIFIER)
+ASSETCATALOG_COMPILER_APPICON_NAME = $(PODHAVEN_APP_ICON)
+CODE_SIGN_ENTITLEMENTS = PodHaven/PodHaven.entitlements
+REGISTER_APP_GROUPS = NO
+
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = PodHaven/Info.plist
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO
+INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait
+INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
+
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+// The Lint Swift build phase reads the Swift files under its lintRoots setting,
+// and Fetch Embedding Model downloads the model.
+ENABLE_USER_SCRIPT_SANDBOXING = NO

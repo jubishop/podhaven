@@ -11,7 +11,7 @@
 	<key>INIntentsRestrictedWhileProtectedDataUnavailable</key>
 	<array/>
 	<key>AppGroupID</key>
-	<string>$(APP_GROUP_ID)</string>
+	<string>$(PODHAVEN_APP_GROUP)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).feedRefresh</string>
@@ -28,7 +28,7 @@
 			<string>PodHaven Share</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>$(URL_SCHEME)</string>
+				<string>$(PODHAVEN_URL_SCHEME)</string>
 			</array>
 		</dict>
 	</array>

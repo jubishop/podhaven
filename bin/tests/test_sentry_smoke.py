@@ -219,6 +219,7 @@ class SentrySmokeTests(unittest.TestCase):
                 builds = [call for call in self.calls if call[0] == "xcodebuild"]
                 self.assertEqual(len(builds), 1)
                 build = builds[0]
+                self.assertEqual(build[build.index("-configuration") + 1], "Development")
                 self.assertEqual(build[build.index("-destination") + 1], "generic/platform=iOS Simulator")
                 self.assertIn("ARCHS=arm64", build)
                 self.assertIn(f"COMPILATION_CACHE_CAS_PATH={self.derived.parent / 'CompilationCache.noindex'}", build)
@@ -233,8 +234,6 @@ class SentrySmokeTests(unittest.TestCase):
                 project = (output / "HangProbe.xcodeproj/project.pbxproj").read_text()
                 self.assertIn(str(self.root / "bin/integration" / module.INTEGRATION), project)
                 self.assertIn(module.BUNDLE, project)
-                # A checkout has no Generated.xcconfig until Xcode first builds the app's scheme.
-                self.assertNotIn("baseConfigurationReference", project)
                 self.assertEqual({Path(call[0]).name for call in self.calls},
                                  {"plutil", "git", "check-swift-results", "xcodebuild"})
                 self.assertEqual((output / "build/build.log").read_text(), self.build_log[0] + "\n")

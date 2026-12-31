@@ -115,6 +115,7 @@
         "PodHavenWidget"
       ],
       "checkedPaths": [
+        "Config",
         "PodHaven",
         "PodHaven.xcodeproj",
         "PodHaven.xctestplan",
@@ -132,7 +133,7 @@
       "testLane": "podhaven",
       "bundleId": "com.artisanalsoftware.PodHaven",
       "appBinary": "PodHaven",
-      "versionFile": "PodHaven.xcodeproj/project.pbxproj",
+      "versionFile": "Config/Version.xcconfig",
       "releaseGate": [
         "bin/check",
         "--full"

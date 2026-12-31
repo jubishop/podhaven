@@ -192,7 +192,7 @@ class TestMyMacAppLog(unittest.TestCase):
                 self.assertEqual(output.count("my mac"), 1)
 
     def test_says_the_app_has_no_container_instead_of_giving_a_path(self) -> None:
-        self.make_container("com.artisanalsoftware.PodHaven.debug")
+        self.make_container("com.artisanalsoftware.PodHaven.PodHavenShare")
         (self.containers / "com.apple.Notes").mkdir()
 
         for variant in ("dev", "release"):
