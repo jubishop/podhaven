@@ -10,7 +10,6 @@ import UIKit
 @MainActor struct FeedbackPhotosViewTests {
   @Test(
     "photos keep their aspect ratios in one bounded horizontal row",
-    .enabled(if: ProcessInfo.processInfo.isiOSAppOnMac),
     arguments: [1, 2, 5]
   )
   func horizontalLayout(count: Int) async throws {
@@ -43,10 +42,7 @@ import UIKit
     }
   }
 
-  @Test(
-    "overflowing photos scroll in both directions without moving the form",
-    .enabled(if: ProcessInfo.processInfo.isiOSAppOnMac)
-  )
+  @Test("overflowing photos scroll in both directions without moving the form")
   func scrolling() async throws {
     let photos = try (0..<5).map { _ in try Self.photoData(CGSize(width: 100, height: 200)) }
     let host = TestHostingController(

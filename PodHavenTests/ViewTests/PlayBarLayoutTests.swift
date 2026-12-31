@@ -39,8 +39,9 @@ import UIKit
     let roomy = try await contentWidth(ofSheetIn: 390)
     let narrow = try await contentWidth(ofSheetIn: 280)
 
-    #expect(roomy <= 390)
-    #expect(narrow <= 280)
+    // The screen's scale can round a width up by part of a point.
+    #expect(roomy < 391)
+    #expect(narrow < 281)
   }
 
   @Test("the small play sheet grows when half the screen can't hold its controls")
@@ -113,7 +114,7 @@ import UIKit
     sharedState.$playbackStatus.new(.paused)
   }
 
-  // My Mac renders text at the default size, so read the size that reaches the bar's spinner.
+  // The bar's spinner shows which text size reaches the bar's content.
   private func contentSize(
     ofBarAt size: DynamicTypeSize
   ) async throws -> UIContentSizeCategory {

@@ -12,7 +12,7 @@ import UIKit
 
 @Suite("of large text layout tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct LargeTextLayoutTests {
-  // My Mac renders text at its default size, so a narrow row stands in for large text.
+  // A narrow row stands in for large text, so both heights share a text size.
   nonisolated private static let wideWidth: CGFloat = 390
 
   private static let pubDate = Calendar.current.date(

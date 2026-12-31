@@ -126,7 +126,7 @@ import UIKit.UIGestureRecognizerSubclass
     let viewModel = Container.shared.databaseExportViewModel()
     let host = TestHostingController(rootView: Color.clear.modifier(DatabaseExportPresenter()))
     try await withHostedTestWindow(host) { _ in
-      // Cancelling the export as editing ends keeps its panel off the Mac that runs this.
+      // Cancelling the export as editing ends keeps the system's file browser from opening.
       let endedEditing = try EndedEditing {
         viewModel.isExporting = false
         return Self.presentedCount(over: host)

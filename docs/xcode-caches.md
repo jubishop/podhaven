@@ -51,7 +51,7 @@ package bump, the first checkout to build at the new pins fetches them, and
 each checkout prepared once a refresh succeeds starts from them. Preparation
 also replaces a checkout's earlier link to the seed with a clone once that
 checkout's DerivedData is idle and the clone verifies, and so do
-`bin/with-my-mac-lock`, the Sentry smokes, `bin/simulator-check`, and each
+the Sentry smokes, `bin/simulator-check`, and each
 cleanup sweep, before its refresh, for every checkout of this clone while
 no build or Xcode runs. Until then the link stays, because checkouts still
 linking the seed may read paths it recorded through that link; the commands
@@ -138,10 +138,10 @@ cache; removing the build database and module caches, then building, took
 seconds instead of 22. After a build that the cache served, as after a pin
 switch or a full run, the next edit recompiles the whole target, as it already
 did for the app: about 31 seconds for the tests. A build with nothing to
-compile still takes about 7 seconds. Resetting the caches in
-`bin/with-my-mac-lock` when `Package.resolved` changes would cost nothing
-between pin changes, which are rare, but was rejected, since Xcode builds and
-builds outside the lock would still fail. The shared cache,
+compile still takes about 7 seconds. Having the repository's own test commands
+reset the caches when `Package.resolved` changes would cost nothing between pin
+changes, which are rare, but was rejected, since Xcode's own builds would still
+fail. The shared cache,
 `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`, stays
 within the 60 GB that the project's `COMPILATION_CACHE_LIMIT_SIZE` sets.
 Under Xcode's default, half the disk's free space, it held 147 GB on
@@ -157,7 +157,7 @@ kept output prints only such warnings, `bin/_sentry_smoke.py` deletes that
 output, builds the probe once more from scratch in the same run, and judges
 only that build. The same warning from a new build, or any other warning,
 still fails the probe (jubishop/podhaven#1429). Only the probes are known to
-need this: `bin/check-ios` and the test phases keep a cache of their own beside
+need this: `bin/check-ios` and `bin/test-ios` keep a cache of their own beside
 their output. One for each probe was rejected, since the shared cache's one
 limit would no longer bound them all.
 

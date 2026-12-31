@@ -1,7 +1,7 @@
-"""Keep a build's warning failing PodHaven's own checks until it is fixed.
+"""Keep a build's warning failing the Sentry smokes until it is fixed.
 
-A later build that keeps an earlier one's output wouldn't print the warning again, so bin/_swift_phases.py and
-bin/_sentry_smoke.py start such a build's folder over, as bin/check-ios does for its own builds."""
+A later build that keeps an earlier one's output wouldn't print the warning again, so bin/_sentry_smoke.py starts such a
+build's folder over, as bin/check-ios does for its own builds."""
 
 from contextlib import contextmanager
 import shutil

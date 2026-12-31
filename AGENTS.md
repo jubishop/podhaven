@@ -119,7 +119,6 @@ exception, with its reason; those win.
 - **Errors:** `try?` may wrap `Task.checkCancellation()` and `sleeper.sleep()`, whose only error is cancellation, when silent failure is intentional. Use `Assert` rather than `fatalError()`, since it logs first.
 - **Warnings:** in PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). Linker and framework runtime warnings count too, but not the app's own warning and error logs from error-path tests. Keep diagnostic reporting and App Intents extraction enabled.
 - **Dynamic Type:** dense rows clamp it to `.small ... .xxxLarge` so they stay legible: list rows through `ListRowModifier`, the Up Next on-deck row, and the Podcast and Episode Detail header and metadata rows. Keep those clamps; scale fixed sizes inside them with `@ScaledMetric`. `PlayBar`, whose height the tab view fixes, stops growing at `.accessibility1`, the largest size that fits. Its expanded sheet has no limit.
-- **Test destination:** Swift tests, focused runs included, run on My Mac (Designed for iPhone) by default, only until jubishop/podhaven#1402 moves them to an iPhone Simulator.
 - **UI tests:** there are none until jubishop/podhaven#1401 adds them, and no audits or `TextColors.swift` until jubishop/podhaven#1404. Until then, check the running app with a [Simulator check](docs/simulator-checks.md).
 - **Tests and macros:** `PodHavenTests` and `PodHavenMacros` build without strict memory safety, and the tests keep hundreds of force unwraps and other old breaks of the shared Swift rules, only until jubishop/podhaven#1409 fixes them. Add no more.
 
@@ -175,7 +174,6 @@ exception, with its reason; those win.
 - Use `FactoryKit` with `scope(.cached)` and then override with `context(.test)` in `PodHavenTests/Extensions/Container.swift` for test injection.
 - Every functional change requires [a regression test that fails before implementation and passes after](docs/writing-tests.md#test-driven-development).
 - Always pass `-hideShellScriptEnvironment` to `xcodebuild`; the shared scheme pre-action otherwise prints inherited environment values into raw logs.
-- Use suite/class-level test filters; method filters can look green while running zero tests.
 - New test waits await their event, such as `PlayHelpers.awaitStatus`, `CallHold.awaitParked`, a `Broadcast` stream, `withObservationTracking`, or an `AsyncLatch` a fake opens. As an exception to the shared rule against polling, a test may poll with [`Wait`](docs/writing-tests.md#polled-waits), only where no event exists. Never `Task.sleep` or thread blockers (`DispatchSemaphore`, `RunLoop.run`, `Thread.sleep`, `NSCondition.wait()`). Use `sleeper.sleep` only to advance production sleeps.
 - Macro tests belong in `PodHavenMacros/Tests`, and [tooling tests](docs/tooling-tests.md) in `bin/tests` or beside a skill's scripts.
 - Migration tests use raw SQL and `Container.shared.standardDefaults()` only; no model types, `Create`, or drifting constructs.

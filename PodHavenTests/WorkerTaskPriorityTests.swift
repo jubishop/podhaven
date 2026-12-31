@@ -2,6 +2,7 @@
 
 import FactoryKit
 import FactoryTesting
+import Foundation
 import Testing
 
 @testable import PodHaven
@@ -31,6 +32,16 @@ struct WorkerTaskPriorityTests {
       case .feedRefresh: Container.shared.refreshScheduler().register()
       }
     }
+  }
+
+  @Test("every background task the app may schedule is tested")
+  func coversEveryBackgroundTask() throws {
+    let permitted = try #require(
+      Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]
+    )
+    #expect(
+      Set(permitted) == Set(Process.allCases.map { "\(AppInfo.bundleIdentifier).\($0.rawValue)" })
+    )
   }
 
   @Test(
