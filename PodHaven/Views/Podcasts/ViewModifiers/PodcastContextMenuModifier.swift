@@ -11,7 +11,7 @@ struct PodcastContextMenuModifier<ViewModel: ManagingPodcasts>: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .contextMenu {
+      .keyboardSafeContextMenu {
         AppIcon.queueAtTop.labelButton {
           viewModel.queueLatestEpisodeToTop(podcast)
         }
