@@ -155,7 +155,8 @@ struct QueueSpeedDiagnostics: Sendable {
 
   // MARK: - Summaries
 
-  // Logs what the queue did since its last summary. Sentry receives nothing below a warning.
+  // Logs what the queue did since its last summary, as warnings because `SentryLogHandler` forwards
+  // nothing lower. `SentryLogHandler.send` can send a routine summary at info.
   func logSummary(for queue: Queue) {
     let now = continuousClockNow()
     let summaries = storage { storage -> [(state: AppState, totals: Totals, level: Logger.Level)] in
