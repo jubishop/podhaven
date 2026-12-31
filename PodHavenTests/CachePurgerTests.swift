@@ -33,6 +33,10 @@ import UIKit
     Container.shared.fileManager() as! FakeFileManager
   }
 
+  private struct WeakContainer: Sendable {
+    weak let container: Container?
+  }
+
   private nonisolated static let purgeTaskName = "cachePurge"
 
   // A launch's CacheManager creates the cache directory before any purge.
@@ -292,6 +296,30 @@ import UIKit
 
     try await CacheHelpers.waitForCachedFileRemoved(olderCachedURL)
     try await waitForEnd(of: renewedTask)
+  }
+
+  @Test("a purge scheduled once its test's time has ended leaves no background task held")
+  func purgeScheduledAfterTimeEndsHoldsNoBackgroundTask() async throws {
+    let finishedTest = ThreadSafe<(container: WeakContainer, application: FakeApplication)?>(nil)
+    try await ContainerTrait<Container>.container
+      .provideScope(for: try #require(Test.current), testCase: Test.Case.current) {
+        @MainActor @Sendable in
+        let application = try #require(Container.shared.uiApplication() as? FakeApplication)
+        finishedTest((WeakContainer(container: Container.shared), application))
+        try #require(Container.shared.sleeper() as? FakeSleeper).end()
+        Container.shared.cachePurger().schedulePurge()
+      }
+
+    // The application's expiration handler keeps a held task alive, so it can't stop the process
+    // when the container is released.
+    let (released, application) = try #require(finishedTest())
+    defer { application.expireAllTasks() }
+    try await Wait.until(
+      { released.container == nil },
+      { "Expected the finished test's container to be released" }
+    )
+    #expect(application.taskIdentifiers(named: Self.purgeTaskName).count == 1)
+    #expect(application.activeTaskCount == 0)
   }
 
   // MARK: - Cache Size Calculation Tests

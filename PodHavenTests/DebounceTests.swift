@@ -167,7 +167,10 @@ struct DebounceTests {
     #expect(fakeSleeper.pendingCount() == 0)
   }
 
-  @Test("cancel() cancels a running action and drops its pending rerun")
+  @Test(
+    "cancel() cancels a running action, drops its pending rerun, and goes idle",
+    .timeLimit(.minutes(1))
+  )
   func cancelStopsRunningActionAndDropsRerun() async throws {
     let debounce = Debounce(
       duration: .milliseconds(500),
@@ -177,17 +180,24 @@ struct DebounceTests {
     let started = ThreadSafe(false)
     let firstWasCancelled = ThreadSafe<Bool?>(nil)
     let rerunRan = ThreadSafe(false)
+    let idleTrigger = AsyncLatch<String>()
 
     debounce {
       started(true)
       await gate.wait()
       firstWasCancelled(Task.isCancelled)
+    } onIdle: {
+      idleTrigger.open("first")
     }
     try await fakeSleeper.waitForSleepRequests(count: 1)
     await fakeSleeper.advanceTime(by: .milliseconds(500))
     try await Wait.until({ started() }, { "Expected the first action to start." })
 
-    debounce { rerunRan(true) }
+    debounce {
+      rerunRan(true)
+    } onIdle: {
+      idleTrigger.open("second")
+    }
     #expect(debounce.cancel() == true)
     gate.signal()
     try await Wait.until(
@@ -203,6 +213,7 @@ struct DebounceTests {
     )
     #expect(fakeSleeper.pendingCount() == 0)
     #expect(rerunRan() == false)
+    #expect(try await idleTrigger.wait() == "second")
   }
 
   // Backgrounding cancels a running rebuild and foregrounding retriggers it
