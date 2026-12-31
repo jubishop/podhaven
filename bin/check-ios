@@ -22,14 +22,15 @@ When xcodebuild finished a test run whose every failure came from outside its te
 runs only that once more, and passes if it passes: each test whose runner SIGTERM or SIGKILL ended, as when something
 shuts its Simulator down, each UI test that VoiceOver didn't answer, as it doesn't until a Simulator has set itself up,
 or failed to double tap in, as it does while it runs late, and each UI test whose app answered a query past XCTest's
-30-second limit, whose accessibility audit ran out of time, or whose app ran before the Simulator said so, past XCTest's
-60-second limit, as a starved Mac can make any of these, one at a time on the check's own Simulator once that has booted
-and settled; and each test bundle whose runner a Simulator didn't install or launch, all that this check runs of it,
-with any such tests, on as many Simulators as before. A bundle that fails to launch again runs a last time on the
-check's own Simulator. The report and the recorded pass list what ran again. A UI test whose app's log doesn't show it
-at work on the query all along fails the check instead, with the end of that log, since the app may have hung. So does
-one whose audit may never finish, as the contrast check doesn't at some layouts: one that names that check, or names
-none, unless the test runner's log shows that it finished late; and one whose app may never have run, by that log.
+30-second limit, whose accessibility audit ran out of time, whose app ran before the Simulator said so, past XCTest's
+60-second limit, or whose app got a background assertion from it past XCTest's 10-second limit, as a starved Mac can
+make any of these, one at a time on the check's own Simulator once that has booted and settled; and each test bundle
+whose runner a Simulator didn't install or launch, all that this check runs of it, with any such tests, on as many
+Simulators as before. A bundle that fails to launch again runs a last time on the check's own Simulator. The report and
+the recorded pass list what ran again. A UI test whose app's log doesn't show it at work on the query all along fails
+the check instead, with the end of that log, since the app may have hung. So does one whose audit may never finish, as
+the contrast check doesn't at some layouts: one that names that check, or names none, unless the test runner's log shows
+that it finished late; and one whose app may never have run, or never got its assertion, by that log.
 
 A pass on a checkout whose covered files, those the checkedPaths setting names and the bundle's .swift-format and
 AppTelemetry Package.swift and sources, match HEAD is recorded in the clone's Git directory for those files, the
