@@ -149,6 +149,18 @@ Under Xcode's default, half the disk's free space, it held 147 GB on
 `xcodebuild -showBuildSettings` still prints the limit as 0, the value Xcode
 gives build scripts so that a nested build never prunes the cache.
 
+To stay within the limit, Xcode drops the cache's oldest generation, which can
+be only a day old. A Sentry probe's kept output names its modules by their IDs
+in the cache, so a probe that hasn't built since then can warn `failed to load
+CAS object` for each dropped one, as `dsymutil` makes its dSYM. When a build on
+kept output prints only such warnings, `bin/_sentry_smoke.py` deletes that
+output, builds the probe once more from scratch in the same run, and judges
+only that build. The same warning from a new build, or any other warning,
+still fails the probe (jubishop/podhaven#1429). Only the probes are known to
+need this: `bin/check-ios` and the test phases keep a cache of their own beside
+their output. One for each probe was rejected, since the shared cache's one
+limit would no longer bound them all.
+
 ## Validation checkout isolation
 
 Shared rules are in [checkout isolation](foundation/engineering-policy.md#validation-checkout-isolation).
