@@ -51,8 +51,30 @@ func withHostedTestWindow<Content: View, Value>(
     result = .failure(error)
   }
 
+  try await waitForTransitions(in: host)
   window.isHidden = true
   window.rootViewController = nil
   try await host.disappeared.wait()
   return try result.get()
+}
+
+// Closing a window while a push still runs in it can leave UIKit's appearance calls unbalanced.
+@MainActor
+private func waitForTransitions(in host: UIViewController) async throws {
+  while let transition = runningTransition(in: host) {
+    let ended = AsyncLatch<Void>()
+    transition.animate(alongsideTransition: nil) { _ in ended.open() }
+    try await ended.wait()
+  }
+}
+
+@MainActor
+private func runningTransition(
+  in controller: UIViewController
+) -> (any UIViewControllerTransitionCoordinator)? {
+  if let transition = controller.transitionCoordinator { return transition }
+  for next in controller.children + [controller.presentedViewController].compactMap(\.self) {
+    if let transition = runningTransition(in: next) { return transition }
+  }
+  return nil
 }

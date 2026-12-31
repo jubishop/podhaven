@@ -65,7 +65,10 @@ suites instead.
 
 Hosted view tests use `withHostedTestWindow` to perform their first layout
 inside the test's dependency context and await UIKit appearance and teardown.
-Keep views installed and preserve their rendered assertions.
+It lets a push or other transition that the test leaves running end before it
+closes the window. On a busy host, closing during a push made UIKit report
+unbalanced appearance calls, which fails the run (jubishop/podhaven#1433). Keep
+views installed and preserve their rendered assertions.
 
 Views render at the Dynamic Type size that they or their host set, so a hosted
 test can check wrapping and truncation at a large size. A narrower row can stand
@@ -77,4 +80,8 @@ so a measured width or height can round up by a third of one.
 them, which can change between two captures, as the desktop did when the tests
 ran on a Mac. A test that compares two captures of a view with a material
 renders them with `layer.render(in:)`, which draws the view's own layers
-(jubishop/podhaven#1204).
+(jubishop/podhaven#1204). On a Simulator, that draws neither the material nor
+scroll edge effects, only the view's content, so `PlayBarSheetTests` compares
+only the transcript's text. On a Mac, its captures twice differed by 402 bytes,
+as many as the color bytes in one full-width row of the panel, for a cause never
+found (jubishop/podhaven#1415).
