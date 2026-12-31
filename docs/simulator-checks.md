@@ -82,10 +82,11 @@ final class HubCheck: XCTestCase {
 - In an `async` test, a tap on a missing element can hang the run in teardown,
   so wait for the element and throw when it never appears.
 - `print` output isn't kept, so attach any text the driver should report.
-- To see what the app did, read the run's `app.log`, which holds every entry that
-  it and its extensions wrote to the unified log. Don't have the driver read the
-  app's `log.ndjson`: the app writes it at background priority, so on a loaded
-  Mac the driver may not see a line for over 20 seconds.
+- To see what the app did, read the run's `app.log`, which holds what it and its
+  extensions wrote to the unified log, debug entries included, without Apple's
+  frameworks' entries. Don't have the driver read the app's `log.ndjson`: the app
+  writes it at background priority, so on a loaded Mac the driver may not see a
+  line for over 20 seconds.
 
 ## Siri in a driver
 
