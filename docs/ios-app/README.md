@@ -357,6 +357,13 @@ Besides `project`, `scheme`, `checkedPaths`, `sentryOrg`, and the first of
 | `buildSecrets` | A local file of build-time secrets, such as `~/.config/app/build.env`, or `""`; a value can't have `$`, whitespace, or a final backslash, which Xcode would alter; release logs show a value as its setting's name, such as `<APP_KEY>`, so leave out a short ordinary value, such as `1`, which would be replaced throughout |
 | `versionTrailers` | Trailers for version commits, such as a deploy skip, or `{}` |
 
+`bin/testflight` and `bin/appstore` start from a clean `main` and work in a
+temporary worktree of its commit, so what anyone commits, pulls, or edits in your
+checkout meanwhile neither stops the release nor reaches it. Their archives, logs,
+and check results stay in your checkout. The worktree lacks every file that Git
+ignores, except that `buildSecrets` can name one, so a build that needs another
+must make it, such as in a scheme's pre-action.
+
 A release that changes the version commits the change and pushes it to `main`.
 To release without a commit, first set the version in a pull request:
 
@@ -434,8 +441,7 @@ an app that ships only through TestFlight needs a new build by then, even when
 nothing changed. `bin/refresh-testflight`, for a schedule to run daily, releases
 `origin/main` once the newest build has 15 days or fewer left. When that commit
 already has a TestFlight build, it first pushes the next patch version to
-`main`. It works in a temporary worktree, so `buildSecrets` must be an absolute
-path or start with `~/`.
+`main`. Your checkout's branch and changes don't matter to it.
 
 `bin/refresh-testflight --dry-run` prints the newest build, when it expires, and
 whether it would release one. Either way, exit status 3 says that the newest

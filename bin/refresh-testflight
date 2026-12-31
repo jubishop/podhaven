@@ -22,21 +22,19 @@ It needs what bin/testflight does except llm. --dry-run needs only the App Store
 Git access to origin and what the check of an app's server needs. It sets no time limit of its own: a SIGTERM stops the
 release and removes its worktree, which can take several minutes. One refresh of an app runs at a time on this Mac.
 """
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _app_store_connect as asc  # noqa: E402
-import _checks  # noqa: E402
-import _ios_app as ios  # noqa: E402
 import _ios_release as rel  # noqa: E402
+import _ios_release_worktree as release_worktree  # noqa: E402
 import _ios_slots as slots  # noqa: E402
 import _ios_stops as stops  # noqa: E402
 
@@ -46,8 +44,6 @@ LIFETIME = timedelta(days=90)
 PROCESSING_GRACE = timedelta(days=1)
 INSTALL_GRACE = timedelta(days=3)
 NO_INSTALL = 3
-# More than the release command gives its own gate to clean up.
-STOP_SECONDS = rel.TOOL_STOP_SECONDS + 60
 NOTES = ("Replaces the last build before TestFlight expires it, so the app keeps opening. Any changes since that build "
          "are in it too.")
 
@@ -112,45 +108,16 @@ def without_install(client, name, build, now):
             "it, run bin/testflight --distribute-only.")
 
 
-def remove(checkout):
-    shutil.rmtree(checkout, ignore_errors=True)
-    if f"worktree {checkout}" in rel.git("worktree", "list", "--porcelain").splitlines():
-        # Twice, since Git locks a worktree while creating it, so a run killed then leaves it locked.
-        rel.git("worktree", "remove", "--force", "--force", str(checkout))
-
-
-@contextmanager
-def newest_main(checkout):
-    """Give the block a clean worktree of the newest origin/main there, first removing one that a killed run left. Stops
-    are held back in the block, so that none skips the removal, until it releases them."""
-    remove(checkout)
-    rel.fetch()
-    with stops.held():
-        try:
-            with stops.released():
-                # Without the hooks that prepare a checkout for work, such as its knowledge index.
-                rel.git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", str(checkout),
-                        f"origin/{rel.BRANCH}")
-            yield
-        finally:
-            try:
-                remove(checkout)
-            except asc.Failure as error:
-                rel.log(f"Could not remove {checkout}, so the next release will: {error}")
-
-
 def run_there(checkout, lock, *command):
-    """Run a release command of the worktree's. It gets the lock too, so when this process is killed and the command
-    runs on, no other refresh removes the worktree under it."""
     try:
-        _checks.run_with_cleanup([str(checkout / command[0]), *command[1:]], STOP_SECONDS, cwd=checkout,
-                                 env=ios.environment(), stdin=subprocess.DEVNULL, pass_fds=(lock.fileno(),))
+        release_worktree.run_there(checkout, lock, *command, stdin=subprocess.DEVNULL)
     except subprocess.CalledProcessError as error:
         raise asc.Failure(f"{command[0]} failed with status {error.returncode}.") from None
 
 
 def release(found, checkout, lock):
-    with newest_main(checkout), stops.released():
+    rel.fetch()
+    with release_worktree.worktree_of(f"origin/{rel.BRANCH}", checkout), stops.released():
         tags = rel.release_tags(found, rel.git("tag", "--points-at", f"origin/{rel.BRANCH}").split())
         released = [tag for tag in tags if tag.testflight]
         if released:
@@ -174,9 +141,6 @@ def main():
     dry_run = bool(args)
     os.chdir(rel.ROOT)
     found = rel.settings(sentry=False)
-    if found.secrets and not Path(found.secrets).expanduser().is_absolute():
-        raise asc.Failure(f"The buildSecrets setting must be an absolute path or start with ~/, not {found.secrets}, "
-                          "since a refresh releases from a worktree that lacks this checkout's ignored files.")
     client = asc.Client(asc.credentials())
     app = asc.find_app(client, found.bundle_id)
     folder = slots.directory() / "refresh-testflight"
