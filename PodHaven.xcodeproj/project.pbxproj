@@ -1561,8 +1561,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/pointfreeco/swift-identified-collections";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.1.1;
+				branch = main;
+				kind = branch;
 			};
 		};
 		8B2510D92D3317840033A510 /* XCRemoteSwiftPackageReference "Factory" */ = {

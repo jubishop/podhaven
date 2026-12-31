@@ -88,8 +88,11 @@ development branch, as PodHaven did before, was rejected.
 
 Each requirement starts at a release and allows later ones up to the next major
 version: `upToNextMajorVersion` in the project, `from:` in the macro package's
-manifest. Every package is on a release. Project Starter pins Sentry, as
-described below.
+manifest. Project Starter pins Sentry, as described below. One package stays on
+its development branch:
+
+- **swift-identified-collections**, on `main`: the newest release, 1.1.1, lacks
+  the `sorted(by:)` that returns an `IdentifiedArray`, which `PowerList` uses.
 
 These safeguards go with it:
 
@@ -99,7 +102,8 @@ These safeguards go with it:
   which fails on a build warning.
 - A package goes on its development branch only while no release builds
   without warnings on the current Xcode and has what PodHaven uses. Name it
-  here with the reason, and return it to releases once one works.
+  above with the reason, and at each package update, move it back if a newer
+  release works.
 - A release that needs a newer iOS than the app's deployment target waits until
   that target rises.
 
