@@ -151,8 +151,9 @@ gives build scripts so that a nested build never prunes the cache.
 
 To stay within the limit, Xcode drops the cache's oldest generation, which can
 be only a day old. A Sentry probe's kept output names its modules by their IDs
-in the cache, so a probe that hasn't built since then can warn `failed to load
-CAS object` for each dropped one, as `dsymutil` makes its dSYM. When a build on
+in the cache, so a probe with a dSYM, as the MetricKit one has, that hasn't built
+since then can warn `failed to load CAS object` for each dropped one, as
+`dsymutil` makes the dSYM. When a build on
 kept output prints only such warnings, `bin/_sentry_smoke.py` deletes that
 output, builds the probe once more from scratch in the same run, and judges
 only that build. The same warning from a new build, or any other warning,
