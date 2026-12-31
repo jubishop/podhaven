@@ -4,7 +4,7 @@ status: current
 
 # Writing tests
 
-What a change's tests must show, and how to keep them fast and reliable.
+What a change's tests must show, and how to keep them reliable.
 [Swift validation](swift-validation.md) covers running them.
 
 ## Test-driven development
@@ -31,8 +31,6 @@ journeys when an isolated fixture supplies the same starting state. Test each
 worker's configured priority once, then cover actual priority execution and
 overrides in the shared scheduler. Keep real audio decoding and the complete
 download-to-analysis journey in their dedicated tests.
-Foreground silence-priority tests use an already-analyzed cache fixture to
-verify real worker priority and completion without waiting for audio I/O.
 
 ## Polled waits
 
@@ -64,43 +62,14 @@ Hosted view tests use `withHostedTestWindow` to perform their first layout
 inside the test's dependency context and await UIKit appearance and teardown.
 Keep views installed and preserve their rendered assertions.
 
-My Mac renders text at the default size whatever Dynamic Type size a view or
-its host sets, though views still read the size set. On 2026-11-27, body text
-kept its default height at `.accessibility5` set through the `dynamicTypeSize`
-modifier or environment value, or through a `preferredContentSizeCategory`
-trait override on the hosting controller, window, or scene, and measured the
-same through `sizeThatFits` outside a window at `.large` and
-`.accessibility5`. `UIFont.preferredFont(forTextStyle:compatibleWith:)`
-returned the default point size for the largest category
-(jubishop/podhaven#1123). So on My Mac:
+Views render at the Dynamic Type size that they or their host set, so a hosted
+test can check wrapping and truncation at a large size. A narrower row can stand
+in for large text, as in `LargeTextLayoutTests`, when the test compares heights
+that must share a text size. The Simulator's screen has three pixels to a point,
+so a measured width or height can round up by a third of one.
 
-- Hosted tests can't check layout that depends on rendered text size, such as
-  wrapping or truncation, at large sizes. A narrower row can stand in, as
-  `SettingsRowLayoutTests` and `SilencePickerLayoutTests` do, and
-  `bin/simulator-check` with `--content-size` checks real sizes; see
-  [Simulator check settings](simulator-checks.md#simulator-check-settings).
-- Hosted tests can check layout that branches on the environment's
-  `dynamicTypeSize`, such as on `isAccessibilitySize`, by setting the size and
-  measuring fixed-size views, as `SettingsRowLayoutTests` does.
-
-On My Mac, hiding the test host, such as with Hide Others from another app,
-minimizing its window, or switching to a Space without its window moves its
-scene to the background, where SwiftUI stops rendering hosted views.
-`withHostedTestWindow` therefore keeps the scene's window on screen while the
-app is hidden, shows it on every desktop and on other apps' full-screen
-Spaces, and disables its minimize button and Minimize command. Only an
-accessory app's windows can join another app's full-screen Space, so the test
-host becomes one, without a Dock icon or menu bar, and its window then appears
-over a full-screen app during a run. It also brings back a minimized or hidden
-window without activating the app, which covers a window minimized another
-way, such as with Minimize All, and a test host hidden before its first
-hosted test, which it also unhides. After a hide, UIKit treats the returned
-window as off screen until it next checks the window, so the helper then posts
-an active-Space change, which makes UIKit check it. A test that builds its own
-window in that scene calls `keepTestSceneOnScreen` first.
-
-On My Mac, `drawHierarchy(in:afterScreenUpdates:)` blends materials with the
-desktop behind the test host's window, so moving that window changes their
-pixels. A test that compares two captures of a view with a material renders
-them with `layer.render(in:)`, which draws the view's own layers
+`drawHierarchy(in:afterScreenUpdates:)` blends materials with what is behind
+them, which can change between two captures, as the desktop did when the tests
+ran on a Mac. A test that compares two captures of a view with a material
+renders them with `layer.render(in:)`, which draws the view's own layers
 (jubishop/podhaven#1204).

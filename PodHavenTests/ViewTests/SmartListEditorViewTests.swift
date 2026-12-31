@@ -83,8 +83,7 @@ import UIKit
 
   // Types into the field showing `text`, then ends its editing after `remove` but before SwiftUI
   // updates the view, as UIKit can when the list deletes a focused row after the app returns from
-  // the background. It tells the field's delegate directly, since focusing a field on My Mac logs a
-  // font panel warning.
+  // the background. It tells the field's delegate directly, so no keyboard has to open.
   private static func editField(
     _ text: String,
     of viewModel: SmartListEditorViewModel,

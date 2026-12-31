@@ -238,8 +238,7 @@ class PrePushApplicationTests(unittest.TestCase):
         calls = self.check_calls()
         # The repair is a new tree, so its own check passes before Git accepts it.
         self.assertEqual(len(calls), 3)
-        # Each check ran in a disposable checkout that the hook removed afterward. It was in the clone's Git directory,
-        # since macOS won't open a test host built under /var, as its temporary folder is.
+        # Each check ran in a disposable checkout in the clone's Git directory that the hook removed afterward.
         for call in calls:
             self.assertTrue(Path(call).is_relative_to(self.repo / ".git"), call)
             self.assertFalse(Path(call).exists(), call)

@@ -93,8 +93,8 @@ private struct TranscriptPlaybackTestView: View {
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
     format.preferredRange = .standard
-    // On a Mac, drawHierarchy blends materials with the desktop behind the window, which the test
-    // doesn't control, so render the view's own layers instead.
+    // drawHierarchy blends materials with what is behind them, so render the view's own
+    // layers instead.
     view.layoutIfNeeded()
     let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format)
       .image { context in
@@ -121,13 +121,7 @@ private struct TranscriptPlaybackTestView: View {
     )
   }
 
-  @Test(
-    "highlighting stays on one transcript block as word timing advances",
-    .enabled(
-      if: ProcessInfo.processInfo.isiOSAppOnMac,
-      "SwiftUI does not expose hosted rendering in iOS Simulator"
-    )
-  )
+  @Test("highlighting stays on one transcript block as word timing advances")
   func transcriptHighlightStaysOnActiveBlock() async throws {
     let transcript = Transcript(
       segments: [

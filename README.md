@@ -72,7 +72,7 @@ and [test workflow](docs/writing-tests.md#test-driven-development).
 
 ### Build for Testing
 ```sh
-env -u SDKROOT xcodebuild build-for-testing -hideShellScriptEnvironment -project PodHaven.xcodeproj -scheme PodHaven -destination 'platform=macOS,name=My Mac' -skipMacroValidation
+env -u SDKROOT xcodebuild build-for-testing -hideShellScriptEnvironment -project PodHaven.xcodeproj -scheme PodHaven -destination 'generic/platform=iOS Simulator' -skipMacroValidation
 ```
 
 ### Run All Tests
@@ -90,18 +90,10 @@ and has a free lane.
 Swift Testing filters must stay at suite level; method-level filters can report success while
 running zero tests.
 ```sh
-bin/with-my-mac-lock env -u SDKROOT xcodebuild test -hideShellScriptEnvironment -project PodHaven.xcodeproj -scheme PodHaven -destination 'platform=macOS,name=My Mac' -skipMacroValidation -only-testing:PodHavenTests/SomeSuite -resultBundlePath .cache/FocusedTests.xcresult > .cache/focused-tests.log 2>&1
-bin/check-swift-results .cache/FocusedTests.xcresult --build-log .cache/focused-tests.log
-```
-Use a new result-bundle path for each run. `bin/with-my-mac-lock` waits for any
-other My Mac test run on this Mac to finish first, and for a free
-[validation slot and build slot](docs/swift-validation.md#validation-slots-and-the-my-mac-test-lock).
-
-On an iPhone Simulator, use [`bin/test-ios`](docs/ios-app/README.md#focused-runs) instead. It makes
-its own Simulator, checks the results itself, and uses the second Mac when a lane there is free:
-```sh
 bin/test-ios -only-testing:PodHavenTests/SomeSuite
 ```
+[`bin/test-ios`](docs/ios-app/README.md#focused-runs) makes its own iPhone Simulator, checks the
+results itself, and runs on the second Mac or here, whichever is free first.
 </details>
 
 ## Releases

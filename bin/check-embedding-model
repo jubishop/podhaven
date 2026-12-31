@@ -1,0 +1,29 @@
+#!/bin/sh
+# Usage: bin/check-embedding-model
+# Check that the app's own code gets the original model's vectors from the embedding model it bundles.
+#
+# The model needs Core AI, which the Simulator lacks, so this builds BGESmall.swift and its tokenizer for this Mac, with
+# a stand-in for the part of FactoryKit they use. bin/_swift_phases.py runs it. Core AI keeps one prepared copy of the
+# model for this program in ~/Library/Caches/coreai-cache.
+set -eu
+cd "$(dirname "$0")/.."
+
+probe=bin/integration/embedding-model
+app=PodHaven/Recommendations/ModelMeasurement
+build=.build/xcode/embedding-model
+rm -rf "$build"
+mkdir -p "$build"
+# The app finds the model beside its program too.
+bin/fetch-embedding-model "$build"
+
+unset SDKROOT
+compile() {
+    xcrun --sdk macosx swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
+        -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-upcoming-feature InferIsolatedConformances \
+        -target arm64-apple-macos27.0 "$@"
+}
+compile -module-name FactoryKit -emit-module -emit-module-path "$build/FactoryKit.swiftmodule" \
+    -emit-library -static -o "$build/libFactoryKit.a" "$probe/FactoryKit.swift"
+compile -module-name EmbeddingModelProbe -I "$build" -L "$build" -lFactoryKit -o "$build/EmbeddingModelProbe" \
+    "$app/BGESmall.swift" "$app/WordPieceTokenizer.swift" "$probe/ModelProbe.swift"
+"$build/EmbeddingModelProbe"

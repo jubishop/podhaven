@@ -143,7 +143,9 @@ while a release's file can be deleted.
 To change the model, run `bin/convert-embedding-model`, which pins its sources,
 publish the zip as a new prerelease, and update the URL and checksum in
 `bin/fetch-embedding-model`. A conversion isn't reproducible byte for byte, so
-never replace a published file.
+never replace a published file. `bin/check-embedding-model`, which a full check
+runs, compares the app's embeddings with the original model's on this Mac, since
+the Simulator has no Core AI.
 
 ## Diagnostics
 

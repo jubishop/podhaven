@@ -45,14 +45,13 @@ import UIKit
     sheet: PodHaven.Sheet,
     state: ProbeState,
     root: some View = Text("probe root")
-  ) async throws -> UIWindow {
+  ) throws -> UIWindow {
     let host = UIHostingController(
       rootView: ProbeRoot(alert: alert, sheet: sheet, state: state, root: root)
     )
     let scene = try #require(
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     )
-    try await keepTestSceneOnScreen(scene)
     let window = UIWindow(windowScene: scene)
     window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
     window.rootViewController = host
@@ -104,7 +103,7 @@ import UIKit
 
   private func rootAlertPresentsActionsAndDismisses() async throws {
     let (alert, sheet) = makeAlertAndSheet()
-    let window = try await makeWindow(alert: alert, sheet: sheet, state: ProbeState())
+    let window = try makeWindow(alert: alert, sheet: sheet, state: ProbeState())
     defer { cleanUpImmediately(window) }
 
     alert(title: "Root Probe", "root message") {
@@ -131,7 +130,7 @@ import UIKit
 
   private func alertOverSheetPresents() async throws {
     let (alert, sheet) = makeAlertAndSheet()
-    let window = try await makeWindow(alert: alert, sheet: sheet, state: ProbeState())
+    let window = try makeWindow(alert: alert, sheet: sheet, state: ProbeState())
     defer { cleanUpImmediately(window) }
 
     sheet(id: "probe") { Text("sheet content") }
@@ -186,7 +185,7 @@ import UIKit
     present: () async throws -> Void
   ) async throws {
     let (alert, sheet) = makeAlertAndSheet()
-    let window = try await makeWindow(alert: alert, sheet: sheet, state: ProbeState(), root: root)
+    let window = try makeWindow(alert: alert, sheet: sheet, state: ProbeState(), root: root)
     defer { cleanUpImmediately(window) }
 
     try await present()
@@ -211,7 +210,7 @@ import UIKit
 
   private func sheetDismissalClearsPresentation() async throws {
     let (alert, sheet) = makeAlertAndSheet()
-    let window = try await makeWindow(alert: alert, sheet: sheet, state: ProbeState())
+    let window = try makeWindow(alert: alert, sheet: sheet, state: ProbeState())
     defer { cleanUpImmediately(window) }
 
     sheet(id: "probe") { Text("sheet content") }
@@ -234,7 +233,7 @@ import UIKit
 
   private func externalSheetDismissalClearsPresentation() async throws {
     let (alert, sheet) = makeAlertAndSheet()
-    let window = try await makeWindow(alert: alert, sheet: sheet, state: ProbeState())
+    let window = try makeWindow(alert: alert, sheet: sheet, state: ProbeState())
     defer { cleanUpImmediately(window) }
 
     sheet(id: "probe") { Text("sheet content") }
@@ -260,7 +259,7 @@ import UIKit
   private func staleSheetConfigClearsWhenPresenterDisappears() async throws {
     let (alert, sheet) = makeAlertAndSheet()
     let state = ProbeState()
-    let window = try await makeWindow(alert: alert, sheet: sheet, state: state)
+    let window = try makeWindow(alert: alert, sheet: sheet, state: state)
     defer { cleanUpImmediately(window) }
 
     sheet(id: "probe") { Text("sheet content") }
@@ -284,7 +283,7 @@ import UIKit
   private func olderSheetDisappearDoesNotClearNewerConfig(waitForPresentation: Bool) async throws {
     let (alert, sheet) = makeAlertAndSheet()
     let state = ProbeState()
-    let window = try await makeWindow(alert: alert, sheet: sheet, state: state)
+    let window = try makeWindow(alert: alert, sheet: sheet, state: state)
     defer { cleanUpImmediately(window) }
 
     sheet(id: "first") {

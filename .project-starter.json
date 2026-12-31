@@ -89,8 +89,19 @@
       "project": "PodHaven.xcodeproj",
       "scheme": "PodHaven",
       "testPlan": "PodHaven",
+      "moreTestPlans": [
+        {
+          "name": "PodHavenDatabase",
+          "minutes": 30
+        },
+        {
+          "name": "PodHavenTiming",
+          "minutes": 30,
+          "alone": true
+        }
+      ],
       "destinations": [
-        "My Mac"
+        "iPhone"
       ],
       "packageTests": [
         "PodHavenMacros"
@@ -106,6 +117,7 @@
         "PodHaven",
         "PodHaven.xcodeproj",
         "PodHaven.xctestplan",
+        "PodHavenDatabase.xctestplan",
         "PodHavenTiming.xctestplan",
         "PodHavenIntents",
         "PodHavenMacros",

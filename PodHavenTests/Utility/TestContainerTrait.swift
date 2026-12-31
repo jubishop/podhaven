@@ -4,6 +4,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import Testing
+import UIKit
 
 @testable import PodHaven
 
@@ -19,6 +20,19 @@ extension Container {
 struct TestContainerTrait: SuiteTrait, TestTrait, TestScoping {
   private struct FinishedTest: Sendable {
     weak let container: Container?
+  }
+
+  private final class SelectionDelegate: NSObject, UITextSelectionDisplayInteractionDelegate {}
+
+  // The first text selection that UIKit lays out in a process starts a Writing Tools task that
+  // never ends, so lay one out before any test has a container for that task to hold. UIKit skips
+  // the selection of a field with no size.
+  private static let writingToolsStart = Task { @MainActor in
+    let field = UITextField(frame: CGRect(x: 0, y: 0, width: 100, height: 40))
+    let delegate = SelectionDelegate()
+    let selection = UITextSelectionDisplayInteraction(textInput: field, delegate: delegate)
+    field.addInteraction(selection)
+    selection.layoutManagedSubviews()
   }
 
   let isRecursive = true
@@ -37,6 +51,7 @@ struct TestContainerTrait: SuiteTrait, TestTrait, TestScoping {
     testCase: Test.Case?,
     performing function: @concurrent @Sendable () async throws -> Void
   ) async throws {
+    try await Self.writingToolsStart.valueUnlessCancelled()
     let finishedTest = ThreadSafe<FinishedTest?>(nil)
     try await ContainerTrait<Container>.container
       .provideScope(for: test, testCase: testCase) {

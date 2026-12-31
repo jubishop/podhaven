@@ -352,8 +352,8 @@ and deterministic ambiguity. Each synthetic resolution has a five-second
 completion budget; the callback regression proves that the main actor regains
 control while catalog work is pending without using sleep-based assertions.
 This synthetic budget is a regression gate, not a claim about every device or
-pathological metadata distribution. `bin/check --full` runs this suite in a
-[phase of its own](swift-validation.md#podhavens-own-swift-phases), which
+pathological metadata distribution. `bin/check --full` runs this suite in the
+[timing plan](swift-validation.md#test-plans), which
 keeps unrelated test scheduling out of the timing measurement while retaining
 the same budgets.
 
