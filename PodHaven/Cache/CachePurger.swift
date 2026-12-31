@@ -77,7 +77,8 @@ struct CachePurger: Sendable {
   }
 
   // Holds a background task from a burst's first schedule until its debounced
-  // purge finishes, so iOS doesn't suspend a background launch before it.
+  // purge finishes or is cancelled, so iOS doesn't suspend a background launch
+  // before it.
   @MainActor func schedulePurge() {
     let (needsBackgroundTask, schedule) = purgeAssertion { assertion in
       assertion.latestSchedule += 1
@@ -98,6 +99,7 @@ struct CachePurger: Sendable {
       } catch {
         Self.log.caughtError("schedulePurge: purge failed", error)
       }
+    } onIdle: {
       await endPurgeAssertion(after: schedule)
     }
   }
