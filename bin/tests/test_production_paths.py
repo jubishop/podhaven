@@ -52,7 +52,8 @@ class ProductionPathsTests(unittest.TestCase):
         self.assertLessEqual(LEFT_OUT, set(self.manifest["managed"]))
 
     def test_of_the_tooling_only_the_cleanup_agent_and_build_programs_are_production_code(self):
-        self.assertEqual({path for path in self.production if not path.startswith(("Config/", "PodHaven"))}, AGENT | BUILD_PROGRAMS)
+        self.assertEqual({path for path in self.production if not path.startswith(("Config/", "PodHaven"))},
+                         AGENT | BUILD_PROGRAMS)
 
     def test_each_script_a_build_phase_makes_app_files_with_is_production_code(self):
         project = (ROOT / "PodHaven.xcodeproj/project.pbxproj").read_text()

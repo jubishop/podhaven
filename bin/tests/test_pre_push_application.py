@@ -528,6 +528,8 @@ class PrePushApplicationTests(unittest.TestCase):
         self.assertEqual(self.push("main").returncode, 0)
         (self.repo / "PodHaven").mkdir()
         (self.repo / "PodHaven/App.swift").write_text("struct App {}\n")
+        (self.repo / "Config").mkdir()
+        (self.repo / "Config/Version.xcconfig").write_text("MARKETING_VERSION = 1.0.1\n")
         (self.repo / "Packages/AppTelemetry").mkdir(parents=True)
         (self.repo / "Packages/AppTelemetry/Package.swift").write_text("// swift-tools-version: 6.4\n")
         (self.repo / "README.md").write_text("# Notes\n\nApplication notes.\n")

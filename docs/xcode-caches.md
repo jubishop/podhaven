@@ -143,7 +143,7 @@ reset the caches when `Package.resolved` changes would cost nothing between pin
 changes, which are rare, but was rejected, since Xcode's own builds would still
 fail. The shared cache,
 `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`, stays
-within the 60 GB that the file's `COMPILATION_CACHE_LIMIT_SIZE` sets.
+within the 60 GB that `COMPILATION_CACHE_LIMIT_SIZE` in `Config/Base.xcconfig` sets.
 Under Xcode's default, half the disk's free space, it held 147 GB on
 2026-12-27; the first full check with the limit left 35 GB.
 `xcodebuild -showBuildSettings` still prints the limit as 0, the value Xcode
