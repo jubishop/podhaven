@@ -130,9 +130,10 @@ bin/test-ios '-only-testing:AppTests/PlayerTests/closes(by:)'
 
 `xcodebuild` knows a Swift Testing function only by its full name, with its
 parentheses and argument labels, and ignores any other without an error. Given
-`AppTests/PlayerTests/closes`, `bin/test-ios` finds the full name in the sources,
-or when several functions share that one, fails at once and lists them. An
-XCTest method's name takes no parentheses.
+`AppTests/PlayerTests/closes`, `bin/test-ios` finds the full name in the Swift
+files below a folder named `AppTests`, or in all of them when there is no such
+folder. When several functions there share that name, it fails at once and lists
+them. An XCTest method's name takes no parentheses.
 
 It prints each test that failed, with why, and names a folder of
 `.build/xcode/tests/` that holds the logs and the result bundle, wherever it ran.
