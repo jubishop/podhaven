@@ -166,7 +166,7 @@ struct SiriCatalogPublicationDiagnosticsTests {
         try db.inTransaction {
           let podcast =
             try Create.unsavedPodcast(
-              feedURL: FeedURL(URL(string: "https://private-sentinel.invalid/\(index)")!),
+              feedURL: FeedURL(URL.valid("https://private-sentinel.invalid/\(index)")),
               title: "Private Sentinel Title \(index)"
             )
             .insertAndFetch(db, as: Podcast.self)

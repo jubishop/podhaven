@@ -123,7 +123,7 @@ struct EpisodesListTranscribeTests {
     await TranscriptionHelpers.prepareAvailability()
     let episode = try await Create.podcastEpisode()
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/failed-list-replacement.vtt")!,
+      url: URL.valid("https://example.com/failed-list-replacement.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )

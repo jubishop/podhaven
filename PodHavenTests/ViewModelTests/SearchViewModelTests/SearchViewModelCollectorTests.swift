@@ -25,7 +25,7 @@ import Testing
 
     // Lenny's is one of the rows in `top_lookup.json`; pre-insert as
     // unsubscribed-but-saved so the observation watches a real row.
-    let lennysFeed = FeedURL(URL(string: "https://api.substack.com/feed/podcast/10845.rss")!)
+    let lennysFeed = FeedURL(URL.valid("https://api.substack.com/feed/podcast/10845.rss"))
     let lennysSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(
@@ -108,7 +108,7 @@ import Testing
   func emptyResultsNextQueryDropsPriorTypedSearchOverlay() async throws {
     try await H.primeEngine(embeddable: H.makeScriptedEmbeddable())
 
-    let lennysFeed = FeedURL(URL(string: "https://api.substack.com/feed/podcast/10845.rss")!)
+    let lennysFeed = FeedURL(URL.valid("https://api.substack.com/feed/podcast/10845.rss"))
     await feedSession.respond(
       to: lennysFeed.rawValue,
       data: H.rssXML(
@@ -182,7 +182,7 @@ import Testing
   func erroringNextQueryDropsPriorTypedSearchOverlay() async throws {
     try await H.primeEngine(embeddable: H.makeScriptedEmbeddable())
 
-    let lennysFeed = FeedURL(URL(string: "https://api.substack.com/feed/podcast/10845.rss")!)
+    let lennysFeed = FeedURL(URL.valid("https://api.substack.com/feed/podcast/10845.rss"))
     await feedSession.respond(
       to: lennysFeed.rawValue,
       data: H.rssXML(
@@ -271,9 +271,9 @@ import Testing
 
   // The trending rows besides Lenny's.
   private func failOtherTrendingFeeds() async {
-    await FeedHelpers.failFetch(of: FeedURL(URL(string: "https://feeds.simplecast.com/54nAGcIl")!))
+    await FeedHelpers.failFetch(of: FeedURL(URL.valid("https://feeds.simplecast.com/54nAGcIl")))
     await FeedHelpers.failFetch(
-      of: FeedURL(URL(string: "https://api.sciencefriday.com/podcast/feed.rss")!)
+      of: FeedURL(URL.valid("https://api.sciencefriday.com/podcast/feed.rss"))
     )
   }
 }

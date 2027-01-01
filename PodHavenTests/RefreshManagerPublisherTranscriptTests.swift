@@ -25,8 +25,8 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("new publisher transcript removes automatic on-device queue entry")
   func newPublisherTranscriptRemovesAutomaticQueueEntry() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/publisher-feed.rss")!)
-    let transcriptURL = URL(string: "https://example.com/new-episode.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/publisher-feed.rss"))
+    let transcriptURL = URL.valid("https://example.com/new-episode.vtt")
     let initialFeed = try await PodcastFeed.parse(
       Self.feedData(feedURL: feedURL, transcriptURL: nil),
       from: feedURL
@@ -100,8 +100,8 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("automatic transcription queues before publisher retrieval completes")
   func queuesAutomaticTranscriptionBeforePublisherRetrievalCompletes() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/queued-before-fetch.rss")!)
-    let transcriptURL = URL(string: "https://example.com/queued-before-fetch.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/queued-before-fetch.rss"))
+    let transcriptURL = URL.valid("https://example.com/queued-before-fetch.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: true
@@ -142,8 +142,8 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("new-episode notification is scheduled before publisher retrieval completes")
   func schedulesNotificationBeforePublisherRetrievalCompletes() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/notify-before-fetch.rss")!)
-    let transcriptURL = URL(string: "https://example.com/notify-before-fetch.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/notify-before-fetch.rss"))
+    let transcriptURL = URL.valid("https://example.com/notify-before-fetch.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: false,
@@ -185,8 +185,8 @@ struct RefreshManagerPublisherTranscriptTests {
     await availability.prepare()
     #expect(availability.state == .unavailable)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/cancelled-publisher-feed.rss")!)
-    let transcriptURL = URL(string: "https://example.com/cancelled-publisher.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/cancelled-publisher-feed.rss"))
+    let transcriptURL = URL.valid("https://example.com/cancelled-publisher.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: false,
@@ -290,9 +290,9 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("retryable publisher failure succeeds on a later durable attempt")
   func retryablePublisherFailureSucceedsLater() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/failing-publisher-feed.rss")!)
-    let jsonURL = URL(string: "https://example.com/malformed.json")!
-    let webVTTURL = URL(string: "https://example.com/unavailable.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/failing-publisher-feed.rss"))
+    let jsonURL = URL.valid("https://example.com/malformed.json")
+    let webVTTURL = URL.valid("https://example.com/unavailable.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: true
@@ -347,8 +347,8 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("permanently unusable publisher candidates are not retried")
   func permanentlyUnusableCandidatesAreNotRetried() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/terminal-publisher-feed.rss")!)
-    let transcriptURL = URL(string: "https://example.com/terminal.json")!
+    let feedURL = FeedURL(URL.valid("https://example.com/terminal-publisher-feed.rss"))
+    let transcriptURL = URL.valid("https://example.com/terminal.json")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: false
@@ -385,8 +385,8 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("retryable publisher failures stop after the bounded attempt limit")
   func retryableFailuresStopAfterAttemptLimit() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/bounded-publisher-feed.rss")!)
-    let transcriptURL = URL(string: "https://example.com/bounded.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/bounded-publisher-feed.rss"))
+    let transcriptURL = URL.valid("https://example.com/bounded.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: false
@@ -423,8 +423,8 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("removing the last supported reference clears deferred publisher demand")
   func removedReferencesClearDeferredDemand() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/obsolete-publisher-feed.rss")!)
-    let transcriptURL = URL(string: "https://example.com/obsolete.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/obsolete-publisher-feed.rss"))
+    let transcriptURL = URL.valid("https://example.com/obsolete.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: false
@@ -474,9 +474,9 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("untimed resources are ignored and leave automatic transcription eligible")
   func untimedResourcesRemainEligible() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/untimed-publisher-feed.rss")!)
-    let plainURL = URL(string: "https://example.com/transcript.txt")!
-    let htmlURL = URL(string: "https://example.com/transcript.html")!
+    let feedURL = FeedURL(URL.valid("https://example.com/untimed-publisher-feed.rss"))
+    let plainURL = URL.valid("https://example.com/transcript.txt")
+    let htmlURL = URL.valid("https://example.com/transcript.html")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: true
@@ -511,8 +511,8 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("publisher resources never replace an existing usable transcript")
   func existingTranscriptIsNotReplaced() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/no-replacement-feed.rss")!)
-    let publisherURL = URL(string: "https://example.com/replacement.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/no-replacement-feed.rss"))
+    let publisherURL = URL.valid("https://example.com/replacement.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: false
@@ -553,8 +553,8 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("a competing transcript writer clears publisher demand without replacement")
   func competingTranscriptWriterClearsDemand() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/competing-writer-feed.rss")!)
-    let publisherURL = URL(string: "https://example.com/competing-writer.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/competing-writer-feed.rss"))
+    let publisherURL = URL.valid("https://example.com/competing-writer.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: false
@@ -605,8 +605,8 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("a new reference on an observed episode is persisted for deferred retrieval")
   func persistsReferenceAfterKnownEmpty() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/observed-empty-feed.rss")!)
-    let transcriptURL = URL(string: "https://example.com/observed-empty.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/observed-empty-feed.rss"))
+    let transcriptURL = URL.valid("https://example.com/observed-empty.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: false
@@ -639,9 +639,9 @@ struct RefreshManagerPublisherTranscriptTests {
 
   @Test("first post-migration refresh records legacy references without importing the backlog")
   func legacyReferenceBackfillDoesNotImportBacklog() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/legacy-reference-feed.rss")!)
-    let legacyTranscriptURL = URL(string: "https://example.com/legacy.vtt")!
-    let newTranscriptURL = URL(string: "https://example.com/new.vtt")!
+    let feedURL = FeedURL(URL.valid("https://example.com/legacy-reference-feed.rss"))
+    let legacyTranscriptURL = URL.valid("https://example.com/legacy.vtt")
+    let newTranscriptURL = URL.valid("https://example.com/new.vtt")
     let series = try await Self.insertInitialSeries(
       feedURL: feedURL,
       alwaysTranscribeNewEpisodes: false

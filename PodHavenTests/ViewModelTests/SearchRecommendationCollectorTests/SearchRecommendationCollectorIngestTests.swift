@@ -21,7 +21,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/discovery.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/discovery.rss"))
     await H.respondWithFeed(at: feedURL, title: "Discovery", episodes: 3)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
@@ -53,7 +53,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/slow.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/slow.rss"))
     await H.respondWithFeed(at: feedURL, title: "Slow", episodes: 2)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
@@ -88,7 +88,7 @@ import Testing
     try await H.primeEngine(embeddable: H.makeScriptedEmbeddable())
     try await H.fakeSleeper.waitForSleepRequests(count: 1)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/late-debounce.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/late-debounce.rss"))
     await H.respondWithFeed(at: feedURL, title: "Late Debounce", episodes: 1)
 
     async let advanced: Void = H.advanceStableSourceDebounce()
@@ -121,9 +121,9 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let canonicalFeedURL = FeedURL(URL(string: "https://example.com/dedupe-canonical.rss")!)
-    let slotA = FeedURL(URL(string: "https://example.com/dedupe-slot-a.rss")!)
-    let slotB = FeedURL(URL(string: "https://example.com/dedupe-slot-b.rss")!)
+    let canonicalFeedURL = FeedURL(URL.valid("https://example.com/dedupe-canonical.rss"))
+    let slotA = FeedURL(URL.valid("https://example.com/dedupe-slot-a.rss"))
+    let slotB = FeedURL(URL.valid("https://example.com/dedupe-slot-b.rss"))
     let iTunesID = ITunesPodcastID(4101)
 
     _ = try await repo.insertSeries(
@@ -179,8 +179,8 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let canonicalFeedURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
-    let searchFeedURL = FeedURL(URL(string: "https://example.com/search-row.rss")!)
+    let canonicalFeedURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
+    let searchFeedURL = FeedURL(URL.valid("https://example.com/search-row.rss"))
     let iTunesID = ITunesPodcastID(909)
 
     // Different feedURL but matching iTunesID — must reconcile by iTunes ID.
@@ -196,7 +196,7 @@ import Testing
       )
     )
 
-    let alsoUnsubscribedFeedURL = FeedURL(URL(string: "https://example.com/pass.rss")!)
+    let alsoUnsubscribedFeedURL = FeedURL(URL.valid("https://example.com/pass.rss"))
     await H.respondWithFeed(at: alsoUnsubscribedFeedURL, title: "Pass-Through", episodes: 2)
 
     let source = SearchRecommendationCollector.Source.trending(
@@ -235,7 +235,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/gated.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/gated.rss"))
 
     // Existing rated row matching one RSS GUID — must be dropped by the gate.
     let ratedGUID = GUID("gated-ep-rated")
@@ -302,7 +302,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/gated-cache.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/gated-cache.rss"))
 
     // Existing cached row matching one RSS GUID — must be dropped by the gate.
     let cachedGUID = GUID("gated-ep-cached")
@@ -370,7 +370,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/order.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/order.rss"))
     await H.session.respond(
       to: feedURL.rawValue,
       data: H.rssXML(
@@ -413,7 +413,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let comedyFeed = FeedURL(URL(string: "https://example.com/independent-comedy.rss")!)
+    let comedyFeed = FeedURL(URL.valid("https://example.com/independent-comedy.rss"))
     await H.respondWithFeed(at: comedyFeed, title: "Comedy", episodes: 2)
 
     let comedy = SearchRecommendationCollector.Source.trending(
@@ -454,7 +454,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/score-projection.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/score-projection.rss"))
     await H.respondWithFeed(at: feedURL, title: "Score Projection", episodes: 3)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
@@ -489,7 +489,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let sharedFeed = FeedURL(URL(string: "https://example.com/shared.rss")!)
+    let sharedFeed = FeedURL(URL.valid("https://example.com/shared.rss"))
     await H.respondWithFeed(at: sharedFeed, title: "Shared", episodes: 2)
 
     let row = H.makeUnsavedRow(feedURL: sharedFeed, iTunesID: ITunesPodcastID(808))
@@ -536,7 +536,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let failingFeed = FeedURL(URL(string: "https://example.com/failing.rss")!)
+    let failingFeed = FeedURL(URL.valid("https://example.com/failing.rss"))
     await H.session.respond(to: failingFeed.rawValue, error: URLError(.timedOut))
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
@@ -559,7 +559,7 @@ import Testing
       }
     )
 
-    let fenceFeed = FeedURL(URL(string: "https://example.com/fence.rss")!)
+    let fenceFeed = FeedURL(URL.valid("https://example.com/fence.rss"))
     await H.respondWithFeed(at: fenceFeed, title: "Fence", episodes: 1)
     let fenceRow = H.makeUnsavedRow(feedURL: fenceFeed, iTunesID: ITunesPodcastID(502))
 

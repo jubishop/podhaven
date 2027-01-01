@@ -19,7 +19,7 @@ import Testing
   @Test("a failed parse sends one event with the OPML file and decoding context")
   func failedParseSendsOneEvent() async throws {
     let captured = captureDiagnostics()
-    let url = URL(string: "file:///PodcastAddict_OPML_export.opml")!
+    let url = URL.valid("file:///PodcastAddict_OPML_export.opml")
     let data = brokenOPML()
     try await fakeFileManager.writeData(data, to: url)
 
@@ -48,7 +48,7 @@ import Testing
   @Test("a successful import sends no event")
   func successfulImportSendsNoEvent() async throws {
     let captured = captureDiagnostics()
-    let url = URL(string: "file:///empty.opml")!
+    let url = URL.valid("file:///empty.opml")
     try await fakeFileManager.writeData(
       TestBundle.loadAsset(named: "empty", in: .OPML),
       to: url
@@ -64,7 +64,7 @@ import Testing
   @Test("an oversized file attaches only the size cap and records the original size")
   func oversizedFileIsTruncated() async throws {
     let captured = captureDiagnostics()
-    let url = URL(string: "file:///large.opml")!
+    let url = URL.valid("file:///large.opml")
     let data = brokenOPML(padding: OPMLImportDiagnostics.maximumAttachmentBytes)
     #expect(data.count > OPMLImportDiagnostics.maximumAttachmentBytes)
     try await fakeFileManager.writeData(data, to: url)
@@ -108,7 +108,7 @@ import Testing
     let clock = Container.shared.fakeContinuousClock()
     clock.freeze()
     let captured = captureDiagnostics()
-    let url = URL(string: "file:///broken.opml")!
+    let url = URL.valid("file:///broken.opml")
     try await fakeFileManager.writeData(brokenOPML(), to: url)
 
     await opmlViewModel.importOPMLFromURL(url: url)

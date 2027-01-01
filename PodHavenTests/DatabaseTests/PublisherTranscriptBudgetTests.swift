@@ -32,7 +32,7 @@ import Testing
         publisherEpisode.id,
         transcript: makeTranscript("Café crème ☕️"),
         publisherSource: PublisherTranscriptReference(
-          url: URL(string: "https://example.com/budget.json")!,
+          url: URL.valid("https://example.com/budget.json"),
           mimeType: "application/json",
           language: "fr"
         )

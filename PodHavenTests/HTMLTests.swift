@@ -255,7 +255,7 @@ import UIKit
 
   @Test("that links keep link styling isolated")
   func testLinkStylingIsolation() throws {
-    let url = URL(string: "https://example.com")!
+    let url = URL.valid("https://example.com")
     let html = "<a href=\"https://example.com\"><u><b>Bold Link</b></u></a> after"
     guard
       let attributed = HTMLContent.attributedString(

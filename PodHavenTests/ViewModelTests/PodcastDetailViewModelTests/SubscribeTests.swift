@@ -20,7 +20,7 @@ import Testing
 
   @Test("subscribe persists an unsaved series and its episodes")
   func subscribePersistsUnsavedSeriesAndItsEpisodes() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/subscribe.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/subscribe.rss"))
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Subscribe Me"),
       unsavedEpisodes: [
@@ -67,7 +67,7 @@ import Testing
 
   @Test("subscribe from a saved-listed initial state marks the existing series subscribed")
   func subscribeFromInitialListedStateMarksSavedSeriesSubscribed() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/initial-subscribe.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/initial-subscribe.rss"))
     let savedSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Initial Subscribe"),
@@ -119,7 +119,7 @@ import Testing
     // byte-equal to the eventual saved-series fetch order (pubDate desc),
     // so the assertion only catches `episodeList` getting wiped — never a
     // benign reorder from observation.
-    let feedURL = FeedURL(URL(string: "https://example.com/bootstrap-subscribe.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/bootstrap-subscribe.rss"))
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Bootstrap Subscribe"),
       unsavedEpisodes: [
@@ -188,7 +188,7 @@ import Testing
   func notifyNewEpisodesPersistsSettingAndRequestsAuthorization() async throws {
     notificationCenter.setAuthorizationStatus(.notDetermined)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/notify.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/notify.rss"))
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Notify Me"),
       unsavedEpisodes: [try Create.unsavedEpisode(guid: "notify-episode", title: "Episode 1")]

@@ -43,8 +43,8 @@ class ListedPodcastTests {
 
   @Test("saved search result rows separate slot identity from canonical identity")
   func testIdentitySeparation() async throws {
-    let canonicalURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
-    let searchURL = FeedURL(URL(string: "https://example.com/itunes.rss")!)
+    let canonicalURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
+    let searchURL = FeedURL(URL.valid("https://example.com/itunes.rss"))
     let unsavedPodcast = try Create.unsavedPodcast(
       feedURL: canonicalURL,
       iTunesID: ITunesPodcastID(123),
@@ -73,7 +73,7 @@ class ListedPodcastTests {
 
   @Test("saved search result slot identity equals canonical feed URL when URLs match")
   func testMatchingURLs() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: feedURL, title: "Same URL")
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast)
@@ -106,9 +106,9 @@ class ListedPodcastTests {
 
     let listed = ListedPodcast(
       savedSearchResult: makeSearchResult(
-        resultFeedURL: FeedURL(URL(string: "https://example.com/search.rss")!),
+        resultFeedURL: FeedURL(URL.valid("https://example.com/search.rss")),
         originalPodcast: try Create.unsavedPodcast(
-          feedURL: FeedURL(URL(string: "https://example.com/search.rss")!),
+          feedURL: FeedURL(URL.valid("https://example.com/search.rss")),
           iTunesID: iTunesID,
           title: "Original Search Title"
         ),
@@ -127,7 +127,7 @@ class ListedPodcastTests {
   func testOriginalSearchMetadata() async throws {
     let originalDate = Date(timeIntervalSince1970: 456)
     let originalPodcast = try Create.unsavedPodcast(
-      feedURL: FeedURL(URL(string: "https://example.com/search.rss")!),
+      feedURL: FeedURL(URL.valid("https://example.com/search.rss")),
       title: "Original Search Title",
       description: "Original Search Description"
     )
@@ -158,8 +158,8 @@ class ListedPodcastTests {
 
   @Test("ListedPodcast.slotID returns resultFeedURL for saved search results")
   func testListedPodcastId() async throws {
-    let canonicalURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
-    let searchURL = FeedURL(URL(string: "https://example.com/search.rss")!)
+    let canonicalURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
+    let searchURL = FeedURL(URL.valid("https://example.com/search.rss"))
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: canonicalURL)
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast)
@@ -187,9 +187,9 @@ class ListedPodcastTests {
     let savedPodcast = try await fetchSavedPodcast(series.podcast.id)
 
     let searchResult = makeSearchResult(
-      resultFeedURL: FeedURL(URL(string: "https://example.com/search.rss")!),
+      resultFeedURL: FeedURL(URL.valid("https://example.com/search.rss")),
       originalPodcast: try Create.unsavedPodcast(
-        feedURL: FeedURL(URL(string: "https://example.com/search.rss")!)
+        feedURL: FeedURL(URL.valid("https://example.com/search.rss"))
       ),
       savedPodcast: savedPodcast
     )
@@ -209,9 +209,9 @@ class ListedPodcastTests {
     let savedPodcast = try await fetchSavedPodcast(series.podcast.id)
 
     let searchResult = makeSearchResult(
-      resultFeedURL: FeedURL(URL(string: "https://example.com/search-helper.rss")!),
+      resultFeedURL: FeedURL(URL.valid("https://example.com/search-helper.rss")),
       originalPodcast: try Create.unsavedPodcast(
-        feedURL: FeedURL(URL(string: "https://example.com/search-helper.rss")!)
+        feedURL: FeedURL(URL.valid("https://example.com/search-helper.rss"))
       ),
       savedPodcast: savedPodcast
     )
@@ -223,7 +223,7 @@ class ListedPodcastTests {
 
   @Test("SavedSearchResultPodcast equality follows the canonical saved podcast")
   func testSearchResultEqualityUsesCanonicalPodcast() async throws {
-    let canonicalURL = FeedURL(URL(string: "https://example.com/canonical-hash.rss")!)
+    let canonicalURL = FeedURL(URL.valid("https://example.com/canonical-hash.rss"))
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: canonicalURL)
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast)
@@ -231,9 +231,9 @@ class ListedPodcastTests {
     let savedPodcast = try await fetchSavedPodcast(series.podcast.id)
 
     let first = makeSearchResult(
-      resultFeedURL: FeedURL(URL(string: "https://example.com/first-slot.rss")!),
+      resultFeedURL: FeedURL(URL.valid("https://example.com/first-slot.rss")),
       originalPodcast: try Create.unsavedPodcast(
-        feedURL: FeedURL(URL(string: "https://example.com/first-slot.rss")!),
+        feedURL: FeedURL(URL.valid("https://example.com/first-slot.rss")),
         title: "First Result"
       ),
       savedPodcast: savedPodcast,
@@ -241,9 +241,9 @@ class ListedPodcastTests {
       originalMostRecentEpisodeDate: Date(timeIntervalSince1970: 100)
     )
     let second = makeSearchResult(
-      resultFeedURL: FeedURL(URL(string: "https://example.com/second-slot.rss")!),
+      resultFeedURL: FeedURL(URL.valid("https://example.com/second-slot.rss")),
       originalPodcast: try Create.unsavedPodcast(
-        feedURL: FeedURL(URL(string: "https://example.com/second-slot.rss")!),
+        feedURL: FeedURL(URL.valid("https://example.com/second-slot.rss")),
         title: "Second Result"
       ),
       savedPodcast: savedPodcast,
@@ -258,7 +258,7 @@ class ListedPodcastTests {
 
   @Test("ListedPodcast.getOrCreatePodcast() returns the real Podcast")
   func testGetOrCreatePodcast() async throws {
-    let canonicalURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
+    let canonicalURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
     let unsavedPodcast = try Create.unsavedPodcast(
       feedURL: canonicalURL,
       title: "Real Podcast"
@@ -269,9 +269,9 @@ class ListedPodcastTests {
     let savedPodcast = try await fetchSavedPodcast(series.podcast.id)
 
     let searchResult = makeSearchResult(
-      resultFeedURL: FeedURL(URL(string: "https://example.com/search.rss")!),
+      resultFeedURL: FeedURL(URL.valid("https://example.com/search.rss")),
       originalPodcast: try Create.unsavedPodcast(
-        feedURL: FeedURL(URL(string: "https://example.com/search.rss")!)
+        feedURL: FeedURL(URL.valid("https://example.com/search.rss"))
       ),
       savedPodcast: savedPodcast
     )
@@ -297,7 +297,7 @@ class ListedPodcastTests {
 
   @Test("ListedPodcast exposes original search metadata for saved search results")
   func testOriginalSearchMetadataForSavedSearchResult() async throws {
-    let canonicalURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
+    let canonicalURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
     let unsavedPodcast = try Create.unsavedPodcast(
       feedURL: canonicalURL,
       subscriptionDate: Date()
@@ -307,7 +307,7 @@ class ListedPodcastTests {
     )
     let savedPodcast = try await fetchSavedPodcast(series.podcast.id)
     let originalSearchPodcast = try Create.unsavedPodcast(
-      feedURL: FeedURL(URL(string: "https://example.com/search.rss")!),
+      feedURL: FeedURL(URL.valid("https://example.com/search.rss")),
       title: "Search Title"
     )
 
@@ -330,8 +330,8 @@ class ListedPodcastTests {
 
   @Test("saved search result in ListedPodcast preserves all search/trending invariants")
   func testBridgedSearchResultInvariants() async throws {
-    let canonicalURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
-    let searchURL = FeedURL(URL(string: "https://example.com/itunes.rss")!)
+    let canonicalURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
+    let searchURL = FeedURL(URL.valid("https://example.com/itunes.rss"))
     let iTunesID = ITunesPodcastID(200)
 
     let unsavedPodcast = try Create.unsavedPodcast(

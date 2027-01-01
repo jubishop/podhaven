@@ -10,26 +10,26 @@ enum ShareHelpers {
   }
 
   static func itunesPodcastURL(for itunesID: String, withTitle title: String) -> URL {
-    URL(string: "https://podcasts.apple.com/us/podcast/\(title)/id\(itunesID)")!
+    URL.valid("https://podcasts.apple.com/us/podcast/\(title)/id\(itunesID)")
   }
 
   static func itunesEpisodeURL(for podcastID: String, episodeID: String, withTitle title: String)
     -> URL
   {
-    URL(string: "https://podcasts.apple.com/us/podcast/\(title)/id\(podcastID)?i=\(episodeID)")!
+    URL.valid("https://podcasts.apple.com/us/podcast/\(title)/id\(podcastID)?i=\(episodeID)")
   }
 
   static func podcastURL(feedURL: String) -> URL {
-    ShareURL.podcast(feedURL: FeedURL(URL(string: feedURL)!))!
+    ShareURL.podcast(feedURL: FeedURL(URL.valid(feedURL)))!
   }
 
   static func episodeURL(feedURL: String, guid: String) -> URL {
-    ShareURL.episode(feedURL: FeedURL(URL(string: feedURL)!), guid: GUID(guid))!
+    ShareURL.episode(feedURL: FeedURL(URL.valid(feedURL)), guid: GUID(guid))!
   }
 
   static func episodeURL(feedURL: String, guid: String, startTime: Int) -> URL {
     ShareURL.episode(
-      feedURL: FeedURL(URL(string: feedURL)!),
+      feedURL: FeedURL(URL.valid(feedURL)),
       guid: GUID(guid),
       startTime: startTime
     )!

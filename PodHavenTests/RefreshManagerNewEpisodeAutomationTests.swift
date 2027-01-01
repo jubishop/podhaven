@@ -58,7 +58,7 @@ actor RefreshManagerNewEpisodeAutomationTests {
     let otherEpisodeIDs = other.episodes.map(\.id)
     try await queue.append(otherEpisodeIDs)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/back-catalog.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/back-catalog.rss"))
     let stored = Item(guid: "stored", daysAgo: 7)
     let series = try await insertSeriesQueuingOnTop([stored], at: feedURL)
     let fresh = Item(guid: "fresh", daysAgo: 1)
@@ -82,7 +82,7 @@ actor RefreshManagerNewEpisodeAutomationTests {
   @Test("a stored future-dated episode doesn't stop automating newer published episodes")
   func futureDatedStoredEpisodeDoesNotBlockNewEpisodes() async throws {
     Container.shared.fakeDate().freeze(at: Item.referenceDate)
-    let feedURL = FeedURL(URL(string: "https://example.com/future-dated.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/future-dated.rss"))
     let stored = [Item(guid: "pinned", daysAgo: -365), Item(guid: "stored", daysAgo: 7)]
     let series = try await insertSeriesQueuingOnTop(stored, at: feedURL)
     let fresh = Item(guid: "fresh", daysAgo: 1)

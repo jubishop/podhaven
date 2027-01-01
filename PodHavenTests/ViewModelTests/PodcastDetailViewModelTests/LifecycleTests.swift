@@ -99,7 +99,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("many transient inits do not start observation until a single appear")
   func manyTransientInitsDoNotStartObservationUntilAppear() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/storm-init.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/storm-init.rss"))
     let imageURL = try #require(URL(string: "https://example.com/storm-artwork.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
@@ -173,7 +173,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let savedSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(
-          feedURL: FeedURL(URL(string: "https://example.com/init-artwork.rss")!),
+          feedURL: FeedURL(URL.valid("https://example.com/init-artwork.rss")),
           title: "Init Artwork",
           image: initImageURL
         )
@@ -214,7 +214,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("appear starts observation for a saved displayed podcast")
   func appearStartsObservationForSavedDisplayedPodcast() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/appear-observation.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/appear-observation.rss"))
     let imageURL = try #require(URL(string: "https://example.com/appear-observation-image.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
@@ -256,7 +256,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("subscribe after disappear does not restart observation")
   func subscribeAfterDisappearDoesNotRestartObservation() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/disappear-subscribe.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/disappear-subscribe.rss"))
     let savedSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Disappear Subscribe"),
@@ -300,7 +300,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("subscribe without appear does not start observation")
   func subscribeWithoutAppearDoesNotStartObservation() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/offscreen-subscribe.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/offscreen-subscribe.rss"))
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Offscreen Subscribe"),
       unsavedEpisodes: [try Create.unsavedEpisode(title: "Episode 1")]
@@ -323,7 +323,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("disappear cancels observation after appear")
   func disappearCancelsObservationAfterAppear() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/disappear-observation.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/disappear-observation.rss"))
     let imageURL = try #require(URL(string: "https://example.com/disappear-observation-image.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
@@ -370,7 +370,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("disappear cancels an in-flight share-artwork load")
   func disappearCancelsInFlightShareArtworkLoad() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/disappear-artwork.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/disappear-artwork.rss"))
     let imageURL = try #require(URL(string: "https://example.com/disappear-artwork-image.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
@@ -414,7 +414,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("appear loads share artwork once, idempotent on repeat")
   func appearLoadsShareArtworkIdempotently() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/appear-artwork.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/appear-artwork.rss"))
     let imageURL = try #require(URL(string: "https://example.com/appear-artwork-image.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
@@ -459,7 +459,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("appear-time transition does not cancel the in-flight share-artwork load")
   func appearTransitionDoesNotCancelShareArtworkLoad() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/appear-episodes-artwork.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/appear-episodes-artwork.rss"))
     let imageURL = try #require(
       URL(string: "https://example.com/appear-episodes-artwork-image.png")
     )
@@ -518,7 +518,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("subscribe off-screen then appear resyncs saved episode rows")
   func subscribeOffScreenThenAppearResyncsSavedEpisodeRows() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/resync-subscribe.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/resync-subscribe.rss"))
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Resync Subscribe"),
       unsavedEpisodes: [try Create.unsavedEpisode(title: "Episode 1")]
@@ -543,7 +543,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("appear does not auto-refresh a saved series from RSS")
   func appearDoesNotAutoRefreshSavedSeries() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/no-auto-refresh.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/no-auto-refresh.rss"))
     await feedSession.respond(
       to: feedURL.rawValue,
       data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
@@ -575,7 +575,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let feed = try await PodcastFeed.parse(
       data,
-      from: FeedURL(URL(string: "https://example.com/lazy-manual-refresh.rss")!)
+      from: FeedURL(URL.valid("https://example.com/lazy-manual-refresh.rss"))
     )
     let savedSeries = try await repo.insertSeries(feed.toUnsavedSeries())
     await feedSession.respond(to: savedSeries.podcast.feedURL.rawValue, data: data)
@@ -597,7 +597,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("getOrCreatePodcastEpisode after disappear does not start observation")
   func getOrCreateAfterDisappearDoesNotStartObservation() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/get-or-create-offscreen.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/get-or-create-offscreen.rss"))
     let savedSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Get Or Create"),
@@ -628,7 +628,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("post-deletion feed recovery skips when off-screen")
   func postDeletionFeedRecoverySkipsWhenOffScreen() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/deletion-offscreen.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/deletion-offscreen.rss"))
     await feedSession.respond(
       to: feedURL.rawValue,
       data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
@@ -657,7 +657,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("reappear after off-screen delete reparses feed into unsaved detail")
   func reappearAfterOffScreenDeleteReparsesFeed() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/reappear-after-delete.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/reappear-after-delete.rss"))
     await feedSession.respond(
       to: feedURL.rawValue,
       data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
@@ -737,7 +737,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("overlapping appear does not double feed parse")
   func overlappingAppearDoesNotDoubleFeedParse() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/overlap-appear.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/overlap-appear.rss"))
     let feedData = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let parseStarted = AsyncSemaphore(value: 0)
     let parseFinish = AsyncSemaphore(value: 0)
@@ -780,7 +780,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("stale on-screen deletion feed parse does not apply after reappear")
   func staleDeletionFeedParseDoesNotApplyAfterReappear() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/stale-deletion-parse.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/stale-deletion-parse.rss"))
     let feedData = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let parseStarted = AsyncSemaphore(value: 0)
     let parseFinish = AsyncSemaphore(value: 0)

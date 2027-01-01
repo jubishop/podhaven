@@ -301,7 +301,7 @@ actor ObservatoryListableTests {
     "listable podcastsWithEpisodeMetadata(feedURLs:iTunesIDs:) matches by feed URL or iTunes ID"
   )
   func testListablePodcastsByFeedURLsAndITunesIDs() async throws {
-    let feedURL = FeedURL(URL(string: "https://by-feed.com/feed.rss")!)
+    let feedURL = FeedURL(URL.valid("https://by-feed.com/feed.rss"))
     let iTunesID = ITunesPodcastID(424242)
 
     try await repo.insertSeries(

@@ -19,8 +19,8 @@ import Testing
     await SearchViewModelTestHelpers.configureITunesResponses()
 
     let iTunesID = ITunesPodcastID(1627920305)
-    let canonicalFeedURL = FeedURL(URL(string: "https://example.com/lennys-canonical.rss")!)
-    let searchFeedURL = FeedURL(URL(string: "https://api.substack.com/feed/podcast/10845.rss")!)
+    let canonicalFeedURL = FeedURL(URL.valid("https://example.com/lennys-canonical.rss"))
+    let searchFeedURL = FeedURL(URL.valid("https://api.substack.com/feed/podcast/10845.rss"))
     let newestEpisodeDate = Date(timeIntervalSince1970: 321)
 
     let canonicalSeries = try await repo.insertSeries(
@@ -87,7 +87,7 @@ import Testing
   func searchResultsUpgradeDirectFeedURLMatches() async throws {
     await SearchViewModelTestHelpers.configureITunesResponses()
 
-    let searchFeedURL = FeedURL(URL(string: "https://api.substack.com/feed/podcast/10845.rss")!)
+    let searchFeedURL = FeedURL(URL.valid("https://api.substack.com/feed/podcast/10845.rss"))
     let newestEpisodeDate = Date(timeIntervalSince1970: 654)
     let subscriptionDate = Date(timeIntervalSince1970: 321)
     let savedSeries = try await repo.insertSeries(

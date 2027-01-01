@@ -17,7 +17,7 @@ import Testing
 
   @Test("rating an episode on an unsaved podcast persists every episode, not just the rated one")
   func ratingUnsavedEpisodePersistsAllEpisodes() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/rate-unsaved.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/rate-unsaved.rss"))
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Rate Unsaved"),
       unsavedEpisodes: [
@@ -76,7 +76,7 @@ import Testing
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let parsed = try await PodcastFeed.parse(
       data,
-      from: FeedURL(URL(string: "https://example.com/pull-series.rss")!)
+      from: FeedURL(URL.valid("https://example.com/pull-series.rss"))
     )
     let unsavedPodcast = try parsed.toUnsavedPodcast()
     let feedURL = unsavedPodcast.feedURL
@@ -96,7 +96,7 @@ import Testing
 
   @Test("saving an unsaved episode falls back to the lone episode when the feed pull fails")
   func savingUnsavedEpisodeFallsBackWhenFeedPullFails() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/offline-series.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/offline-series.rss"))
     await feedSession.respond(to: feedURL.rawValue, error: URLError(.notConnectedToInternet))
 
     let actedOn = UnsavedPodcastEpisode(
@@ -113,8 +113,8 @@ import Testing
 
   @Test("saving an unsaved episode whose podcast already exists upserts only that episode")
   func savingUnsavedEpisodeForExistingPodcastSkipsFeedPull() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/already-saved.rss")!)
-    let mediaURL = MediaURL(URL(string: "https://example.com/already-saved-1.mp3")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/already-saved.rss"))
+    let mediaURL = MediaURL(URL.valid("https://example.com/already-saved-1.mp3"))
     _ = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Already Saved"),
@@ -148,7 +148,7 @@ import Testing
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let parsed = try await PodcastFeed.parse(
       data,
-      from: FeedURL(URL(string: "https://example.com/predates-window.rss")!)
+      from: FeedURL(URL.valid("https://example.com/predates-window.rss"))
     )
     let unsavedPodcast = try parsed.toUnsavedPodcast()
     let feedURL = unsavedPodcast.feedURL
@@ -174,7 +174,7 @@ import Testing
 
   @Test("a bulk action on an unsaved selection persists the whole series, not just the selection")
   func bulkActionOnUnsavedSelectionPersistsWholeSeries() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/bulk-unsaved.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/bulk-unsaved.rss"))
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Bulk Unsaved"),
       unsavedEpisodes: [

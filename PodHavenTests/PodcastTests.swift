@@ -14,7 +14,7 @@ class PodcastTests {
 
   @Test("that a podcast can be created, fetched, and deleted")
   func createSinglePodcast() async throws {
-    let url = URL(string: "https://example.com/data")!
+    let url = URL.valid("https://example.com/data")
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: FeedURL(url))
     let unsavedEpisode = try Create.unsavedEpisode()
     let podcastSeries = try await repo.insertSeries(
@@ -65,7 +65,7 @@ class PodcastTests {
 
   @Test("podcastSeriesDetail(feedURL:iTunesID:) resolves by feedURL then iTunesID")
   func podcastSeriesDetailByFeedURLAndITunesIDResolution() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/identity-lookup.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/identity-lookup.rss"))
     let iTunesID = ITunesPodcastID(rawValue: 42)
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -79,7 +79,7 @@ class PodcastTests {
     #expect(byFeed?.podcast.iTunesID == iTunesID)
 
     // Wrong feedURL with matching iTunesID falls through to the iTunesID branch.
-    let mismatchedFeed = FeedURL(URL(string: "https://example.com/different.rss")!)
+    let mismatchedFeed = FeedURL(URL.valid("https://example.com/different.rss"))
     let byITunes = try await repo.podcastSeriesDetail(mismatchedFeed, iTunesID: iTunesID)
     #expect(byITunes?.id == series.id)
 
@@ -89,7 +89,7 @@ class PodcastTests {
     #expect(nothing == nil)
 
     // No iTunesID stored; lookup with iTunesID falls back to nil correctly.
-    let plainURL = FeedURL(URL(string: "https://example.com/plain.rss")!)
+    let plainURL = FeedURL(URL.valid("https://example.com/plain.rss"))
     let plainSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(unsavedPodcast: try Create.unsavedPodcast(feedURL: plainURL))
     )
@@ -101,7 +101,7 @@ class PodcastTests {
   @Test("that a podcast feedURL must be valid")
   func failToInsertInvalidFeedURL() async throws {
     // Bad scheme
-    let schemeURL = URL(string: "file://example.com/data")!
+    let schemeURL = URL.valid("file://example.com/data")
     await #expect(throws: (any Error).self) {
       try await self.repo.insertSeries(
         UnsavedPodcastSeries(
@@ -114,7 +114,7 @@ class PodcastTests {
     }
 
     // Not absolute
-    let relativeURL = URL(string: "https:/path/to/data")!
+    let relativeURL = URL.valid("https:/path/to/data")
     await #expect(throws: (any Error).self) {
       try await self.repo.insertSeries(
         UnsavedPodcastSeries(
@@ -129,29 +129,29 @@ class PodcastTests {
 
   @Test("that a podcast feedURL converts http to https as needed")
   func convertFeedURLToHTTPS() async throws {
-    let url = URL(string: "http://example.com/data#fragment")!
+    let url = URL.valid("http://example.com/data#fragment")
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: FeedURL(url))
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast)
     )
     let podcast = podcastSeries.podcast
-    #expect(podcast.feedURL == FeedURL(URL(string: "https://example.com/data#fragment")!))
+    #expect(podcast.feedURL == FeedURL(URL.valid("https://example.com/data#fragment")))
   }
 
   @Test("that a podcast feedURL adds https as needed")
   func convertFeedURLAddsHTTPS() async throws {
-    let url = URL(string: "example.com/data#fragment")!
+    let url = URL.valid("example.com/data#fragment")
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: FeedURL(url))
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast)
     )
     let podcast = podcastSeries.podcast
-    #expect(podcast.feedURL == FeedURL(URL(string: "https://example.com/data#fragment")!))
+    #expect(podcast.feedURL == FeedURL(URL.valid("https://example.com/data#fragment")))
   }
 
   @Test("that trying to set the same podcast feedURL throws error")
   func updateExistingPodcastOnConflict() async throws {
-    let url = URL(string: "https://example.com/data")!
+    let url = URL.valid("https://example.com/data")
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: FeedURL(url), title: "Old Title")
     _ = try await repo.insertSeries(UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast))
     let unsavedPodcast2 = try Create.unsavedPodcast(feedURL: FeedURL(url), title: "New Title")

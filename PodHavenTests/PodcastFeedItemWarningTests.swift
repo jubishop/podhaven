@@ -10,8 +10,8 @@ import Testing
 struct PodcastFeedItemWarningTests {
   @Test("parsing a feed warns for only its first item problem in each process")
   func itemProblemsWarnOncePerFeed() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/item-problems.xml")!)
-    let otherFeedURL = FeedURL(URL(string: "https://example.com/other-item-problems.xml")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/item-problems.xml"))
+    let otherFeedURL = FeedURL(URL.valid("https://example.com/other-item-problems.xml"))
 
     let passes = try await LogCapture.withSink { sink in
       var passes: [[LogCapture.Captured]] = []

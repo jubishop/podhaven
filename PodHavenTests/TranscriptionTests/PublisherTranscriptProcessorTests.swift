@@ -22,7 +22,7 @@ struct PublisherTranscriptProcessorTests {
     await availability.prepare()
     #expect(availability.state == .unavailable)
 
-    let transcriptURL = URL(string: "https://example.com/persisted-publisher.vtt")!
+    let transcriptURL = URL.valid("https://example.com/persisted-publisher.vtt")
     let reference = PublisherTranscriptReference(
       url: transcriptURL,
       mimeType: "text/vtt",
@@ -96,7 +96,7 @@ struct PublisherTranscriptProcessorTests {
 
   @Test("removed references win over an in-flight publisher success")
   func removedReferencesWinOverInFlightSuccess() async throws {
-    let oldURL = URL(string: "https://example.com/removed-in-flight.vtt")!
+    let oldURL = URL.valid("https://example.com/removed-in-flight.vtt")
     let oldReference = PublisherTranscriptReference(
       url: oldURL,
       mimeType: "text/vtt",
@@ -165,8 +165,8 @@ struct PublisherTranscriptProcessorTests {
     arguments: [StaleFailure.terminal, StaleFailure.finalRetry]
   )
   func replacementDemandSurvivesStaleFailure(_ failure: StaleFailure) async throws {
-    let oldURL = URL(string: "https://example.com/stale-failure.vtt")!
-    let newURL = URL(string: "https://example.com/replacement.vtt")!
+    let oldURL = URL.valid("https://example.com/stale-failure.vtt")
+    let newURL = URL.valid("https://example.com/replacement.vtt")
     let oldReference = PublisherTranscriptReference(
       url: oldURL,
       mimeType: "text/vtt",

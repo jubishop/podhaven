@@ -42,7 +42,7 @@ struct PublisherTranscriptTests {
 
   @Test("alternate Podcasting namespace prefixes are supported")
   func alternateNamespacePrefixIsSupported() async throws {
-    let transcriptURL = URL(string: "https://example.com/episode.vtt")!
+    let transcriptURL = URL.valid("https://example.com/episode.vtt")
     let data = Data(
       """
       <?xml version="1.0" encoding="UTF-8"?>
@@ -83,7 +83,7 @@ struct PublisherTranscriptTests {
 
   @Test("malformed optional references do not reject an otherwise valid feed")
   func malformedReferenceIsIgnored() async throws {
-    let validURL = URL(string: "https://example.com/valid.vtt")!
+    let validURL = URL.valid("https://example.com/valid.vtt")
     let data = Data(
       """
       <?xml version="1.0" encoding="UTF-8"?>
@@ -192,7 +192,7 @@ struct PublisherTranscriptTests {
 
   @Test("the podcast language is preferred before transcript format")
   func prefersPodcastLanguageBeforeFormat() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/multilingual-feed.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/multilingual-feed.rss"))
     let spanishJSON = reference("spanish.json", type: "application/json", language: "es")
     let englishWebVTT = reference("english.vtt", type: "text/vtt", language: "en")
     let data = Data(
@@ -341,7 +341,7 @@ struct PublisherTranscriptTests {
     language: String? = nil
   ) -> PublisherTranscriptReference {
     PublisherTranscriptReference(
-      url: URL(string: "https://example.com/\(name)")!,
+      url: URL.valid("https://example.com/\(name)"),
       mimeType: type,
       language: language
     )

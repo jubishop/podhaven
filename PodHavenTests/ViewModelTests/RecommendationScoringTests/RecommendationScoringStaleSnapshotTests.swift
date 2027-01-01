@@ -122,7 +122,7 @@ import Testing
     )
     try await RecommendationHelpers.embedEpisodes(bystanders, embeddable: embeddable)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/stale-snapshot.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/stale-snapshot.rss"))
     let savedSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(

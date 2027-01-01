@@ -135,7 +135,7 @@ struct PodcastRSSTests {
     #expect(podcast.episodes[1].iTunes.image?.href == nil)
     #expect(podcast.episodes[2].iTunes.image?.href == nil)
     #expect(
-      podcast.episodes[1].enclosure?.url == MediaURL(URL(string: "https://example.com/two.mp3")!)
+      podcast.episodes[1].enclosure?.url == MediaURL(URL.valid("https://example.com/two.mp3"))
     )
   }
 
@@ -167,7 +167,7 @@ struct PodcastRSSTests {
     let podcast = try await PodcastRSS.parse(Data(xml.utf8))
     #expect(podcast.episodes.map(\.title) == ["Episode One", "Episode Two", "Episode Three"])
     #expect(
-      podcast.episodes[0].enclosure?.url == MediaURL(URL(string: "https://example.com/one.mp3")!)
+      podcast.episodes[0].enclosure?.url == MediaURL(URL.valid("https://example.com/one.mp3"))
     )
     #expect(podcast.episodes[1].enclosure?.url == nil)
     #expect(podcast.episodes[2].enclosure?.url == nil)
@@ -194,7 +194,7 @@ struct PodcastRSSTests {
       """
     let podcast = try await PodcastRSS.parse(Data(xml.utf8))
     #expect(podcast.title == "Empty Atom Link")
-    #expect(podcast.feedURL == FeedURL(URL(string: "https://example.com/feed.xml")!))
+    #expect(podcast.feedURL == FeedURL(URL.valid("https://example.com/feed.xml")))
     #expect(podcast.episodes.map(\.title) == ["Episode One"])
   }
 
@@ -218,7 +218,7 @@ struct PodcastRSSTests {
       """
     let podcast = try await PodcastRSS.parse(Data(xml.utf8))
     #expect(podcast.title == "Atom Link Without Rel")
-    #expect(podcast.feedURL == FeedURL(URL(string: "https://example.com/feed.xml")!))
+    #expect(podcast.feedURL == FeedURL(URL.valid("https://example.com/feed.xml")))
     #expect(podcast.episodes.map(\.title) == ["Episode One"])
   }
 

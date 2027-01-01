@@ -17,7 +17,7 @@ class ITunesIDTests {
 
   @Test("podcast finds by feedURL when iTunesID is nil")
   func testPodcastByFeedURLOnly() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: feedURL, title: "Test Podcast")
     try await repo.insertSeries(UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast))
 
@@ -28,7 +28,7 @@ class ITunesIDTests {
 
   @Test("podcast finds by iTunesID when feedURL doesn't match")
   func testPodcastByITunesID() async throws {
-    let dbFeedURL = FeedURL(URL(string: "https://example.com/canonical-feed.rss")!)
+    let dbFeedURL = FeedURL(URL.valid("https://example.com/canonical-feed.rss"))
     let iTunesID = ITunesPodcastID(12345)
     let unsavedPodcast = try Create.unsavedPodcast(
       feedURL: dbFeedURL,
@@ -38,7 +38,7 @@ class ITunesIDTests {
     try await repo.insertSeries(UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast))
 
     // Search with a different feedURL but matching iTunesID
-    let searchFeedURL = FeedURL(URL(string: "https://example.com/itunes-feed.rss")!)
+    let searchFeedURL = FeedURL(URL.valid("https://example.com/itunes-feed.rss"))
     let result = try await repo.podcast(searchFeedURL, iTunesID: iTunesID)
     #expect(result != nil)
     #expect(result?.title == "Podcast With ID")
@@ -48,13 +48,13 @@ class ITunesIDTests {
   @Test("podcast returns nil when neither feedURL nor iTunesID match")
   func testPodcastNoMatch() async throws {
     let unsavedPodcast = try Create.unsavedPodcast(
-      feedURL: FeedURL(URL(string: "https://example.com/feed.rss")!),
+      feedURL: FeedURL(URL.valid("https://example.com/feed.rss")),
       iTunesID: ITunesPodcastID(111)
     )
     try await repo.insertSeries(UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast))
 
     let result = try await repo.podcast(
-      FeedURL(URL(string: "https://other.com/feed.rss")!),
+      FeedURL(URL.valid("https://other.com/feed.rss")),
       iTunesID: ITunesPodcastID(999)
     )
     #expect(result == nil)
@@ -62,7 +62,7 @@ class ITunesIDTests {
 
   @Test("podcast prefers feedURL match when both could match different podcasts")
   func testPodcastFeedURLPreference() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/feed-a.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/feed-a.rss"))
     let podcast1 = try Create.unsavedPodcast(
       feedURL: feedURL,
       iTunesID: ITunesPodcastID(111),
@@ -72,7 +72,7 @@ class ITunesIDTests {
 
     // Insert second podcast that matches by iTunesID 999
     let podcast2 = try Create.unsavedPodcast(
-      feedURL: FeedURL(URL(string: "https://example.com/feed-b.rss")!),
+      feedURL: FeedURL(URL.valid("https://example.com/feed-b.rss")),
       iTunesID: ITunesPodcastID(999),
       title: "Podcast B"
     )
@@ -113,7 +113,7 @@ class ITunesIDTests {
 
   @Test("upsertPodcastEpisodes finds existing podcast by iTunesID when feedURLs diverge")
   func testUpsertFindsExistingByITunesID() async throws {
-    let dbFeedURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
+    let dbFeedURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
     let iTunesID = ITunesPodcastID(555)
     let unsavedPodcast = try Create.unsavedPodcast(
       feedURL: dbFeedURL,
@@ -125,7 +125,7 @@ class ITunesIDTests {
     )
 
     // Upsert with different feedURL but same iTunesID
-    let iTunesFeedURL = FeedURL(URL(string: "https://example.com/itunes.rss")!)
+    let iTunesFeedURL = FeedURL(URL.valid("https://example.com/itunes.rss"))
     let upsertPodcast = try Create.unsavedPodcast(
       feedURL: iTunesFeedURL,
       iTunesID: iTunesID,
@@ -149,7 +149,7 @@ class ITunesIDTests {
 
   @Test("upsertPodcastEpisodes uses iTunesID cache for multiple episodes")
   func testUpsertITunesIDCache() async throws {
-    let dbFeedURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
+    let dbFeedURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
     let iTunesID = ITunesPodcastID(777)
     let unsavedPodcast = try Create.unsavedPodcast(
       feedURL: dbFeedURL,
@@ -159,7 +159,7 @@ class ITunesIDTests {
     try await repo.insertSeries(UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast))
 
     // Upsert multiple episodes with different feedURL but same iTunesID
-    let iTunesFeedURL = FeedURL(URL(string: "https://example.com/itunes.rss")!)
+    let iTunesFeedURL = FeedURL(URL.valid("https://example.com/itunes.rss"))
     let upsertPodcast = try Create.unsavedPodcast(
       feedURL: iTunesFeedURL,
       iTunesID: iTunesID,
@@ -183,7 +183,7 @@ class ITunesIDTests {
 
   @Test("upsertPodcastEpisodes backfills iTunesID on existing podcast that lacks it")
   func testUpsertBackfillsITunesID() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "No ID Yet")
@@ -210,7 +210,7 @@ class ITunesIDTests {
     #expect(fetched?.iTunesID == iTunesID)
 
     // A later upsert at a divergent feedURL with the same iTunesID reuses the row
-    let divergedFeedURL = FeedURL(URL(string: "https://example.com/itunes.rss")!)
+    let divergedFeedURL = FeedURL(URL.valid("https://example.com/itunes.rss"))
     let divergedResults = try await repo.upsertPodcastEpisodes([
       UnsavedPodcastEpisode(
         unsavedPodcast: try Create.unsavedPodcast(
@@ -230,7 +230,7 @@ class ITunesIDTests {
 
   @Test("upsertPodcastEpisodes keeps existing iTunesID when incoming differs")
   func testUpsertPreservesExistingITunesID() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
     let existingITunesID = ITunesPodcastID(111)
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -261,7 +261,7 @@ class ITunesIDTests {
 
   @Test("podcastsWithEpisodeMetadata finds podcasts by iTunesID")
   func testObservatoryITunesIDMatch() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
     let iTunesID = ITunesPodcastID(888)
     let unsavedPodcast = try Create.unsavedPodcast(
       feedURL: feedURL,
@@ -276,7 +276,7 @@ class ITunesIDTests {
     )
 
     // Query with different feedURL but matching iTunesID
-    let searchFeedURL = FeedURL(URL(string: "https://example.com/itunes.rss")!)
+    let searchFeedURL = FeedURL(URL.valid("https://example.com/itunes.rss"))
     let results: [PodcastWithEpisodeMetadata<Podcast>] =
       try await observatory.podcastsWithEpisodeMetadata(
         [searchFeedURL],
@@ -291,7 +291,7 @@ class ITunesIDTests {
 
   @Test("podcastsWithEpisodeMetadata with empty iTunesIDs behaves like feedURL-only query")
   func testObservatoryEmptyITunesIDs() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let unsavedPodcast = try Create.unsavedPodcast(feedURL: feedURL, title: "Feed Only")
     try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -306,7 +306,7 @@ class ITunesIDTests {
     #expect(results[0].podcast.title == "Feed Only")
 
     // Non-matching feedURL with no iTunesIDs
-    let otherURL = FeedURL(URL(string: "https://other.com/feed.rss")!)
+    let otherURL = FeedURL(URL.valid("https://other.com/feed.rss"))
     let noResults: [PodcastWithEpisodeMetadata<Podcast>] =
       try await observatory.podcastsWithEpisodeMetadata([otherURL]).get()
     #expect(noResults.isEmpty)
@@ -317,7 +317,7 @@ class ITunesIDTests {
   @Test("toUnsavedPodcast passes through iTunesID")
   func testPodcastFeedITunesID() async throws {
     let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
     let iTunesID = ITunesPodcastID(1234)
@@ -328,7 +328,7 @@ class ITunesIDTests {
   @Test("toUnsavedPodcast defaults iTunesID to nil")
   func testPodcastFeedNoITunesID() async throws {
     let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
     let unsavedPodcast = try feed.toUnsavedPodcast()
@@ -338,7 +338,7 @@ class ITunesIDTests {
   @Test("toUnsavedPodcast preserves existing iTunesID when merging")
   func testPodcastFeedMergePreservesITunesID() async throws {
     let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
     // Insert a podcast with iTunesID
@@ -359,7 +359,7 @@ class ITunesIDTests {
   @Test("toUnsavedPodcast explicit iTunesID overrides merged value")
   func testPodcastFeedExplicitITunesIDOverridesMerge() async throws {
     let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
     let existingPodcast = try Create.unsavedPodcast(
@@ -379,7 +379,7 @@ class ITunesIDTests {
   @Test("toUnsavedSeries passes iTunesID through to podcast")
   func testPodcastFeedSeriesiTunesID() async throws {
     let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
     let iTunesID = ITunesPodcastID(5678)
@@ -391,7 +391,7 @@ class ITunesIDTests {
 
   @Test("getOrCreatePodcast resolves UnsavedPodcast to saved Podcast via iTunesID")
   func testGetOrCreatePodcastITunesIDResolution() async throws {
-    let dbFeedURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
+    let dbFeedURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
     let iTunesID = ITunesPodcastID(444)
     let unsavedPodcast = try Create.unsavedPodcast(
       feedURL: dbFeedURL,
@@ -403,7 +403,7 @@ class ITunesIDTests {
     )
 
     // Create a bridged UnsavedPodcast with different feedURL but same iTunesID
-    let searchFeedURL = FeedURL(URL(string: "https://example.com/itunes.rss")!)
+    let searchFeedURL = FeedURL(URL.valid("https://example.com/itunes.rss"))
     let bridged = try Create.unsavedPodcast(
       feedURL: searchFeedURL,
       iTunesID: iTunesID,

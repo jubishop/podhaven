@@ -41,7 +41,7 @@ struct PodcastOPMLTests {
 
   @Test("parsing a remote URL is refused without reading it")
   func parseRemoteURLIsRefused() async throws {
-    let url = URL(string: "https://example.com/subscriptions.opml")!
+    let url = URL.valid("https://example.com/subscriptions.opml")
     let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
     try await fakeFileManager.writeData(
       TestBundle.loadAsset(named: "techdirt", in: .OPML),
@@ -202,7 +202,7 @@ struct PodcastOPMLTests {
     _ = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(
-          feedURL: FeedURL(URL(string: "https://feeds.simplecast.com/Y8lFbOT4")!),
+          feedURL: FeedURL(URL.valid("https://feeds.simplecast.com/Y8lFbOT4")),
           title: "Freakonomics Radio",
           subscriptionDate: Date()
         ),
@@ -214,7 +214,7 @@ struct PodcastOPMLTests {
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(
           feedURL: FeedURL(
-            URL(string: "https://www.thenakedscientists.com/rss/specials_podcast.xml")!
+            URL.valid("https://www.thenakedscientists.com/rss/specials_podcast.xml")
           ),
           title: "Naked Scientists, In Short Special Editions Podcast",
           subscriptionDate: Date()
@@ -227,7 +227,7 @@ struct PodcastOPMLTests {
     let _ = try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: try Create.unsavedPodcast(
-          feedURL: FeedURL(URL(string: "https://example.com/unsubscribed.xml")!),
+          feedURL: FeedURL(URL.valid("https://example.com/unsubscribed.xml")),
           title: "Unsubscribed Podcast",
           subscriptionDate: nil
         ),

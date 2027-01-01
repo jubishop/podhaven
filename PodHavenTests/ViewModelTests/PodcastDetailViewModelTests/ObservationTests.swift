@@ -18,7 +18,7 @@ import Testing
 
   @Test("deleting an observed saved series reparses the feed into unsaved detail")
   func observedDeletionReparsesFeed() async throws {
-    let feedURL = FeedURL(URL(string: "https://feeds.simplecast.com/l2i9YnTd")!)
+    let feedURL = FeedURL(URL.valid("https://feeds.simplecast.com/l2i9YnTd"))
     let savedSeries = try await PodcastDetailTestHelpers.insertSeriesFromFeed(
       assetName: "hardfork_short",
       feedURL: feedURL

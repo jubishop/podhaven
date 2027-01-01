@@ -35,7 +35,7 @@ import Testing
     )
     #expect(!engine.hasScoringContext)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/pre-rebuilt-nil.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/pre-rebuilt-nil.rss"))
     await H.respondWithFeed(at: feedURL, title: "Pre Rebuilt Nil", episodes: 1)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
@@ -70,7 +70,7 @@ import Testing
     Container.shared.useEmbeddable(scripted)
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/cold-engine.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/cold-engine.rss"))
     await H.respondWithFeed(at: feedURL, title: "Cold Engine", episodes: 2)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
@@ -124,7 +124,7 @@ import Testing
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
     engine.start()
 
-    let feedURL = FeedURL(URL(string: "https://example.com/draining.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/draining.rss"))
     await H.respondWithFeed(at: feedURL, title: "Draining", episodes: 1)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
@@ -175,7 +175,7 @@ import Testing
 
     // Park the RSS fetch on a semaphore so the entry stays .fetching (and the
     // banner .loading) across the cool-down below.
-    let feedURL = FeedURL(URL(string: "https://example.com/cooled-mid-drain.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/cooled-mid-drain.rss"))
     let release = await H.session.waitRespond(to: feedURL.rawValue)
     defer { release.signal() }
 
@@ -225,7 +225,7 @@ import Testing
     // the bootstrap cacheRebuild has a sleep request to wait on below.
     engine.start()
 
-    let feedURL = FeedURL(URL(string: "https://example.com/no-scoring.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/no-scoring.rss"))
     await H.respondWithFeed(at: feedURL, title: "No Scoring", episodes: 1)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
@@ -304,7 +304,7 @@ import Testing
       { @Sendable in "Expected scoring context to land" }
     )
 
-    let feedURL = FeedURL(URL(string: "https://example.com/embed-fails.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/embed-fails.rss"))
     await H.respondWithFeed(at: feedURL, title: "Embed Fails", episodes: 1)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))

@@ -66,7 +66,7 @@ import Testing
 
   @Test("saving a pick's episode swaps its row to .saved in place")
   func savedRowSwapsInPlace() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/live-swap.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/live-swap.rss"))
     let viewModel = try await makeViewModelWithPicks(
       feeds: [(feedURL: feedURL, iTunesID: ITunesPodcastID(7101), episodes: 3)]
     )
@@ -109,8 +109,8 @@ import Testing
     let collector = SearchRecommendationCollector()
     try await H.primeEngine(embeddable: H.makeScriptedEmbeddable())
 
-    let requestedFeed = FeedURL(URL(string: "https://example.com/requested-swap.rss")!)
-    let parsedFeed = FeedURL(URL(string: "https://example.com/parsed-swap.rss")!)
+    let requestedFeed = FeedURL(URL.valid("https://example.com/requested-swap.rss"))
+    let parsedFeed = FeedURL(URL.valid("https://example.com/parsed-swap.rss"))
     let guid = "parsed-feed-live-swap"
     let xml = """
       <?xml version="1.0" encoding="UTF-8"?>
@@ -188,9 +188,9 @@ import Testing
   @Test("bulk transcription survives canonical feed resolution")
   func bulkTranscriptionSurvivesCanonicalFeedResolution() async throws {
     await TranscriptionHelpers.prepareAvailability()
-    let aliasFeed = FeedURL(URL(string: "https://example.com/transcription-alias.rss")!)
+    let aliasFeed = FeedURL(URL.valid("https://example.com/transcription-alias.rss"))
     let canonicalFeed = FeedURL(
-      URL(string: "https://example.com/transcription-canonical.rss")!
+      URL.valid("https://example.com/transcription-canonical.rss")
     )
     let iTunesID = ITunesPodcastID(7402)
     let viewModel = try await makeViewModelWithPicks(
@@ -227,9 +227,9 @@ import Testing
   @Test("bulk transcription revalidates canonical transcript state")
   func bulkTranscriptionRevalidatesCanonicalTranscriptState() async throws {
     await TranscriptionHelpers.prepareAvailability()
-    let aliasFeed = FeedURL(URL(string: "https://example.com/stale-transcription-alias.rss")!)
+    let aliasFeed = FeedURL(URL.valid("https://example.com/stale-transcription-alias.rss"))
     let canonicalFeed = FeedURL(
-      URL(string: "https://example.com/stale-transcription-canonical.rss")!
+      URL.valid("https://example.com/stale-transcription-canonical.rss")
     )
     let iTunesID = ITunesPodcastID(7403)
     let viewModel = try await makeViewModelWithPicks(
@@ -289,9 +289,9 @@ import Testing
   // must not swap in; only the pick's own feed qualifies.
   @Test("a row with the same mediaGUID under another feed does not swap in")
   func crossFeedRowDoesNotSwap() async throws {
-    let feedX = FeedURL(URL(string: "https://example.com/cross-feed-x.rss")!)
-    let feedY = FeedURL(URL(string: "https://example.com/cross-feed-y.rss")!)
-    let foreignFeed = FeedURL(URL(string: "https://example.com/cross-feed-foreign.rss")!)
+    let feedX = FeedURL(URL.valid("https://example.com/cross-feed-x.rss"))
+    let feedY = FeedURL(URL.valid("https://example.com/cross-feed-y.rss"))
+    let foreignFeed = FeedURL(URL.valid("https://example.com/cross-feed-foreign.rss"))
     let viewModel = try await makeViewModelWithPicks(
       feeds: [
         (feedURL: feedX, iTunesID: ITunesPodcastID(7201), episodes: 1),
@@ -337,8 +337,8 @@ import Testing
     }
     try await H.primeEngine(embeddable: scripted)
 
-    let firstFeed = FeedURL(URL(string: "https://example.com/owner-first.rss")!)
-    let secondFeed = FeedURL(URL(string: "https://example.com/owner-second.rss")!)
+    let firstFeed = FeedURL(URL.valid("https://example.com/owner-first.rss"))
+    let secondFeed = FeedURL(URL.valid("https://example.com/owner-second.rss"))
     let sharedGUID = "same-visible-guid"
     await H.session.respond(
       to: firstFeed.rawValue,
@@ -439,7 +439,7 @@ import Testing
   // the pick once its DB row fails the discovery candidate gate.
   @Test("a detail-screen queue action removes the pick from the collector")
   func detailQueueActionRemovesPick() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/detail-regate.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/detail-regate.rss"))
     let viewModel = try await makeViewModelWithPicks(
       feeds: [(feedURL: feedURL, iTunesID: ITunesPodcastID(7501), episodes: 2)]
     )
@@ -475,7 +475,7 @@ import Testing
 
   @Test("an onDeck-only transition removes the pick from the collector")
   func onDeckOnlyTransitionRemovesPick() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/on-deck-regate.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/on-deck-regate.rss"))
     let viewModel = try await makeViewModelWithPicks(
       feeds: [(feedURL: feedURL, iTunesID: ITunesPodcastID(7601), episodes: 2)]
     )
@@ -524,7 +524,7 @@ import Testing
   // otherwise the discovery list body re-evaluates for the whole session.
   @Test("playback ticks do not invalidate the saved-observation task key")
   func playbackTickDoesNotInvalidateTaskKey() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/tick-free-key.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/tick-free-key.rss"))
     let viewModel = try await makeViewModelWithPicks(
       feeds: [(feedURL: feedURL, iTunesID: ITunesPodcastID(7701), episodes: 2)]
     )

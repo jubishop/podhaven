@@ -23,7 +23,7 @@ import UIKit
       createdAt: Date(timeIntervalSince1970: 0)
     )
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/unreadable-layout.vtt")!,
+      url: URL.valid("https://example.com/unreadable-layout.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )

@@ -226,7 +226,7 @@ import Testing
     await TranscriptionHelpers.prepareAvailability()
     let episode = try await Create.podcastEpisode()
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/play-bar-replacement.vtt")!,
+      url: URL.valid("https://example.com/play-bar-replacement.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )

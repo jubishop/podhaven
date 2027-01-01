@@ -20,7 +20,7 @@ import Testing
     ["/podhaven/episode", "/podhaven/open/episode"]
   )
   func existingEpisode(host: String, path: String) async throws {
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
     try await repo.insertSeries(podcastFeed.toUnsavedSeries())
@@ -50,7 +50,7 @@ import Testing
   )
   func newPodcast(host: String) async throws {
     Container.shared.fakeDate().freeze()
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     let session = podcastFeedSession as! FakeDataFetchable
     await session.respond(to: feedURL, data: feedData)
@@ -82,7 +82,7 @@ import Testing
     ]
   )
   func rejectInvalidURL(value: String) async {
-    let url = URL(string: value)!
+    let url = URL.valid(value)
     #expect(!ShareService.isShareURL(url))
     await #expect(throws: URLError.self) {
       try await shareService.handleIncomingURL(url)

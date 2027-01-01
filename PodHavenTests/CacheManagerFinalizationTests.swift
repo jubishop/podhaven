@@ -36,10 +36,10 @@ import Testing
   @Test("cache filenames fall back to mp3 and preserves extension")
   func cacheFilenameFallbackAndPreserve() async throws {
     let noExt = try await Create.podcastEpisode(
-      Create.unsavedEpisode(mediaURL: MediaURL(URL(string: "https://a.b/c/d")!))
+      Create.unsavedEpisode(mediaURL: MediaURL(URL.valid("https://a.b/c/d")))
     )
     let withExt = try await Create.podcastEpisode(
-      Create.unsavedEpisode(mediaURL: MediaURL(URL(string: "https://a.b/c/d.wav")!))
+      Create.unsavedEpisode(mediaURL: MediaURL(URL.valid("https://a.b/c/d.wav")))
     )
     let noExtTaskID = try await cacheManager.downloadToCache(for: noExt.id)!
     let withExtTaskID = try await cacheManager.downloadToCache(for: withExt.id)!
@@ -58,7 +58,7 @@ import Testing
   func cacheFilenameDropsOverLongExtension() async throws {
     let podcastEpisode = try await Create.podcastEpisode(
       Create.unsavedEpisode(
-        mediaURL: MediaURL(URL(string: "https://a.b/c/d." + String(repeating: "a", count: 250))!)
+        mediaURL: MediaURL(URL.valid("https://a.b/c/d." + String(repeating: "a", count: 250)))
       )
     )
     let taskID = try await cacheManager.downloadToCache(for: podcastEpisode.id)!
@@ -493,7 +493,7 @@ import Testing
 
     let task = FakeURLSessionDownloadTask(
       taskDescription: String(podcastEpisode.id.rawValue),
-      originalRequest: URLRequest(url: URL(string: "https://wrong.example.com/other.mp3")!)
+      originalRequest: URLRequest(url: URL.valid("https://wrong.example.com/other.mp3"))
     )
 
     let tempFile = TestFiles.uniqueURL()

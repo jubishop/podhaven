@@ -24,13 +24,13 @@ import Testing
 
   @Test("opening OPML lists its feeds without subscribing to or fetching any")
   func openingOPMLListsFeedsForReview() async throws {
-    let libraryFeedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let libraryFeedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let librarySeries = try await insertPodcastSeries(
       feedURL: libraryFeedURL,
       assetName: "lenny",
       subscribed: false
     )
-    let newFeedURL = URL(string: "https://feeds.simplecast.com/l2i9YnTd")!
+    let newFeedURL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
       to: opmlURL,
@@ -62,13 +62,13 @@ import Testing
 
   @Test("cancelling an OPML review subscribes to and fetches nothing")
   func cancellingOPMLReviewImportsNothing() async throws {
-    let libraryFeedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let libraryFeedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let librarySeries = try await insertPodcastSeries(
       feedURL: libraryFeedURL,
       assetName: "lenny",
       subscribed: false
     )
-    let newFeedURL = URL(string: "https://feeds.simplecast.com/l2i9YnTd")!
+    let newFeedURL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
       to: opmlURL,
@@ -94,13 +94,13 @@ import Testing
 
   @Test("stopping an OPML import before its first download subscribes to and fetches nothing")
   func stoppingOPMLImportBeforeDownloadsImportsNothing() async throws {
-    let libraryFeedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let libraryFeedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let librarySeries = try await insertPodcastSeries(
       feedURL: libraryFeedURL,
       assetName: "lenny",
       subscribed: false
     )
-    let newFeedURL = URL(string: "https://feeds.simplecast.com/l2i9YnTd")!
+    let newFeedURL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
       to: opmlURL,
@@ -131,9 +131,9 @@ import Testing
   @Test("importing OPML with all valid feeds")
   func importOPMLWithValidFeeds() async throws {
     // Setup: Create OPML with 3 valid feeds
-    let feed1URL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
-    let feed2URL = URL(string: "https://feeds.simplecast.com/l2i9YnTd")!
-    let feed3URL = URL(string: "https://www.marketplace.org/feed/podcast/marketplace")!
+    let feed1URL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
+    let feed2URL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
+    let feed3URL = URL.valid("https://www.marketplace.org/feed/podcast/marketplace")
 
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
@@ -181,10 +181,10 @@ import Testing
   @Test("importing OPML with some malformed feeds")
   func importOPMLWithMalformedFeeds() async throws {
     // Setup: Create OPML with 4 feeds, 2 valid and 2 malformed
-    let validFeed1URL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
-    let malformedFeed1URL = URL(string: "https://feeds.invalid.com/malformed1")!
-    let validFeed2URL = URL(string: "https://feeds.simplecast.com/l2i9YnTd")!
-    let malformedFeed2URL = URL(string: "https://feeds.invalid.com/malformed2")!
+    let validFeed1URL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
+    let malformedFeed1URL = URL.valid("https://feeds.invalid.com/malformed1")
+    let validFeed2URL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
+    let malformedFeed2URL = URL.valid("https://feeds.invalid.com/malformed2")
 
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
@@ -229,9 +229,9 @@ import Testing
   @Test("importing OPML with URLNotFound errors")
   func importOPMLWithURLNotFoundErrors() async throws {
     // Setup: Create OPML with 3 feeds, 1 valid and 2 with 404 errors
-    let validFeedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
-    let notFoundFeed1URL = URL(string: "https://feeds.invalid.com/notfound1")!
-    let notFoundFeed2URL = URL(string: "https://feeds.invalid.com/notfound2")!
+    let validFeedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
+    let notFoundFeed1URL = URL.valid("https://feeds.invalid.com/notfound1")
+    let notFoundFeed2URL = URL.valid("https://feeds.invalid.com/notfound2")
 
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
@@ -270,8 +270,8 @@ import Testing
 
   @Test("importing OPML with empty feed URLs imports the valid feeds")
   func importOPMLWithEmptyFeedURLs() async throws {
-    let feed1URL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
-    let feed2URL = URL(string: "https://feeds.simplecast.com/l2i9YnTd")!
+    let feed1URL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
+    let feed2URL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
 
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
@@ -308,9 +308,9 @@ import Testing
 
   @Test("importing OPML logs feed failures below the Sentry warning level with one summary")
   func importOPMLSummarizesFeedFailures() async throws {
-    let validFeedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
-    let notFoundFeed1URL = URL(string: "https://feeds.invalid.com/notfound1")!
-    let notFoundFeed2URL = URL(string: "https://feeds.invalid.com/notfound2")!
+    let validFeedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
+    let notFoundFeed1URL = URL.valid("https://feeds.invalid.com/notfound1")
+    let notFoundFeed2URL = URL.valid("https://feeds.invalid.com/notfound2")
 
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
@@ -500,8 +500,8 @@ import Testing
   @Test("importing OPML verifies progress tracking transitions")
   func importOPMLVerifiesProgressTracking() async throws {
     // Setup: Create OPML with 2 feeds
-    let feed1URL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
-    let feed2URL = URL(string: "https://feeds.simplecast.com/l2i9YnTd")!
+    let feed1URL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
+    let feed2URL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
 
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
@@ -560,7 +560,7 @@ import Testing
   @Test("importing OPML with already subscribed podcast")
   func importOPMLWithAlreadySubscribedPodcast() async throws {
     // Setup: Pre-populate database with one subscribed podcast
-    let existingFeedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let existingFeedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     try await insertPodcastSeries(
       feedURL: existingFeedURL,
       assetName: "lenny",
@@ -568,7 +568,7 @@ import Testing
     )
 
     // Create OPML with the existing podcast and a new one
-    let newFeedURL = URL(string: "https://feeds.simplecast.com/l2i9YnTd")!
+    let newFeedURL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
 
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
@@ -602,7 +602,7 @@ import Testing
   @Test("importing OPML with unsubscribed existing podcast")
   func importOPMLWithUnsubscribedExistingPodcast() async throws {
     // Setup: Pre-populate database with an unsubscribed podcast
-    let existingFeedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let existingFeedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let existingSeries = try await insertPodcastSeries(
       feedURL: existingFeedURL,
       assetName: "lenny",
@@ -638,12 +638,12 @@ import Testing
   @Test("importing OPML subscribes library podcasts its feeds resolve to under other URLs")
   func importOPMLSubscribesLibraryPodcastsAtResolvedURLs() async throws {
     let unsubscribedSeries = try await insertPodcastSeries(
-      feedURL: URL(string: "https://api.substack.com/feed/podcast/10845.rss")!,
+      feedURL: URL.valid("https://api.substack.com/feed/podcast/10845.rss"),
       assetName: "lenny",
       subscribed: false
     )
     let subscribedSeries = try await insertPodcastSeries(
-      feedURL: URL(string: "https://feeds.simplecast.com/l2i9YnTd")!,
+      feedURL: URL.valid("https://feeds.simplecast.com/l2i9YnTd"),
       assetName: "hardfork_short",
       subscribed: true
     )
@@ -651,8 +651,8 @@ import Testing
       try await repo.podcast(subscribedSeries.id)?.subscriptionDate
     )
 
-    let lennyAliasURL = URL(string: "https://podcasts.example.com/lenny")!
-    let hardForkAliasURL = URL(string: "https://podcasts.example.com/hard-fork")!
+    let lennyAliasURL = URL.valid("https://podcasts.example.com/lenny")
+    let hardForkAliasURL = URL.valid("https://podcasts.example.com/hard-fork")
     let opmlURL = createTestOPMLURL()
     try await writeOPMLFile(
       to: opmlURL,
@@ -736,7 +736,7 @@ import Testing
   }
 
   func createTestOPMLURL() -> URL {
-    URL(string: "file:///test.opml")!
+    URL.valid("file:///test.opml")
   }
 
   // MARK: - Setup Helpers

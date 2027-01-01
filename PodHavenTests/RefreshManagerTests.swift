@@ -40,7 +40,7 @@ actor RefreshManagerTests {
     )
 
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let feedURL = FeedURL(URL(string: "https://example.com/embedding-work.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/embedding-work.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: feedURL)
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -80,7 +80,7 @@ actor RefreshManagerTests {
     )
 
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let feedURL = FeedURL(URL(string: "https://example.com/no-embedding-work.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/no-embedding-work.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: feedURL)
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -101,7 +101,7 @@ actor RefreshManagerTests {
   @Test("that refreshSeries works")
   func testRefreshSeriesWorks() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -134,7 +134,7 @@ actor RefreshManagerTests {
     #expect(updatedSeries.podcast.lastUpdate <= refreshEnd)
     #expect(
       updatedSeries.podcast.feedURL
-        == FeedURL(URL(string: "https://feeds.simplecast.com/l2i9YnTdNEW")!)
+        == FeedURL(URL.valid("https://feeds.simplecast.com/l2i9YnTdNEW"))
     )
     #expect(updatedSeries.podcast.title == "Hard Fork version 2")
     #expect(updatedSeries.episodes.count == 3)
@@ -150,7 +150,7 @@ actor RefreshManagerTests {
   @Test("that refreshSeries still updates lastUpdate even when everything else is the same")
   func testRefreshSeriesWorksAlwaysUpdatesLastUpdate() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -185,7 +185,7 @@ actor RefreshManagerTests {
   @Test("that selective updates only update changed content")
   func testSelectiveUpdates() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -228,7 +228,7 @@ actor RefreshManagerTests {
   @Test("that new episodes with duplicate MediaURLs are deduped")
   func testDedupingNewMediaURLs() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -250,14 +250,14 @@ actor RefreshManagerTests {
     let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
     #expect(
       Set(updatedSeries.episodes.map({ $0.mediaURL }))
-        .contains(MediaURL(URL(string: "https://dts.podtrac.com/redirect_dupe.mp3/")!))
+        .contains(MediaURL(URL.valid("https://dts.podtrac.com/redirect_dupe.mp3/")))
     )
   }
 
   @Test("that new episodes with duplicate GUIDs are deduped")
   func testDedupingNewGUIDs() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -283,7 +283,7 @@ actor RefreshManagerTests {
   @Test("that unchanged content skips updateSeriesFromFeed but still flushes lastUpdate")
   func testUnchangedContentSkipsSeriesWriteButFlushesLastUpdate() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -311,7 +311,7 @@ actor RefreshManagerTests {
   @Test("that a feed can update when the guid changes with the same media")
   func testFeedUpdatesWhenGuidChangesButMediaRemainsSame() async throws {
     let data = TestBundle.loadAsset(named: "thisamericanlife", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -362,10 +362,9 @@ actor RefreshManagerTests {
     #expect(
       updatedEpisode.mediaURL
         == MediaURL(
-          URL(
-            string:
-              "https://pfx.vpixl.com/6qj4J/dts.podtrac.com/redirect.mp3/chrt.fm/track/138C95/pdst.fm/e/prefix.up.audio/s/traffic.megaphone.fm/NPR4143637574.mp3"
-          )!
+          URL.valid(
+            "https://pfx.vpixl.com/6qj4J/dts.podtrac.com/redirect.mp3/chrt.fm/track/138C95/pdst.fm/e/prefix.up.audio/s/traffic.megaphone.fm/NPR4143637574.mp3"
+          )
         )
     )
     #expect(updatedEpisode.title == "511: Fiasco! (2013)")
@@ -546,7 +545,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries skips writes for plain text response")
   func testRefreshSeriesPlainTextResponse() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -570,7 +569,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries skips writes for HTML response")
   func testRefreshSeriesHTMLResponse() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -594,7 +593,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries skips writes for valid XML that is not RSS")
   func testRefreshSeriesValidXMLNotRSS() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -622,7 +621,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries skips writes for download error")
   func testRefreshSeriesDownloadError() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -690,7 +689,7 @@ actor RefreshManagerTests {
       let data = TestBundle.loadAsset(named: fixture, in: .FeedRSS)
       let parsedFeed = try await PodcastFeed.parse(
         data,
-        from: FeedURL(URL(string: "https://example.com/\(fixture).rss")!)
+        from: FeedURL(URL.valid("https://example.com/\(fixture).rss"))
       )
       let unsavedPodcast = try parsedFeed.toUnsavedPodcast()
       let series = try await repo.insertSeries(
@@ -728,14 +727,14 @@ actor RefreshManagerTests {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let parsedFeed = try await PodcastFeed.parse(
       data,
-      from: FeedURL(URL(string: "https://example.com/large-library.rss")!)
+      from: FeedURL(URL.valid("https://example.com/large-library.rss"))
     )
     let feedEpisodes = Array(parsedFeed.toUnsavedEpisodes())
     let backCatalog = try (0..<100)
       .map { index in
         try Create.unsavedEpisode(
           guid: GUID("back-catalog-\(index)"),
-          mediaURL: MediaURL(URL(string: "https://example.com/back-catalog-\(index).mp3")!),
+          mediaURL: MediaURL(URL.valid("https://example.com/back-catalog-\(index).mp3")),
           title: "Back Catalog \(index)"
         )
       }
@@ -770,7 +769,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries called concurrently for the same series only fetches once")
   func testRefreshSeriesInFlightDedupAcrossConcurrentCallers() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -806,7 +805,7 @@ actor RefreshManagerTests {
   )
   func testRefreshDuringBatchFlushWindowIsDeduped() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(

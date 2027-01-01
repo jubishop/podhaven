@@ -14,7 +14,7 @@ import Testing
   func unsavedPodcastSeriesEpisodesLoadOnPerformAppear() async throws {
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(
-        feedURL: FeedURL(URL(string: "https://example.com/immediate-series.rss")!),
+        feedURL: FeedURL(URL.valid("https://example.com/immediate-series.rss")),
         title: "Immediate Series"
       ),
       unsavedEpisodes: [

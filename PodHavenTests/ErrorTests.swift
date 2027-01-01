@@ -12,7 +12,7 @@ struct ErrorTests {
   func testTypeNameLooksGoodForNSURLErrorErrors() async throws {
     await #expect {
       _ = try await URLSession.shared.data(
-        for: URLRequest(url: URL(string: "https://127.0.0.1")!, timeoutInterval: 0.0001)
+        for: URLRequest(url: URL.valid("https://127.0.0.1"), timeoutInterval: 0.0001)
       )
     } throws: { error in
       #expect(
@@ -30,7 +30,7 @@ struct ErrorTests {
     let task = Task {
       async let expect = await #expect {
         _ = try await URLSession.shared.data(
-          for: URLRequest(url: URL(string: "https://artisanalsoftware.com")!)
+          for: URLRequest(url: URL.valid("https://artisanalsoftware.com"))
         )
       } throws: { error in
         #expect(ErrorKit.message(for: error) == "[NSURLErrorDomain: -999] cancelled")

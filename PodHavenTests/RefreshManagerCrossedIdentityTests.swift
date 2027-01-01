@@ -16,7 +16,7 @@ actor RefreshManagerCrossedIdentityTests {
     podcastFeedSession as! FakeDataFetchable
   }
 
-  private static let feedURL = FeedURL(URL(string: "https://example.com/crossed.rss")!)
+  private static let feedURL = FeedURL(URL.valid("https://example.com/crossed.rss"))
 
   private struct Item {
     let guid: String
@@ -107,7 +107,7 @@ actor RefreshManagerCrossedIdentityTests {
   }
 
   private static func mediaURL(_ episode: Int) -> MediaURL {
-    MediaURL(URL(string: "https://example.com/episode-\(episode).mp3")!)
+    MediaURL(URL.valid("https://example.com/episode-\(episode).mp3"))
   }
 
   private static func feed(_ items: [Item]) -> Data {

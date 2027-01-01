@@ -69,7 +69,7 @@ import Testing
   @Test("decodedTranscript returns the stored transcript for a transcribed episode")
   func decodedTranscriptReturnsStoredTranscript() async throws {
     let advertisedSource = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/advertised.vtt")!,
+      url: URL.valid("https://example.com/advertised.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -155,7 +155,7 @@ import Testing
       createdAt: Date(timeIntervalSince1970: 0)
     )
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/publisher.vtt")!,
+      url: URL.valid("https://example.com/publisher.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -235,7 +235,7 @@ import Testing
       createdAt: Date(timeIntervalSince1970: 0)
     )
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/durable.vtt")!,
+      url: URL.valid("https://example.com/durable.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -273,7 +273,7 @@ import Testing
       createdAt: Date(timeIntervalSince1970: 0)
     )
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/unreadable.vtt")!,
+      url: URL.valid("https://example.com/unreadable.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -317,7 +317,7 @@ import Testing
       createdAt: Date(timeIntervalSince1970: 0)
     )
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/queued.vtt")!,
+      url: URL.valid("https://example.com/queued.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -350,7 +350,7 @@ import Testing
       createdAt: Date(timeIntervalSince1970: 0)
     )
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/unavailable-retry.vtt")!,
+      url: URL.valid("https://example.com/unavailable-retry.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -390,7 +390,7 @@ import Testing
       createdAt: Date(timeIntervalSince1970: 0)
     )
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/capacity.vtt")!,
+      url: URL.valid("https://example.com/capacity.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )

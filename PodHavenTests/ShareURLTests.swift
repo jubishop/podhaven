@@ -9,7 +9,7 @@ import Testing
 struct ShareURLTests {
   @Test("that episode URL includes startTime query parameter")
   func episodeURLWithStartTime() {
-    let feedURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let guid = GUID("episode-123")
 
     let url = ShareURL.episode(feedURL: feedURL, guid: guid, startTime: 90)
@@ -21,7 +21,7 @@ struct ShareURLTests {
 
   @Test("that episode URL without startTime omits query parameter")
   func episodeURLWithoutStartTime() {
-    let feedURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let guid = GUID("episode-123")
 
     let url = ShareURL.episode(feedURL: feedURL, guid: guid)

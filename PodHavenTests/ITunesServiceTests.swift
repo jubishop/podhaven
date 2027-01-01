@@ -29,7 +29,7 @@ final class ITunesServiceTests {
     #expect(podcasts.first?.title == "Lenny's Podcast: Product | Growth | Career")
     #expect(
       podcasts.first?.feedURL
-        == FeedURL(URL(string: "https://api.substack.com/feed/podcast/10845.rss")!)
+        == FeedURL(URL.valid("https://api.substack.com/feed/podcast/10845.rss"))
     )
     #expect(podcasts.last?.title == "The Daily")
   }
@@ -86,7 +86,7 @@ final class ITunesServiceTests {
     #expect(results.count == 2)
     #expect(
       results.map(\.feedURL)
-        .contains(FeedURL(URL(string: "https://api.substack.com/feed/podcast/10845.rss")!))
+        .contains(FeedURL(URL.valid("https://api.substack.com/feed/podcast/10845.rss")))
     )
   }
 

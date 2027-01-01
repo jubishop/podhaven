@@ -20,8 +20,8 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let firstQueryFeed = FeedURL(URL(string: "https://example.com/first.rss")!)
-    let secondQueryFeed = FeedURL(URL(string: "https://example.com/second.rss")!)
+    let firstQueryFeed = FeedURL(URL.valid("https://example.com/first.rss"))
+    let secondQueryFeed = FeedURL(URL.valid("https://example.com/second.rss"))
 
     // First query's RSS hangs so we can race a replacement against it.
     let firstSemaphore = await H.session.waitRespond(to: firstQueryFeed.rawValue, data: nil)
@@ -87,8 +87,8 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let staleFeed = FeedURL(URL(string: "https://example.com/stale-after-clear.rss")!)
-    let trendingFeed = FeedURL(URL(string: "https://example.com/trending-after-clear.rss")!)
+    let staleFeed = FeedURL(URL.valid("https://example.com/stale-after-clear.rss"))
+    let trendingFeed = FeedURL(URL.valid("https://example.com/trending-after-clear.rss"))
     await H.respondWithFeed(at: staleFeed, title: "Stale", episodes: 1)
     await H.respondWithFeed(at: trendingFeed, title: "Trending Post Clear", episodes: 1)
 
@@ -143,7 +143,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let queryFeed = FeedURL(URL(string: "https://example.com/typed-overlay.rss")!)
+    let queryFeed = FeedURL(URL.valid("https://example.com/typed-overlay.rss"))
     await H.respondWithFeed(at: queryFeed, title: "Typed", episodes: 1)
 
     let typedSource = SearchRecommendationCollector.Source.search(query: "typed")
@@ -187,8 +187,8 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let queryFeed = FeedURL(URL(string: "https://example.com/clear-before-debounce.rss")!)
-    let trendingFeed = FeedURL(URL(string: "https://example.com/positive-sync-trending.rss")!)
+    let queryFeed = FeedURL(URL.valid("https://example.com/clear-before-debounce.rss"))
+    let trendingFeed = FeedURL(URL.valid("https://example.com/positive-sync-trending.rss"))
     await H.respondWithFeed(at: queryFeed, title: "Cleared", episodes: 1)
     await H.respondWithFeed(at: trendingFeed, title: "Positive Sync", episodes: 1)
 
@@ -243,8 +243,8 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let fooFeed = FeedURL(URL(string: "https://example.com/foo-stale.rss")!)
-    let barFeed = FeedURL(URL(string: "https://example.com/bar-current.rss")!)
+    let fooFeed = FeedURL(URL.valid("https://example.com/foo-stale.rss"))
+    let barFeed = FeedURL(URL.valid("https://example.com/bar-current.rss"))
     await H.respondWithFeed(at: fooFeed, title: "Foo", episodes: 1)
     await H.respondWithFeed(at: barFeed, title: "Bar", episodes: 1)
 
@@ -297,7 +297,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let sharedFeed = FeedURL(URL(string: "https://example.com/shared-typed.rss")!)
+    let sharedFeed = FeedURL(URL.valid("https://example.com/shared-typed.rss"))
     let xml = H.rssXML(
       title: "Shared Typed",
       feedURL: sharedFeed,
@@ -351,7 +351,7 @@ import Testing
     try await H.primeEngine(embeddable: scripted)
 
     // Lands in `permanent` via trending, re-referenced (not owned) by "f".
-    let sharedFeed = FeedURL(URL(string: "https://example.com/cross-cache.rss")!)
+    let sharedFeed = FeedURL(URL.valid("https://example.com/cross-cache.rss"))
     let sharedSemaphore = await H.session.waitRespond(
       to: sharedFeed.rawValue,
       data: H.rssXML(
@@ -363,7 +363,7 @@ import Testing
       )
     )
 
-    let gOnlyFeed = FeedURL(URL(string: "https://example.com/g-only.rss")!)
+    let gOnlyFeed = FeedURL(URL.valid("https://example.com/g-only.rss"))
     await H.respondWithFeed(at: gOnlyFeed, title: "G Only", episodes: 1)
 
     let trending = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
@@ -436,7 +436,7 @@ import Testing
     var feedURLs: [FeedURL] = []
     var semaphores: [AsyncSemaphore] = []
     for i in 0..<8 {
-      let url = FeedURL(URL(string: "https://example.com/addurl-race-\(i).rss")!)
+      let url = FeedURL(URL.valid("https://example.com/addurl-race-\(i).rss"))
       let sem = await H.session.waitRespond(to: url.rawValue, data: nil)
       feedURLs.append(url)
       semaphores.append(sem)

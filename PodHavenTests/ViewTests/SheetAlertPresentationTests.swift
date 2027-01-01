@@ -157,7 +157,7 @@ import UIKit
   }
 
   private func alertOverOPMLImportSheetPresents() async throws {
-    let url = URL(string: "file:///sheet-alert.opml")!
+    let url = URL.valid("file:///sheet-alert.opml")
     let fakeFileManager = try #require(Container.shared.fileManager() as? FakeFileManager)
     try await fakeFileManager.writeData(TestBundle.loadAsset(named: "small", in: .OPML), to: url)
 

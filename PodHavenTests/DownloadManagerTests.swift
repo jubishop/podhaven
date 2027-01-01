@@ -35,7 +35,7 @@ struct DownloadManagerTests {
     )
 
     // Add enough urls to ensure we hit our max concurrency
-    let urls = (1...100).map { URL(string: "https://example.com/data\($0)")! }
+    let urls = (1...100).map { URL.valid("https://example.com/data\($0)") }
     var asyncSemaphores: [AsyncSemaphore] = []
     var tasks: [DownloadTask] = []
 
@@ -430,7 +430,7 @@ struct DownloadManagerTests {
   func multipleFailuresHandledCorrectly() async throws {
     let downloadManager = DownloadManager(session: session, byteLimit: .max)
 
-    let urls = (1...3).map { URL(string: "https://example.com/fail\($0)")! }
+    let urls = (1...3).map { URL.valid("https://example.com/fail\($0)") }
 
     // Set up different failure types
     await session.respond(to: urls[0], error: URLError(.notConnectedToInternet))
@@ -679,7 +679,7 @@ struct DownloadManagerTests {
 
     let activeURLs = (0..<maxConcurrentDownloads)
       .map { index in
-        URL(string: "https://example.com/active-\(index)")!
+        URL.valid("https://example.com/active-\(index)")
       }
     let activeTasks = await activeURLs.asyncMap { url in
       _ = await session.waitRespond(to: url)

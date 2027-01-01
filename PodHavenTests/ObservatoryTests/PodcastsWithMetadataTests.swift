@@ -25,9 +25,9 @@ actor PodcastsWithMetadataTests {
   func testPodcastsWithEpisodeMetadataFeedURLsNonExisting() async throws {
     // Test with feed URLs that don't exist in database
     let nonExistentFeedURLs = [
-      FeedURL(URL(string: "https://example1.com/feed.rss")!),
-      FeedURL(URL(string: "https://example2.com/feed.rss")!),
-      FeedURL(URL(string: "https://example3.com/feed.rss")!),
+      FeedURL(URL.valid("https://example1.com/feed.rss")),
+      FeedURL(URL.valid("https://example2.com/feed.rss")),
+      FeedURL(URL.valid("https://example3.com/feed.rss")),
     ]
 
     let podcastsWithMetadata: [PodcastWithEpisodeMetadata<Podcast>] =
@@ -38,9 +38,9 @@ actor PodcastsWithMetadataTests {
   @Test("podcastsWithEpisodeMetadata(feedURLs) with existing podcasts")
   func testPodcastsWithEpisodeMetadataFeedURLsExisting() async throws {
     // Create test podcasts with specific feed URLs
-    let feedURL1 = FeedURL(URL(string: "https://podcast1.com/feed.rss")!)
-    let feedURL2 = FeedURL(URL(string: "https://podcast2.com/feed.rss")!)
-    let feedURL3 = FeedURL(URL(string: "https://podcast3.com/feed.rss")!)
+    let feedURL1 = FeedURL(URL.valid("https://podcast1.com/feed.rss"))
+    let feedURL2 = FeedURL(URL.valid("https://podcast2.com/feed.rss"))
+    let feedURL3 = FeedURL(URL.valid("https://podcast3.com/feed.rss"))
 
     let unsavedPodcast1 = try Create.unsavedPodcast(feedURL: feedURL1, title: "Podcast 1")
     let unsavedPodcast2 = try Create.unsavedPodcast(feedURL: feedURL2, title: "Podcast 2")
@@ -96,9 +96,9 @@ actor PodcastsWithMetadataTests {
   @Test("podcastsWithEpisodeMetadata(feedURLs) with mixed existing and non-existing")
   func testPodcastsWithEpisodeMetadataFeedURLsMixed() async throws {
     // Create test podcasts
-    let existingFeedURL1 = FeedURL(URL(string: "https://existing1.com/feed.rss")!)
-    let existingFeedURL2 = FeedURL(URL(string: "https://existing2.com/feed.rss")!)
-    let nonExistentFeedURL = FeedURL(URL(string: "https://nonexistent.com/feed.rss")!)
+    let existingFeedURL1 = FeedURL(URL.valid("https://existing1.com/feed.rss"))
+    let existingFeedURL2 = FeedURL(URL.valid("https://existing2.com/feed.rss"))
+    let nonExistentFeedURL = FeedURL(URL.valid("https://nonexistent.com/feed.rss"))
 
     let unsavedPodcast1 = try Create.unsavedPodcast(feedURL: existingFeedURL1, title: "Existing 1")
     let unsavedPodcast2 = try Create.unsavedPodcast(feedURL: existingFeedURL2, title: "Existing 2")
@@ -141,9 +141,9 @@ actor PodcastsWithMetadataTests {
   @Test("podcastsWithEpisodeMetadata(feedURLs) with limit")
   func testPodcastsWithEpisodeMetadataFeedURLsLimit() async throws {
     // Create podcasts with different last update times
-    let feedURL1 = FeedURL(URL(string: "https://newest.com/feed.rss")!)
-    let feedURL2 = FeedURL(URL(string: "https://oldest.com/feed.rss")!)
-    let feedURL3 = FeedURL(URL(string: "https://middle.com/feed.rss")!)
+    let feedURL1 = FeedURL(URL.valid("https://newest.com/feed.rss"))
+    let feedURL2 = FeedURL(URL.valid("https://oldest.com/feed.rss"))
+    let feedURL3 = FeedURL(URL.valid("https://middle.com/feed.rss"))
 
     let unsavedPodcast1 = try Create.unsavedPodcast(
       feedURL: feedURL1,
@@ -190,8 +190,8 @@ actor PodcastsWithMetadataTests {
 
   @Test("podcastsWithEpisodeMetadata(feedURLs) AsyncSequence receives updates")
   func testPodcastsWithEpisodeMetadataFeedURLsAsyncSequence() async throws {
-    let feedURL1 = FeedURL(URL(string: "https://podcast1.com/feed.rss")!)
-    let feedURL2 = FeedURL(URL(string: "https://podcast2.com/feed.rss")!)
+    let feedURL1 = FeedURL(URL.valid("https://podcast1.com/feed.rss"))
+    let feedURL2 = FeedURL(URL.valid("https://podcast2.com/feed.rss"))
 
     let observedMetadata = ActorContainer<[PodcastWithEpisodeMetadata<Podcast>]>()
 

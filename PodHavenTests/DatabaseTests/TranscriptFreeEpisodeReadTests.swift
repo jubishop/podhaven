@@ -14,7 +14,7 @@ struct TranscriptFreeEpisodeReadTests {
   @DynamicInjected(\.repo) private var repo
 
   private let reference = PublisherTranscriptReference(
-    url: URL(string: "https://example.com/transcript.json")!,
+    url: URL.valid("https://example.com/transcript.json"),
     mimeType: "application/json",
     language: "en"
   )
