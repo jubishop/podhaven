@@ -263,7 +263,7 @@ struct EmbeddingModelMeasurementTests {
   @Test("a cancelled session stops quietly, and another can follow in the same launch")
   func stopsWhenCancelled() async throws {
     try await createEpisodes()
-    useBGESmall { withUnsafeCurrentTask { unsafe $0?.cancel() } }
+    useBGESmall { unsafe withUnsafeCurrentTask { unsafe $0?.cancel() } }
 
     let lines = await measure()
     #expect(models(in: lines) == ["current", "bgeSmall"])

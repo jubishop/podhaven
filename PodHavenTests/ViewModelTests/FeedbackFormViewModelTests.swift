@@ -184,7 +184,7 @@ import UniformTypeIdentifiers
 
     let provider = try #require(CGDataProvider(data: noise as CFData))
     let image = try #require(
-      CGImage(
+      unsafe CGImage(
         width: dimension,
         height: dimension,
         bitsPerComponent: 8,

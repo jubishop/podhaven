@@ -93,10 +93,10 @@ private final class FakeAudioFile: AudioFileReading, Sendable {
       return framesRead
     }
     buffer.frameLength = framesRead
-    if let channelData = buffer.floatChannelData {
+    if let channelData = unsafe buffer.floatChannelData {
       for channel in 0..<Int(buffer.format.channelCount) {
         let level = channel < channelLevels.count ? channelLevels[channel] : 0
-        channelData[channel].update(repeating: level, count: Int(framesRead))
+        unsafe channelData[channel].update(repeating: level, count: Int(framesRead))
       }
     }
   }

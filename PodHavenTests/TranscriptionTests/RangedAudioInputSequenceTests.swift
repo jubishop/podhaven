@@ -81,7 +81,7 @@ struct RangedAudioInputSequenceTests {
       Self.firstData(in: input, byteCount: frameCount * MemoryLayout<Int16>.size),
       "AnalyzerInput no longer stores its samples as Data"
     )
-    return bytes.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+    return unsafe bytes.withUnsafeBytes { unsafe Array($0.bindMemory(to: Int16.self)) }
   }
 
   private static func firstData(in value: Any, byteCount: Int) -> Data? {

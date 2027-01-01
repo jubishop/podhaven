@@ -118,7 +118,7 @@ import UIKit
     let (status, bytes) = try await appDB.unsafeTestDB.writeWithoutTransaction { db in
       var current: Int32 = 0
       var highwater: Int32 = 0
-      let status = sqlite3_db_status(
+      let status = unsafe sqlite3_db_status(
         db.sqliteConnection,
         SQLITE_DBSTATUS_STMT_USED,
         &current,

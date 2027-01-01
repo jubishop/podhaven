@@ -108,9 +108,9 @@ import Testing
     // Check artwork separately, requesting it off the PlayActor as MediaPlayer does
     nonisolated(unsafe) var actualArtwork: MPMediaItemArtwork?
     await PlayHelpers.withNowPlayingInfo { info in
-      actualArtwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork
+      unsafe actualArtwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork
     }
-    if let actualArtwork = actualArtwork {
+    if let actualArtwork = unsafe actualArtwork {
       let image = try await imagePipeline.image(for: podcastEpisode.image)
       let actualImage = try #require(actualArtwork.image(at: image.size))
       #expect(actualImage.isVisuallyEqual(to: image))

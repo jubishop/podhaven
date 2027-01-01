@@ -23,7 +23,7 @@ enum TestFiles {
     } catch {
       Assert.fatal("Failed to create test files root \(root.path): \(error)")
     }
-    let lock = open(
+    let lock = unsafe open(
       root.appendingPathComponent(lockName).path,
       O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK,
       0o600
@@ -45,7 +45,7 @@ enum TestFiles {
       Assert.fatal("Failed to list \(URL.temporaryDirectory.path): \(error)")
     }
     for entry in entries where entry.lastPathComponent.hasPrefix(rootPrefix) {
-      let lock = open(
+      let lock = unsafe open(
         entry.appendingPathComponent(lockName).path,
         O_RDWR | O_EXLOCK | O_NONBLOCK
       )

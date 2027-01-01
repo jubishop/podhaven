@@ -113,7 +113,7 @@ struct FakeDataLoader: DataLoading {
     var pixelData = [UInt8](repeating: 0, count: 4)
 
     guard
-      let context = CGContext(
+      let context = unsafe CGContext(
         data: &pixelData,
         width: 1,
         height: 1,
@@ -159,8 +159,8 @@ struct FakeDataLoader: DataLoading {
     var b2: CGFloat = 0
     var a2: CGFloat = 0
 
-    color1.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-    color2.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+    unsafe color1.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+    unsafe color2.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
 
     return abs(r1 - r2) <= tolerance
       && abs(g1 - g2) <= tolerance

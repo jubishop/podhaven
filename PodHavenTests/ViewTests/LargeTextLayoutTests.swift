@@ -237,7 +237,7 @@ import UIKit
     var alpha = [UInt8](repeating: 0, count: image.width * image.height)
     let drawn = alpha.withUnsafeMutableBytes { bytes in
       guard
-        let context = CGContext(
+        let context = unsafe CGContext(
           data: bytes.baseAddress,
           width: image.width,
           height: image.height,

@@ -51,7 +51,7 @@ struct HTMLLinkSchemeTests {
     #expect(link(for: "Show notes", in: attributed) == expected)
   }
 
-  @Test("detail descriptions drop anchors but keep timestamps and web links")
+  @Test("detail descriptions drop unsafe anchors but keep timestamps and web links")
   func detailDescriptionDropsUnsafeAnchors() async throws {
     let html =
       #"<p><a href="tel:+19005551234">Call us</a> at 12:34, "#

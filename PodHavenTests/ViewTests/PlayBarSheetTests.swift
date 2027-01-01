@@ -107,12 +107,12 @@ private struct TranscriptPlaybackTestView: View {
         && cgImage.alphaInfo == .premultipliedFirst
     )
     let data = try #require(cgImage.dataProvider?.data)
-    let bytes = try #require(CFDataGetBytePtr(data))
+    let bytes = unsafe try #require(CFDataGetBytePtr(data))
     return PixelBuffer(
       width: cgImage.width,
       height: cgImage.height,
       bytesPerRow: cgImage.bytesPerRow,
-      pixels: Array(
+      pixels: unsafe Array(
         UnsafeBufferPointer(
           start: bytes,
           count: CFDataGetLength(data)

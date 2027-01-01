@@ -22,7 +22,7 @@ private final class CaptureProtocol: URLProtocol, @unchecked Sendable {
       var data = Data()
       var buffer = [UInt8](repeating: 0, count: 4096)
       while stream.hasBytesAvailable {
-        let count = stream.read(&buffer, maxLength: buffer.count)
+        let count = unsafe stream.read(&buffer, maxLength: buffer.count)
         guard count > 0 else { break }
         data.append(contentsOf: buffer.prefix(count))
       }
@@ -81,7 +81,7 @@ final class SentryEnvelopeCapture {
     // Closing waits on Sentry's background-QoS transport, so waiting at a higher QoS inverts priority.
     DispatchQueue.global(qos: .background)
       .async { [session, host] in
-        client.close()
+        unsafe client.close()
         session.invalidateAndCancel()
         CaptureProtocol.handlers[host] = nil
       }
@@ -228,7 +228,7 @@ final class SentrySDKCapture: NSObject, URLSessionTaskDelegate, Sendable {
     let cachePath = cache.path
     hooks.configureOptions = { [self] options in
       configureOptions(options)
-      startedOptions = options
+      unsafe startedOptions = options
       let initialScope = options.initialScope
       options.initialScope = { [isOnline] scope in
         let scope = ObservedScope(scope: initialScope(scope))
@@ -258,7 +258,7 @@ final class SentrySDKCapture: NSObject, URLSessionTaskDelegate, Sendable {
 
   // Sentry closes on the main thread, where waiting for its background-QoS uploads inverts priority.
   private func closeSDK() {
-    startedOptions?.shutdownTimeInterval = 0
+    unsafe startedOptions?.shutdownTimeInterval = 0
     SentrySDK.close()
   }
 

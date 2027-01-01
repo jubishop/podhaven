@@ -87,7 +87,7 @@ struct VectorMathTests {
     let src: [Float] = [10.0, 20.0, 30.0]
     src.withUnsafeBufferPointer { srcBuf in
       dest.withUnsafeMutableBufferPointer { destBuf in
-        VectorMath.addInPlace(srcBuf, into: destBuf)
+        unsafe VectorMath.addInPlace(srcBuf, into: destBuf)
       }
     }
     #expect(dest == [11.0, 22.0, 33.0])
@@ -99,7 +99,7 @@ struct VectorMathTests {
     let src: [Float] = [10.0, 20.0, 30.0]
     src.withUnsafeBufferPointer { srcBuf in
       dest.withUnsafeMutableBufferPointer { destBuf in
-        VectorMath.scaledAddInPlace(srcBuf, scalar: 0.5, into: destBuf)
+        unsafe VectorMath.scaledAddInPlace(srcBuf, scalar: 0.5, into: destBuf)
       }
     }
     #expect(dest == [6.0, 12.0, 18.0])
@@ -113,7 +113,7 @@ struct VectorMathTests {
     vector.withUnsafeBufferPointer { vecBuf in
       subtraction.withUnsafeBufferPointer { subBuf in
         dest.withUnsafeMutableBufferPointer { destBuf in
-          VectorMath.subtract(vecBuf, subBuf, into: destBuf)
+          unsafe VectorMath.subtract(vecBuf, subBuf, into: destBuf)
         }
       }
     }
@@ -124,7 +124,7 @@ struct VectorMathTests {
   func normalizeInPlaceCorrect() {
     var dest: [Float] = [3.0, 4.0]
     let norm = dest.withUnsafeMutableBufferPointer { destBuf in
-      VectorMath.normalizeInPlace(destBuf)
+      unsafe VectorMath.normalizeInPlace(destBuf)
     }
     #expect(abs(norm - 5.0) < 0.0001)
     #expect(abs(dest[0] - 0.6) < 0.0001)
@@ -135,7 +135,7 @@ struct VectorMathTests {
   func normalizeInPlaceZero() {
     var dest: [Float] = [0.0, 0.0, 0.0]
     let norm = dest.withUnsafeMutableBufferPointer { destBuf in
-      VectorMath.normalizeInPlace(destBuf)
+      unsafe VectorMath.normalizeInPlace(destBuf)
     }
     #expect(norm == 0)
     #expect(dest == [0.0, 0.0, 0.0])
@@ -153,7 +153,7 @@ struct VectorMathTests {
     matrix.withUnsafeBufferPointer { matBuf in
       vector.withUnsafeBufferPointer { vecBuf in
         dest.withUnsafeMutableBufferPointer { destBuf in
-          VectorMath.matrixVectorMultiply(matBuf, vecBuf, into: destBuf, dim: 3)
+          unsafe VectorMath.matrixVectorMultiply(matBuf, vecBuf, into: destBuf, dim: 3)
         }
       }
     }
@@ -173,7 +173,7 @@ struct VectorMathTests {
     v.withUnsafeBufferPointer { vBuf in
       matrix.withUnsafeMutableBufferPointer { matBuf in
         scratch.withUnsafeMutableBufferPointer { scratchBuf in
-          VectorMath.accumulateScaledOuterProduct(
+          unsafe VectorMath.accumulateScaledOuterProduct(
             of: vBuf,
             scalar: 2,
             into: matBuf,
@@ -198,7 +198,7 @@ struct VectorMathTests {
     let viaArray = VectorMath.dotProduct(a, b)
     let viaBuffer = a.withUnsafeBufferPointer { aBuf in
       b.withUnsafeBufferPointer { bBuf in
-        VectorMath.dotProduct(aBuf, bBuf)
+        unsafe VectorMath.dotProduct(aBuf, bBuf)
       }
     }
     #expect(abs(viaArray - viaBuffer) < 0.0001)

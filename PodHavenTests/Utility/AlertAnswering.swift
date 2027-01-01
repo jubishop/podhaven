@@ -47,7 +47,7 @@ func answerAlert(_ buttonTitle: String) async throws -> AnsweredAlert {
       "No \(buttonTitle) button in \(controller.actions.map(\.title))"
     )
     // UIKit can't tap an alert button, so run the handler a tap runs, then dismiss as a tap does.
-    let handler = unsafeBitCast(
+    let handler = unsafe unsafeBitCast(
       try #require(action.value(forKey: "handler") as AnyObject?),
       to: AlertActionHandler.self
     )
