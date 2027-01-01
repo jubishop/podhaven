@@ -18,9 +18,11 @@
     ],
     "OPMLImportTests": [
       "PodHaven/Feed/Models/PodcastOPML.swift",
+      "PodHaven/Share/*",
       "PodHaven/UITesting/*",
       "PodHaven/Views/Settings/OPML/*",
-      "PodHaven/Views/Settings/Utility/OPMLOutline.swift",
+      "PodHaven/Views/Settings/Utility/OPML*",
+      "PodHavenKit/Sources/PodHavenKit/Share/*",
       "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
       "PodHavenUITests/Audit.swift",
       "PodHavenUITests/Journeys.swift"
