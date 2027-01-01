@@ -113,6 +113,7 @@
         "PodHavenIntents",
         "PodHavenMacros/Sources",
         "PodHavenShare",
+        "PodHavenUITests",
         "PodHavenWidget"
       ],
       "checkedPaths": [
@@ -126,7 +127,9 @@
         "PodHavenMacros",
         "PodHavenShare",
         "PodHavenTests",
+        "PodHavenUITests",
         "PodHavenWidget",
+        "ui-tests.json",
         "bin/fetch-embedding-model",
         ":(exclude,glob)**/*.md"
       ],
@@ -136,8 +139,7 @@
       "appBinary": "PodHaven",
       "versionFile": "Config/Version.xcconfig",
       "releaseGate": [
-        "bin/check",
-        "--full"
+        "bin/check-release"
       ],
       "tagPrefix": "v",
       "testflightGroup": "Everyone",
@@ -150,7 +152,7 @@
       ],
       "sentryLabels": {},
       "sentryIntakePriority": "p2",
-      "uiTestMap": ""
+      "uiTestMap": "ui-tests.json"
     }
   },
   "production": [

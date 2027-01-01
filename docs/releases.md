@@ -32,9 +32,12 @@ The [ios-app bundle](ios-app/README.md) provides `bin/version`,
 
 - release builds to the external Everyone group, through Beta App Review;
 - tag builds `v<version>b<build>`;
-- run `bin/check --full` as the release gate, so a release also needs
-  PodHaven's [own Swift phases](swift-validation.md#podhavens-own-swift-phases)
-  and tooling checks. A recent pass for the same files counts.
+- run `bin/check-release` as the release gate: a full `bin/check-ios --reuse`,
+  so a release needs every [UI test](writing-tests.md#ui-tests), then
+  `bin/check --full`, so it also needs PodHaven's
+  [own Swift phases](swift-validation.md#podhavens-own-swift-phases) and tooling
+  checks. `bin/check --full` alone would run only the UI tests that the change
+  selects. A recent pass for the same files counts.
 
 A typical cycle is App Store `2.1`, TestFlight `2.1.1` and `2.1.2`, then App
 Store `2.2`. Use `bin/version` yourself only for a different version, such as

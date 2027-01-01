@@ -6,7 +6,7 @@ The managed pre-push hook runs this after its document checks, with Git's argume
 first requires the recorded pass, for any branch, and never runs that check itself. Tooling pushed only to another
 branch isn't checked here, since landing the branch on main checks it.
 Tooling is every path under bin/ and .agents/, whose tests read skill prose, and every other non-Markdown path outside
-the application targets except Project Starter's manifest, which every bin/check mode compares with the managed files.
+the application targets and their UI test map except Project Starter's manifest, which every bin/check mode compares with the managed files.
 The revision is checked in a disposable linked worktree, so uncommitted edits neither hide nor cause a failure, and
 bin/check --full reuses a recent pass for its tree. The worktree is in the clone's Git directory. A gate that SIGINT,
 SIGTERM, or SIGHUP stops ends its checks, waits for them to clean up, and then removes its worktree. SIGKILL can't be
@@ -34,7 +34,7 @@ BRANCH = "main"
 TOOLING = ("bin/", ".agents/")
 MANIFEST = ".project-starter.json"
 APPLICATION = ("Config/", "Packages/", "PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenMacros/",
-               "PodHavenShare/", "PodHavenTests/", "PodHavenWidget/")
+               "PodHavenShare/", "PodHavenTests/", "PodHavenUITests/", "PodHavenWidget/", "ui-tests.json")
 # Git exports repository selectors and -c settings to hooks; the checks must see a plain environment.
 ENVIRONMENT = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 KEEPALIVE = re.compile(r"ServerAliveInterval[\s=]+0*[1-9]", re.IGNORECASE)

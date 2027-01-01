@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Check all that a release needs, as the releaseGate setting's command: every UI test, and the rest of bin/check --full.
+
+bin/check --full runs only a landing check, which leaves out the UI tests that a change can't affect. So a full
+bin/check-ios --reuse comes first, whose pass the landing check then reuses."""
+from pathlib import Path
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+from _checks import CLEANUP_SECONDS, run_with_cleanup
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    if len(sys.argv) > 1:
+        sys.exit(__doc__ if sys.argv[1:] in (["-h"], ["--help"]) else "Usage: bin/check-release")
+    for command in (["bin/check-ios", "--reuse"], ["bin/check", "--full"]):
+        try:
+            # A stopped bin/check gives bin/check-application CLEANUP_SECONDS to end, and a stopped release gives this
+            # a minute more than that.
+            run_with_cleanup([str(ROOT / command[0]), *command[1:]], CLEANUP_SECONDS + 30, cwd=ROOT)
+        except subprocess.CalledProcessError as error:
+            sys.exit(f"{' '.join(command)} failed with status {error.returncode}")
+
+
+if __name__ == "__main__":
+    main()

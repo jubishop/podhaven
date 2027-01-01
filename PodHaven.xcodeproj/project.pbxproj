@@ -74,6 +74,13 @@
 			remoteGlobalIDString = A63200000000000000000004;
 			remoteInfo = PodHavenIntents;
 		};
+		A14010000000000000000007 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8BD7F9182CF2A49000CEDAA7 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8BD7F91F2CF2A49000CEDAA7;
+			remoteInfo = PodHaven;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -119,6 +126,8 @@
 		A14050000000000000000007 /* PodHavenShare.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = PodHavenShare.xcconfig; sourceTree = "<group>"; };
 		A14050000000000000000008 /* PodHavenTests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = PodHavenTests.xcconfig; sourceTree = "<group>"; };
 		A14050000000000000000009 /* PodHavenWidget.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = PodHavenWidget.xcconfig; sourceTree = "<group>"; };
+		A14010000000000000000002 /* PodHavenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PodHavenUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A14010000000000000000012 /* PodHavenUITests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = PodHavenUITests.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -262,6 +271,11 @@
 			path = PodHavenIntents;
 			sourceTree = "<group>";
 		};
+		A14010000000000000000003 /* PodHavenUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PodHavenUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -324,6 +338,13 @@
 			files = (A63200000000000000000008 /* Logging in Frameworks */, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A14010000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -346,6 +367,7 @@
 				A64400000000000000001265 /* PodHavenTiming.xctestplan */,
 				8BD7F9222CF2A49000CEDAA7 /* PodHaven */,
 				8BD7F9332CF2A49100CEDAA7 /* PodHavenTests */,
+				A14010000000000000000003 /* PodHavenUITests */,
 				8BBD968F2E2701F500BE32DD /* PodHavenShare */,
 				8BA4F4252F3E74AC000AC336 /* PodHavenWidget */,
 				A6320000000000000000000B /* PodHavenIntents */,
@@ -359,6 +381,7 @@
 			children = (
 				8BD7F9202CF2A49000CEDAA7 /* PodHaven.app */,
 				8BD7F9302CF2A49100CEDAA7 /* PodHavenTests.xctest */,
+				A14010000000000000000002 /* PodHavenUITests.xctest */,
 				8BBD968E2E2701F400BE32DD /* PodHavenShare.appex */,
 				8BA4F4202F3E74AC000AC336 /* PodHavenWidget.appex */,
 				A63200000000000000000002 /* PodHavenIntents.appex */,
@@ -375,6 +398,7 @@
 				A14050000000000000000006 /* PodHavenIntents.xcconfig */,
 				A14050000000000000000007 /* PodHavenShare.xcconfig */,
 				A14050000000000000000008 /* PodHavenTests.xcconfig */,
+				A14010000000000000000012 /* PodHavenUITests.xcconfig */,
 				A14050000000000000000009 /* PodHavenWidget.xcconfig */,
 				A14050000000000000000003 /* Release.xcconfig */,
 				A14050000000000000000004 /* Version.xcconfig */,
@@ -514,6 +538,29 @@
 			productReference = A63200000000000000000002 /* PodHavenIntents.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A14010000000000000000001 /* PodHavenUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A14010000000000000000009 /* Build configuration list for PBXNativeTarget "PodHavenUITests" */;
+			buildPhases = (
+				A14010000000000000000004 /* Sources */,
+				A14010000000000000000005 /* Frameworks */,
+				A14010000000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A14010000000000000000008 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A14010000000000000000003 /* PodHavenUITests */,
+			);
+			name = PodHavenUITests;
+			packageProductDependencies = (
+			);
+			productName = PodHavenUITests;
+			productReference = A14010000000000000000002 /* PodHavenUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -535,6 +582,10 @@
 					};
 					8BD7F92F2CF2A49100CEDAA7 = {
 						CreatedOnToolsVersion = 16.1;
+						TestTargetID = 8BD7F91F2CF2A49000CEDAA7;
+					};
+					A14010000000000000000001 = {
+						CreatedOnToolsVersion = 27.3;
 						TestTargetID = 8BD7F91F2CF2A49000CEDAA7;
 					};
 				};
@@ -571,6 +622,7 @@
 			targets = (
 				8BD7F91F2CF2A49000CEDAA7 /* PodHaven */,
 				8BD7F92F2CF2A49100CEDAA7 /* PodHavenTests */,
+				A14010000000000000000001 /* PodHavenUITests */,
 				8BBD968D2E2701F400BE32DD /* PodHavenShare */,
 				8BA4F41F2F3E74AC000AC336 /* PodHavenWidget */,
 				A63200000000000000000004 /* PodHavenIntents */,
@@ -611,6 +663,13 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A14010000000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -690,6 +749,13 @@
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A14010000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -712,6 +778,11 @@
 			isa = PBXTargetDependency;
 			target = A63200000000000000000004 /* PodHavenIntents */;
 			targetProxy = A63200000000000000000003 /* PBXContainerItemProxy */;
+		};
+		A14010000000000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8BD7F91F2CF2A49000CEDAA7 /* PodHaven */;
+			targetProxy = A14010000000000000000007 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -800,6 +871,20 @@
 			};
 			name = Release;
 		};
+		A14010000000000000000010 /* Development */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A14010000000000000000012 /* PodHavenUITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Development;
+		};
+		A14010000000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A14010000000000000000012 /* PodHavenUITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -853,6 +938,15 @@
 			buildConfigurations = (
 				A6320000000000000000000F /* Development */,
 				A63200000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A14010000000000000000009 /* Build configuration list for PBXNativeTarget "PodHavenUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A14010000000000000000010 /* Development */,
+				A14010000000000000000011 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

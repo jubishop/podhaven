@@ -24,10 +24,12 @@ Swift checks on a Mac, stopping at the first that fails:
 
 1. It fails when a pin in the macro package's `Package.resolved` differs from
    the app's; see [package dependencies](development-workflow.md#package-dependencies).
-2. The [ios-app bundle](ios-app/README.md)'s `bin/check-ios --reuse` checks the
-   Swift formatting, tests the macro package, builds the app's Release variant
-   for the Simulator, and runs each [test plan](#test-plans) on an iPhone
-   Simulator of its own, here or on the [second Mac](#second-mac).
+2. The [ios-app bundle](ios-app/README.md)'s `bin/check-ios --landing --reuse`
+   checks the Swift formatting, tests the macro package, builds the app's Release
+   variant for the Simulator, and runs each [test plan](#test-plans) on an iPhone
+   Simulator of its own, here or on the [second Mac](#second-mac). It leaves out
+   the UI tests that the change doesn't
+   [select](writing-tests.md#which-ui-tests-a-landing-runs).
 3. [PodHaven's own phases](#podhavens-own-swift-phases) run on this Mac.
 
 Every test must pass with none skipped and no build warning or runtime
@@ -52,8 +54,13 @@ checks don't pass.
 [Project Starter](https://github.com/jubishop/project-starter), where every
 adopter gets them.
 
-When a change needs the app running in the Simulator, use a
-[Simulator check](simulator-checks.md). Physical-device testing belongs to
+`bin/check-ios --reuse` without `--landing` runs every UI test, and its pass
+counts for a landing too. `bin/check-release`, the
+[release gate](releases.md#release-commands), requires one.
+
+When a change needs the app running in the Simulator, write a
+[UI test](writing-tests.md#ui-tests), or use a
+[Simulator check](simulator-checks.md) for a one-off question. Physical-device testing belongs to
 separate release workflows and must respect the
 [device restriction](../AGENTS.md#repo-guardrails). The local run is the test
 gate; GitHub does not run test CI.
@@ -63,7 +70,9 @@ gate; GitHub does not run test CI.
 `bin/check-ios` runs three plans, which
 `bin/tests/test_test_plans.py` holds to the suites each is for:
 
-- **`PodHaven`** runs every suite but the timing ones.
+- **`PodHaven`** runs every suite but the timing ones, and the
+  [UI tests](writing-tests.md#ui-tests). Only this plan has them, since a landing
+  check chooses UI tests from no other.
 - **`PodHavenDatabase`** runs the suites that use the database types directly
   again, on a file-backed `DatabasePool`, as production opens. App tests
   otherwise open an in-memory `DatabaseQueue`. The plan sets
@@ -96,6 +105,10 @@ in one process, on the first. Without it, the tests still run in parallel, on on
 Simulator. On 2026-12-30, at 1-minute loads of 20–52 on 18 cores, `PodHaven`'s
 3,063 tests took 71 seconds so, and 149 with clones, their boot included
 (jubishop/podhaven#1402). `false` would run them one at a time.
+
+The UI tests don't set it either, since booting the clones costs more than six
+journeys save. On 2026-12-31, on the second Mac, all six took 87 seconds on two
+clones, their boot included, and about 61 one after another.
 
 **At most 36 tests at once:** the first two plans set Swift Testing's
 experimental `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`. Without it, Swift
@@ -169,6 +182,24 @@ Hang tracking silence that warning in the source, as
 Intentional application warning and error logs from error-path tests are
 distinct from compiler and framework diagnostics and remain available.
 
+### A false priority inversion
+
+On iOS 27.3 on 2026-12-31, the Simulator's Thread Performance Checker reported a
+priority inversion in each of the six launches of a UI test run, at the
+semaphore in GRDB's `Pool.get()`. Nothing waits there. In a copy of that class
+with 60 permits and at most 7 in use, each of three runs made about 15,000 waits,
+none found the semaphore empty, and the checker still reported one. Raising the
+app's `maximumReaderCount` from 10 to 60 left the report too, while the app
+opened at most 4 readers.
+
+So the UI tests pass the app
+`PodHavenUITests/PerformanceCheckerFalseReports.txt` as `PERFC_SUPPRESSION_FILE`,
+which Apple documents for
+[suppressing a class or method](https://developer.apple.com/documentation/xcode/diagnosing-performance-issues-early).
+It names that one closure of GRDB's by its mangled name, so every other inversion
+still fails the check. Add no entry without the same kind of proof. An update of
+GRDB that changes the closure brings the report back, under its new name.
+
 ## Focused tests
 
 Run part of the tests with `bin/test-ios`, as
@@ -176,6 +207,7 @@ Run part of the tests with `bin/test-ios`, as
 
 ```sh
 bin/test-ios -only-testing:PodHavenTests/SomeSuite
+bin/test-ios -only-testing:PodHavenUITests/SomeTests
 # On the file-backed pool that production opens.
 TEST_RUNNER_PODHAVEN_TEST_DATABASE=pool bin/test-ios -only-testing:PodHavenTests/SomeSuite
 bin/test-ios --test-plan PodHavenTiming
@@ -183,7 +215,8 @@ bin/test-ios --test-plan PodHavenTiming
 
 To run one test, add its name with the parentheses, such as
 `SomeSuite/savesQueue()`. Without them it matches no test, and the run fails,
-naming it. The command makes its own Simulator, holds the run to
+naming it. A UI test's name takes none, as in `TabTests/testEachTabOpensItsScreen`.
+The command makes its own Simulator, holds the run to
 `bin/check-ios`'s rules, and uses the second Mac when a lane there frees first.
 
 The live Sentry log test, `.agents/scripts/sentry-cli/test_sentry_skills.sh`,

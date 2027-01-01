@@ -4,8 +4,10 @@ status: current
 
 # Simulator checks
 
-`bin/simulator-check <driver.swift>` is how a session, attended or not, checks
-the running app in the iOS Simulator. It needs no screen-control grant, which
+`bin/simulator-check <driver.swift>` is how a session, attended or not, answers a
+one-off question about the running app in the iOS Simulator, such as how a screen
+looks or what a new iOS release does. A behavior that should keep working gets a
+[UI test](writing-tests.md#ui-tests) instead, which every release runs. It needs no screen-control grant, which
 unattended runs can't request for computer use. The driver is one throwaway
 Swift file of XCTest UI tests. The command:
 
@@ -63,15 +65,19 @@ final class HubCheck: XCTestCase {
 }
 ```
 
-- Icon-only buttons expose their SF Symbol's label, such as `Trash` for
-  `AppIcon.delete`, not the `AppIcon` title.
+- Icon-only buttons and menus expose their SF Symbol's label, such as `Trash` for
+  `AppIcon.delete`. Find an `AppIcon`'s `imageButton` or `swipeButton` by its
+  title, as [UI tests](writing-tests.md#finding-controls) do.
 - A fresh install seeds the default Smart Lists, so hub checks need no
   fixture data; checks that need subscriptions or a queue need seeded data.
-- To seed data, launch and terminate the app so it creates its database, then
-  open `Documents/PodHavenDev/db.sqlite` in its container with `SQLite3`. The
-  runner can find that container among the folders beside its own
-  `NSHomeDirectory()`. The app won't decode an episode without a `duration`.
-- A fresh install asks for Siri permission shortly after its first launch. Until
+- To seed data, launch with `app.launchEnvironment["PODHAVEN_UI_TEST"] = "sample"`,
+  which also replaces the network and skips the Siri prompt, as for the
+  [UI tests](writing-tests.md#starting-data). For other data, launch and terminate
+  the app so it creates its database, then open
+  `Documents/PodHavenDev/db.sqlite` in its container with `SQLite3`. The runner
+  can find that container among the folders beside its own `NSHomeDirectory()`.
+  The app won't decode an episode without a `duration`.
+- Otherwise, a fresh install asks for Siri permission shortly after its first launch. Until
   the driver answers, such as by tapping `Don’t Allow` in
   `com.apple.springboard`, the app's elements don't exist for the driver, the
   prompt covers screenshots, and a relaunched app stays on "Loading..." behind

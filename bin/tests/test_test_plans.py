@@ -18,9 +18,13 @@ TIMING_SUITES = {"OPMLLargeImportTests", "SiriLargeCatalogTests"}
 SUITE = re.compile(r"^@Suite\b.*\n(?:@\w+ |final )*(?:actor|class|enum|struct) (\w+)", re.M)
 
 
-def target(plan):
-    target, = json.loads((ROOT / f"{plan}.xctestplan").read_text())["testTargets"]
-    return target
+def targets(plan):
+    return {target["target"]["name"]: target
+            for target in json.loads((ROOT / f"{plan}.xctestplan").read_text())["testTargets"]}
+
+
+def unit_tests(plan):
+    return targets(plan)["PodHavenTests"]
 
 
 def variables(plan):
@@ -44,12 +48,12 @@ class TestPlanTests(unittest.TestCase):
                 self.assertEqual(len(found), len(re.findall(r"^@Suite\b", text, re.M)),
                                  f"Put each top-level @Suite in {path.name} on one line, just above its type")
                 suites.update(found)
-        self.assert_names(target("PodHavenDatabase")["selectedTests"], suites)
+        self.assert_names(unit_tests("PodHavenDatabase")["selectedTests"], suites)
         self.assertEqual(variables("PodHavenDatabase").get("PODHAVEN_TEST_DATABASE"), "pool")
 
     def test_the_timing_plan_runs_exactly_the_suites_the_main_plan_skips(self):
-        self.assert_names(target("PodHaven")["skippedTests"], TIMING_SUITES)
-        self.assert_names(target("PodHavenTiming")["selectedTests"], TIMING_SUITES)
+        self.assert_names(unit_tests("PodHaven")["skippedTests"], TIMING_SUITES)
+        self.assert_names(unit_tests("PodHavenTiming")["selectedTests"], TIMING_SUITES)
         for suite in TIMING_SUITES:
             declarations = [path for path in TESTS.rglob("*.swift")
                             if re.search(rf"\b(?:struct|class|actor|enum) {suite}\b", path.read_text())]
@@ -67,7 +71,8 @@ class TestPlanTests(unittest.TestCase):
         # With "parallelizable": true, xcodebuild boots clones, though it runs every Swift Testing test in one process.
         # Without the key, those tests still run in parallel, on one Simulator.
         for path in ROOT.glob("*.xctestplan"):
-            self.assertNotIn("parallelizable", target(path.stem), path.name)
+            for name, target in targets(path.stem).items():
+                self.assertNotIn("parallelizable", target, f"{name} in {path.name}")
 
 
 if __name__ == "__main__":

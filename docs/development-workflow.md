@@ -215,7 +215,7 @@ Choose validation by the changed files and the stage of the work:
 | A tooling PR ready for review | `bin/check --full` once for the final changes. |
 | Pushing, merging, or releasing functionally material changes | `bin/check --full` for the final clean revision, including integration with the latest `main` before a PR merge. |
 | Focused checks leave material uncertainty | Full validation for the affected application or tooling. |
-| A check of the running app, such as a gesture, that unit and hosted tests can't reach | `bin/simulator-check <driver.swift>`, as [Simulator checks](simulator-checks.md) describes. |
+| A journey through the running app, such as a gesture, that unit and hosted tests can't reach | A [UI test](writing-tests.md#ui-tests), or `bin/simulator-check <driver.swift>` for a [one-off check](simulator-checks.md). |
 
 When full validation is required, pending, skipped, or failed runs do not
 satisfy the gate. GitHub does not run test CI. Follow the
