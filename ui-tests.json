@@ -16,12 +16,43 @@
       "PodHavenUITests/Audit.swift",
       "PodHavenUITests/Journeys.swift"
     ],
+    "OPMLImportTests": [
+      "PodHaven/Feed/Models/PodcastOPML.swift",
+      "PodHaven/Share/*",
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/Settings/OPML/*",
+      "PodHaven/Views/Settings/Utility/OPML*",
+      "PodHavenKit/Sources/PodHavenKit/Share/*",
+      "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
+      "PodHavenUITests/Audit.swift",
+      "PodHavenUITests/Journeys.swift"
+    ],
     "PlaybackTests": [
       "PodHaven/Play/*",
       "PodHaven/UITesting/*",
       "PodHaven/Views/PlayBar/*",
       "PodHavenKit/Sources/PodHavenKit/Environment/AppIconViews.swift",
       "PodHavenKit/Sources/PodHavenKit/Play/*",
+      "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
+      "PodHavenUITests/Audit.swift",
+      "PodHavenUITests/Journeys.swift"
+    ],
+    "PodcastDetailTests": [
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/Podcasts/FreshnessMetadataItem.swift",
+      "PodHaven/Views/Podcasts/Models/PodcastDetailViewModel*",
+      "PodHaven/Views/Podcasts/PodcastDetailView.swift",
+      "PodHaven/Views/Podcasts/PodcastSettingsView.swift",
+      "PodHaven/Views/Settings/Components/*",
+      "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
+      "PodHavenUITests/Audit.swift",
+      "PodHavenUITests/Journeys.swift"
+    ],
+    "SettingsTests": [
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/Components/IconPickerView.swift",
+      "PodHaven/Views/Settings/*",
+      "PodHavenKit/Sources/PodHavenKit/Environment/AppIconViews.swift",
       "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
       "PodHavenUITests/Audit.swift",
       "PodHavenUITests/Journeys.swift"
@@ -54,6 +85,18 @@
       "PodHaven/Views/Episodes/EpisodesView.swift",
       "PodHaven/Views/Podcasts/Podcasts*",
       "PodHaven/Views/Settings/*",
+      "PodHavenKit/Sources/PodHavenKit/Environment/AppIconViews.swift",
+      "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
+      "PodHavenUITests/Audit.swift",
+      "PodHavenUITests/Journeys.swift"
+    ],
+    "TranscriptionTests": [
+      "PodHaven/Transcriptions/*",
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/Episodes/Components/EpisodeDetailTranscriptView.swift",
+      "PodHaven/Views/Episodes/EpisodeDetailView.swift",
+      "PodHaven/Views/Episodes/Models/EpisodeDetailViewModel.swift",
+      "PodHaven/Views/Settings/TranscriptionQueue/*",
       "PodHavenKit/Sources/PodHavenKit/Environment/AppIconViews.swift",
       "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
       "PodHavenUITests/Audit.swift",

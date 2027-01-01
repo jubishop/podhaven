@@ -8,6 +8,7 @@ struct PlayBarTranscriptView: View {
   let currentTime: TimeInterval
 
   @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+  @Environment(\.colorScheme) private var colorScheme
 
   private var activeSegmentIndex: Int? {
     transcript.activeSegmentIndex(at: currentTime)
@@ -35,6 +36,11 @@ struct PlayBarTranscriptView: View {
         }
       }
     }
+    // Dark mode's pale text needs more than the material behind it over light artwork.
+    .background(
+      .black.opacity(colorScheme == .dark ? 0.55 : 0),
+      in: .rect(cornerRadius: 16)
+    )
     .background(.ultraThinMaterial, in: .rect(cornerRadius: 16))
   }
 }

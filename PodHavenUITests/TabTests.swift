@@ -9,7 +9,16 @@ final class TabTests: XCTestCase {
 
   @MainActor
   func testEachTabOpensItsScreen() throws {
-    let app = XCUIApplication.podHaven(.sample)
+    try openEachTab(of: .podHaven(.sample))
+  }
+
+  @MainActor
+  func testEachTabInDarkMode() throws {
+    try openEachTab(of: .podHaven(.sample, dark: true))
+  }
+
+  @MainActor
+  private func openEachTab(of app: XCUIApplication) throws {
     app.expectQueue(["Planting Bulbs", "Finding Orion", "Watering Wisely"])
     try app.performPodHavenAudit()
 
@@ -38,7 +47,7 @@ final class TabTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Top Podcasts"].appears())
     XCTAssertTrue(app.staticTexts["Garden Hour"].appears())
     try app.performPodHavenAudit(
-      onGlass: [app.buttons["Top Podcasts"], app.buttons["Arts"]].map(\.staticTexts.firstMatch)
+      measuring: [app.buttons["Top Podcasts"], app.buttons["Arts"]].map(\.staticTexts.firstMatch)
     )
   }
 }

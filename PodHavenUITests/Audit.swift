@@ -23,12 +23,36 @@ extension XCUIAccessibilityAuditType {
   }
 }
 
+// How much of the audit a screen gets.
+enum AuditScope {
+  // Hit regions, contrast, clipped text, and Dynamic Type.
+  case full
+  // Hit regions and contrast, for a form or grid longer than the screen. The other two checks enlarge the
+  // type, which moves its rows off the screen, and then misread those, some without naming one.
+  case longForm
+  // Contrast, for a screen that a journey audits again over other colors.
+  case contrast
+
+  fileprivate var checks: [XCUIAccessibilityAuditType] {
+    switch self {
+    case .full: [.hitRegion, .contrast, .textClipped, .dynamicType]
+    case .longForm: [.hitRegion, .contrast]
+    case .contrast: [.contrast]
+    }
+  }
+}
+
 extension XCUIApplication {
-  // Audits the screen for hit regions, contrast, clipped text, and Dynamic Type, one check at a time,
-  // since several at once can run out of time. Use it in place of `performAccessibilityAudit(for:_:)`.
+  // Audits the screen, one check at a time, since several at once can run out of time. Use it in place
+  // of `performAccessibilityAudit(for:_:)`. In dark mode it checks contrast alone, whatever the scope,
+  // since no other check depends on the colors.
   //
-  // `onGlass` names texts on interactive glass. The contrast check compares the two commonest colors
-  // it finds, which there are two shades of the glass, so this measures those texts itself.
+  // `measuring` names texts that the contrast check misreads, which this measures itself. The check
+  // compares the two commonest colors it finds. Those are two shades of what is behind a text on
+  // interactive glass or in a shadow, and a solid icon's color beside a short title. This skips a text
+  // that a bar covers, as the check does.
+  //
+  // `covered` names texts that the header of a sheet covers, where the contrast check reads the header.
   //
   // `pushedOff` names texts that larger type pushes off the screen. The Dynamic Type check can't find
   // them there, and calls their sizes partially unsupported. It calls a fixed size unsupported, which
@@ -42,13 +66,18 @@ extension XCUIApplication {
   // read a row that hasn't caught up.
   @MainActor
   func performPodHavenAudit(
-    onGlass: [XCUIElement] = [],
+    _ scope: AuditScope = .full,
+    measuring: [XCUIElement] = [],
+    covered: Set<String> = [],
     pushedOff: Set<String> = [],
     file: StaticString = #filePath,
     line: UInt = #line
   ) throws {
+    let cover = AuditCover(top: coverTop, bar: bar)
     let stopped = staticTexts[AuditExemption.stoppedPlayBar]
-    let measured = onGlass + (stopped.exists && stopped.isHittable ? [stopped] : [])
+    let measured =
+      measuring.filter { !cover.hides($0) }
+      + (stopped.exists && stopped.isHittable ? [stopped] : [])
     for text in measured {
       let contrast = try text.textContrast()
       XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(text)'s contrast", file: file, line: line)
@@ -56,10 +85,11 @@ extension XCUIApplication {
 
     let exemption = AuditExemption(
       measured: Set(measured.map(\.label)),
+      covered: covered,
       pushedOff: pushedOff,
-      coverTop: coverTop
+      cover: cover
     )
-    let checks = [XCUIAccessibilityAuditType.hitRegion, .contrast, .textClipped, .dynamicType]
+    let checks = (isDark ? .contrast : scope).checks
     for check in checks where try keepsFailing(check, exemption) {
       try run(check) { issue in
         if exemption.covers(issue) { return true }
@@ -78,6 +108,15 @@ extension XCUIApplication {
     let tab = tabBars.buttons.firstMatch
     guard tab.exists, tab.isHittable else { return nil }
     return tabBars.firstMatch.frame.minY - AuditExemption.playBarHeight
+  }
+
+  // The navigation bar, unless a sheet covers it.
+  @MainActor
+  private var bar: AuditCover.Bar? {
+    guard let bar = navigationBars.allElementsBoundByIndex.first(where: \.isHittable)
+    else { return nil }
+    let texts = bar.staticTexts.allElementsBoundByIndex.map(\.label)
+    return AuditCover.Bar(bottom: bar.frame.maxY, texts: Set(texts))
   }
 
   // Runs one check, and names it in the error of one that throws.
@@ -126,6 +165,26 @@ extension XCUIApplication {
   }
 }
 
+// What the screen scrolls beneath.
+@MainActor
+struct AuditCover {
+  // A navigation bar, and the texts that it shows itself.
+  struct Bar {
+    let bottom: CGFloat
+    let texts: Set<String>
+  }
+
+  // The top of the keyboard or the play bar.
+  let top: CGFloat?
+  let bar: Bar?
+
+  func hides(_ element: XCUIElement) -> Bool {
+    if let top, element.frame.maxY > top { return true }
+    guard let bar else { return false }
+    return element.frame.minY < bar.bottom && !bar.texts.contains(element.label)
+  }
+}
+
 // The issues that the audit passes over, each for its element and reason.
 @MainActor
 struct AuditExemption {
@@ -133,24 +192,30 @@ struct AuditExemption {
   // With the gap between it and the tab bar.
   static let playBarHeight: CGFloat = 56
 
-  // How Search's banner begins while it looks for picks. It is on glass, as `onGlass` texts are, but
+  // How Search's banner begins while it looks for picks. It is on glass, as `measuring` texts can be, but
   // can go at any moment, before its contrast could be measured.
   private static let searchBanner = "Finding top picks"
+
+  // An empty list's title, which the system draws in its label color, with an icon above it that the
+  // contrast check reads instead.
+  private static let emptyTitle = "No Transcriptions"
 
   // Texts that stop growing at a large text size on purpose, and so fail the Dynamic Type check.
   private static let limited: Set<String> = [
     // `PlayBar`, whose height the tab view fixes.
     stoppedPlayBar,
     // Podcast Detail's header, along with its title.
-    "Show Details",
+    "Show Details", "Show Episodes",
+    // Podcast Detail's metadata, along with its date and count.
+    "Weekly", "Episodes",
     // Episode Detail's metadata, along with its date and length.
     "Published", "Duration",
   ]
   // The title of an episode's or podcast's row, of the On Deck card, and of Podcast Detail's header.
   private static let titles = Set(SampleTitles.episodes + SampleTitles.podcasts)
-  // What those rows, that card, and Episode Detail's metadata say below a title: a date, a length, or
-  // a count. So does Up Next's total time, in a navigation bar, whose text iOS stops enlarging.
-  private static let details = /\d+\/\d+\/\d+( \d+:\d+ [AP]M)?|(\d+h )?\d+m \d+s|\d+ Ep/
+  // What those rows, that card, and a detail screen's metadata say below a title: a date, a length, or a
+  // count. So does Up Next's total time, in a navigation bar, whose text iOS stops enlarging.
+  private static let details = /\d+\/\d+\/\d+( \d+:\d+ [AP]M)?|(\d+h )?\d+m \d+s|\d+( Ep)?/
 
   // The icons of a row, by symbol, since Apple words their labels.
   private static let rowIcons: Set<String> = [
@@ -162,8 +227,9 @@ struct AuditExemption {
   private static let searchField = "UISearchBarTextField"
 
   let measured: Set<String>
+  let covered: Set<String>
   let pushedOff: Set<String>
-  let coverTop: CGFloat?
+  let cover: AuditCover
 
   func covers(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
     guard let element = issue.element else {
@@ -172,9 +238,9 @@ struct AuditExemption {
     let label = element.label
     switch issue.auditType {
     case .contrast:
-      // The check reads the play bar or the keyboard over a text beneath it.
-      return measured.contains(label) || label.hasPrefix(Self.searchBanner)
-        || coverTop.map { element.frame.maxY > $0 } ?? false
+      // The check reads a bar or the keyboard over a text beneath it.
+      return measured.contains(label) || covered.contains(label)
+        || label == Self.emptyTitle || label.hasPrefix(Self.searchBanner) || cover.hides(element)
     case .dynamicType:
       return issue.compactDescription.contains("partially unsupported")
         && (Self.limited.contains(label) || Self.isInRow(label) || pushedOff.contains(label))
@@ -201,44 +267,59 @@ extension XCUIElement {
   // commonest color there, and the color whose luminance is farthest from it.
   @MainActor
   fileprivate func textContrast() throws -> Double {
-    let image = try XCTUnwrap(screenshot().image.cgImage)
-    let side = (width: image.width, height: image.height)
-    let bytesPerRow = side.width * 4
-    var pixels = [UInt8](repeating: 0, count: bytesPerRow * side.height)
-    let drawn = pixels.withUnsafeMutableBytes { buffer in
-      guard
-        let context = unsafe CGContext(
-          data: buffer.baseAddress,
-          width: side.width,
-          height: side.height,
-          bitsPerComponent: 8,
-          bytesPerRow: bytesPerRow,
-          space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )
-      else { return false }
-      context.draw(image, in: CGRect(x: 0, y: 0, width: side.width, height: side.height))
-      return true
-    }
-    XCTAssertTrue(drawn, "\(self)'s screenshot couldn't be drawn")
-
+    let pixels = try Pixels(screenshot())
     var counts: [[UInt8]: Int] = [:]
-    for y in side.height / 4..<side.height * 3 / 4 {
-      for x in side.width / 5..<side.width * 4 / 5 {
-        let pixel = y * bytesPerRow + x * 4
-        counts[Array(pixels[pixel..<pixel + 3]), default: 0] += 1
+    for y in pixels.height / 4..<pixels.height * 3 / 4 {
+      for x in pixels.width / 5..<pixels.width * 4 / 5 {
+        counts[pixels[x, y], default: 0] += 1
       }
     }
-    let background = Self.luminance(try XCTUnwrap(counts.max { $0.value < $1.value }?.key))
+    let background = Pixels.luminance(try XCTUnwrap(counts.max { $0.value < $1.value }?.key))
     let text = try XCTUnwrap(
-      counts.keys.map(Self.luminance)
+      counts.keys.map(Pixels.luminance)
         .max { abs($0 - background) < abs($1 - background) }
     )
     return (max(background, text) + 0.05) / (min(background, text) + 0.05)
   }
+}
+
+// The sRGB colors of a screenshot.
+struct Pixels {
+  let width: Int
+  let height: Int
+  private let bytes: [UInt8]
+
+  @MainActor
+  init(_ screenshot: XCUIScreenshot) throws {
+    let image = try XCTUnwrap(screenshot.image.cgImage)
+    let (width, height) = (image.width, image.height)
+    var bytes = [UInt8](repeating: 0, count: width * 4 * height)
+    let drawn = bytes.withUnsafeMutableBytes { buffer in
+      guard
+        let context = unsafe CGContext(
+          data: buffer.baseAddress,
+          width: width,
+          height: height,
+          bitsPerComponent: 8,
+          bytesPerRow: width * 4,
+          space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+      else { return false }
+      context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+      return true
+    }
+    XCTAssertTrue(drawn, "A screenshot couldn't be drawn")
+    (self.width, self.height, self.bytes) = (width, height, bytes)
+  }
+
+  subscript(x: Int, y: Int) -> [UInt8] {
+    let start = (y * width + x) * 4
+    return Array(bytes[start..<start + 3])
+  }
 
   // WCAG's relative luminance.
-  private static func luminance(_ rgb: [UInt8]) -> Double {
+  static func luminance(_ rgb: [UInt8]) -> Double {
     let linear = rgb.map { channel in
       let value = Double(channel) / 255
       return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)

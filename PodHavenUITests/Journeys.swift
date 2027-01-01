@@ -21,9 +21,24 @@ extension XCUIApplication {
     case sample
   }
 
-  // Launches PodHaven Dev with its default settings, except those that `settings` names.
+  private static let appearance = "-appearanceMode"
+  private static let largestType = [
+    "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+  ]
+
+  // Whether `podHaven(_:settings:dark:largeType:)` launched it in dark mode.
   @MainActor
-  static func podHaven(_ library: Library, settings: [String: Bool] = [:]) -> XCUIApplication {
+  var isDark: Bool { launchArguments.contains(Self.appearance) }
+
+  // Launches PodHaven Dev with its default settings, except those that `settings` names, and with the
+  // largest type when `largeType` says so.
+  @MainActor
+  static func podHaven(
+    _ library: Library,
+    settings: [String: Bool] = [:],
+    dark: Bool = false,
+    largeType: Bool = false
+  ) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchEnvironment["PODHAVEN_UI_TEST"] = library.rawValue
     // The Simulator's Thread Performance Checker reports a priority inversion where a database read
@@ -35,13 +50,17 @@ extension XCUIApplication {
     } else {
       XCTFail("The bundle lacks the performance checker's false reports")
     }
-    // The app stores a setting as JSON data, which a launch argument spells in hexadecimal.
-    app.launchArguments = settings.flatMap { name, value in
-      ["-\(name)", "<\(Data("\(value)".utf8).map { String($0, radix: 16) }.joined())>"]
-    }
+    app.launchArguments = settings.flatMap { ["-\($0)", stored("\($1)")] }
+    if dark { app.launchArguments += [appearance, stored(#""Dark""#)] }
+    if largeType { app.launchArguments += largestType }
     app.launch()
     XCTAssertTrue(app.navigationBars["Up Next"].appears())
     return app
+  }
+
+  // The app stores a setting as JSON data, which a launch argument spells in hexadecimal.
+  private static func stored(_ json: String) -> String {
+    "<\(Data(json.utf8).map { String($0, radix: 16) }.joined())>"
   }
 
   @MainActor
@@ -53,6 +72,20 @@ extension XCUIApplication {
   @MainActor
   func open(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
     staticTexts[title].firstMatch.tapOnceItAppears(file: file, line: line)
+  }
+
+  // Scrolls half a screen and stops dead, so that every run stops in the same places. A swipe coasts,
+  // and at some of the places where it can stop, an audit's contrast check never finishes. This drags
+  // beside the rows, where it can't move a slider.
+  @MainActor
+  func scrollDown() {
+    coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.75))
+      .press(
+        forDuration: 0.05,
+        thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.25)),
+        withVelocity: .default,
+        thenHoldForDuration: 0.2
+      )
   }
 
   // MARK: - Up Next

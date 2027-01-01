@@ -25,6 +25,7 @@ struct TranscriptDecodeFailureView: View {
             transcribe()
           }
           .buttonStyle(.bordered)
+          .foregroundStyle(.accentText)
       }
     }
   }
@@ -171,6 +172,7 @@ struct EpisodeDetailTranscriptView: View {
               viewModel.transcribe()
             }
             .buttonStyle(.bordered)
+            .foregroundStyle(.accentText)
         } else {
           transcriptionUnavailableView
         }
@@ -249,6 +251,7 @@ struct EpisodeDetailTranscriptView: View {
         viewModel.transcribe()
       }
       .buttonStyle(.bordered)
+      .foregroundStyle(.accentText)
   }
 
   private var replacePublisherTranscriptButton: some View {
@@ -266,6 +269,7 @@ struct EpisodeDetailTranscriptView: View {
         .imageButton(action: viewModel.transcribe)
     }
     .buttonStyle(.bordered)
+    .foregroundStyle(.accentText)
   }
 
   private var pauseTranscriptionButton: some View {
@@ -274,6 +278,7 @@ struct EpisodeDetailTranscriptView: View {
         viewModel.pauseTranscription()
       }
       .buttonStyle(.bordered)
+      .foregroundStyle(.accentText)
   }
 
   private var resumeTranscriptionButton: some View {
@@ -282,6 +287,7 @@ struct EpisodeDetailTranscriptView: View {
         viewModel.transcribe()
       }
       .buttonStyle(.bordered)
+      .foregroundStyle(.accentText)
   }
 
   private var discardTranscriptionProgressButton: some View {
@@ -290,7 +296,7 @@ struct EpisodeDetailTranscriptView: View {
         showingDiscardProgressConfirmation = true
       }
       .buttonStyle(.bordered)
-      .tint(.red)
+      .foregroundStyle(.danger)
   }
 
   private var transcriptionUnavailableView: some View {

@@ -6,6 +6,8 @@ import PodHavenKit
 import SwiftUI
 
 struct OPMLImportSheet: View {
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
   private let viewModel: OPMLViewModel
   private let opmlFile: OPMLFile
 
@@ -19,42 +21,28 @@ struct OPMLImportSheet: View {
       .font(.headline)
       .padding([.top])
 
-    if opmlFile.skippedCount > 0 {
-      Text(
-        """
-        Skipped \(opmlFile.skippedCount) \(opmlFile.skippedCount == 1 ? "entry" : "entries") \
-        without a usable feed URL
-        """
-      )
-      .font(.subheadline)
-      .foregroundStyle(.muted)
-      .multilineTextAlignment(.center)
-      .padding([.horizontal])
+    // Larger type scrolls with the list, so that it never pushes the buttons off the sheet.
+    if !dynamicTypeSize.isAccessibilitySize {
+      notes
+        .fixedSize(horizontal: false, vertical: true)
+        .padding([.horizontal])
     }
 
     switch opmlFile.phase {
     case .reviewing:
-      Text(
-        """
-        Importing subscribes you to \(opmlFile.waiting.count) \
-        \(opmlFile.waiting.count == 1 ? "podcast" : "podcasts") from this list.
-        """
-      )
-      .font(.subheadline)
-      .multilineTextAlignment(.center)
-      .padding([.horizontal])
-
       HStack {
         Button("Cancel") {
           viewModel.stopDownloading()
         }
         .buttonStyle(.bordered)
+        .foregroundStyle(Color.primary)
         .frame(maxWidth: .infinity)
 
         Button("Import") {
           Task { await viewModel.importFeeds() }
         }
         .buttonStyle(.borderedProminent)
+        .tint(.prominentButton)
         .disabled(opmlFile.waiting.isEmpty)
         .frame(maxWidth: .infinity)
       }
@@ -74,6 +62,7 @@ struct OPMLImportSheet: View {
           }
         }
         .buttonStyle(.bordered)
+        .foregroundStyle(Color.primary)
         .frame(maxWidth: .infinity)
 
         CircularProgressView(
@@ -90,11 +79,45 @@ struct OPMLImportSheet: View {
     }
 
     List {
+      if dynamicTypeSize.isAccessibilitySize, hasNotes {
+        Section {
+          VStack(spacing: 8) { notes }
+            .frame(maxWidth: .infinity)
+            .listRowBackground(Color.clear)
+        }
+      }
       OPMLImportSheetSection(outlines: opmlFile.downloading.elements)
       OPMLImportSheetSection(outlines: opmlFile.waiting.elements)
       OPMLImportSheetSection(outlines: opmlFile.failed.elements)
       OPMLImportSheetSection(outlines: opmlFile.finished.elements)
     }
     .interactiveDismissDisabled(true)
+  }
+
+  private var hasNotes: Bool { opmlFile.skippedCount > 0 || opmlFile.phase == .reviewing }
+
+  @ViewBuilder private var notes: some View {
+    Group {
+      if opmlFile.skippedCount > 0 {
+        Text(
+          """
+          Skipped \(opmlFile.skippedCount) \(opmlFile.skippedCount == 1 ? "entry" : "entries") \
+          without a usable feed URL
+          """
+        )
+        .foregroundStyle(.muted)
+      }
+
+      if opmlFile.phase == .reviewing {
+        Text(
+          """
+          Importing subscribes you to \(opmlFile.waiting.count) \
+          \(opmlFile.waiting.count == 1 ? "podcast" : "podcasts") from this list.
+          """
+        )
+      }
+    }
+    .font(.subheadline)
+    .multilineTextAlignment(.center)
   }
 }

@@ -49,6 +49,8 @@ import UIKit
   func prepare() {
     UIView.turnAnimationsOff()
     Container.shared.siriAuthorizationStatus.register { { .denied } }
+    Container.shared.userNotificationCenter.register { SampleNotificationCenter() }
+    Container.shared.speechModelManager.register { SampleSpeechModels() }
     replaceNetwork()
     if library == .sample {
       do {

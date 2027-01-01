@@ -59,8 +59,11 @@ struct IconPickerView: View {
   @State private var search = ""
 
   @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 30
+  @ScaledMetric(relativeTo: .caption2) private var minimumColumnWidth: CGFloat = 64
 
-  private let columns = [GridItem(.adaptive(minimum: 64), spacing: 12)]
+  private var columns: [GridItem] {
+    [GridItem(.adaptive(minimum: minimumColumnWidth), spacing: 12)]
+  }
 
   var body: some View {
     ScrollView {

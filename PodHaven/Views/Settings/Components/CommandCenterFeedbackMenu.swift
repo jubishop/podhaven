@@ -38,6 +38,7 @@ struct CommandCenterLikeMenu: View {
       case .addTag: AppIcon.tag.label(action.title(tags: tags))
       }
     }
+    .foregroundStyle(.accentText)
   }
 }
 
@@ -62,6 +63,7 @@ struct CommandCenterDislikeMenu: View {
       case .addTag: AppIcon.tag.label(action.title(tags: tags))
       }
     }
+    .foregroundStyle(.accentText)
   }
 }
 

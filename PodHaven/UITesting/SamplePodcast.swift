@@ -5,18 +5,26 @@ import CoreMedia
 import Foundation
 import PodHavenKit
 import Tagged
+import UIKit
 
 // A made-up podcast, which the sample library, its feed, and a search all describe alike.
 struct SamplePodcast {
   struct Episode {
     let title: String
     let daysOld: Int
+    // Its own artwork, in place of the podcast's.
+    var artwork: UIColor?
+    var transcript: [String] = []
   }
 
   let iTunesID: Int
   let slug: String
   let title: String
   let description: String
+  // The one color of its artwork. The queue's episodes have green, dark, and white artwork in turn, for
+  // what the player shows over it. In dark mode, green leaves its glass brightest, and white its
+  // transcript panel.
+  let artwork: UIColor
   let episodes: [Episode]
 
   static let library = [
@@ -25,9 +33,15 @@ struct SamplePodcast {
       slug: "garden-hour",
       title: "Garden Hour",
       description: "An hour outdoors every week.",
+      artwork: .green,
       episodes: [
         Episode(title: "Planting Bulbs", daysOld: 1),
-        Episode(title: "Watering Wisely", daysOld: 8),
+        Episode(
+          title: "Watering Wisely",
+          daysOld: 8,
+          artwork: .white,
+          transcript: ["Water the roots, not the leaves.", "Then let the soil dry."]
+        ),
         Episode(title: "Pruning Roses", daysOld: 15),
       ]
     ),
@@ -36,6 +50,7 @@ struct SamplePodcast {
       slug: "night-sky",
       title: "Night Sky",
       description: "What to look for after dark.",
+      artwork: UIColor(red: 0.05, green: 0.05, blue: 0.15, alpha: 1),
       episodes: [
         Episode(title: "Finding Orion", daysOld: 2),
         Episode(title: "Counting Meteors", daysOld: 9),
@@ -50,6 +65,7 @@ struct SamplePodcast {
     slug: "kitchen-table",
     title: "Kitchen Table",
     description: "Cooking for people in no hurry.",
+    artwork: UIColor(red: 0.7, green: 0.28, blue: 0.28, alpha: 1),
     episodes: [
       Episode(title: "Baking Bread", daysOld: 3),
       Episode(title: "Sharpening Knives", daysOld: 10),
@@ -66,8 +82,14 @@ struct SamplePodcast {
   var feedURL: URL { url("feed.xml") }
   var imageURL: URL { url("image.png") }
 
-  func mediaURL(for episode: Episode) -> URL {
-    url(episode.title.lowercased().replacing(" ", with: "-") + ".wav")
+  func mediaURL(for episode: Episode) -> URL { url(slug(of: episode) + ".wav") }
+
+  func imageURL(for episode: Episode) -> URL? {
+    episode.artwork == nil ? nil : url(slug(of: episode) + ".png")
+  }
+
+  private func slug(of episode: Episode) -> String {
+    episode.title.lowercased().replacing(" ", with: "-")
   }
 
   private func url(_ file: String) -> URL {
@@ -106,11 +128,30 @@ struct SamplePodcast {
         duration: SampleAudio.duration,
         description: description(of: episode),
         link: nil,
-        image: nil,
+        image: imageURL(for: episode),
         queueOrder: SampleLibrary.queue.firstIndex(of: episode.title),
-        queueDate: SampleLibrary.queue.contains(episode.title) ? date : nil
+        queueDate: SampleLibrary.queue.contains(episode.title) ? date : nil,
+        transcript: transcript(of: episode, asOf: date)?.jsonString()
       )
     }
+  }
+
+  // Each text lasts as long as the others, so the first is the one being played.
+  private func transcript(of episode: Episode, asOf date: Date) -> Transcript? {
+    guard !episode.transcript.isEmpty else { return nil }
+    let length = SampleAudio.duration.seconds / Double(episode.transcript.count)
+    return Transcript(
+      segments: episode.transcript.enumerated()
+        .map { index, text in
+          TranscriptSegment(
+            start: length * Double(index),
+            end: length * Double(index + 1),
+            text: text
+          )
+        },
+      locale: "en-US",
+      createdAt: date
+    )
   }
 }
 

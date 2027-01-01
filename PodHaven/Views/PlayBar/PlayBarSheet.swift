@@ -301,7 +301,7 @@ struct PlayBarSheet: View {
     content
       .font(font)
       .padding(spacing / 2)
-      .glassEffect(.regular.interactive(), in: .capsule)
+      .modifier(PlayerGlass(shape: .capsule))
       .disabled(isShowingSpeedPopover)
       .motionTransition(.scale.combined(with: .opacity))
   }
@@ -375,14 +375,24 @@ struct PlayBarSheet: View {
       }
     }
     .padding(spacing)
-    .glassEffect(
-      .regular.interactive(),
-      in: .rect(cornerRadius: viewModel.isDragging ? 12 : 8)
-    )
+    .modifier(PlayerGlass(shape: .rect(cornerRadius: viewModel.isDragging ? 12 : 8)))
     .background(
       (colorScheme == .dark ? Color.black : Color.white).opacity(0.2),
       in: .rect(cornerRadius: viewModel.isDragging ? 12 : 8)
     )
+  }
+}
+
+private struct PlayerGlass<GlassShape: Shape>: ViewModifier {
+  @Environment(\.colorScheme) private var colorScheme
+
+  let shape: GlassShape
+
+  // Dark mode's white text needs darker glass than the system's over light or vivid artwork.
+  private var tint: Color? { colorScheme == .dark ? .black.opacity(0.45) : nil }
+
+  func body(content: Content) -> some View {
+    content.glassEffect(.regular.tint(tint).interactive(), in: shape)
   }
 }
 
@@ -425,7 +435,7 @@ private struct PlaybackTopBarLabelStyle: ViewModifier {
       .padding(spacing / 2)
       .frame(minWidth: 44, minHeight: 44)
       .fixedSize()
-      .glassEffect(.regular.interactive(), in: .capsule)
+      .modifier(PlayerGlass(shape: .capsule))
       .contentShape(.rect)
   }
 }
@@ -463,7 +473,7 @@ private struct PlaybackMetaLabelStyle: ViewModifier {
       .frame(height: labelHeight)
       .padding(.horizontal, spacing)
       .padding(.vertical, spacing / 2)
-      .glassEffect(.regular.interactive(), in: .capsule)
+      .modifier(PlayerGlass(shape: .capsule))
       .frame(minWidth: 44, minHeight: 44)
       .fixedSize()
       .contentShape(.rect)
