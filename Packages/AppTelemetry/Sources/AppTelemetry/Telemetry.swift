@@ -20,6 +20,7 @@ public final class Telemetry: Sendable {
   private struct Run {
     var choice: ReportChoice?
     var uploads: UploadGate?
+    var options: StartedOptions?
     var userID: String??
   }
 
@@ -71,10 +72,13 @@ public final class Telemetry: Sendable {
     // end, still sends what waits as it closes. Stopping would have the next launch send that crash
     // too, just when someone had turned reports off.
     assert(configuration.reportChoice != nil, "Start Telemetry with a reportChoice to change it.")
-    let last = run.withLock { ($0.choice, $0.uploads) }
+    let last = run.withLock { ($0.choice, $0.uploads, $0.options) }
     guard isReporting, choice != last.0 else { return }
     // Sentry sends what waits as it closes, so its uploads end first.
     last.1?.close()
+    // Sentry always closes on the main thread, where it would wait for its uploads, some of which run
+    // at background QoS. It can then still be storing something as the next start deletes what waits.
+    last.2?.closeWithoutWaiting()
     // Sentry's crash handler keeps its copy of the scope for the next start's crash.
     SentrySDK.configureScope { $0.clear() }
     SentrySDK.close()
@@ -117,6 +121,8 @@ public final class Telemetry: Sendable {
       }
     }
     SentrySDK.start(options: options)
+    let started = StartedOptions(options)
+    run.withLock { $0.options = started }
     // Started on another thread, Sentry fills in the scope later, on the main one.
     if Thread.isMainThread {
       Self.removeDeviceHash()
@@ -336,4 +342,13 @@ public final class Telemetry: Sendable {
     guard let id else { return User() }
     return User(userId: id)
   }
+}
+
+// The options Sentry started with, which it reads again as it closes.
+private final class StartedOptions: Sendable {
+  private let options: Mutex<Options>
+
+  init(_ options: sending Options) { self.options = Mutex(options) }
+
+  func closeWithoutWaiting() { options.withLock { $0.shutdownTimeInterval = 0 } }
 }

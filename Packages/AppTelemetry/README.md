@@ -174,6 +174,12 @@ existed. Each choice, and what it changes for each app:
     is deleted, other than feedback and its attachments. A launch with reports
     off deletes what earlier runs left, such as a crash. If a file can't be
     deleted, nothing goes until the next launch or change, which tries again.
+  - **No wait.** Sentry closes on the main thread, and by default waits there up
+    to two seconds for its uploads, some at background QoS. A change has it close
+    without that wait, so Sentry can still be storing what it caught just before,
+    such as an error. While reports are off, that never goes, and the next upload,
+    change, or launch deletes it. It goes only if reports are on by the time
+    Sentry has stored it, a moment later.
   - **On again,** `.on(since:)` holds when that was. iOS can hand over its report
     of an earlier run days later, so nothing dated before then goes. Telemetry
     can't date what is inside a file the app attaches, so an app that attaches its
