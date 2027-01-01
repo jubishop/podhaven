@@ -45,6 +45,7 @@ struct FreshnessMetadataItem: View {
   private func icon(size: CGFloat) -> some View {
     LucideIconView(icon: cadence.icon)
       .frame(width: size, height: size)
-      .foregroundStyle(.secondary)
+      // A plain `.secondary` would fade the text's color instead.
+      .foregroundStyle(Color.secondary)
   }
 }

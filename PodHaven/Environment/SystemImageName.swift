@@ -37,6 +37,7 @@ struct SystemImageName:
   static let addSmartList = SystemImageName("plus.circle")
   static let addTag = SystemImageName("plus.circle.fill")
   static let attachPhotos = SystemImageName("photo.badge.plus")
+  static let send = SystemImageName("paperplane")
   static let sendFeedback = SystemImageName("envelope")
   static let removeSmartListCondition = SystemImageName("minus.circle.fill")
   static let removeSmartListGroup = SystemImageName("minus.circle.fill")

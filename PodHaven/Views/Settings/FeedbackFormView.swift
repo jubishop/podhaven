@@ -90,8 +90,8 @@ struct FeedbackFormView: View {
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
-        AppIcon.sendFeedback
-          .labelButton("Send") {
+        AppIcon.send
+          .labelButton {
             if viewModel.sendFeedback()?.dismissesForm == true {
               dismiss()
             }

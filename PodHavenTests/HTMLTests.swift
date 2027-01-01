@@ -866,6 +866,18 @@ import UIKit
     #expect(detected.url == URL(string: urlString))
   }
 
+  @Test("that every kind of link in a description has the color of link text")
+  func testLinksHaveTheLinkTextColor() async throws {
+    let html = "<a href=\"https://anchor.example\">Notes</a>, https://bare.example, and 12:34"
+    let attributed = try #require(
+      await HTMLContent.descriptionAttributedString(html: html, font: .body, linkTimestamps: true)
+    )
+
+    let links = attributed.runs.filter { $0.link != nil }
+    #expect(links.count == 3)
+    #expect(links.allSatisfy { $0.foregroundColor == .accentText })
+  }
+
   @Test("that trailing punctuation is excluded from the detected link")
   func testTrailingPunctuationExcludedFromLink() throws {
     let html = "See https://example.com."

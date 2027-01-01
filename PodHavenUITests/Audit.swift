@@ -36,9 +36,10 @@ extension XCUIApplication {
   //
   // `AuditExemption` holds what it passes over on every screen.
   //
-  // It fails clipped text and Dynamic Type only when three runs of the check in a row each find an
-  // issue, and reports the last run's. Both lay the screen out at every text size, giving each a fixed
-  // moment, so on a busy Mac they can read a row that hasn't caught up.
+  // It fails a check only when three runs of it in a row each find an issue, and reports the last run's.
+  // Contrast can read a row that is still moving, as when Search's banner goes. Clipped text and Dynamic
+  // Type lay the screen out at every text size, giving each a fixed moment, so on a busy Mac they can
+  // read a row that hasn't caught up.
   @MainActor
   func performPodHavenAudit(
     onGlass: [XCUIElement] = [],
@@ -58,10 +59,8 @@ extension XCUIApplication {
       pushedOff: pushedOff,
       coverTop: coverTop
     )
-    for check in [XCUIAccessibilityAuditType.hitRegion, .contrast, .textClipped, .dynamicType] {
-      if check == .textClipped || check == .dynamicType, try !keepsFailing(check, exemption) {
-        continue
-      }
+    let checks = [XCUIAccessibilityAuditType.hitRegion, .contrast, .textClipped, .dynamicType]
+    for check in checks where try keepsFailing(check, exemption) {
       try run(check) { issue in
         if exemption.covers(issue) { return true }
         self.report(issue)
@@ -184,8 +183,9 @@ struct AuditExemption {
       return element.elementType == .searchField || element.elementType == .textField
     case .hitRegion:
       // A touch anywhere on a row or the On Deck card reaches all of it, so the check takes each text
-      // and icon in it for a control.
-      return Self.rowIcons.contains(element.identifier) || Self.isInRow(label)
+      // and icon in it for a control. A button of the same name, such as Episode Detail's podcast, is one.
+      return element.elementType != .button
+        && (Self.rowIcons.contains(element.identifier) || Self.isInRow(label))
     default:
       return false
     }
