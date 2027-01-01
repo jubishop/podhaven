@@ -80,6 +80,14 @@ final class SettingsTests: XCTestCase {
     app.buttons["Icon"].tapOnceItAppears()
     XCTAssertTrue(app.navigationBars["Choose Icon"].appears())
     try app.performPodHavenAudit(.longForm)
+    let search = app.searchFields.firstMatch
+    search.tapOnceItAppears()
+    search.typeText("zzz")
+    let advice = app.staticTexts["Check the spelling or try a new search."]
+    XCTAssertTrue(advice.appears())
+    // The contrast check passes over it even in the system's gray.
+    try app.performPodHavenAudit(.longForm, measuring: [advice])
+    app.buttons["Close"].tapOnceItAppears()
     app.goBack(from: "Choose Icon")
     app.navigationBars["Edit Tag"].buttons["Cancel"].tapOnceItAppears()
   }
