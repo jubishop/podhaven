@@ -2,6 +2,7 @@
 
 import AVFoundation
 import Foundation
+import PodHavenData
 
 enum SilenceAnalysisError: Error {
   case invalidAudio

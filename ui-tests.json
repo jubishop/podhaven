@@ -31,6 +31,7 @@
       "PodHaven/Play/*",
       "PodHaven/UITesting/*",
       "PodHaven/Views/PlayBar/*",
+      "PodHavenKit/Sources/PodHavenData/Play/*",
       "PodHavenKit/Sources/PodHavenKit/Environment/AppIconBackdrop.swift",
       "PodHavenKit/Sources/PodHavenKit/Environment/AppIconViews.swift",
       "PodHavenKit/Sources/PodHavenKit/Play/*",
@@ -76,6 +77,7 @@
       "PodHaven/Views/Podcasts/PodcastDetailView.swift",
       "PodHaven/Views/Search/*",
       "PodHaven/iTunes/*",
+      "PodHavenKit/Sources/PodHavenData/iTunes/*",
       "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
       "PodHavenUITests/Audit.swift",
       "PodHavenUITests/Journeys.swift"
@@ -98,6 +100,7 @@
       "PodHaven/Views/Episodes/EpisodeDetailView.swift",
       "PodHaven/Views/Episodes/Models/EpisodeDetailViewModel.swift",
       "PodHaven/Views/Settings/TranscriptionQueue/*",
+      "PodHavenKit/Sources/PodHavenData/Transcriptions/*",
       "PodHavenKit/Sources/PodHavenKit/Environment/AppIconViews.swift",
       "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
       "PodHavenUITests/Audit.swift",

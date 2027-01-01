@@ -3,6 +3,7 @@
 import Foundation
 import IdentifiedCollections
 import OrderedCollections
+import PodHavenData
 import SwiftUI
 
 @Observable @MainActor class PowerList<Item: Searchable & Sendable>: SelectableList

@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenData
 
 // `inPlateau` gates the `.recentlyPublished` reason — true only inside the
 // cadence-period grace window, so evergreen (no plateau) never surfaces it.

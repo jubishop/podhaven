@@ -45,15 +45,30 @@ class XcodeProjectTests(unittest.TestCase):
         # A second copy has containers of its own, without the registered fakes, so tests resolve production types.
         # Xcode shares the FactoryKit product as a framework, but FactoryTesting brings in its target's objects too, and
         # the app's test bundle gets the product through PodHavenKitTesting.
-        project = PROJECT.read_text()
-        self.assertNotIn("FactoryTesting", project)
+        self.assertNotIn("FactoryTesting", PROJECT.read_text())
         self.assertNotIn("FactoryTesting", (ROOT / "PodHavenKit/Package.swift").read_text())
-        products = re.search(r"/\* PodHavenTests \*/ = \{\s*isa = PBXNativeTarget;.*?packageProductDependencies = \((.*?)\);",
-                             project, re.S)
-        self.assertIsNotNone(products, "No PodHavenTests target found")
-        names = set(re.findall(r"/\* (\w+) \*/", products[1]))
+        names = self.products("PodHavenTests")
         self.assertIn("PodHavenKitTesting", names)
-        self.assertFalse(names & {"FactoryKit", "PodHavenKit"}, names)
+        self.assertFalse(names & {"FactoryKit", "GRDB", "PodHavenData", "PodHavenKit"}, names)
+
+    def test_no_extension_links_the_database(self):
+        # An extension links everything in a library it imports, and a widget or share sheet has little memory and time.
+        extensions = re.findall(r'/\* (\w+) \*/ = \{\s*isa = PBXNativeTarget;[^}]*?productType = '
+                                r'"com\.apple\.product-type\.app-extension";', PROJECT.read_text())
+        self.assertEqual(len(extensions), 3, extensions)
+        for extension in extensions:
+            self.assertFalse(self.products(extension) & {"GRDB", "PodHavenData"}, extension)
+        kit = re.search(r'\.target\(\s*name: "PodHavenKit",\s*dependencies: \[(.*?)\n      \]',
+                        (ROOT / "PodHavenKit/Package.swift").read_text(), re.S)
+        self.assertIsNotNone(kit, "No PodHavenKit target found")
+        self.assertNotIn("GRDB", kit[1])
+
+    def products(self, target):
+        """Return the names of the package products that target links."""
+        found = re.search(rf"/\* {target} \*/ = \{{\s*isa = PBXNativeTarget;[^}}]*?packageProductDependencies = \((.*?)\);",
+                          PROJECT.read_text(), re.S)
+        self.assertIsNotNone(found, f"No {target} target that links packages found")
+        return set(re.findall(r"/\* (\w+) \*/", found[1]))
 
     def assert_every_target_shares(self, setting, value=".+"):
         """Require Base.xcconfig, which both variants include, to set setting to value, and no other file to set it."""

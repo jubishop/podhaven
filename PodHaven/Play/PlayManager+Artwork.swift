@@ -2,6 +2,7 @@
 
 import Foundation
 import Nuke
+import PodHavenData
 import PodHavenKit
 
 extension PlayManager {

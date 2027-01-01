@@ -46,6 +46,46 @@ struct SavedMacroTests {
     )
   }
 
+  @Test(
+    "the macro's members have a public or package type's access level",
+    arguments: ["public", "package"]
+  )
+  func accessLevel(_ access: String) {
+    expectExpansion(
+      """
+      import Tagged
+
+      @Saved<UnsavedTest>
+      \(access) struct Test {}
+
+      \(access) struct UnsavedTest {}
+      """,
+      expandedSource: """
+        import Tagged
+        \(access) struct Test {
+
+          \(access) typealias ID = Tagged<Self, Int64>
+
+          \(access) let id: ID
+
+          \(access) let creationDate: Date
+
+          \(access) var unsaved: UnsavedTest
+
+
+
+          \(access) init(id: ID, creationDate: Date, from unsaved: UnsavedTest) {
+            self.id = id
+            self.creationDate = creationDate
+            self.unsaved = unsaved
+          }
+        }
+
+        \(access) struct UnsavedTest {}
+        """
+    )
+  }
+
   @Test("the macro without a generic parameter reports an error")
   func missingGenericParameter() {
     expectExpansion(

@@ -6,6 +6,7 @@ import Foundation
 import GRDB
 import IdentifiedCollections
 import Logging
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Semaphore
@@ -342,7 +343,7 @@ import Testing
     #expect(
       try fileManager
         .contentsOfDirectory(
-          at: CacheManager.cacheDirectory,
+          at: CachedURL.directory,
           includingPropertiesForKeys: nil,
           options: []
         )
@@ -355,7 +356,7 @@ import Testing
 
     #expect(
       try fileManager.contentsOfDirectory(
-        at: CacheManager.cacheDirectory,
+        at: CachedURL.directory,
         includingPropertiesForKeys: nil,
         options: []
       )
@@ -453,7 +454,7 @@ import Testing
     #expect(try await repo.episode(podcastEpisode.id) == nil)
     #expect(
       try fileManager.contentsOfDirectory(
-        at: CacheManager.cacheDirectory,
+        at: CachedURL.directory,
         includingPropertiesForKeys: nil,
         options: []
       )

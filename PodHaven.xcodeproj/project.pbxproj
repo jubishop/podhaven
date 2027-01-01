@@ -15,7 +15,6 @@
 		8B14BBE32D0CB37A0007E89B /* IdentifiedCollections in Frameworks */ = {isa = PBXBuildFile; productRef = 8B14BBE22D0CB37A0007E89B /* IdentifiedCollections */; };
 		8B2AC03D2D25D2F700DB7FE5 /* XMLCoder in Frameworks */ = {isa = PBXBuildFile; productRef = 8B2AC03C2D25D2F700DB7FE5 /* XMLCoder */; };
 		8B2AC0472D25D77900DB7FE5 /* XMLCoder in Frameworks */ = {isa = PBXBuildFile; productRef = 8B2AC0462D25D77900DB7FE5 /* XMLCoder */; };
-		8B4C20062DD5A3770027FCDA /* SavedMacro in Frameworks */ = {isa = PBXBuildFile; productRef = 8B4C20052DD5A3770027FCDA /* SavedMacro */; };
 		8B7DAA1E2D3F1294000E9153 /* Tagged in Frameworks */ = {isa = PBXBuildFile; productRef = 8B7DAA1D2D3F1294000E9153 /* Tagged */; };
 		8B80C7C62E2186EB007A7D1B /* SwiftNavigation in Frameworks */ = {isa = PBXBuildFile; productRef = 8B80C7C52E2186EB007A7D1B /* SwiftNavigation */; };
 		8B89D16B2DD57A3500E6B96E /* FactoryKit in Frameworks */ = {isa = PBXBuildFile; productRef = 8B89D16A2DD57A3500E6B96E /* FactoryKit */; };
@@ -44,6 +43,7 @@
 		A14080000000000000000001 /* PodHavenKit in Frameworks */ = {isa = PBXBuildFile; productRef = A14080000000000000000101 /* PodHavenKit */; };
 		A14080000000000000000002 /* PodHavenKit in Frameworks */ = {isa = PBXBuildFile; productRef = A14080000000000000000102 /* PodHavenKit */; };
 		A14080000000000000000003 /* PodHavenKit in Frameworks */ = {isa = PBXBuildFile; productRef = A14080000000000000000103 /* PodHavenKit */; };
+		A14630000000000000000001 /* PodHavenData in Frameworks */ = {isa = PBXBuildFile; productRef = A14630000000000000000101 /* PodHavenData */; };
 		A14080000000000000000004 /* PodHavenKitTesting in Frameworks */ = {isa = PBXBuildFile; productRef = A14080000000000000000104 /* PodHavenKitTesting */; };
 		A14080000000000000000005 /* PodHavenKit in Frameworks */ = {isa = PBXBuildFile; productRef = A14080000000000000000105 /* PodHavenKit */; };
 		A14080000000000000000006 /* OrderedCollections in Frameworks */ = {isa = PBXBuildFile; productRef = A14080000000000000000106 /* OrderedCollections */; };
@@ -251,7 +251,6 @@
 				8BAE003C2DDE79A4008E40B2 /* Logging in Frameworks */,
 				8B2AC03D2D25D2F700DB7FE5 /* XMLCoder in Frameworks */,
 				8BD2B1D02E8C8D0E007FD606 /* Algorithms in Frameworks */,
-				8B4C20062DD5A3770027FCDA /* SavedMacro in Frameworks */,
 				8BD0C2352CF5A01C00B7DC07 /* OrderedCollections in Frameworks */,
 				8B9E8DF12D01722E00742C6C /* NukeUI in Frameworks */,
 				8B89D16B2DD57A3500E6B96E /* FactoryKit in Frameworks */,
@@ -261,6 +260,7 @@
 				8B9E8DEF2D01722E00742C6C /* Nuke in Frameworks */,
 				78467F52904B4485ACAE3505 /* AppTelemetry in Frameworks */,
 				A14080000000000000000003 /* PodHavenKit in Frameworks */,
+				A14630000000000000000001 /* PodHavenData in Frameworks */,
 				32B14B29161A416CB7584CB2 /* ConcurrencyExtras in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -437,10 +437,10 @@
 				8BE319E82D0E22D8009F48C9 /* Semaphore */,
 				49CAAA44B9304A9F8C8FEEC8 /* AppTelemetry */,
 				A14080000000000000000103 /* PodHavenKit */,
+				A14630000000000000000101 /* PodHavenData */,
 				8B2AC03C2D25D2F700DB7FE5 /* XMLCoder */,
 				8B7DAA1D2D3F1294000E9153 /* Tagged */,
 				8B89D16A2DD57A3500E6B96E /* FactoryKit */,
-				8B4C20052DD5A3770027FCDA /* SavedMacro */,
 				8BAE003B2DDE79A4008E40B2 /* Logging */,
 				8B80C7C52E2186EB007A7D1B /* SwiftNavigation */,
 				8BD2B1CF2E8C8D0E007FD606 /* Algorithms */,
@@ -563,7 +563,6 @@
 				8B2510D92D3317840033A510 /* XCRemoteSwiftPackageReference "Factory" */,
 				8B7DAA1C2D3F1294000E9153 /* XCRemoteSwiftPackageReference "swift-tagged" */,
 				A14080000000000000000200 /* XCLocalSwiftPackageReference "PodHavenKit" */,
-				8B4866C32DD57215004D78DC /* XCLocalSwiftPackageReference "PodHavenMacros" */,
 				A64400000000000000001264 /* XCLocalSwiftPackageReference "Packages/AppTelemetry" */,
 				8BAE003A2DDE79A4008E40B2 /* XCRemoteSwiftPackageReference "swift-log" */,
 				8B80C7C42E2186EB007A7D1B /* XCRemoteSwiftPackageReference "swift-navigation" */,
@@ -909,10 +908,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		8B4866C32DD57215004D78DC /* XCLocalSwiftPackageReference "PodHavenMacros" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = PodHavenMacros;
-		};
 		A64400000000000000001264 /* XCLocalSwiftPackageReference "Packages/AppTelemetry" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/AppTelemetry;
@@ -1062,10 +1057,6 @@
 			package = 8B2AC03B2D25D2F700DB7FE5 /* XCRemoteSwiftPackageReference "XMLCoder" */;
 			productName = XMLCoder;
 		};
-		8B4C20052DD5A3770027FCDA /* SavedMacro */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = SavedMacro;
-		};
 		8B7DAA1D2D3F1294000E9153 /* Tagged */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 8B7DAA1C2D3F1294000E9153 /* XCRemoteSwiftPackageReference "swift-tagged" */;
@@ -1132,6 +1123,10 @@
 		A14080000000000000000103 /* PodHavenKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PodHavenKit;
+		};
+		A14630000000000000000101 /* PodHavenData */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PodHavenData;
 		};
 		A14080000000000000000104 /* PodHavenKitTesting */ = {
 			isa = XCSwiftPackageProductDependency;

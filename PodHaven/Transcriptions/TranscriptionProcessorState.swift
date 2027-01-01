@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenData
 
 struct ActiveTranscription: Sendable {
   enum Interruption: Sendable {

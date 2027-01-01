@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 
 @Observable @MainActor final class SettingsViewModel {

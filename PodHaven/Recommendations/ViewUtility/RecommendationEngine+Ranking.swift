@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenData
 
 extension RecommendationEngine {
   // Highest score first, with the higher episode ID first among equal scores.

@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import IdentifiedCollections
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Semaphore
@@ -188,7 +189,7 @@ struct CacheManagerReconcileTests {
     cacheManager.start()
     // The startup pass excludes the cache directory from backup last.
     try await Wait.until(
-      { try fileManager.isExcludedFromBackup(CacheManager.cacheDirectory) },
+      { try fileManager.isExcludedFromBackup(CachedURL.directory) },
       { "The startup pass never finished" }
     )
 

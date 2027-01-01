@@ -6,6 +6,7 @@ import GRDB
 import IdentifiedCollections
 import Logging
 import Observation
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Tagged
@@ -520,9 +521,9 @@ import Testing
     let pod2: Podcast.ID
     let pod3: Podcast.ID
     let pod4: Podcast.ID
-    let tagA: PodHaven.Tag
-    let tagB: PodHaven.Tag
-    let tagC: PodHaven.Tag
+    let tagA: PodHavenData.Tag
+    let tagB: PodHavenData.Tag
+    let tagC: PodHavenData.Tag
     let entries: [PodcastWithEpisodeMetadata<ListablePodcast>]
   }
 

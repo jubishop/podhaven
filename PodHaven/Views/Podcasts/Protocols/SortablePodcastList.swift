@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2025
 
 import Foundation
+import PodHavenData
 
 @MainActor protocol SortablePodcastList: AnyObject {
   associatedtype PodcastType: PodcastListable

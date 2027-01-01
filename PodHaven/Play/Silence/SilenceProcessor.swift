@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenData
 import PodHavenKit
 import SwiftUI
 import Tagged
@@ -249,7 +250,7 @@ actor SilenceProcessor {
       let started = ContinuousClock.now
       diagnostics.beginAttempt(filename: content.filename, generation: content.generation)
       do {
-        let url = CacheManager.resolveCachedFilepath(for: content.filename).rawValue
+        let url = CachedURL(filename: content.filename).rawValue
         let map = try await SilenceAnalyzer.analyze(url) { processedSeconds, totalSeconds in
           diagnostics.progress(processedSeconds: processedSeconds, totalSeconds: totalSeconds)
         }

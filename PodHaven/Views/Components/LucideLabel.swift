@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import PodHavenData
 import SwiftUI
 
 // Icon + title for a list row; the icon scales with body text.
