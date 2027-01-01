@@ -158,10 +158,12 @@ The `settings` argument names stored settings for that launch, as in
 `["showNowPlayingInUpNext": true]`. `dark: true` turns on the app's dark mode, and
 `largeType: true` the largest type.
 
-The queue's three episodes have pure green, dark, and white artwork in turn, for
-what the player shows over it. Of 152 colors measured in dark mode on iOS 27.3 on
-2027-01-01, text on the player's glass and in its speed popover had the least
-contrast over green, and text on the transcript panel over white.
+The queue's three episodes have black, pure green, and white artwork in turn, for
+what the player shows over it. Of 152 colors measured on iOS 27.3 on 2027-01-01,
+text had the least contrast in dark mode over green on the player's glass and in
+its speed popover, and over white on the transcript panel. In light mode, it had
+the least over black on all three. The same colors leave the glass nearest to its
+icons.
 
 ### Finding controls
 
@@ -199,6 +201,12 @@ at some of them the contrast check
 
 No journey audits Send Feedback, in Settings, which only release builds show,
 since UI tests run a debug build.
+
+The contrast check reads only texts. A control's icon needs 3:1, so measure one
+that can fall short, as on glass, with `app.expectContrast(of:atLeast:)`, as
+`PlaybackTests` does for the player's. It leaves out disabled ones, which are dim on
+purpose: Transcribe once the episode has a transcript, Next Chapter in the last
+chapter, Loading in place of Play, and the others while the speed popover is open.
 
 Fix what an audit finds:
 

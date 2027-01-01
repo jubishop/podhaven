@@ -194,6 +194,7 @@ struct PlayBarSheet: View {
     } label: {
       ratingIcon.image
     }
+    .accessibilityIdentifier(AppIcon.rateEpisode.text)
   }
 
   private func topBarButtonStyle<V: View>(_ content: V) -> some View {
@@ -392,7 +393,9 @@ private struct PlayerGlass<GlassShape: Shape>: ViewModifier {
   private var tint: Color? { colorScheme == .dark ? .black.opacity(0.45) : nil }
 
   func body(content: Content) -> some View {
-    content.glassEffect(.regular.tint(tint).interactive(), in: shape)
+    content
+      .environment(\.appIconBackdrop, .playerGlass)
+      .glassEffect(.regular.tint(tint).interactive(), in: shape)
   }
 }
 

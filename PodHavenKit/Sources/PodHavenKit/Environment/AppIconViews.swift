@@ -3,6 +3,7 @@
 public import SwiftUI
 
 public struct AppIconImage: View {
+  @Environment(\.appIconBackdrop) private var backdrop
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.isEnabled) private var isEnabled
 
@@ -10,7 +11,9 @@ public struct AppIconImage: View {
 
   public var body: some View {
     icon.rawImage
-      .foregroundStyle(icon.color(for: colorScheme))
+      .foregroundStyle(
+        backdrop?.color(of: icon, for: colorScheme) ?? icon.color(for: colorScheme)
+      )
       .opacity(isEnabled ? 1 : 0.4)
   }
 }

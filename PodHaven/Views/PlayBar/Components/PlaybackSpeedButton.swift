@@ -53,12 +53,13 @@ struct PlaybackSpeedButton: View {
         }
         .padding()
         .frame(idealWidth: containerWidth * 2.0 / 3.0)
-        // Dark mode's pale text needs more than the popover's glass over light or vivid artwork. The
-        // popover clips its content rounder than the glass, so a layer to its edges would leave gaps.
+        // The popover's glass alone leaves dark mode's pale text faint over light or vivid artwork, and
+        // light mode's dark text faint over dark artwork. The popover clips its content rounder than the
+        // glass, so a layer to its edges would leave gaps.
         .background {
           RoundedRectangle(cornerRadius: 30)
             .inset(by: 8)
-            .fill(.black.opacity(colorScheme == .dark ? 0.55 : 0))
+            .fill(colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.1))
         }
         .presentationCompactAdaptation(.popover)
       }

@@ -36,9 +36,10 @@ struct PlayBarTranscriptView: View {
         }
       }
     }
-    // Dark mode's pale text needs more than the material behind it over light artwork.
+    // The material alone leaves dark mode's pale text faint over light artwork, and light mode's dark
+    // text faint over dark artwork.
     .background(
-      .black.opacity(colorScheme == .dark ? 0.55 : 0),
+      colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.4),
       in: .rect(cornerRadius: 16)
     )
     .background(.ultraThinMaterial, in: .rect(cornerRadius: 16))
