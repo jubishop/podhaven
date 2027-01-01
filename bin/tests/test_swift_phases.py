@@ -269,6 +269,16 @@ class SwiftPhasesTests(unittest.TestCase):
             self.assert_passed(result)
             self.assertEqual(self.phases_run(calls), PHASES)
 
+    def test_a_committed_formatter_change_keeps_the_pass_and_another_check_scripts_does_not(self):
+        self.assert_passed(self.check()[0])
+        for name, phases in (("bin/format-swift", []), (".swift-format", []), ("bin/check-swift-results", PHASES)):
+            with self.subTest(changed=name):
+                (self.repo / name).write_text("{}\n")
+                self.commit(f"Change {name}")
+                result, calls = self.check()
+                self.assert_passed(result)
+                self.assertEqual(self.phases_run(calls), phases)
+
     def test_a_stop_waits_for_check_ios_to_clean_up_whatever_follows_it(self):
         # A command that a shell runs in the background ignores SIGINT, one under nohup SIGHUP, and so does what each
         # starts.

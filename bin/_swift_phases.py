@@ -10,8 +10,9 @@ bin/check-embedding-model, since the bundled model needs Core AI, which the Simu
 
 A pass of these phases is recorded with bin/check-ios's, for the same covered files, toolchain, and 7 days, and for the
 content of the files PHASE_FILES names and this Mac's macOS, whose Core AI runs the model, so a later run in any
-worktree skips them. Their logs and result bundles are in .build/xcode/podhaven/, which keeps as many runs as
-.build/xcode/check/ does."""
+worktree skips them. No phase here checks the format, so the pass leaves out .swift-format and bin/format-swift, and a
+change to only those keeps it. The phases' logs and result bundles are in .build/xcode/podhaven/, which keeps as many
+runs as .build/xcode/check/ does."""
 
 import hashlib
 import json
@@ -142,9 +143,9 @@ def check():
     check_macro_pins()
     pass_check_ios()
     found = app.settings(*app.CHECKS)
-    tools, macos = app.toolchain(), app.run_text("sw_vers", "-productVersion")
+    tools, macos = app.toolchain(formatter=False), app.run_text("sw_vers", "-productVersion")
     tools = tools and macos and f"{tools}; macOS {macos}; PodHaven phases {PHASES_AT_START}"
-    key = app.working_key(found)
+    key = app.working_key(found, formatter=False)
     recorded = app.passed(key, tools)
     # Two runs in one checkout would build in the same folders. One that this waited for may have recorded its pass.
     if not recorded and slots.hold_checkout(app.git("rev-parse", "--path-format=absolute", "--git-dir").strip(),
@@ -158,5 +159,5 @@ def check():
     tests.prune_runs(output)
     run_phases(output)
     print(f"PodHaven's own Swift phases passed. Evidence: {output}", flush=True)
-    if key and tools and app.working_key(found) == key and phases_digest() == PHASES_AT_START:
+    if key and tools and app.working_key(found, formatter=False) == key and phases_digest() == PHASES_AT_START:
         app.record(key, tools, output)
