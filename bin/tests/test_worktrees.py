@@ -221,6 +221,16 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(caches.sweep(self.repo, apply=True)["removed"], [str(folder)])
         self.assertFalse(folder.exists())
 
+    def test_removes_the_cache_of_a_release_worktree_that_no_sweep_saw(self):
+        # A release removes its temporary worktree, which is outside the clone, itself.
+        release = self.base / "cache/release/app-checkout"
+        self.git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", str(release))
+        folder = caches.derived_data(release)
+        (folder / "Build").mkdir()
+        self.git("worktree", "remove", str(release))
+        self.assertEqual(caches.sweep(self.repo, apply=True)["removed"], [str(folder)])
+        self.assertFalse(folder.exists())
+
     def test_removes_private_packages_and_never_built_caches_of_removed_checkouts(self):
         built = self.cache()
         (built / "SourcePackages").unlink()

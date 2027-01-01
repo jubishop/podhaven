@@ -44,7 +44,9 @@ no pass.
 The bundle keeps its newest runs' logs and result bundles in
 `.build/xcode/check/`, and PodHaven's phases keep theirs in
 `.build/xcode/podhaven/`; the output names both folders. When full validation
-is required, keep them through the push, merge, or release. The
+is required, keep them through the push, merge, or release. A release runs its
+checks in a temporary worktree, but both folders' runs stay in the checkout it
+started from (jubishop/podhaven#1445). The
 [push gate](tooling-tests.md#tooling-pre-push-gate) keeps them only when its
 checks don't pass.
 

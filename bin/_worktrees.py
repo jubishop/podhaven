@@ -74,17 +74,30 @@ def checkout_cache(paths, checkout):
     return paths["derived"] / ("PodHaven-" + xcode_hash(xcode_project(checkout)))
 
 
+def record_checkouts(paths, checkouts):
+    """Add checkouts to the record of this clone's, by which a sweep knows the folder of one that is gone. The caller
+    holds the maintenance lock."""
+    record = paths["state"] / "worktrees.json"
+    atomic_json(record, sorted({*read_json(record, []), *checkouts}))
+
+
 def derived_data(root):
     """Return the checkout's own DerivedData folder, the one Xcode builds it in, which the cache sweep removes once the
-    checkout is gone. Create it if missing, with the info.plist Xcode writes there naming the checkout's project, so a
-    cleanup that confirms a folder's checkout by that plist can remove it before Xcode builds there, even for a
-    checkout the sweep doesn't know.
+    checkout is gone. Record the checkout for that, since it may come and go between two sweeps, as a release's
+    temporary worktree does. Create the folder if missing, with the info.plist Xcode writes there naming the checkout's
+    project, so that another cleanup, which confirms a folder's checkout by that plist, can remove it before Xcode
+    builds there.
 
     A worktree of a bare mirror, such as the second Mac's lane, has no primary checkout to read cache settings from,
     so its builds use Xcode's default location."""
     root = root.resolve()
     if primary_checkout(root):
-        folder = checkout_cache(layout(root), root)
+        paths = layout(root)
+        folder = checkout_cache(paths, root)
+        # Without the lock, which a sweep can hold for long, when there is nothing to add.
+        if str(root) not in read_json(paths["state"] / "worktrees.json", []):
+            with maintenance_lock(paths):
+                record_checkouts(paths, [str(root)])
     else:
         folder = Path.home() / "Library/Developer/Xcode/DerivedData" / ("PodHaven-" + xcode_hash(xcode_project(root)))
     folder.mkdir(parents=True, exist_ok=True)
@@ -175,10 +188,9 @@ def sweep(root, apply=False):
         return report
     with maintenance_lock(paths):
         live = registered_worktrees(root)
-        registry = read_json(paths["state"] / "worktrees.json", [])
-        known = set(registry) | live
+        known = live.union(read_json(paths["state"] / "worktrees.json", []))
         if apply:
-            atomic_json(paths["state"] / "worktrees.json", sorted(known))
+            record_checkouts(paths, live)
         named = {checkout_cache(paths, Path(checkout)).name: Path(checkout) for checkout in known}
         for folder in sorted(paths["derived"].glob("PodHaven-*")):
             owner = cache_owner(folder, named)
@@ -418,8 +430,7 @@ def prepare_xcode(root):
     paths = layout(root)
     with maintenance_lock(paths):
         live = registered_worktrees(root)
-        known = set(read_json(paths["state"] / "worktrees.json", [])) | live
-        atomic_json(paths["state"] / "worktrees.json", sorted(known))
+        record_checkouts(paths, live)
         directories = [checkout_cache(paths, checkout) for checkout in dict.fromkeys((paths["primary"], paths["root"]))]
         seed = paths["packages"]
         if not seed.exists():

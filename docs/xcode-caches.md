@@ -87,13 +87,20 @@ and says why it leaves out the module that Project Starter manages.
 Cleanup only removes a DerivedData folder when its plist and path hash identify
 an absent checkout owned by this clone, or, before Xcode has written that plist,
 when its name is the path hash of a recorded checkout that is gone. Its private
-packages go with it. The tooling names a checkout's folder as Xcode does, from
-the project's path with symlinks resolved and without the `/private` that `/var`
-and `/tmp` link into, and the Sentry smokes and `bin/simulator-check` write Xcode's plist
-when they create it, so a cleanup that removes a temporary checkout along with
-each folder whose plist names it removes their builds too. Registered worktrees,
+packages go with it. This clone owns a checkout in its `worktrees/` or Git
+directory, and any other that it recorded: preparation and each sweep record the
+registered worktrees, and the Sentry smokes and `bin/simulator-check` record
+their own checkout before they build, since a release's temporary worktree can
+come and go between two sweeps (jubishop/podhaven#1445). Registered worktrees,
 existing checkout directories, unrelated caches, the seed, and QMD model weights
 are preserved.
+
+The tooling names a checkout's folder as Xcode does, from the project's path
+with symlinks resolved and without the `/private` that `/var` and `/tmp` link
+into, and the Sentry smokes and `bin/simulator-check` write Xcode's plist when
+they create it, so a cleanup that removes a temporary checkout along with each
+folder whose plist names it removes their builds too.
+
 Preparation and cleanup share a filesystem lock. Build-process and open-file
 checks also guard deletion; Xcode does not take our lock. Ambiguous activity
 causes deferral and a later automatic retry.
