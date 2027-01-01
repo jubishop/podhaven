@@ -2,7 +2,7 @@
 
 Long-lived repo notes for LLM agents: user guidance, incidents, gotchas, post-mortems, library quirks, debugging recipes, and external refs.
 
-Not auto-loaded; discover pages with `git knowledge`. Before writing, run `git knowledge search` and update an existing related page when possible.
+Not auto-loaded; discover pages with `git knowledge`. Before writing, run `git knowledge query "question" --no-rerank` and update an existing related page when possible.
 
 ## Scope
 
