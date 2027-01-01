@@ -373,6 +373,6 @@ private struct MenuPickerLabel: View {
   var body: some View {
     Text("\(title) \(Text(AppIcon.menuPicker.rawImage).font(.footnote.weight(.semibold)))")
       .multilineTextAlignment(.leading)
-      .foregroundStyle(Color.secondary)
+      .foregroundStyle(.muted)
   }
 }

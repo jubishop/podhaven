@@ -21,6 +21,7 @@ struct SmartListConditionRow: View {
           }
         }
         .labelsHidden()
+        .tint(.muted)
         Spacer()
       }
 
@@ -46,6 +47,7 @@ struct SmartListConditionRow: View {
           }
         }
         .labelsHidden()
+        .tint(.muted)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
         TextField("Text", text: $condition.text)
@@ -57,6 +59,7 @@ struct SmartListConditionRow: View {
         }
       }
       .labelsHidden()
+      .tint(.muted)
     case .tag:
       HStack {
         Picker("Membership", selection: $condition.tagMembership) {
@@ -65,6 +68,7 @@ struct SmartListConditionRow: View {
           }
         }
         .labelsHidden()
+        .tint(.muted)
         if condition.tagMembership == .hasTag || condition.tagMembership == .doesNotHaveTag {
           Picker("Tag", selection: $condition.tagID) {
             Text("Select a tag").tag(Tag.ID?.none)
@@ -73,6 +77,7 @@ struct SmartListConditionRow: View {
             }
           }
           .labelsHidden()
+          .tint(.muted)
         }
       }
     case .duration:
@@ -94,6 +99,7 @@ struct SmartListConditionRow: View {
           }
         }
         .labelsHidden()
+        .tint(.muted)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
         TextField("Days", text: $condition.daysText)

@@ -140,6 +140,7 @@ struct SettingsView: View {
               }
             }
             .labelsHidden()
+            .tint(.muted)
           }
 
           VStack(alignment: .leading, spacing: 24) {
@@ -155,6 +156,7 @@ struct SettingsView: View {
               }
             }
             .labelsHidden()
+            .tint(.muted)
           }
 
           VStack(alignment: .leading, spacing: 24) {
@@ -198,6 +200,7 @@ struct SettingsView: View {
               }
             }
             .labelsHidden()
+            .tint(.muted)
           }
 
           VStack(alignment: .leading, spacing: 24) {
@@ -222,6 +225,7 @@ struct SettingsView: View {
               Text("90 sec").tag(90.0)
             }
             .labelsHidden()
+            .tint(.muted)
           }
 
           VStack(alignment: .leading, spacing: 24) {
@@ -247,6 +251,7 @@ struct SettingsView: View {
               Text("90 sec").tag(90.0)
             }
             .labelsHidden()
+            .tint(.muted)
           }
 
           SettingsRow(

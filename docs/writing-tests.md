@@ -150,6 +150,8 @@ Fix what an audit finds:
 
 - **Contrast:** use the text colors in `TextColors.swift`, `.muted`, `.danger`, and
   `.accentText`, and `TitledSection` for a section with a title.
+- **Menu pickers:** the check passes over a picker's value, which the system draws in
+  its own gray, so give each menu picker `.tint(.muted)`.
 - **Hit regions:** iOS takes taps up to 44 points a side around a small button, but
   the check sees only its frame. Give one that should stay small
   `.contentShape(.accessibility, HitRegion())`, as `AppIcon`'s `imageButton` does.

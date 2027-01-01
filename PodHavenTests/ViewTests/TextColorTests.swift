@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import FactoryKit
 import SwiftUI
 import Testing
 import UIKit
@@ -8,7 +9,7 @@ import UIKit
 
 // Every text color keeps a 4.5:1 contrast on what the app puts text on, in light and dark mode. The
 // UI tests audit light mode alone.
-@Suite("Text colors")
+@Suite("Text colors", .container)
 @MainActor struct TextColorTests {
   nonisolated private static let texts: [(name: String, color: Color)] = [
     ("muted", .muted), ("danger", .danger), ("accent", .accentText),
@@ -54,6 +55,55 @@ import UIKit
       let badge = try RGB([.unreadBadge], traits)
       #expect(try RGB([.white], traits).contrast(with: badge) >= 4.5)
     }
+  }
+
+  // The UI tests' contrast check passes over these, and the system draws them in its own gray.
+  @Test(
+    "a menu picker's value keeps its contrast",
+    arguments: [UIUserInterfaceStyle.light, .dark]
+  )
+  func menuPickersKeepTheirContrast(style: UIUserInterfaceStyle) async throws {
+    let conditions = EditableCondition.Kind.allCases.map { kind in
+      var condition = EditableCondition()
+      condition.kind = kind
+      condition.tagMembership = .hasTag
+      return condition
+    }
+    let editor = Form {
+      ForEach(conditions.indices, id: \.self) { index in
+        SmartListConditionRow(condition: .constant(conditions[index])) {}
+      }
+    }
+    try await checkMenuPickers(in: editor, style)
+    try await checkMenuPickers(in: NavigationStack { SettingsView() }, style)
+  }
+
+  private func checkMenuPickers<Content: View>(
+    in content: Content,
+    _ style: UIUserInterfaceStyle
+  ) async throws {
+    let host = TestHostingController(rootView: content)
+    host.overrideUserInterfaceStyle = style
+    // Tall enough for the form to make every row.
+    try await withHostedTestWindow(host, size: CGSize(width: 390, height: 2800)) { _ in
+      let pickers = descendants(of: host.view)
+        .compactMap { $0 as? UIButton }
+        .filter { $0.showsMenuAsPrimaryAction && $0.configuration?.title != nil }
+      try #require(!pickers.isEmpty)
+
+      let traits = traits(style, .base)
+      let row = try RGB([Color(uiColor: .secondarySystemGroupedBackground)], traits)
+      for picker in pickers {
+        let value = try #require(picker.configuration?.title)
+        let color = Color(uiColor: try #require(picker.tintColor))
+        let ratio = try RGB([color], traits, over: row).contrast(with: row)
+        #expect(ratio >= 4.5, "\(value) is \(ratio)")
+      }
+    }
+  }
+
+  private func descendants(of view: UIView) -> [UIView] {
+    [view] + view.subviews.flatMap(descendants)
   }
 
   @Test("the system's secondary label and blue fall short, so the measure can fail")
