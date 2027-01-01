@@ -6,19 +6,6 @@ import SwiftUI
 struct OPMLImportSheetSection: View {
   static let maxVisibleRows = 100
 
-  @Environment(\.colorScheme) private var colorScheme
-
-  private var headers: [OPMLOutline.Status: Text] {
-    [
-      .failed: Text("Failed").foregroundStyle(AppIcon.failed.color(for: colorScheme)).bold(),
-      .waiting: Text("Waiting").foregroundStyle(AppIcon.waiting.color(for: colorScheme)).bold(),
-      .downloading: Text("Downloading")
-        .foregroundStyle(AppIcon.downloadEpisode.color(for: colorScheme)).bold(),
-      .finished: Text("Finished").foregroundStyle(AppIcon.episodeFinished.color(for: colorScheme))
-        .bold(),
-    ]
-  }
-
   private let outlines: ArraySlice<OPMLOutline>
   private let hiddenCount: Int
   private let status: OPMLOutline.Status
@@ -30,6 +17,15 @@ struct OPMLImportSheetSection: View {
       status = first.status
     } else {
       status = .finished
+    }
+  }
+
+  private var title: LocalizedStringKey {
+    switch status {
+    case .failed: "Failed"
+    case .waiting: "Waiting"
+    case .downloading: "Downloading"
+    case .finished: "Finished"
     }
   }
 
@@ -60,7 +56,8 @@ struct OPMLImportSheetSection: View {
           }
         }
       } header: {
-        headers[status]
+        Text(title)
+          .foregroundStyle(.muted)
       } footer: {
         if hiddenCount > 0 {
           Text("\(hiddenCount) more")

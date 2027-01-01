@@ -267,6 +267,7 @@ struct PodcastSettingsView: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
+                .tint(.muted)
                 .onChange(of: temp.freshnessCadence) {
                   viewModel.updateSettings(temp)
                 }
@@ -302,12 +303,14 @@ struct PodcastSettingsView: View {
                   AppInfo.openSettings()
                 }
                 .font(.footnote)
+                .foregroundStyle(.accentText)
             } else if notificationManager.isNotDetermined {
               AppIcon.notificationsNotDetermined
                 .labelButton {
                   Task { await notificationManager.requestAuthorizationIfNeeded() }
                 }
                 .font(.footnote)
+                .foregroundStyle(.accentText)
             }
           }
 

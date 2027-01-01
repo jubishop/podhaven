@@ -136,7 +136,7 @@ question needs answering only once.
 
 ### Starting data
 
-`XCUIApplication.podHaven(_:settings:)` launches the app with
+`XCUIApplication.podHaven(_:settings:dark:)` launches the app with
 `PODHAVEN_UI_TEST` in its environment, which only a debug build reads, in
 `PodHaven/UITesting/`. The app then:
 
@@ -146,11 +146,16 @@ question needs answering only once.
 - answers every request in its own process, in `SampleNetwork`, from the same
   sample podcasts: searches, charts, feeds, artwork, and audio. It fails any
   other request and logs an error;
-- reads Siri permission as denied, so no prompt covers the app;
+- reads Siri and notification permission as denied, so no prompt covers the app;
+- offers transcription, on every Simulator, with a speech model that never
+  finishes downloading, so a transcription stays at its beginning;
 - keeps UIKit's animations off.
 
 The `settings` argument names stored settings for that launch, as in
-`["showNowPlayingInUpNext": true]`.
+`["showNowPlayingInUpNext": true]`, and `dark: true` turns on the app's dark mode.
+
+The queue's three episodes have strongly colored, dark, and pale artwork in turn,
+for what the player shows over it.
 
 ### Finding controls
 
@@ -172,6 +177,18 @@ text, and Dynamic Type. A failure names only the check, so the log's `Audit issu
 line and the attachment of that name give the element. A journey needn't audit a
 screen that it only passes through and another audits.
 
+Run a journey that audits again with `dark: true`, where the audit checks
+contrast alone, since no other check depends on the colors. That takes about a
+second a screen.
+
+A form or grid longer than the screen gets `.longForm`, for hit regions and
+contrast alone. The clipped text and Dynamic Type checks enlarge the type, which
+moves rows off the screen, and they misread those. Look at a change to such a
+screen at the largest type in a [Simulator check](simulator-checks.md).
+
+No journey audits Send Feedback, in Settings, which only release builds show,
+since UI tests run a debug build.
+
 Fix what an audit finds:
 
 - **Contrast:** use the text colors in `TextColors.swift`, `.muted`, `.danger`, and
@@ -188,8 +205,13 @@ Exempt only an element that fails on purpose or that the audit misreads:
 - `AuditExemption` lists those on every screen, by name and with the reason, such
   as the rows that [stop growing](../AGENTS.md#exceptions-to-the-shared-ios-rules)
   at a large text size.
-- `onGlass` names text on glass. The contrast check compares two shades of the
-  glass there, so the helper measures that text from its pixels instead.
+- `measuring` names text that the contrast check misreads, which the helper
+  measures from its pixels instead. The check compares the two commonest colors,
+  which on glass or in a shadow are two shades of the background, and beside a
+  solid icon can be the icon's. It skips text that a bar covers.
+- `covered` names text that a sheet's header covers, where the check reads the
+  header. It finds what a navigation bar, the play bar, or the keyboard covers by
+  itself.
 - `pushedOff` names text that larger type pushes off the screen, which the Dynamic
   Type check then can't find.
 

@@ -3,13 +3,29 @@
 import XCTest
 
 final class PlaybackTests: XCTestCase {
+  // The luminance of each queued episode's artwork, in order.
+  private enum Artwork {
+    static let strong = 0.2...0.5
+    static let dark = 0.0...0.1
+    static let pale = 0.9...1.0
+  }
+
   override func setUp() {
     continueAfterFailure = false
   }
 
   @MainActor
   func testPlayingAnEpisodeInTheExpandedPlayer() throws {
-    let app = XCUIApplication.podHaven(.sample)
+    try play(in: .podHaven(.sample))
+  }
+
+  @MainActor
+  func testPlayingAnEpisodeInTheExpandedPlayerInDarkMode() throws {
+    try play(in: .podHaven(.sample, dark: true))
+  }
+
+  @MainActor
+  private func play(in app: XCUIApplication) throws {
     app.playFromUpNext("Planting Bulbs")
     app.expectQueue(["Finding Orion", "Watering Wisely"])
     try app.performPodHavenAudit()
@@ -18,15 +34,72 @@ final class PlaybackTests: XCTestCase {
     let expand = app.buttons["Expand"]
     XCTAssertTrue(expand.appears())
     expand.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.05)).tap()
-    XCTAssertTrue(app.buttons["Finish Episode"].appears())
+    let finish = app.buttons["Finish Episode"]
+    XCTAssertTrue(finish.appears())
+    try auditPlayer(of: app, over: Artwork.strong, .full)
+
+    finish.tap()
+    app.expectQueue(["Watering Wisely"])
+    try auditPlayer(of: app, over: Artwork.dark, .contrast)
+
+    finish.tap()
+    app.expectQueue([])
+    try auditPlayer(of: app, over: Artwork.pale, .contrast)
+
     // The play bar behind the sheet has the same button, out of reach.
-    let pause = app.buttons.matching(identifier: "Pause").allElementsBoundByIndex
-      .first(where: \.isHittable)
-    try XCTUnwrap(pause).tap()
+    try XCTUnwrap(app.reachable("Expand")).tap()
+    let lines = ["Water the roots, not the leaves.", "Then let the soil dry."]
+      .map { app.staticTexts[$0] }
+    XCTAssertTrue(lines.allSatisfy { $0.appears() })
+    try app.performPodHavenAudit(.contrast, measuring: lines + texts(of: app))
+  }
+
+  @MainActor
+  private func auditPlayer(
+    of app: XCUIApplication,
+    over luminance: ClosedRange<Double>,
+    _ scope: AuditScope
+  ) throws {
+    awaitArtwork(luminance)
+    if let pause = app.reachable("Pause") { pause.tap() }
     XCTAssertTrue(app.buttons["Play"].firstMatch.appears())
-    let times = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "-?[0-9]+:[0-9]+"))
-    let texts = [app.buttons["1.0x"]] + times.allElementsBoundByIndex
+    let texts = texts(of: app)
     // The sheet takes a moment to grow to fit larger type, and the check doesn't wait for it.
-    try app.performPodHavenAudit(onGlass: texts, pushedOff: Set(texts.map(\.label)))
+    try app.performPodHavenAudit(scope, measuring: texts, pushedOff: Set(texts.map(\.label)))
+  }
+
+  // The player's texts, all on glass.
+  @MainActor
+  private func texts(of app: XCUIApplication) -> [XCUIElement] {
+    let times = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "-?[0-9]+:[0-9]+"))
+    return [app.buttons["1.0x"]] + times.allElementsBoundByIndex
+  }
+
+  // Waits for the artwork that fills the sheet, which shows alone near the bottom of the screen.
+  @MainActor
+  private func awaitArtwork(_ luminance: ClosedRange<Double>) {
+    let matches = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        MainActor.assumeIsolated {
+          do {
+            let pixels = try Pixels(XCUIScreen.main.screenshot())
+            return luminance.contains(
+              Pixels.luminance(pixels[pixels.width / 2, pixels.height * 97 / 100])
+            )
+          } catch { return false }
+        }
+      },
+      object: nil
+    )
+    let result = XCTWaiter().wait(for: [matches], timeout: XCUIElement.patience)
+    XCTAssertEqual(result, .completed, "No artwork of luminance \(luminance) appeared")
+  }
+}
+
+extension XCUIApplication {
+  // The button of this name that a sheet doesn't cover.
+  @MainActor
+  fileprivate func reachable(_ name: String) -> XCUIElement? {
+    buttons.matching(identifier: name).allElementsBoundByIndex.first(where: \.isHittable)
   }
 }

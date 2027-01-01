@@ -9,8 +9,8 @@ import UIKit
 
 @testable import PodHaven
 
-// Every text color keeps a 4.5:1 contrast on what the app puts text on, in light and dark mode. The
-// UI tests audit light mode alone.
+// Every text color keeps a 4.5:1 contrast on what the app puts text on, in light and dark mode, whether
+// or not a UI test audits the screen.
 @Suite("Text colors", .container)
 @MainActor struct TextColorTests {
   nonisolated private static let texts: [(name: String, color: Color)] = [
@@ -50,12 +50,14 @@ import UIKit
     }
   }
 
-  @Test("an unread badge's count keeps its contrast")
-  func unreadBadgeKeepsItsContrast() throws {
+  @Test(
+    "white keeps its contrast on an unread badge and a prominent button",
+    arguments: [Color.unreadBadge, .prominentButton]
+  )
+  func whiteKeepsItsContrast(on color: Color) throws {
     for style in [UIUserInterfaceStyle.light, .dark] {
       let traits = traits(style, .base)
-      let badge = try RGB([.unreadBadge], traits)
-      #expect(try RGB([.white], traits).contrast(with: badge) >= 4.5)
+      #expect(try RGB([.white], traits).contrast(with: RGB([color], traits)) >= 4.5)
     }
   }
 
@@ -78,6 +80,13 @@ import UIKit
     }
     try await checkMenuPickers(in: editor, style)
     try await checkMenuPickers(in: NavigationStack { SettingsView() }, style)
+
+    let podcast = DisplayedPodcast(try await Create.podcast())
+    let settings = PodcastSettingsView(
+      viewModel: PodcastDetailViewModel(podcast: podcast),
+      settings: podcast.settings
+    )
+    try await checkMenuPickers(in: settings, style)
   }
 
   private func checkMenuPickers<Content: View>(

@@ -58,20 +58,23 @@ final class SampleNetwork: URLProtocol {
   private static func file(at url: URL) -> (data: Data, mimeType: String)? {
     for podcast in SamplePodcast.all {
       if url == podcast.feedURL { return (feed(for: podcast), "application/rss+xml") }
-      if url == podcast.imageURL { return (image(for: podcast), "image/png") }
-      if podcast.episodes.contains(where: { podcast.mediaURL(for: $0) == url }) {
-        return (SampleAudio.data, "audio/wav")
+      if url == podcast.imageURL { return (image(podcast.artwork), "image/png") }
+      for episode in podcast.episodes {
+        if url == podcast.mediaURL(for: episode) { return (SampleAudio.data, "audio/wav") }
+        if let artwork = episode.artwork, url == podcast.imageURL(for: episode) {
+          return (image(artwork), "image/png")
+        }
       }
     }
     return nil
   }
 
-  private static func image(for podcast: SamplePodcast) -> Data {
-    let hue = CGFloat(podcast.iTunesID) / CGFloat(SamplePodcast.all.count)
-    return UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300))
+  private static func image(_ color: UIColor) -> Data {
+    let size = CGSize(width: 300, height: 300)
+    return UIGraphicsImageRenderer(size: size)
       .pngData { context in
-        UIColor(hue: hue, saturation: 0.6, brightness: 0.7, alpha: 1).setFill()
-        context.fill(CGRect(x: 0, y: 0, width: 300, height: 300))
+        color.setFill()
+        context.fill(CGRect(origin: .zero, size: size))
       }
   }
 
@@ -79,6 +82,10 @@ final class SampleNetwork: URLProtocol {
     let now = Date()
     let items = podcast.episodes.map { episode in
       let mediaURL = podcast.mediaURL(for: episode).absoluteString
+      var image = ""
+      if let url = podcast.imageURL(for: episode) {
+        image = #"<itunes:image href="\#(url.absoluteString)"/>"#
+      }
       return """
         <item>
           <title>\(episode.title)</title>
@@ -87,6 +94,7 @@ final class SampleNetwork: URLProtocol {
           <pubDate>\(Date.rfc2822.string(from: episode.pubDate(asOf: now)))</pubDate>
           <description>\(podcast.description(of: episode))</description>
           <itunes:duration>\(Int(SampleAudio.duration.seconds))</itunes:duration>
+          \(image)
         </item>
         """
     }

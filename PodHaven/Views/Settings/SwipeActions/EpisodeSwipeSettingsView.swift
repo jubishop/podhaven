@@ -122,18 +122,11 @@ struct EpisodeSwipeSettingsView: View {
 
     private func button(for action: UserSettings.EpisodeSwipeAction) -> some View {
       let icon = EpisodeSwipeSettingsView.icon(for: action)
-      return VStack(spacing: 4) {
-        icon.rawImage
-        Text(action.title)
-          .font(.caption2)
-          .lineLimit(1)
-          .minimumScaleFactor(0.6)
-      }
-      .foregroundStyle(.white)
-      .padding(.horizontal, 4)
-      .frame(width: 76)
-      .frame(maxHeight: .infinity)
-      .background(icon.color(for: colorScheme))
+      return icon.rawImage
+        .foregroundStyle(.white)
+        .frame(width: 76)
+        .frame(maxHeight: .infinity)
+        .background(icon.color(for: colorScheme))
     }
   }
 }

@@ -18,6 +18,9 @@ extension ShapeStyle where Self == Color {
 
   // What an unread badge's white count is on.
   public static var unreadBadge: Color { Color(red: 0.88, green: 0.14, blue: 0.17) }
+
+  // What a prominent button's white title is on.
+  public static var prominentButton: Color { Color(red: 0, green: 0.4, blue: 0.8) }
 }
 
 // Made once, since two dynamic colors with the same values aren't equal, and neither are texts in them.

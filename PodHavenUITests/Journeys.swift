@@ -21,9 +21,19 @@ extension XCUIApplication {
     case sample
   }
 
+  private static let appearance = "-appearanceMode"
+
+  // Whether `podHaven(_:settings:dark:)` launched it in dark mode.
+  @MainActor
+  var isDark: Bool { launchArguments.contains(Self.appearance) }
+
   // Launches PodHaven Dev with its default settings, except those that `settings` names.
   @MainActor
-  static func podHaven(_ library: Library, settings: [String: Bool] = [:]) -> XCUIApplication {
+  static func podHaven(
+    _ library: Library,
+    settings: [String: Bool] = [:],
+    dark: Bool = false
+  ) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchEnvironment["PODHAVEN_UI_TEST"] = library.rawValue
     // The Simulator's Thread Performance Checker reports a priority inversion where a database read
@@ -35,13 +45,16 @@ extension XCUIApplication {
     } else {
       XCTFail("The bundle lacks the performance checker's false reports")
     }
-    // The app stores a setting as JSON data, which a launch argument spells in hexadecimal.
-    app.launchArguments = settings.flatMap { name, value in
-      ["-\(name)", "<\(Data("\(value)".utf8).map { String($0, radix: 16) }.joined())>"]
-    }
+    app.launchArguments = settings.flatMap { ["-\($0)", stored("\($1)")] }
+    if dark { app.launchArguments += [appearance, stored(#""Dark""#)] }
     app.launch()
     XCTAssertTrue(app.navigationBars["Up Next"].appears())
     return app
+  }
+
+  // The app stores a setting as JSON data, which a launch argument spells in hexadecimal.
+  private static func stored(_ json: String) -> String {
+    "<\(Data(json.utf8).map { String($0, radix: 16) }.joined())>"
   }
 
   @MainActor
