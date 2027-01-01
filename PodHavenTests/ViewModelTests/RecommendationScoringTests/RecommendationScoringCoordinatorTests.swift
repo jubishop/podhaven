@@ -104,7 +104,6 @@ import Testing
     coordinator.refresh()
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [7] },
       { @MainActor in "Expected the pass to apply [7], got \(probe.applied)." }
     )
@@ -119,7 +118,6 @@ import Testing
     probe.input = 3
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [3] },
       { @MainActor in "Expected the first pass to apply [3], got \(probe.applied)." }
     )
@@ -138,7 +136,6 @@ import Testing
     probe.input = 1
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [1] },
       { @MainActor in "Expected first pass to apply [1], got \(probe.applied)." }
     )
@@ -146,7 +143,6 @@ import Testing
     probe.input = 2
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [1, 2] },
       { @MainActor in "Expected second pass to apply [1, 2], got \(probe.applied)." }
     )
@@ -162,7 +158,6 @@ import Testing
     probe.input = 1
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreStarts == 1 },
       { @MainActor in "Expected the first pass to start." }
     )
@@ -170,7 +165,6 @@ import Testing
     probe.input = 2
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreStarts == 2 },
       { @MainActor in "Expected the second pass to start." }
     )
@@ -178,7 +172,6 @@ import Testing
     probe.openGate()
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [2] },
       { @MainActor in
         "Expected only the latest pass to apply [2], got \(probe.applied)."
@@ -195,7 +188,6 @@ import Testing
     probe.input = 1
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreStarts == 1 },
       { @MainActor in "Expected the pass to start." }
     )
@@ -206,7 +198,6 @@ import Testing
     probe.openGate()
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreStarts == 1 },
       { @MainActor in "Sanity: the stale pass must not be re-run." }
     )
@@ -222,7 +213,6 @@ import Testing
     probe.input = 5
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [5] },
       { @MainActor in "Expected the initial pass to apply [5], got \(probe.applied)." }
     )
@@ -230,7 +220,6 @@ import Testing
     recommendationEngine.$scoringRevision.update { $0 += 1 }
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreStarts == 2 },
       { @MainActor in
         "Expected the $scoringRevision bump to trigger a second pass."
@@ -257,7 +246,6 @@ import Testing
     probe.returnsNilSnapshot = false
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [1] },
       { @MainActor in "Expected scoring to resume once a snapshot is available." }
     )
@@ -271,7 +259,6 @@ import Testing
     probe.input = 9
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [9] },
       { @MainActor in "Expected the pass to apply [9], got \(probe.applied)." }
     )
@@ -294,7 +281,6 @@ import Testing
     probe.cacheable = false
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [4] },
       { @MainActor in
         "Expected the uncacheable pass to apply [4], got \(probe.applied)."
@@ -305,7 +291,6 @@ import Testing
     // score() instead of replaying a cached result.
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [4, 4] },
       { @MainActor in
         "Expected the same-snapshot refresh to recompute and apply [4, 4], got \(probe.applied)."
@@ -319,7 +304,6 @@ import Testing
     probe.input = 5
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [4, 4, 5] },
       { @MainActor in
         "Expected the cacheable pass to apply [4, 4, 5], got \(probe.applied)."
@@ -341,7 +325,6 @@ import Testing
     coordinator.refresh()
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreStarts == 1 },
       { @MainActor in "Expected the cancelled pass to run before checking side effects." }
     )
@@ -354,7 +337,6 @@ import Testing
     probe.returnsCancelled = false
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [8] },
       { @MainActor in
         "Expected the same-snapshot refresh to recompute after .cancelled, got \(probe.applied)."
@@ -376,7 +358,6 @@ import Testing
 
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreStarts == 1 },
       { @MainActor in "Expected pass A to suspend at its gate." }
     )
@@ -385,7 +366,6 @@ import Testing
 
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreStarts == 2 },
       { @MainActor in "Expected pass B to start and suspend at its gate." }
     )
@@ -394,7 +374,6 @@ import Testing
     // inFlight by snapshot alone, it will clobber pass B's handle here.
     probe.openGate(pass: 1)
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreEnds == 1 },
       { @MainActor in "Expected pass A's score to return after its gate opened." }
     )
@@ -408,7 +387,6 @@ import Testing
 
     probe.openGate(pass: 2)
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreEnds == 2 },
       { @MainActor in "Expected pass B's score to return after its gate opened." }
     )
@@ -433,7 +411,6 @@ import Testing
     probe.input = 21
     coordinator.refresh()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.scoreStarts == 1 },
       { @MainActor in "Expected the in-flight pass to start." }
     )
@@ -446,7 +423,6 @@ import Testing
 
     probe.openGate()
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in probe.applied == [21] },
       { @MainActor in "Expected the original pass to apply [21], got \(probe.applied)." }
     )

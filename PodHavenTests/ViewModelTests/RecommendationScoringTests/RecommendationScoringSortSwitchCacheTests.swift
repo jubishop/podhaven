@@ -53,7 +53,6 @@ import Testing
     let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(targetPodcast))
     try await PodcastDetailTestHelpers.appear(viewModel)
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved
           && Set(viewModel.episodeList.allEntries.compactMap(\.episodeID)) == targetIDs
@@ -64,7 +63,6 @@ import Testing
     // Select the rec sort once to populate the retained score, then settle.
     viewModel.currentSortMethod = .recommendationScore
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == targetIDs
       },
@@ -89,7 +87,6 @@ import Testing
         .updateAll(db, Episode.Columns.pubDate.set(to: updatedPubDate))
     }
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         guard
           let updated = viewModel.episodeList.allEntries.first(where: {
@@ -109,7 +106,6 @@ import Testing
     viewModel.currentSortMethod = .recommendationScore
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { fakeRepo.isEmbeddingsGateSuspended },
       { "Expected the re-selection recompute to fetch embeddings for the candidate set." }
     )

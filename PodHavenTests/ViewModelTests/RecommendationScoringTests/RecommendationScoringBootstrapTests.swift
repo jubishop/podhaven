@@ -54,7 +54,6 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved && viewModel.episodeList.allEntries.count == candidateEpisodes.count
       },
@@ -97,7 +96,6 @@ import Testing
 
     let targetIDs = Set(candidateEpisodes.map(\.id))
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved && viewModel.episodeList.allEntries.count == candidateEpisodes.count
       },
@@ -120,7 +118,6 @@ import Testing
     try await fakeRecommendationRepo.awaitEmbeddingsRead(matching: targetIDs)
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.episodeList.filteredEntries.count == candidateEpisodes.count
           && viewModel.episodeList.filteredEntries.compactMap(\.episodeID)
@@ -162,7 +159,6 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved && viewModel.episodeList.allEntries.count == candidateEpisodes.count
       },
@@ -174,7 +170,6 @@ import Testing
     viewModel.currentSortMethod = .recommendationScore
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { @MainActor in
         let order = viewModel.episodeList.filteredEntries.compactMap(\.episodeID)
         return order.count == candidateEpisodes.count && order != newestFirstOrder
@@ -215,7 +210,6 @@ import Testing
     viewModel.appear()
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { @MainActor in
         if case .recommendation = viewModel.displayedScore { return true }
         return false

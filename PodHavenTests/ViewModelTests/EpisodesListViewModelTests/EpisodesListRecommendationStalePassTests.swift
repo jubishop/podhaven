@@ -75,7 +75,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { fakeRecommendationRepo.isEmbeddingsGateSuspended },
         { "Expected the initial scoring pass to suspend on the gated embeddings read." }
       )
@@ -85,7 +84,6 @@ import Testing
       // the stranded pass and starts a fresh one for the live set.
       _ = try await repo.markFinished(finishedID)
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == liveIDs
         },
@@ -108,7 +106,6 @@ import Testing
           maxAttempts: 50,
           countLatePolls: true,
           delay: .milliseconds(20),
-          priority: .userInitiated,
           { @MainActor in
             viewModel.episodeList.filteredEntries.compactMap(\.episodeID).contains(finishedID)
           },
@@ -203,7 +200,6 @@ import Testing
     try await withRunningObservationLoop(viewModel) {
       // Score the rec sort under the empty search: all four targets land.
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID))
             == alphaIDs.union(betaIDs)
@@ -219,7 +215,6 @@ import Testing
       // Leave rec sort, then change the search text while on a standard sort.
       viewModel.currentSortMethod = .newestFirst
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in viewModel.displayObservationKey.sort == .newestFirst },
         { @MainActor in
           "Expected newestFirst sort to round-trip before changing search text."
@@ -231,7 +226,6 @@ import Testing
       try await fakeSleeper.waitForSleepRequests(for: debounce)
       await fakeSleeper.advanceTime(by: debounce)
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded
             && Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == betaIDs
@@ -250,7 +244,6 @@ import Testing
       // state is .loading until the fresh pass lands.
       viewModel.currentSortMethod = .recommendationScore
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in viewModel.loadingState == .loading },
         { @MainActor in
           """
@@ -274,7 +267,6 @@ import Testing
       // Releasing the pass lets the correct, search-scoped list load.
       fakeRecommendationRepo.releaseEmbeddingsGate()
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           guard case .loaded = viewModel.loadingState else { return false }
           return Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == betaIDs
@@ -356,7 +348,6 @@ import Testing
       // Score the rec sort under the empty search: all four targets land and
       // the hydration observation tracks the Alphacand + Betacand rows.
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded
             && Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID))
@@ -385,7 +376,6 @@ import Testing
       await fakeSleeper.advanceTime(by: debounce)
 
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in viewModel.loadingState == .loading },
         { @MainActor in
           """
@@ -410,7 +400,6 @@ import Testing
           maxAttempts: 50,
           countLatePolls: true,
           delay: .milliseconds(20),
-          priority: .userInitiated,
           { @MainActor in viewModel.loadingState == .loaded },
           { "regression sentinel — see Issue.record below" }
         )
@@ -431,7 +420,6 @@ import Testing
       // Releasing the pass lets the correct, search-scoped list load.
       fakeRecommendationRepo.releaseEmbeddingsGate()
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           guard case .loaded = viewModel.loadingState else { return false }
           return Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == betaIDs

@@ -102,6 +102,8 @@ struct TranscriptionQueue: Sendable {
   private let workStream: TranscriptionWorkStream
   private let initialLoad: Task<Void, Never>
 
+  // Readers can see each step of a mutation, so one that moves an episode between `episodeIDs`
+  // and `failed` adds it to one before removing it from the other.
   @Broadcasted var episodeIDs: [Episode.ID]
   @Broadcasted var workModes: [Episode.ID: TranscriptionWorkMode] = [:]
   @Broadcasted var progress: [Episode.ID: Double] = [:]
@@ -201,18 +203,18 @@ struct TranscriptionQueue: Sendable {
           interruptions.removeValue(forKey: episodeID)
         }
       }
-      $failed.update { $0.subtract(insertedEpisodeIDs) }
-      $failedWorkModes.update { failedWorkModes in
-        for episodeID in insertedEpisodeIDs {
-          failedWorkModes.removeValue(forKey: episodeID)
-        }
-      }
       $workModes.update { workModes in
         for episodeID in insertedEpisodeIDs {
           workModes[episodeID] = .publisherPreferred
         }
       }
       $episodeIDs.update { $0.append(contentsOf: insertedEpisodeIDs) }
+      $failed.update { $0.subtract(insertedEpisodeIDs) }
+      $failedWorkModes.update { failedWorkModes in
+        for episodeID in insertedEpisodeIDs {
+          failedWorkModes.removeValue(forKey: episodeID)
+        }
+      }
       if self.episodeIDs.first != previousHead {
         workStream.update(to: projectedHeadWork)
       }
@@ -237,12 +239,12 @@ struct TranscriptionQueue: Sendable {
     let depth = mutationLock { _ in
       let previousHeadWork = projectedHeadWork
       $interruptions.update { $0.removeValue(forKey: episodeID) }
-      $failed.update { $0.remove(episodeID) }
-      $failedWorkModes.update { $0.removeValue(forKey: episodeID) }
       $workModes.update { $0[episodeID] = .onDeviceReplacement }
       if inserted {
         $episodeIDs.update { $0.append(episodeID) }
       }
+      $failed.update { $0.remove(episodeID) }
+      $failedWorkModes.update { $0.removeValue(forKey: episodeID) }
       if projectedHeadWork != previousHeadWork {
         workStream.update(to: projectedHeadWork)
       }
@@ -580,12 +582,12 @@ struct TranscriptionQueue: Sendable {
     }
     mutationLock { _ in
       let previousHead = episodeIDs.first
+      $failed.update { _ = $0.insert(episodeID) }
+      $failedWorkModes.update { $0[episodeID] = mode }
       $episodeIDs.update { $0.removeAll { $0 == episodeID } }
       $workModes.update { _ = $0.removeValue(forKey: episodeID) }
       $progress.update { _ = $0.removeValue(forKey: episodeID) }
       $interruptions.update { _ = $0.removeValue(forKey: episodeID) }
-      $failed.update { _ = $0.insert(episodeID) }
-      $failedWorkModes.update { $0[episodeID] = mode }
       if episodeIDs.first != previousHead {
         workStream.update(to: projectedHeadWork)
       }

@@ -20,7 +20,6 @@ import Testing
       // The cold-start path starts in `.neverLoaded`, which renders the same
       // loading UI until the candidate observation emits and scoring lands.
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded && viewModel.episodeList.filteredEntries.isEmpty
         },
@@ -52,7 +51,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded && viewModel.episodeList.filteredEntries.isEmpty
         },
@@ -84,7 +82,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded && viewModel.episodeList.filteredEntries.count == 2
         },
@@ -108,7 +105,6 @@ import Testing
       await fakeSleeper.advanceTime(by: .milliseconds(500))
 
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.episodeList.filteredEntries.map(\.title) == ["Alphaunique Episode"]
         },
@@ -151,7 +147,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded && viewModel.episodeList.filteredEntries.count == 2
         },
@@ -170,7 +165,6 @@ import Testing
       await fakeSleeper.advanceTime(by: .milliseconds(500))
 
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded
             && viewModel.displayObservationKey.filterText == "Missingempty"
@@ -199,7 +193,6 @@ import Testing
       await fakeSleeper.advanceTime(by: .milliseconds(500))
 
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           fakeObservatory.allCallsInOrder
             .filter { $0.methodName == "listablePodcastEpisodes(filter:order:limit:)" }
@@ -224,7 +217,6 @@ import Testing
       fakeObservatory.releaseHeldListablePodcastEpisodesDelivery()
 
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded
             && viewModel.displayObservationKey.filterText == "Stillmissingempty"
@@ -261,7 +253,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded
             && viewModel.episodeList.filteredEntries.count == setup.episodes.count

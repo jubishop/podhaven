@@ -66,7 +66,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded && !viewModel.episodeList.filteredEntries.isEmpty
         },
@@ -80,7 +79,6 @@ import Testing
       // list survives the toggle, so a list-contents check would pass before
       // the rec observation has even started.
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           fakeObservatory.allCallsInOrder.contains {
             $0.methodName == "embeddedCandidateEpisodes"
@@ -89,7 +87,6 @@ import Testing
         { @MainActor in "Expected rec sort to start the candidate observation." }
       )
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == targetIDs
         },
@@ -106,7 +103,6 @@ import Testing
 
       viewModel.currentSortMethod = .newestFirst
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded && !viewModel.episodeList.filteredEntries.isEmpty
         },
@@ -165,7 +161,6 @@ import Testing
           maxAttempts: 100,
           countLatePolls: true,
           delay: .milliseconds(20),
-          priority: .userInitiated,
           { @MainActor in
             fakeObservatory.allCallsInOrder.contains {
               $0.methodName == "embeddedCandidateEpisodes"
@@ -187,7 +182,6 @@ import Testing
       // The standard sort still loads its list — the view isn't broken, the
       // recommendation work simply never started.
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded && !viewModel.episodeList.filteredEntries.isEmpty
         },
@@ -252,7 +246,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded && !viewModel.episodeList.filteredEntries.isEmpty
         },
@@ -268,7 +261,6 @@ import Testing
       // On-demand scoring runs no background pass, so toggling to rec sort
       // shows "Loading…" while the pass is in flight.
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in viewModel.loadingState == .loading },
         { @MainActor in
           """
@@ -281,7 +273,6 @@ import Testing
       // Releasing the pass lets scoring land and the rec-sorted list load.
       fakeRecommendationRepo.releaseEmbeddingsGate()
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           guard case .loaded = viewModel.loadingState else { return false }
           return Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == targetIDs
@@ -346,7 +337,6 @@ import Testing
     // First appear: let the initial scoring pass land and surface both targets.
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == targetIDs
         },
@@ -437,7 +427,6 @@ import Testing
     // First appear: let the initial scoring pass land and surface both targets.
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == targetIDs
         },

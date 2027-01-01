@@ -70,7 +70,6 @@ import Testing
     try await withRunningObservationLoop(viewModel) {
       let allIDs = Set((alphas + betas).map(\.id))
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == allIDs
         },
@@ -91,7 +90,6 @@ import Testing
 
       let alphaIDs = Set(alphas.map(\.id))
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == alphaIDs
         },
@@ -155,7 +153,6 @@ import Testing
     try await withRunningObservationLoop(viewModel) {
       let allIDs = Set(targets.map(\.id))
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           let visible = Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID))
           return visible.isSuperset(of: allIDs)
@@ -174,7 +171,6 @@ import Testing
       _ = try await repo.markFinished(finishedID)
 
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           !viewModel.episodeList.filteredEntries.compactMap(\.episodeID).contains(finishedID)
         },
@@ -237,7 +233,6 @@ import Testing
     try await withRunningObservationLoop(viewModel) {
       let initialIDs = Set(initialTargets.map(\.id))
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == initialIDs
         },
@@ -262,7 +257,6 @@ import Testing
       let lateID = try #require(newCandidates.first?.id)
 
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.episodeList.filteredEntries.compactMap(\.episodeID).contains(lateID)
         },
@@ -325,7 +319,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.episodeList.filteredEntries.compactMap(\.episodeID).contains(targetID)
         },
@@ -343,7 +336,6 @@ import Testing
       }
 
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.episodeList.filteredEntries[id: targetID]?.title == updatedTitle
         },

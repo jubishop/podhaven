@@ -68,7 +68,6 @@ import Testing
         maxAttempts: maxAttempts,
         countLatePolls: true,
         delay: .milliseconds(20),
-        priority: .userInitiated,
         {
           await fakeSleeper.advanceTime(by: .milliseconds(400))
           return fakeRecommendationRepo.embeddingsReadCount(matching: ids) >= 1
@@ -90,7 +89,6 @@ import Testing
     let engine = Container.shared.recommendationEngine()
     let progress = ThreadSafe<(revision: Int, stable: Int)>((revision: Int.min, stable: 0))
     try await Wait.until(
-      priority: .userInitiated,
       {
         await drainRecommendationSleeper()
         let current = engine.scoringRevision

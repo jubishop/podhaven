@@ -58,7 +58,6 @@ import Testing
     let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(targetPodcast))
     try await PodcastDetailTestHelpers.appear(viewModel)
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved && viewModel.episodeList.allEntries.count == candidateEpisodes.count
       },
@@ -75,7 +74,6 @@ import Testing
     viewModel.currentSortMethod = .recommendationScore
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { fakeRepo.isEmbeddingsGateSuspended },
       { "Expected the on-demand scoring pass to suspend on the gated embeddings read." }
     )
@@ -133,7 +131,6 @@ import Testing
     let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(targetPodcast))
     try await PodcastDetailTestHelpers.appear(viewModel)
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved && viewModel.episodeList.allEntries.count == candidateEpisodes.count
       },
@@ -144,7 +141,6 @@ import Testing
 
     viewModel.currentSortMethod = .recommendationScore
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == targetIDs
       },

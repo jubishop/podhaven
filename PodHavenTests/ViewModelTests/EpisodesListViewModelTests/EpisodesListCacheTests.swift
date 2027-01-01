@@ -51,7 +51,6 @@ import Testing
         maxAttempts: 50,
         countLatePolls: true,
         delay: .milliseconds(20),
-        priority: .userInitiated,
         { (try? fakeRepo.expectCalls(methodName: "updateCachedFilename")) != nil },
         { "regression: clearCache ran despite updateSaveInCache throwing" }
       )
@@ -171,7 +170,6 @@ import Testing
         maxAttempts: 50,
         countLatePolls: true,
         delay: .milliseconds(20),
-        priority: .userInitiated,
         { (try? fakeRepo.expectCalls(methodName: "updateCachedFilename")) != nil },
         { "regression: clearCache ran despite updateSaveInCache throwing" }
       )
