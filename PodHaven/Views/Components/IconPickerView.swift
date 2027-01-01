@@ -81,6 +81,7 @@ struct IconPickerView: View {
       .padding(.horizontal)
     }
     .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
+    .mutedSearchPrompt()
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
     .navigationTitle("Choose Icon")

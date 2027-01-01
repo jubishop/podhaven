@@ -15,7 +15,7 @@ struct SearchBar: View {
       HStack {
         searchIcon.image
 
-        TextField(prompt, text: $text)
+        TextField(placeholder: prompt, text: $text)
           .focused($isFocused)
           .textInputAutocapitalization(.never)
           .disableAutocorrection(true)

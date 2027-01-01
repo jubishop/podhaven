@@ -52,6 +52,7 @@ struct SearchView: View {
         prompt: Text("Search podcasts")
       )
       .searchPresentationToolbarBehavior(.avoidHidingContent)
+      .mutedSearchPrompt()
     }
     .onAppear { viewModel.appear() }
   }
