@@ -9,6 +9,8 @@ It tests the working tree as it is, with its uncommitted changes and the new fil
 lacks. The options after its own are xcodebuild's, those in OPTIONS, such as -only-testing:AppUITests/ListTests, which
 can repeat, or -test-iterations 20. Without -only-testing, it runs the whole test plan: the testPlan setting's, or the
 one --test-plan names, by its rules in the moreTestPlans setting if that lists it. It makes and deletes its Simulator.
+A Swift Testing function named without its parentheses, which xcodebuild would ignore, gets its full name from the
+sources before anything waits, or fails the command there when several functions share the name.
 
 It builds and tests as bin/check-ios does, and fails for the same reasons: a failed or skipped test, one named by
 -only-testing that didn't run, a warning, or a runtime diagnostic. It prints each test that failed, with why. What
@@ -46,6 +48,7 @@ import _ios_build_slot as build_slot  # noqa: E402
 import _ios_lane as lanes  # noqa: E402
 import _ios_slots as slots  # noqa: E402
 import _ios_stops as stops  # noqa: E402
+import _ios_test_names as test_names  # noqa: E402
 import _ios_tests as tests  # noqa: E402
 from _ios_tests import CheckFailure  # noqa: E402
 
@@ -127,6 +130,19 @@ def forwarded(args):
                                                        ("--test-timeout", args.test_timeout)) if value is not None]
     return [*named, *(["--alone"] if args.alone else []), *(f"-only-testing:{test}" for test in args.only),
             *args.options]
+
+
+def complete_names(args, commit):
+    """Give each Swift Testing function that the arguments name without its parentheses its full name in the commit."""
+    def completed(test):
+        full = test_names.completed(test, commit)
+        if full != test:
+            print(f"{test} is a Swift Testing function, so this names it in full: {full}", flush=True)
+        return full
+
+    args.only = [completed(test) for test in args.only]
+    args.options = [f"{chosen[1]}:{completed(chosen[2])}" if (chosen := CHOSEN.fullmatch(option)) else option
+                    for option in args.options]
 
 
 def commit_of(revision, paths):
@@ -225,6 +241,13 @@ def run_plan(args, xcode, output, place):
             for test in failure.tests:
                 text = "\n    ".join(test["text"].splitlines()) or "no failure text"
                 print(f"{test['test']} failed on {destination}: {text}", file=sys.stderr, flush=True)
+            failed = [test["test"] for test in failure.tests]
+            for name in args.only:
+                # bin/check-swift-results says this of a test that failed or was skipped too.
+                if f"{name} did not pass" in str(failure) and "/" in name and not name.endswith(")") and not any(
+                        test == name or test.startswith(f"{name}/") for test in failed):
+                    print(f"If {name} is a Swift Testing function, it didn't run, since its name needs its parentheses "
+                          f"and argument labels, as in '{name}()' or '{name}(by:)'.", file=sys.stderr, flush=True)
             raise
 
 
@@ -266,6 +289,7 @@ def main():
     inner = args.evidence or lanes.host_side.LANE_NUMBER in os.environ
     if not inner:
         print(f"Testing {label}.", flush=True)
+        complete_names(args, commit)
     git_directory = app.git("rev-parse", "--path-format=absolute", "--git-dir").strip()
     holder, checkout = f"{NAME} in {ROOT}", None
 
