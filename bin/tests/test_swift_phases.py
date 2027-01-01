@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -19,6 +20,12 @@ ROOT = Path(__file__).resolve().parents[2]
 # The commands of PodHaven's own phases, in the order they run.
 PHASES = ["sentry-probe-smoke", "check-embedding-model"]
 APP_PINS = "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+# What a real probe build loads besides SCRIPTS, and what a release's worktree does.
+PROBE_FILES = ("bin/sentry-hang-smoke", "bin/_sentry_smoke.py", "bin/_build_warnings.py", "bin/_sentry_api.py",
+               "bin/_worktrees.py", "PodHaven.xcodeproj/project.pbxproj")
+RELEASE_FILES = ("bin/_ios_release_worktree.py", "bin/_ios_release.py", "bin/_app_store_connect.py", "bin/_sentry.py")
+# How many runs the phases' folder keeps.
+RETAINED_RUNS = 3
 PINS = {"pins": [{"identity": "swift-syntax", "state": {"branch": "main", "revision": "a" * 40}}]}
 # Stands in for each Apple tool, bin/check-ios, a Sentry smoke, and bin/check-embedding-model, recording each call.
 FAKE = r'''
@@ -131,6 +138,16 @@ elif name == "check-ios":
 else:
     sys.exit(f"Unexpected command: {name} {args}")
 '''
+# Runs the application checks as a release of this checkout does, in its temporary worktree at the path given.
+RELEASE = '''
+import pathlib, subprocess, sys
+sys.path.insert(0, "bin")
+import _ios_release_worktree as release
+worktree = pathlib.Path(sys.argv[1])
+with release.worktree_of("HEAD", worktree):
+    status = subprocess.run([sys.executable, "bin/check-application"], cwd=worktree).returncode
+sys.exit(status)
+'''
 # Counts a step's time limit from the hang, so a loaded Mac can't reach it while the step's commands start.
 LIMIT_FROM_HANG = '''
 
@@ -185,11 +202,15 @@ class SwiftPhasesTests(unittest.TestCase):
         self.git("add", "--all")
         self.git("commit", "--quiet", "--message", message)
 
-    def check(self, fault="", repo=None):
-        """Run the application checks, and return their result and the calls they made."""
+    def use_a_real_probe_build(self):
+        (self.repo / "bin/sentry-probe-smoke").unlink()
+        for name in PROBE_FILES:
+            shutil.copy2(ROOT / name, self.repo / name)
+
+    def check(self, fault="", repo=None, command=("bin/check-application",)):
+        """Run the application checks, or the Python command given, and return their result and the calls they made."""
         (self.base / "calls").write_text("")
-        repo = repo or self.repo
-        result = hang_guard.run([sys.executable, str(repo / "bin/check-application")], cwd=repo,
+        result = hang_guard.run([sys.executable, *command], cwd=repo or self.repo,
                                 env={**self.env, "PHASES_FAULT": fault}, text=True, capture_output=True)
         return result, [json.loads(line) for line in (self.base / "calls").read_text().splitlines()]
 
@@ -275,10 +296,7 @@ class SwiftPhasesTests(unittest.TestCase):
 
     def test_a_probe_build_that_fails_or_is_stopped_leaves_what_it_wrote_in_the_run(self):
         # The push gate keeps only the run's folder.
-        (self.repo / "bin/sentry-probe-smoke").unlink()
-        for name in ("bin/sentry-hang-smoke", "bin/_sentry_smoke.py", "bin/_build_warnings.py", "bin/_sentry_api.py",
-                     "bin/_ios_stops.py", "bin/_worktrees.py", "PodHaven.xcodeproj/project.pbxproj"):
-            shutil.copy2(ROOT / name, self.repo / name)
+        self.use_a_real_probe_build()
         earlier = set()
         for fault, status, left in (("xcodebuild fails", 1, {"build.log", "build.xcresult"}),
                                     ("xcodebuild stops", 128 + signal.SIGTERM, {"build.log"})):
@@ -291,6 +309,27 @@ class SwiftPhasesTests(unittest.TestCase):
                 self.assertEqual({path.name for path in run.rglob("build.*")}, left)
                 log, = run.rglob("build.log")
                 self.assertIn("Command line invocation:", log.read_text())
+
+    def test_a_release_keeps_its_failed_phases_runs_in_the_checkout_it_started_from(self):
+        self.use_a_real_probe_build()
+        for name in RELEASE_FILES:
+            shutil.copy2(ROOT / name, self.repo / name)
+        self.commit("Add the release commands")
+        runs, worktree = self.repo / ".build/xcode/podhaven", self.base / "release/app-checkout"
+        ended = [runs / f"20260102-00000{number}-ended" for number in range(RETAINED_RUNS)]
+        # The starting checkout can run its own checks during a release, and neither may delete the other's live run.
+        going_on = runs / f"20260101-000000-p{os.getpid()}-going_on"
+        for folder in (*ended, going_on):
+            folder.mkdir(parents=True)
+        result, _ = self.check("xcodebuild fails", command=("-c", RELEASE, str(worktree)))
+        self.assertFalse(worktree.exists())
+        log = Path(re.search("sentry-hang-smoke probe build failed with status 1; see (.+)", result.stderr)[1])
+        self.assertTrue(log.is_file(), log)
+        self.assertEqual({path.name for path in log.parent.rglob("build.*")}, {"build.log", "build.xcresult"})
+        self.assertEqual(set(runs.iterdir()), {log.parent, *ended[1:], going_on})
+        # Any other worktree, such as the push gate's, which moves a failed check's runs out itself, keeps its own.
+        self.git("worktree", "add", "--quiet", "--detach", str(worktree))
+        self.assert_failed(self.check("xcodebuild fails", worktree)[0], str(worktree / ".build/xcode/podhaven"))
 
     def test_a_phase_stopped_at_its_time_limit_leaves_its_result_bundle(self):
         phases = self.repo / "bin/_swift_phases.py"

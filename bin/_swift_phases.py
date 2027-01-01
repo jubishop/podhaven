@@ -10,27 +10,23 @@ bin/check-embedding-model, since the bundled model needs Core AI, which the Simu
 
 A pass of these phases is recorded with bin/check-ios's, for the same covered files, toolchain, and 7 days, and for the
 content of the files PHASE_FILES names and this Mac's macOS, whose Core AI runs the model, so a later run in any
-worktree skips them. Their logs and result bundles are in .build/xcode/podhaven/, which keeps the newest RETAINED_RUNS
-runs."""
+worktree skips them. Their logs and result bundles are in .build/xcode/podhaven/, which keeps as many runs as
+.build/xcode/check/ does."""
 
-from datetime import datetime
 import hashlib
 import json
-from pathlib import Path
-import re
-import shutil
 import subprocess
-import tempfile
 
 import _ios_app as app
 import _ios_build_slot as build_slot
 import _ios_slots as slots
 import _ios_step as steps
+import _ios_tests as tests
 
 ROOT = app.ROOT
-RUNS = app.XCODE_OUTPUT / "podhaven"
-RUN_NAME = re.compile(r"\d{8}-\d{6}-\w+")
-RETAINED_RUNS = 3
+# Beside where bin/check-ios's runs really are: in a release's temporary worktree, that folder is a link to the one in
+# the checkout the release started from, so these outlast the worktree too.
+RUNS = (app.XCODE_OUTPUT / "check").resolve().parent / "podhaven"
 STEP_MINUTES = 60
 # The files besides the app's that decide whether these phases pass.
 PHASE_FILES = ("bin/_swift_phases.py", "bin/_build_warnings.py", "bin/_sentry_smoke.py", "bin/sentry-*-smoke",
@@ -125,16 +121,6 @@ def tail(log):
     return "\n".join(log.read_text(errors="replace").splitlines()[-40:])
 
 
-def new_run():
-    RUNS.mkdir(parents=True, exist_ok=True)
-    output = Path(tempfile.mkdtemp(prefix=datetime.now().strftime("%Y%m%d-%H%M%S-"), dir=RUNS))
-    earlier = sorted((path for path in RUNS.iterdir() if path != output and RUN_NAME.fullmatch(path.name)
-                      and path.is_dir() and not path.is_symlink()), key=lambda path: path.name, reverse=True)
-    for path in earlier[RETAINED_RUNS - 1:]:
-        shutil.rmtree(path, ignore_errors=True)
-    return output
-
-
 def run_phases(output):
     """Run each of PodHaven's own phases, taking a validation slot, then a build slot, as bin/check-ios does, which also
     gives the validation slot back while it waits for the build slot."""
@@ -168,7 +154,8 @@ def check():
         print(f"PodHaven's own Swift phases already passed for these files at {recorded['passedAt']}; evidence: "
               f"{recorded['evidence']}.", flush=True)
         return
-    output = new_run()
+    output = tests.new_run(RUNS)
+    tests.prune_runs(output)
     run_phases(output)
     print(f"PodHaven's own Swift phases passed. Evidence: {output}", flush=True)
     if key and tools and app.working_key(found) == key and phases_digest() == PHASES_AT_START:
