@@ -11,11 +11,10 @@ bin/check-embedding-model, since the bundled model needs Core AI, which the Simu
 A pass of these phases is recorded with bin/check-ios's, for the same covered files, toolchain, and 7 days, and for the
 content of the files PHASE_FILES names and this Mac's macOS, whose Core AI runs the model, so a later run in any
 worktree skips them. No phase here checks the format, so the pass leaves out .swift-format and bin/format-swift, and a
-change to only those keeps it. A run fails, saying to run it again, when the covered files, the toolchain, or the check
-scripts change before it ends, such as while it waits for another run in its checkout, since its checks may then have
-judged different ones. It can't see a further change to covered files that already differed from HEAD, and no pass is
-recorded for those. The phases' logs and result bundles are in .build/xcode/podhaven/, which keeps as many runs as
-.build/xcode/check/ does."""
+change to only those keeps it. No pass is recorded for covered files that differ from HEAD. A run fails, saying to run
+it again, when the covered files' content, the toolchain, or the check scripts change before it ends, such as while it
+waits for another run in its checkout, since its checks may then have judged different ones. The phases' logs and result
+bundles are in .build/xcode/podhaven/, which keeps as many runs as .build/xcode/check/ does."""
 
 import hashlib
 import json
@@ -74,36 +73,37 @@ def sentry_smokes():
     return smokes
 
 
-def scripts_digest():
-    """Identify the content, in this checkout, of PHASE_FILES and of the bundle's check scripts but its formatter."""
+def content_digest(paths):
+    """Identify the files among these paths by their names and content."""
     digest = hashlib.sha256()
-    patterns = {*PHASE_FILES, *app.CHECK_SCRIPTS} - {app.FORMATTER}
-    for path in sorted({path for pattern in patterns for path in ROOT.glob(pattern) if path.is_file()}):
+    for path in sorted({path for path in paths if path.is_file()}):
         digest.update(f"{path.relative_to(ROOT)}\0{hashlib.sha256(path.read_bytes()).hexdigest()}\n".encode())
     return digest.hexdigest()[:12]
+
+
+def scripts_digest():
+    """Identify the content, in this checkout, of PHASE_FILES and of the bundle's check scripts but its formatter."""
+    patterns = {*PHASE_FILES, *app.CHECK_SCRIPTS} - {app.FORMATTER}
+    return content_digest(path for pattern in patterns for path in ROOT.glob(pattern))
 
 
 # As this process loaded them, since a run lasts long enough for an edit to change the files meanwhile.
 SCRIPTS_AT_START = scripts_digest()
 
 
-def judged():
-    """Return what this run's checks judge, as it is now, for bin/check-ios and then for these phases: the covered
-    files' key and the toolchain, each None when no pass can cover it. Fail if the check scripts are no longer those
-    this process loaded."""
+def judged(found):
+    """Identify what this run's checks judge, as it is now: the toolchain, the settings, and the covered files' content,
+    committed or not. Fail if the check scripts are no longer those this process loaded."""
     if scripts_digest() != SCRIPTS_AT_START:
         raise CheckFailure("The check scripts changed during this run, so its checks may not all have used the same "
                            "ones; run it again.")
-    found, macos = app.settings(*app.CHECKS), app.run_text("sw_vers", "-productVersion")
-    tools = app.toolchain(formatter=False)
-    return ((app.working_key(found), app.toolchain()),
-            (app.working_key(found, formatter=False),
-             tools and macos and f"{tools}; macOS {macos}; PodHaven phases {SCRIPTS_AT_START}"))
+    names = app.git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *app.pathspecs(found))
+    return app.toolchain(), app.checked_settings(), content_digest(ROOT / name for name in names.split("\0"))
 
 
-def require_unchanged(before):
+def require_unchanged(found, before):
     """Fail unless this run's checks would still judge what judged() returned before."""
-    if judged() != before:
+    if judged(found) != before:
         raise CheckFailure("The covered files or the toolchain changed during this run, so its checks may not all have "
                            "judged the same ones; run it again.")
 
@@ -165,16 +165,20 @@ def run_phases(output):
 
 def check():
     """Run every Swift check, or raise CheckFailure at the first that fails."""
-    before = judged()
-    _, covers = before
+    found = app.settings(*app.CHECKS)
+    before = judged(found)
+    # What a pass of these phases covers, each None when none can; read after judged(), which sees any later change.
+    key = app.working_key(found, formatter=False)
+    tools, macos = app.toolchain(formatter=False), app.run_text("sw_vers", "-productVersion")
+    tools = tools and macos and f"{tools}; macOS {macos}; PodHaven phases {SCRIPTS_AT_START}"
     check_macro_pins()
     pass_check_ios()
-    recorded = app.passed(*covers)
+    recorded = app.passed(key, tools)
     # Two runs in one checkout would build in the same folders. One that this waited for may have recorded its pass.
     if not recorded and slots.hold_checkout(app.git("rev-parse", "--path-format=absolute", "--git-dir").strip(),
                                             str(app.XCODE_OUTPUT.relative_to(ROOT))):
-        recorded = app.passed(*covers)
-    require_unchanged(before)
+        recorded = app.passed(key, tools)
+    require_unchanged(found, before)
     if recorded:
         print(f"PodHaven's own Swift phases already passed for these files at {recorded['passedAt']}; evidence: "
               f"{recorded['evidence']}.", flush=True)
@@ -182,7 +186,7 @@ def check():
     output = tests.new_run(RUNS)
     tests.prune_runs(output)
     run_phases(output)
-    require_unchanged(before)
+    require_unchanged(found, before)
     print(f"PodHaven's own Swift phases passed. Evidence: {output}", flush=True)
-    if all(covers):
-        app.record(*covers, output)
+    if key and tools:
+        app.record(key, tools, output)

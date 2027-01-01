@@ -53,6 +53,8 @@ with (base / "calls").open("a") as stream:
     stream.write(json.dumps(call) + "\n")
 if fault.endswith(f" changes during {name}"):
     pathlib.Path(fault.split()[0]).write_text("struct Changed {}\n")
+if fault == f"commit during {name}":
+    subprocess.run(["git", "commit", "--quiet", "--all", "--message", "Commit"], check=True)
 
 
 def stop_check():
@@ -330,6 +332,17 @@ class SwiftPhasesTests(unittest.TestCase):
                 self.git("add", "--all")
                 self.git("reset", "--quiet", "--hard")
                 self.assertEqual(self.phases_run(self.check("probe")[1]), PHASES[:1])
+
+    def test_a_run_of_uncommitted_files_fails_when_they_change_but_not_when_they_are_committed(self):
+        name = "PodHavenTests/OtherTests.swift"
+        (self.repo / name).write_text("struct Uncommitted {}\n")
+        result, calls = self.check(f"{name} changes during check-ios")
+        self.assert_failed(result, "covered files or the toolchain changed during this run")
+        self.assertEqual(self.phases_run(calls), [])
+        result, calls = self.check("commit during check-ios")
+        self.assert_passed(result)
+        self.assertEqual(self.phases_run(calls), PHASES)
+        self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_a_stop_waits_for_check_ios_to_clean_up_whatever_follows_it(self):
         # A command that a shell runs in the background ignores SIGINT, one under nohup SIGHUP, and so does what each
