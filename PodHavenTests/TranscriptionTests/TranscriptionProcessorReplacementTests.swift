@@ -189,8 +189,8 @@ struct TranscriptionProcessorReplacementTests {
     defer { processor.handleScenePhaseChange(to: .background) }
 
     try await Wait.until(
-      { queue.episodeIDs.isEmpty },
-      { "Failed replacement remained queued" }
+      { queue.status(for: episode.id, hasTranscript: true) == .failed },
+      { "Failed replacement never showed as failed" }
     )
 
     let stored = try #require(try await Container.shared.repo().episode(episode.id))

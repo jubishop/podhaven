@@ -430,6 +430,38 @@ struct TranscriptionQueueTests {
     #expect(queue.episodeIDs == [episode.id])
   }
 
+  @Test("an episode stays queued or failed at every step of failing and retrying")
+  @MainActor
+  func failingAndRetryingNeverLoseTheEpisode() async throws {
+    let queue = queue
+    let episode = try #require(try await makeEpisodes(1).first)
+    try await queue.enqueue(episode.id)
+
+    // A main-actor write runs its observers before the queue's next write.
+    let statuses = ThreadSafe<[TranscriptionStatus]>([])
+    @Sendable func recordStatuses() {
+      let status = withObservationTracking {
+        queue.status(for: episode.id, hasTranscript: false)
+      } onChange: {
+        recordStatuses()
+      }
+      statuses { $0.append(status) }
+    }
+    recordStatuses()
+
+    try await queue.fail(episode.id)
+    #expect(statuses().last == .failed)
+    try await queue.enqueue(episode.id)
+    #expect(statuses().last == .queued(position: 1, total: 1))
+    try await queue.fail(episode.id)
+    #expect(statuses().last == .failed)
+    try await queue.enqueueReplacement(episode.id)
+    #expect(statuses().last == .queued(position: 1, total: 1))
+
+    let observedStatuses = statuses()
+    #expect(!observedStatuses.contains(.none))
+  }
+
   @Test("finishing discard clears a prior failure for the same episode")
   func finishDiscardingClearsFailure() async throws {
     let episodes = try await makeEpisodes(1)
