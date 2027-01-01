@@ -12,15 +12,11 @@ import Testing
 
 @Suite("EmbeddingProcessor tests", .container)
 class EmbeddingProcessorTests {
-  @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
   @DynamicInjected(\.embeddingWorkDemand) private var embeddingWorkDemand
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.contextualEmbedding) private var contextualEmbedding
-
-  private var fakeBGTaskScheduler: FakeBGTaskScheduler {
-    bgTaskScheduler as! FakeBGTaskScheduler
-  }
+  @DynamicInjected(\.fakeBGTaskScheduler) private var fakeBGTaskScheduler
 
   @Test("registration leaves no background request pending when there is no work")
   func registrationWithoutWorkLeavesNoPendingRequest() async throws {
@@ -838,21 +834,22 @@ class EmbeddingProcessorTests {
     let stableReads = ThreadSafe(0)
     let requiredStable = 30
 
-    try await RecommendationHelpers.untilAdvancing({
-      let pending = try await recommendationRepo.episodesNeedingEmbeddings(revision: revision)
-      let pendingNew = Set(pending).intersection(newIDs)
-      guard pendingNew.count == newEpisodes.count else {
-        stableReads { $0 = 0 }
-        return false
-      }
-      let current = stableReads { reads in
-        reads += 1
-        return reads
-      }
-      return current >= requiredStable
-    }) {
-      "Foreground task processed new episodes after .background (cancellation leaked)"
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      {
+        let pending = try await recommendationRepo.episodesNeedingEmbeddings(revision: revision)
+        let pendingNew = Set(pending).intersection(newIDs)
+        guard pendingNew.count == newEpisodes.count else {
+          stableReads { $0 = 0 }
+          return false
+        }
+        let current = stableReads { reads in
+          reads += 1
+          return reads
+        }
+        return current >= requiredStable
+      },
+      { "Foreground task processed new episodes after .background (cancellation leaked)" }
+    )
   }
 
   @Test("repeated .active is idempotent — one task at a time")
@@ -909,12 +906,13 @@ class EmbeddingProcessorTests {
     let recommendationRepo = self.recommendationRepo
     let revision = contextualEmbedding.revision
     let episodeIDs = Set(episodes.map(\.id))
-    try await RecommendationHelpers.untilAdvancing({
-      let pending = try await recommendationRepo.episodesNeedingEmbeddings(revision: revision)
-      return Set(pending).intersection(episodeIDs).isEmpty
-    }) {
-      "Foreground observation did not recover after failure"
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      {
+        let pending = try await recommendationRepo.episodesNeedingEmbeddings(revision: revision)
+        return Set(pending).intersection(episodeIDs).isEmpty
+      },
+      { "Foreground observation did not recover after failure" }
+    )
 
     processor.handleScenePhaseChange(to: .background)
   }
@@ -927,12 +925,13 @@ class EmbeddingProcessorTests {
     let episodeIDs = Set(episodes.map(\.id))
     // The drain runs behind a Debounce, so advance the FakeSleeper each poll to
     // fire whatever sleep is currently armed.
-    try await RecommendationHelpers.untilAdvancing({
-      let pending = try await recommendationRepo.episodesNeedingEmbeddings(revision: revision)
-      return Set(pending).intersection(episodeIDs).isEmpty
-    }) {
-      reason
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      {
+        let pending = try await recommendationRepo.episodesNeedingEmbeddings(revision: revision)
+        return Set(pending).intersection(episodeIDs).isEmpty
+      },
+      { reason }
+    )
   }
 
   private func waitForNoPendingBackgroundRequest() async throws {

@@ -9,11 +9,8 @@ import Testing
 
 @Suite("of SearchViewModel lifecycle tests", .container)
 @MainActor final class SearchViewModelLifecycleTests {
-  @DynamicInjected(\.iTunesServiceSession) private var iTunesServiceSession
-  @DynamicInjected(\.sleeper) private var sleeper
-
-  private var session: FakeDataFetchable { iTunesServiceSession as! FakeDataFetchable }
-  private var fakeSleeper: FakeSleeper { sleeper as! FakeSleeper }
+  @DynamicInjected(\.fakeITunesServiceSession) private var session
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
 
   @Test("returning to Search keeps an in-flight typed search alive")
   func returningMidSearchKeepsInFlightSearchAlive() async throws {

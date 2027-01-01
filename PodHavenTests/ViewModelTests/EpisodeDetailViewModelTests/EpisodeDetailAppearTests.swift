@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import GRDB
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -14,10 +15,7 @@ import Testing
   @DynamicInjected(\.navigation) private var navigation
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.repo) private var repo
-
-  private var fakeObservatory: FakeObservatory {
-    observatory as! FakeObservatory
-  }
+  @DynamicInjected(\.fakeObservatory) private var fakeObservatory
 
   @Test("performAppear loads a saved episode and observes finish updates")
   func performAppearLoadsSavedEpisodeAndObservesFinishUpdates() async throws {

@@ -19,7 +19,7 @@ import Testing
   @DynamicInjected(\.stateManager) private var stateManager
 
   private var avPlayer: FakeAVPlayer {
-    Container.shared.avPlayer() as! FakeAVPlayer
+    Container.shared.fakeAVPlayer()
   }
 
   init() async throws {
@@ -261,7 +261,7 @@ import Testing
     try await PlayHelpers.waitForCurrentItem(podcastEpisode.episode.mediaURL)
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
 
-    let failedItem = avPlayer.current as! FakeAVPlayerItem
+    let failedItem = try #require(avPlayer.current as? FakeAVPlayerItem)
     failedItem.setStatus(.failed)
     let reloadedItem: FakeAVPlayerItem = try await Wait.forValue { @MainActor in
       guard let item = avPlayer.current as? FakeAVPlayerItem, item !== failedItem,

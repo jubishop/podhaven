@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Logging
 import Semaphore
 import Testing
 import UIKit
@@ -21,11 +22,9 @@ import UIKit
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.stateManager) private var stateManager
-  @DynamicInjected(\.uiApplication) private var uiApplication
   @DynamicInjected(\.userSettings) private var userSettings
-
-  private var application: FakeApplication { uiApplication as! FakeApplication }
-  private var avPlayer: FakeAVPlayer { Container.shared.avPlayer() as! FakeAVPlayer }
+  @DynamicInjected(\.fakeApplication) private var application
+  private var avPlayer: FakeAVPlayer { Container.shared.fakeAVPlayer() }
 
   private nonisolated static let taskName = "autoAdvance"
 

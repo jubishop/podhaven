@@ -15,15 +15,6 @@ let swiftSettings: [SwiftSetting] = [
   .enableUpcomingFeature("InferIsolatedConformances"),
 ]
 
-// Tests opt out of the stylistic upcoming flags, matching the app target.
-let testSwiftSettings: [SwiftSetting] = [
-  .swiftLanguageMode(.v6),
-  .strictMemorySafety(),
-  .treatAllWarnings(as: .error),
-  .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
-  .enableUpcomingFeature("InferIsolatedConformances"),
-]
-
 let package = Package(
   name: "PodHavenMacros",
   platforms: [
@@ -61,10 +52,11 @@ let package = Package(
       name: "SavedMacroPluginTests",
       dependencies: [
         "SavedMacroPlugin",
+        .product(name: "SwiftSyntax", package: "swift-syntax"),
         .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
         .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
       ],
-      swiftSettings: testSwiftSettings
+      swiftSettings: swiftSettings
     ),
   ]
 )

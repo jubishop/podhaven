@@ -1,9 +1,16 @@
 // Copyright Justin Bishop, 2025
 
+import FactoryKit
 import Foundation
 import UserNotifications
 
 @testable import PodHaven
+
+extension Container {
+  var fakeUserNotificationCenter: Factory<FakeUserNotificationCenter> {
+    Factory(self) { FakeUserNotificationCenter() }.scope(.cached)
+  }
+}
 
 struct RecordedNotificationRequest: Sendable {
   let identifier: String

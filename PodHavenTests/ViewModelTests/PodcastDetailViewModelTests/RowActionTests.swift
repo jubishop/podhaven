@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -12,7 +13,7 @@ import Testing
   @DynamicInjected(\.repo) private var repo
 
   private var feedSession: FakeDataFetchable {
-    Container.shared.podcastFeedSession() as! FakeDataFetchable
+    Container.shared.fakePodcastFeedSession()
   }
 
   @Test("rating an episode on an unsaved podcast persists every episode, not just the rated one")
@@ -73,7 +74,7 @@ import Testing
     // Surfaces like Search-discovery / Episode-detail only hold one episode, so
     // persisting the whole series means pulling the feed. Drive the production
     // chokepoint directly with a stubbed multi-episode feed.
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let parsed = try await PodcastFeed.parse(
       data,
       from: FeedURL(URL.valid("https://example.com/pull-series.rss"))
@@ -145,7 +146,7 @@ import Testing
 
   @Test("saving an unsaved episode missing from the feed window keeps the series and the lone row")
   func savingUnsavedEpisodeMissingFromFeedPersistsSeriesAndLoneEpisode() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let parsed = try await PodcastFeed.parse(
       data,
       from: FeedURL(URL.valid("https://example.com/predates-window.rss"))

@@ -12,7 +12,7 @@ import Testing
 @MainActor struct ProblemReportsTests {
   private var reports: ProblemReports { Container.shared.problemReports() }
   private var fileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
 
   // A launch reads the saved choice again.

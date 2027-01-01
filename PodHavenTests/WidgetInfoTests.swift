@@ -12,7 +12,7 @@ struct WidgetInfoTests {
   @Test("distinguishes extension initialization from timeline requests")
   func distinguishesInitializationFromTimelineRequests() throws {
     let initializationDate = Date(timeIntervalSince1970: 1_800_000_000)
-    let dateProvider = Container.shared.dateProvider() as! FakeDate
+    let dateProvider = Container.shared.fakeDate()
     dateProvider.freeze(at: initializationDate)
 
     let initialization = try WidgetInfo.recordExtensionInitialization()
@@ -41,7 +41,7 @@ struct WidgetInfoTests {
     let initialDate = Date(timeIntervalSince1970: 1_800_000_000)
     let requestDate = initialDate.addingTimeInterval(30)
     let reinitializationDate = requestDate.addingTimeInterval(30)
-    let dateProvider = Container.shared.dateProvider() as! FakeDate
+    let dateProvider = Container.shared.fakeDate()
 
     dateProvider.freeze(at: initialDate)
     let initialization = try WidgetInfo.recordExtensionInitialization()

@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -86,7 +87,7 @@ import Testing
       Create.unsavedEpisode(cachedFilename: "protection.mp3")
     )
     let url = try #require(episode.episode.cachedURL)
-    try await (Container.shared.fileManager() as! FakeFileManager)
+    try await Container.shared.fakeFileManager()
       .writeData(Data("audio".utf8), to: url.rawValue)
     let store = Container.shared.silenceStore()
     let content = try #require(try await store.content(for: url.lastPathComponent))
@@ -99,8 +100,8 @@ import Testing
     try await store.publish(map, for: content)
     Container.shared.userSettings().$silenceMode.new(.gentle)
     try await Container.shared.playManager().play(episode)
-    let player = Container.shared.avPlayer() as! FakeAVPlayer
-    (player.current as! FakeAVPlayerItem).setStatus(.readyToPlay)
+    let player = Container.shared.fakeAVPlayer()
+    try #require(player.current as? FakeAVPlayerItem).setStatus(.readyToPlay)
     try await PlayHelpers.waitForPeriodicTimeObserver()
     return (player, content, map)
   }

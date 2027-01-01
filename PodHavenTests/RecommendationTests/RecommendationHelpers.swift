@@ -157,7 +157,7 @@ enum RecommendationHelpers {
   static func waitAdvancing<T: Sendable>(
     _ block: @Sendable @escaping () async throws -> T?
   ) async throws -> T {
-    let sleeper = Container.shared.sleeper() as! FakeSleeper
+    let sleeper = Container.shared.fakeSleeper()
     return try await Wait.forValue {
       await sleeper.advanceTime(by: .milliseconds(400))
       return try await block()
@@ -173,7 +173,7 @@ enum RecommendationHelpers {
     _ block: @Sendable @escaping () async throws -> Bool,
     _ errorMessage: @Sendable @escaping () async throws -> String
   ) async throws {
-    let sleeper = Container.shared.sleeper() as! FakeSleeper
+    let sleeper = Container.shared.fakeSleeper()
     try await Wait.until(
       {
         await sleeper.advanceTime(by: .milliseconds(400))

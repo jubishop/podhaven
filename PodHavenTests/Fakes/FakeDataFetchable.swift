@@ -8,6 +8,24 @@ import Testing
 
 @testable import PodHaven
 
+extension Container {
+  var fakeCacheManagerSession: Factory<FakeDataFetchable> {
+    Factory(self) { .failingUnconfiguredRequests() }.scope(.cached)
+  }
+
+  var fakeITunesServiceSession: Factory<FakeDataFetchable> {
+    Factory(self) { .failingUnconfiguredRequests() }.scope(.cached)
+  }
+
+  var fakePodcastFeedSession: Factory<FakeDataFetchable> {
+    Factory(self) { .failingUnconfiguredRequests() }.scope(.cached)
+  }
+
+  var fakePublisherTranscriptSession: Factory<FakeDataFetchable> {
+    Factory(self) { .failingUnconfiguredRequests() }.scope(.cached)
+  }
+}
+
 actor FakeDataFetchable: DataFetchable {
   typealias DataHandler = @Sendable (URL) async throws -> (Data, URLResponse)
   typealias RequestHandler = @Sendable (URLRequest) async throws -> (Data, URLResponse)
@@ -37,6 +55,14 @@ actor FakeDataFetchable: DataFetchable {
     }
   ) {
     self.defaultHandler = defaultHandler
+  }
+
+  // A request that no test configured fails the test instead of quietly succeeding.
+  static func failingUnconfiguredRequests() -> FakeDataFetchable {
+    FakeDataFetchable { url in
+      Issue.record("Request to unconfigured URL \(url)")
+      throw TestError.unconfiguredRequest(url)
+    }
   }
 
   // MARK: - DataFetchable

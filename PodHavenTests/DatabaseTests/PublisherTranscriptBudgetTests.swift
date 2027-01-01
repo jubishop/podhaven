@@ -5,6 +5,7 @@ import FactoryTesting
 import Foundation
 import GRDB
 import Logging
+import SwiftUI
 import Testing
 
 @testable import PodHaven
@@ -15,14 +16,8 @@ import Testing
   @DynamicInjected(\.databaseMaintainer) private var databaseMaintainer
   @DynamicInjected(\.fakeDate) private var fakeDate
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.uiApplication) private var uiApplication
-
-  private var fakeApplication: FakeApplication {
-    uiApplication as! FakeApplication
-  }
-  private var fakeRepo: FakeRepo {
-    repo as! FakeRepo
-  }
+  @DynamicInjected(\.fakeApplication) private var fakeApplication
+  @DynamicInjected(\.fakeRepo) private var fakeRepo
 
   @Test("measures the UTF-8 bytes of publisher-sourced transcripts only")
   func measuresPublisherTranscriptBytes() async throws {

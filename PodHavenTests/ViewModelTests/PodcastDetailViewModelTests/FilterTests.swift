@@ -3,6 +3,8 @@
 import FactoryKit
 import Foundation
 import GRDB
+import IdentifiedCollections
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -12,12 +14,9 @@ import Testing
 @Suite("of PodcastDetailViewModel filter tests", .container)
 @MainActor final class FilterTests {
   @DynamicInjected(\.appDB) private var appDB
-  @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.sleeper) private var sleeper
-
-  private var fakeObservatory: FakeObservatory { observatory as! FakeObservatory }
-  private var fakeSleeper: FakeSleeper { sleeper as! FakeSleeper }
+  @DynamicInjected(\.fakeObservatory) private var fakeObservatory
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
 
   private static let podcastTitleToken = "kaleidoscope"
   private static let episodeTitleToken = "tangerine"

@@ -3,7 +3,9 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Logging
 import NaturalLanguage
+import SwiftUI
 import Testing
 
 @testable import PodHaven
@@ -49,12 +51,13 @@ struct ContextualEmbeddingRecoveryTests {
     await embedding.requestAndLoadAssetsIfNeeded()
     #expect(fake.requestCount == 1)
     fake.completeNextRequest(.available)
-    try await Wait.until({ fake.requestCount == 2 }) {
-      "Post-download load failure left recovery suppressed"
-    }
+    try await Wait.until(
+      { fake.requestCount == 2 },
+      { "Post-download load failure left recovery suppressed" }
+    )
     #expect(!embedding.assetsLoaded.isOpen)
     fake.completeNextRequest(.available)
-    try await Wait.until({ embedding.assetsLoaded.isOpen }) { "Recovery did not open readiness" }
+    try await Wait.until({ embedding.assetsLoaded.isOpen }, { "Recovery did not open readiness" })
     #expect(fake.loadCount == 2)
     #expect(fake.requestCount == 2)
   }
@@ -137,9 +140,10 @@ struct ContextualEmbeddingRecoveryTests {
     let fake = RecoveringEmbeddable(loadFailures: 100, automaticResult: .available)
     let embedding = Container.shared.useEmbeddable(fake)
     await embedding.requestAndLoadAssetsIfNeeded()
-    try await Wait.until({ fake.loadCount == 2 }) {
-      "Expected one initial load and one recovery load"
-    }
+    try await Wait.until(
+      { fake.loadCount == 2 },
+      { "Expected one initial load and one recovery load" }
+    )
     for _ in 0..<20 {
       await embedding.requestAndLoadAssetsIfNeeded()
       await embedding.loadAssetsIfAvailable()
@@ -164,7 +168,7 @@ struct ContextualEmbeddingRecoveryTests {
     #expect(unavailable.score == nil)
     #expect(fake.vectorCount == 0)
     fake.completeNextRequest(.available)
-    try await Wait.until({ embedding.assetsLoaded.isOpen }) { "Recovery never became ready" }
+    try await Wait.until({ embedding.assetsLoaded.isOpen }, { "Recovery never became ready" })
     let recovered = try await scorer.similarityScore(for: episode)
     #expect(recovered.cacheable)
     #expect(fake.vectorCount > 0)
@@ -218,7 +222,7 @@ struct ContextualEmbeddingRecoveryTests {
     clock.freeze()
     let firstActivation = UUID()
     await embedding.requestAndLoadAssetsIfNeeded(activation: firstActivation)
-    try await Wait.until({ fake.loadCount == 2 }) { "First sequence did not finish" }
+    try await Wait.until({ fake.loadCount == 2 }, { "First sequence did not finish" })
     let earlyActivation = UUID()
     clock.advance(by: .seconds(59))
     await embedding.requestAndLoadAssetsIfNeeded(activation: earlyActivation)
@@ -229,7 +233,10 @@ struct ContextualEmbeddingRecoveryTests {
     #expect(fake.requestCount == 1)
     #expect(fake.loadCount == 2)
     await embedding.requestAndLoadAssetsIfNeeded(activation: UUID())
-    try await Wait.until({ fake.loadCount == 4 }) { "Eligible activation did not finish its retry" }
+    try await Wait.until(
+      { fake.loadCount == 4 },
+      { "Eligible activation did not finish its retry" }
+    )
     #expect(fake.requestCount == 2)
     #expect(!embedding.assetsLoaded.isOpen)
   }
@@ -247,7 +254,7 @@ struct ContextualEmbeddingRecoveryTests {
     #expect(fake.loadCount == 1)
     #expect(fake.requestCount == 1)
     let completion = try #require(fake.completeNextRequest(.available))
-    try await Wait.until({ embedding.assetsLoaded.isOpen }) { "Shared recovery did not finish" }
+    try await Wait.until({ embedding.assetsLoaded.isOpen }, { "Shared recovery did not finish" })
     completion(.error, RecoveringEmbeddable.compilationError)
     completion(.available, nil)
     await embedding.requestAndLoadAssetsIfNeeded(activation: activation)
@@ -263,7 +270,7 @@ struct ContextualEmbeddingRecoveryTests {
     let replacementFake = RecoveringEmbeddable()
     let replacement = Container.shared.useEmbeddable(replacementFake)
     fake.completeNextRequest(.available)
-    try await Wait.until({ original.assetsLoaded.isOpen }) { "Original model was not loaded" }
+    try await Wait.until({ original.assetsLoaded.isOpen }, { "Original model was not loaded" })
     #expect(!replacement.assetsLoaded.isOpen)
     #expect(replacementFake.loadCount == 0)
   }
@@ -287,17 +294,20 @@ struct ContextualEmbeddingRecoveryTests {
     #expect(fake.loadCount == 1)
     #expect(fake.requestCount == 0)
     await embedding.requestAndLoadAssetsIfNeeded()
-    try await Wait.until({ embedding.assetsLoaded.isOpen }) { "Foreground did not recover" }
+    try await Wait.until({ embedding.assetsLoaded.isOpen }, { "Foreground did not recover" })
     #expect(fake.loadCount == 2)
     #expect(fake.requestCount == 1)
   }
 
   private func waitForRequestCompletion(_ sink: LogCapture.Sink) async throws {
-    try await Wait.until({
-      sink.captured()
-        .contains {
-          $0.message.contains("event=contextualEmbeddingAssetRequestCompleted")
-        }
-    }) { "Asset request completion was not handled" }
+    try await Wait.until(
+      {
+        sink.captured()
+          .contains {
+            $0.message.contains("event=contextualEmbeddingAssetRequestCompleted")
+          }
+      },
+      { "Asset request completion was not handled" }
+    )
   }
 }

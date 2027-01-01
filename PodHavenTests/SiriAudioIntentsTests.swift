@@ -6,6 +6,7 @@ import FactoryTesting
 import Foundation
 import Intents
 import MediaIntents
+import Tagged
 import Testing
 import UIKit
 
@@ -15,7 +16,7 @@ import UIKit
 @MainActor struct SiriAudioIntentsTests {
   private var assetLoader: FakeEpisodeAssetLoader { Container.shared.fakeEpisodeAssetLoader() }
   private var playManager: PlayManager { Container.shared.playManager() }
-  private var repo: FakeRepo { Container.shared.repo() as! FakeRepo }
+  private var repo: FakeRepo { Container.shared.fakeRepo() }
   private var sharedState: SharedState { Container.shared.sharedState() }
 
   private func seed(_ episodes: [UnsavedEpisode]) async throws -> [PodcastEpisode] {
@@ -112,7 +113,9 @@ import UIKit
     let found = try await PodcastEpisodeQuery().entities(for: [ids[1], 9_999, ids[0]])
     #expect(found.map(\.id) == [ids[1], ids[0]])
     let podcastID = Int(episodes[0].podcast.id.rawValue)
-    #expect(try await PodcastShowQuery().entities(for: [9_999, podcastID]).map(\.id) == [podcastID])
+    #expect(
+      try await PodcastShowQuery().entities(for: [9_999, podcastID]).map(\.id) == [podcastID]
+    )
     #expect(try await PodcastShowQuery().entities(matching: "first").isEmpty)
     #expect(try await PodcastEpisodeQuery().entities(matching: "first").map(\.id) == [ids[0]])
   }
@@ -341,7 +344,10 @@ import UIKit
 
   // MARK: - Both Routes
 
-  @Test("a request arriving on both routes plays once, for the later one", arguments: [true, false])
+  @Test(
+    "a request arriving on both routes plays once, for the later one",
+    arguments: [true, false]
+  )
   func bothRoutes(appIntentsFirst: Bool) async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "Asked for twice")])
     await Container.shared.appLauncher().prepareForPlayback()

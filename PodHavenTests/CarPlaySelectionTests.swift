@@ -40,7 +40,7 @@ import Testing
     let episode = try await Create.podcastEpisode()
     let (coordinator, controller, rows) = try await connect([episode])
     defer { coordinator.disconnect(controller) }
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     let firstCompleted = AsyncLatch<Void>()
@@ -80,7 +80,7 @@ import Testing
     let second = try await Create.podcastEpisode()
     let (coordinator, controller, rows) = try await connect([first, second])
     defer { coordinator.disconnect(controller) }
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let old = ThreadSafe(0)
     let latest = ThreadSafe(0)
@@ -110,7 +110,7 @@ import Testing
     let phone = try await Create.podcastEpisode()
     let (coordinator, controller, rows) = try await connect([first])
     defer { coordinator.disconnect(controller) }
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     rows[0].handler?(rows[0]) { count { $0 += 1 } }
@@ -141,7 +141,7 @@ import Testing
     try await player.load(current)
     if playing { await player.play() }
     try await PlayHelpers.waitFor(playing ? .playing : .paused)
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     rows[0].handler?(rows[0]) { count { $0 += 1 } }
@@ -174,7 +174,7 @@ import Testing
   func disconnectLookup() async throws {
     let episode = try await Create.podcastEpisode()
     let (coordinator, oldController, rows) = try await connect([episode])
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     let oldHandler = try #require(rows[0].handler)
@@ -247,9 +247,9 @@ import Testing
     let episode = try await Create.podcastEpisode()
     let (coordinator, controller, rows) = try await connect([episode])
     defer { coordinator.disconnect(controller) }
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
-    let sleeper = Container.shared.sleeper() as! FakeSleeper
+    let sleeper = Container.shared.fakeSleeper()
     let count = ThreadSafe(0)
     rows[0].handler?(rows[0]) { count { $0 += 1 } }
     try await repo.podcastEpisodeFetchHold.awaitParked()
@@ -298,7 +298,7 @@ import Testing
     let episode = try await Create.podcastEpisode()
     let (coordinator, controller, rows) = try await connect([episode])
     let handler = try #require(rows[0].handler)
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let count = ThreadSafe(0)
     handler(rows[0]) { count { $0 += 1 } }
@@ -354,7 +354,7 @@ import Testing
     let second = try await Create.podcastEpisode()
     let (coordinator, controller, rows) = try await connect([first, second])
     defer { coordinator.disconnect(controller) }
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     let count = ThreadSafe(0)
     let secondCompleted = AsyncLatch<Void>()
     let interleaved = AsyncLatch<Void>()
@@ -367,7 +367,7 @@ import Testing
     // Started inside `play()`, each hop of `alternate` queues behind the selection's matching
     // hop, so the second selection lands while the first awaits `settledOnDeckID`, and
     // `interleaved` opens once the first has resumed.
-    (Container.shared.avPlayer() as! FakeAVPlayer).beforeNextPlay = {
+    Container.shared.fakeAVPlayer().beforeNextPlay = {
       Task { @PlayActor in
         await Self.alternate([{}, selectSecond, {}])
         interleaved.open()
@@ -410,7 +410,7 @@ import Testing
     let count = ThreadSafe(0)
     rows[0].handler?(rows[0]) { count { $0 += 1 } }
     try await entered.wait()
-    let sleeper = Container.shared.sleeper() as! FakeSleeper
+    let sleeper = Container.shared.fakeSleeper()
     try await sleeper.waitForSleepRequests(for: .seconds(30))
     await sleeper.advanceTime(by: .seconds(30))
     try await Wait.until({ count() == 1 }, { "Stalled media must not leave a permanent spinner" })

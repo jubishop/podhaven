@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import Semaphore
 import Tagged
 import Testing
 
@@ -276,16 +277,17 @@ import Testing
     let scripted = ScriptedEmbeddable(
       errorFor: { text in
         text.contains("Embed Fails") && !text.contains("Pick") ? EmbeddingProbeError() : nil
+      },
+      vectorFor: { text in
+        if text.contains("Below Floor") { return [-1, 0, 0] }
+        if text.contains("of Signal") {
+          if text.contains("Episode 0") { return [1, 0, 0] }
+          if text.contains("Episode 1") { return [0, 1, 0] }
+          return [0, 0, 1]
+        }
+        return [1, 0, 0]
       }
-    ) { text in
-      if text.contains("Below Floor") { return [-1, 0, 0] }
-      if text.contains("of Signal") {
-        if text.contains("Episode 0") { return [1, 0, 0] }
-        if text.contains("Episode 1") { return [0, 1, 0] }
-        return [0, 0, 1]
-      }
-      return [1, 0, 0]
-    }
+    )
 
     Container.shared.useEmbeddable(scripted)
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)

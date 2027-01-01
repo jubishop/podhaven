@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -10,14 +11,10 @@ import Testing
 @MainActor final class SearchViewModelCollectorTests {
   private typealias H = SearchRecommendationCollectorTestHelpers
 
-  @DynamicInjected(\.iTunesServiceSession) private var iTunesServiceSession
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.sleeper) private var sleeper
-
-  private var session: FakeDataFetchable { iTunesServiceSession as! FakeDataFetchable }
-  private var feedSession: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
-  private var fakeSleeper: FakeSleeper { sleeper as! FakeSleeper }
+  @DynamicInjected(\.fakeITunesServiceSession) private var session
+  @DynamicInjected(\.fakePodcastFeedSession) private var feedSession
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
 
   @Test("subscribing to a trending row removes its picks from the collector")
   func subscribingTrendingRowRemovesPicksFromCollector() async throws {

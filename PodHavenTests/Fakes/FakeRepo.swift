@@ -1,12 +1,19 @@
 // Copyright Justin Bishop, 2025
 
 import AVFoundation
+import FactoryKit
 import Foundation
 import GRDB
 import Logging
 import Tagged
 
 @testable import PodHaven
+
+extension Container {
+  var fakeRepo: Factory<FakeRepo> {
+    Factory(self) { FakeRepo(self.makeRepo()) }.scope(.cached)
+  }
+}
 
 actor FakeRepo: Databasing, Sendable, FakeCallable {
   typealias AfterMarkFinished = @Sendable (Episode.ID) async -> Void

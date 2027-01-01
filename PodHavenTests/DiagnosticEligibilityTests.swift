@@ -4,6 +4,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import GRDB
+import Logging
 import Observation
 import Testing
 import UIKit
@@ -49,11 +50,10 @@ import UIKit
     let alert = Container.shared.alert()
     alert.config = nil
     let handled = AsyncLatch<Void>()
-    return try await LogCapture.withSink(
-      onCapture: { event in
-        if event.message == "System memory warning received" { handled.open() }
-      }
-    ) { sink in
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { event in
+      if event.message == "System memory warning received" { handled.open() }
+    }
+    return try await LogCapture.withSink(onCapture: onCapture) { sink in
       let monitor = Container.shared.memoryWarningMonitor()
       monitor.start()
       Container.shared.notifier()

@@ -38,7 +38,7 @@ import Testing
     let old = FakeCarPlayInterfaceController()
     coordinator.connect(old)
     old.completions[0](true, nil)
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let codes = ThreadSafe<[Int]>([])
     let completed = AsyncLatch<Void>()

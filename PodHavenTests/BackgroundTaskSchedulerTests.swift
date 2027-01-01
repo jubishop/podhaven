@@ -12,8 +12,7 @@ import Testing
 @Suite("of BackgroundTaskScheduler tests", .container, .timeLimit(.minutes(5)))
 struct BackgroundTaskSchedulerTests {
   @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
-
-  private var fake: FakeBGTaskScheduler { bgTaskScheduler as! FakeBGTaskScheduler }
+  @DynamicInjected(\.fakeBGTaskScheduler) private var fake
 
   private static let testIdentifier = "test.bgScheduler"
 
@@ -548,21 +547,21 @@ struct BackgroundTaskSchedulerTests {
   }
 
   @Test("processing request sets requiresNetworkConnectivity")
-  func processingRequestSetsNetworkConnectivity() {
+  func processingRequestSetsNetworkConnectivity() throws {
     let request = BackgroundTaskType.processing(requiresNetworkConnectivity: true)
       .makeRequest(identifier: "test.id")
 
-    let processing = request as! BGProcessingTaskRequest
+    let processing = try #require(request as? BGProcessingTaskRequest)
     #expect(processing.requiresNetworkConnectivity == true)
     #expect(processing.requiresExternalPower == false)
   }
 
   @Test("processing request without network does not require connectivity")
-  func processingRequestWithoutNetwork() {
+  func processingRequestWithoutNetwork() throws {
     let request = BackgroundTaskType.processing(requiresNetworkConnectivity: false)
       .makeRequest(identifier: "test.id")
 
-    let processing = request as! BGProcessingTaskRequest
+    let processing = try #require(request as? BGProcessingTaskRequest)
     #expect(processing.requiresNetworkConnectivity == false)
   }
 }

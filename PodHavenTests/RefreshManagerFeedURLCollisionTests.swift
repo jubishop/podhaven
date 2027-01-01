@@ -4,6 +4,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import Logging
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -11,11 +12,9 @@ import Testing
 @Suite("of RefreshManager feed URL collision tests", .container)
 actor RefreshManagerFeedURLCollisionTests {
   @DynamicInjected(\.fakeDate) private var fakeDate
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
-
-  private var session: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
 
   private static let eTag = "\"v1\""
 

@@ -10,11 +10,11 @@ enum WidgetHelpers {
   // MARK: - Dependency Access
 
   private static var fakeFileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
 
   private static var sleeper: FakeSleeper {
-    Container.shared.sleeper() as! FakeSleeper
+    Container.shared.fakeSleeper()
   }
 
   // MARK: - Debounced Helper

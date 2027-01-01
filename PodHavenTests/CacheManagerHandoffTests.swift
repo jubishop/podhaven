@@ -3,6 +3,7 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -14,7 +15,7 @@ import Testing
   @DynamicInjected(\.stateManager) private var stateManager
 
   private var session: FakeDataFetchable {
-    Container.shared.cacheManagerSession() as! FakeDataFetchable
+    Container.shared.fakeCacheManagerSession()
   }
 
   @Test("handoff starts downloads for queued episodes the observation has not seen")

@@ -9,13 +9,9 @@ import Testing
 
 @Suite("EmbeddingProcessor thermal tests", .container)
 class EmbeddingProcessorThermalTests {
-  @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
   @DynamicInjected(\.embeddingWorkDemand) private var embeddingWorkDemand
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
-
-  private var fakeBGTaskScheduler: FakeBGTaskScheduler {
-    bgTaskScheduler as! FakeBGTaskScheduler
-  }
+  @DynamicInjected(\.fakeBGTaskScheduler) private var fakeBGTaskScheduler
 
   @Test("thermal pressure cancels the active embedding background grant")
   func thermalPressureCancelsActiveBackgroundGrant() async throws {

@@ -1,8 +1,15 @@
 // Copyright Justin Bishop, 2025
 
+import FactoryKit
 import Foundation
 
 @testable import PodHaven
+
+extension Container {
+  var fakeSleeper: Factory<FakeSleeper> {
+    Factory(self) { FakeSleeper() }.scope(.cached)
+  }
+}
 
 // Each sleep stays pending until time advances past it. Like `Task.sleep`, a
 // cancelled sleep throws `CancellationError` at once and stops being pending,

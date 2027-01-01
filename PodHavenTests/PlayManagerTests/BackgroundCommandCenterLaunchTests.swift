@@ -11,7 +11,7 @@ import Testing
 @Suite("of Background command center launch tests", .container)
 @MainActor struct BackgroundCommandCenterLaunchTests {
   private var mpRemoteCommandCenter: FakeMPRemoteCommandCenter {
-    Container.shared.mpRemoteCommandCenter() as! FakeMPRemoteCommandCenter
+    Container.shared.fakeMPRemoteCommandCenter()
   }
 
   private func registerRemoteCommandHandlers() {
@@ -41,10 +41,10 @@ import Testing
     try await PlayHelpers.waitForCurrentItem(podcastEpisode.episode.mediaURL)
     try await Wait.until(
       { @MainActor in
-        (Container.shared.avPlayer() as! FakeAVPlayer).timeControlStatus == .playing
+        Container.shared.fakeAVPlayer().timeControlStatus == .playing
       },
       { @MainActor in
-        let status = (Container.shared.avPlayer() as! FakeAVPlayer).timeControlStatus
+        let status = Container.shared.fakeAVPlayer().timeControlStatus
         return "Player status is: \(status), Expected: playing"
       }
     )
@@ -52,7 +52,7 @@ import Testing
 
   @Test("remote commands reach playback in the order they arrive")
   func remoteCommandsReachPlaybackInOrder() async throws {
-    let avPlayer = Container.shared.avPlayer() as! FakeAVPlayer
+    let avPlayer = Container.shared.fakeAVPlayer()
     registerRemoteCommandHandlers()
     let rates: [Float] = [0.8, 0.9, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0]
     let commandRates = rates + rates.reversed() + rates + rates.reversed()
@@ -62,7 +62,9 @@ import Testing
     }
 
     try await Wait.until(
-      { @MainActor in avPlayer.defaultRateRequests.filter(rates.contains).count == commandRates.count },
+      { @MainActor in
+        avPlayer.defaultRateRequests.filter(rates.contains).count == commandRates.count
+      },
       { @MainActor in "Applied rates: \(avPlayer.defaultRateRequests)" }
     )
     #expect(avPlayer.defaultRateRequests.filter(rates.contains) == commandRates)

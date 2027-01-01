@@ -3,7 +3,9 @@
 import FactoryKit
 import Foundation
 import GRDB
+import Tagged
 import Testing
+import UserNotifications
 
 @testable import PodHaven
 
@@ -12,11 +14,7 @@ import Testing
   @DynamicInjected(\.appDB) private var appDB
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.userNotificationCenter) private var userNotificationCenter
-
-  private var notificationCenter: FakeUserNotificationCenter {
-    userNotificationCenter as! FakeUserNotificationCenter
-  }
+  @DynamicInjected(\.fakeUserNotificationCenter) private var notificationCenter
 
   @Test("subscribe persists an unsaved series and its episodes")
   func subscribePersistsUnsavedSeriesAndItsEpisodes() async throws {

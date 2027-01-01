@@ -2,6 +2,7 @@
 
 import FactoryKit
 import GRDB
+import Tagged
 import Testing
 
 @testable import PodHaven

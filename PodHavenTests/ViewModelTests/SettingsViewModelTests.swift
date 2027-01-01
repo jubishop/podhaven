@@ -1,8 +1,10 @@
 // Copyright Justin Bishop, 2026
 
+import AppTelemetry
 import FactoryKit
 import Foundation
 import GRDB
+import Logging
 import Testing
 
 @testable import PodHaven
@@ -104,11 +106,10 @@ import Testing
     let viewModel = SettingsViewModel()
     let logged = AsyncLatch<Void>()
 
-    try await LogCapture.withSink(
-      onCapture: { entry in
-        if entry.message.contains("maxQueueLength: enforce failed 30") { logged.open() }
-      }
-    ) { _ in
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { entry in
+      if entry.message.contains("maxQueueLength: enforce failed 30") { logged.open() }
+    }
+    try await LogCapture.withSink(onCapture: onCapture) { _ in
       viewModel.commitMaxQueueLength(30)
 
       try await logged.wait()

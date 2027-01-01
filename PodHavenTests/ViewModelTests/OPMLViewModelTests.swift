@@ -3,7 +3,9 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Logging
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -11,14 +13,11 @@ import Testing
 @Suite("of OPMLViewModel tests", .container, .timeLimit(.minutes(5)))
 @MainActor class OPMLViewModelTests {
   @DynamicInjected(\.alert) private var alert
-  @DynamicInjected(\.fileManager) private var fileManager
   @DynamicInjected(\.opmlViewModel) private var opmlViewModel
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
-
-  var feedSession: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
-  var fakeFileManager: FakeFileManager { fileManager as! FakeFileManager }
+  @DynamicInjected(\.fakePodcastFeedSession) var feedSession
+  @DynamicInjected(\.fakeFileManager) var fakeFileManager
 
   // MARK: - Tests
 
@@ -513,10 +512,10 @@ import Testing
     )
 
     // Setup feed responses with controlled timing
-    let feed1Data = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feed1Data = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
     let feed1Semaphore = await feedSession.waitRespond(to: feed1URL, data: feed1Data)
 
-    let feed2Data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let feed2Data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let feed2Semaphore = await feedSession.waitRespond(to: feed2URL, data: feed2Data)
 
     // Execute
@@ -751,12 +750,12 @@ import Testing
   }
 
   func setupValidFeedResponse(to feedURL: URL, assetName: String) async {
-    let feedData = TestBundle.loadAsset(named: assetName, in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: assetName, in: .feedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
   }
 
   func setupMalformedFeedResponse(to feedURL: URL) async {
-    let malformedData = TestBundle.loadAsset(named: "game_informer_invalid", in: .FeedRSS)
+    let malformedData = TestBundle.loadAsset(named: "game_informer_invalid", in: .feedRSS)
     await feedSession.respond(to: feedURL, data: malformedData)
   }
 
@@ -910,7 +909,7 @@ import Testing
     assetName: String,
     subscribed: Bool = false
   ) async throws -> PodcastSeries {
-    let feedData = TestBundle.loadAsset(named: assetName, in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: assetName, in: .feedRSS)
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
 
     let series = try await repo.insertSeries(

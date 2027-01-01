@@ -3,25 +3,21 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @Suite("of RefreshManager new episode automation tests", .container)
 actor RefreshManagerNewEpisodeAutomationTests {
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.transcriptionQueue) private var transcriptionQueue
-  @DynamicInjected(\.userNotificationCenter) private var userNotificationCenter
   @DynamicInjected(\.userSettings) private var userSettings
-
-  private var session: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
-  private var fakeRepo: FakeRepo { repo as! FakeRepo }
-  private var fakeUserNotificationCenter: FakeUserNotificationCenter {
-    userNotificationCenter as! FakeUserNotificationCenter
-  }
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
+  @DynamicInjected(\.fakeRepo) private var fakeRepo
+  @DynamicInjected(\.fakeUserNotificationCenter) private var fakeUserNotificationCenter
 
   @Test("refreshSeries skips automation for a podcast unsubscribed after its snapshot")
   func refreshSeriesSkipsAutomationAfterUnsubscribe() async throws {

@@ -3,6 +3,7 @@
 import AVFoundation
 import FactoryKit
 import Foundation
+import GRDB
 import MediaPlayer
 import Semaphore
 import Testing
@@ -22,10 +23,10 @@ enum PlayHelpers {
   private static var queue: any Queueing { Container.shared.queue() }
   private static var repo: any Databasing { Container.shared.repo() }
   private static var sharedState: SharedState { Container.shared.sharedState() }
-  private static var sleeper: FakeSleeper { Container.shared.sleeper() as! FakeSleeper }
+  private static var sleeper: FakeSleeper { Container.shared.fakeSleeper() }
 
   private static var avPlayer: FakeAVPlayer {
-    Container.shared.avPlayer() as! FakeAVPlayer
+    Container.shared.fakeAVPlayer()
   }
 
   // MARK: - Setup
@@ -489,7 +490,7 @@ enum PlayHelpers {
 
   static func waitForEpisode<Value: Equatable & Sendable>(
     _ episodeID: Episode.ID,
-    attribute keyPath: KeyPath<Episode, Value> & Sendable,
+    attribute keyPath: any KeyPath<Episode, Value> & Sendable,
     toBe expectedValue: Value
   ) async throws {
     try await Wait.until(

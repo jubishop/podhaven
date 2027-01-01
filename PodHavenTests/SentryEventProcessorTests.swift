@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import Sentry
 import Testing
+import UIKit
 
 @testable import PodHaven
 

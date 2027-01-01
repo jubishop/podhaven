@@ -20,7 +20,7 @@ import Testing
   @DynamicInjected(\.userSettings) private var userSettings
 
   private var mpRemoteCommandCenter: FakeMPRemoteCommandCenter {
-    Container.shared.mpRemoteCommandCenter() as! FakeMPRemoteCommandCenter
+    Container.shared.fakeMPRemoteCommandCenter()
   }
 
   init() async throws {

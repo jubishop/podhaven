@@ -7,7 +7,7 @@ import Foundation
 
 enum SearchViewModelTestHelpers {
   static var session: FakeDataFetchable {
-    Container.shared.iTunesServiceSession() as! FakeDataFetchable
+    Container.shared.fakeITunesServiceSession()
   }
 
   static func configureITunesResponses(emptyForSearchTerm: String? = nil) async {

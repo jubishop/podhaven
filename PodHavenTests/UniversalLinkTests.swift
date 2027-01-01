@@ -3,6 +3,7 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -10,7 +11,6 @@ import Testing
 @Suite("of Universal Link tests", .container)
 @MainActor struct UniversalLinkTests {
   @DynamicInjected(\.navigation) private var navigation
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.shareService) private var shareService
 
@@ -21,7 +21,7 @@ import Testing
   )
   func existingEpisode(host: String, path: String) async throws {
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
     try await repo.insertSeries(podcastFeed.toUnsavedSeries())
     var components = try #require(URLComponents(string: "https://\(host)\(path)"))
@@ -51,8 +51,8 @@ import Testing
   func newPodcast(host: String) async throws {
     Container.shared.fakeDate().freeze()
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
-    let session = podcastFeedSession as! FakeDataFetchable
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
+    let session = Container.shared.fakePodcastFeedSession()
     await session.respond(to: feedURL, data: feedData)
     var components = try #require(URLComponents(string: "https://\(host)/podhaven/open/podcast"))
     components.queryItems = [URLQueryItem(name: "feedURL", value: feedURL.absoluteString)]

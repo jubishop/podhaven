@@ -3,6 +3,7 @@
 import AVFoundation
 import FactoryKit
 import Semaphore
+import SwiftUI
 import Testing
 
 @testable import PodHaven
@@ -43,7 +44,7 @@ struct TranscriptionProcessorPublisherImportTests {
       language: "en"
     )
     let fetchCount = ThreadSafe(0)
-    let session = Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    let session = Container.shared.fakePublisherTranscriptSession()
     await session.respond(to: transcriptURL) { url in
       let invocation = fetchCount {
         $0 += 1
@@ -116,7 +117,7 @@ struct TranscriptionProcessorPublisherImportTests {
       mimeType: "text/vtt",
       language: "en"
     )
-    let session = Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    let session = Container.shared.fakePublisherTranscriptSession()
     let fetch = await session.releaseWaitRespond(
       to: transcriptURL,
       data: Data(
@@ -188,12 +189,12 @@ struct TranscriptionProcessorPublisherImportTests {
       mimeType: "text/vtt",
       language: "en"
     )
-    let feedSession = Container.shared.podcastFeedSession() as! FakeDataFetchable
+    let feedSession = Container.shared.fakePodcastFeedSession()
     let releaseFeedWait = await feedSession.waitRespond(
       to: transcriptURL,
       data: Data("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nPublisher".utf8)
     )
-    let publisherSession = Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    let publisherSession = Container.shared.fakePublisherTranscriptSession()
     await publisherSession.respond(
       to: transcriptURL,
       error: URLError(.notConnectedToInternet)

@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import NaturalLanguage
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -575,7 +576,7 @@ import Testing
     // Arm the suspend hook before opening the view so the bootstrap fetch
     // parks inside `engine.recommendation(for:)` →
     // `recommendationRepo.candidateEpisodes(for:)`.
-    let fakeRecommendationRepo = recommendationRepo as! FakeRecommendationRepo
+    let fakeRecommendationRepo = Container.shared.fakeRecommendationRepo()
     fakeRecommendationRepo.candidateEpisodesFetchHold.holdNext()
 
     let viewModel = EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))

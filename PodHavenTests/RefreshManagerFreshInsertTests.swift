@@ -3,19 +3,16 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @Suite("of RefreshManager fresh insert tests", .container)
 actor RefreshManagerFreshInsertTests {
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
-
-  private var session: FakeDataFetchable {
-    podcastFeedSession as! FakeDataFetchable
-  }
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
 
   @Test("performRefresh skips a series inserted from a feed fetched moments earlier")
   func freshlyFetchedSeriesIsNotRefetched() async throws {

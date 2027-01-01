@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2025
 
 import Foundation
+import Tagged
 import Testing
 import XMLCoder
 
@@ -10,7 +11,7 @@ import XMLCoder
 struct PodcastRSSTests {
   @Test("parsing the Changelog feed")
   func parseChangelogFeed() async throws {
-    let data = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "changelog", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     let episode = try #require(podcast.episodes.first)
     #expect(podcast.title == "The Changelog: Software Development, Open Source")
@@ -44,7 +45,7 @@ struct PodcastRSSTests {
 
   @Test("parsing the Git News feed with date-only pubDates")
   func parseGitNewsFeedWithDateOnlyPubDates() async throws {
-    let data = TestBundle.loadAsset(named: "git_news", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "git_news", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     #expect(podcast.title == "Git News AI")
     #expect(podcast.episodes.count == 3)
@@ -300,35 +301,35 @@ struct PodcastRSSTests {
 
   @Test("parsing the Marketplace feed")
   func parseMarketplaceFeed() async throws {
-    let data = TestBundle.loadAsset(named: "marketplace", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "marketplace", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     #expect(podcast.title == "Marketplace")
   }
 
   @Test("parsing the Unexplainable feed")
   func parseUnexplainableFeed() async throws {
-    let data = TestBundle.loadAsset(named: "unexplainable", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "unexplainable", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     #expect(podcast.title == "Unexplainable")
   }
 
   @Test("parsing TheTalkShow feed")
   func parseTheTalkShowFeed() async throws {
-    let data = TestBundle.loadAsset(named: "thetalkshow", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "thetalkshow", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     #expect(podcast.title == "The Talk Show With John Gruber")
   }
 
   @Test("parsing the Post Reports feed")
   func parsePostReports() async throws {
-    let data = TestBundle.loadAsset(named: "post_reports", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "post_reports", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     #expect(podcast.title == "Post Reports")
   }
 
   @Test("parsing the invalid Game Informer feed")
   func parseInvalidGameInformerFeed() async {
-    let data = TestBundle.loadAsset(named: "game_informer_invalid", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "game_informer_invalid", in: .feedRSS)
     await #expect(throws: (any Error).self) {
       try await PodcastRSS.parse(data)
     }
@@ -336,21 +337,21 @@ struct PodcastRSSTests {
 
   @Test("parsing the seattle official feed with duplicate guids")
   func parseSeattleOfficialFeedWithDuplicateGuids() async throws {
-    let data = TestBundle.loadAsset(named: "seattle_official", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "seattle_official", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     #expect(podcast.title == "Official Seattle Seahawks Podcasts")
   }
 
   @Test("parsing the morningbrew feed with duplicate mediaURLs")
   func parseMorningBrewFeedWithDuplicateMediaURLs() async throws {
-    let data = TestBundle.loadAsset(named: "morningbrew", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "morningbrew", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     #expect(podcast.title == "Morning Brew Daily")
   }
 
   @Test("parsing the seattlenow feed with a <p> in its description")
   func parseSeattleNowFeedWithPTagInDescription() async throws {
-    let data = TestBundle.loadAsset(named: "seattlenow", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "seattlenow", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     #expect(
       podcast.description
@@ -360,7 +361,7 @@ struct PodcastRSSTests {
 
   @Test("parsing the makingsense feed with items missing media urls")
   func parseMakingSenseFeedWithMissingMediaUrls() async throws {
-    let data = TestBundle.loadAsset(named: "makingsense", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "makingsense", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
 
     // Includes the last two that have no media urls.  They will be culled by PodcastFeed.
@@ -370,7 +371,7 @@ struct PodcastRSSTests {
 
   @Test("parsing the considerthis feed with items missing guids")
   func parseConsiderThisFeedWithMissingGuids() async throws {
-    let data = TestBundle.loadAsset(named: "considerthis", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "considerthis", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
 
     // Includes the two that have no guids.  They will have guids assigned by PodcastFeed.
@@ -380,7 +381,7 @@ struct PodcastRSSTests {
 
   @Test("parsing the jon_stewart feed with content:encoded")
   func parseJonStewartFeedWithContentEncoded() async throws {
-    let data = TestBundle.loadAsset(named: "jon_stewart", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "jon_stewart", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     let episode = try #require(podcast.episodes.first)
 
@@ -401,7 +402,7 @@ struct PodcastRSSTests {
   func parseAllInFeedWithDoubleEncodedAmpersands() async throws {
     // This feed from Libsyn contains &amp;amp; (double-encoded) which causes
     // NSXMLParser error 111 (entity ref loop) without our fix
-    let data = TestBundle.loadAsset(named: "allin", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "allin", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
 
     #expect(podcast.title == "All-In with Chamath, Jason, Sacks & Friedberg")

@@ -4,7 +4,9 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import GRDB
+import Semaphore
 import SwiftUI
+import Tagged
 import Testing
 import UIKit
 
@@ -12,22 +14,10 @@ import UIKit
 
 @Suite("of RefreshScheduler tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct RefreshSchedulerTests {
-  @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
-  @DynamicInjected(\.cacheManagerSession) private var cacheManagerSession
-  @DynamicInjected(\.networkPathMonitor) private var networkPathMonitor
-  @DynamicInjected(\.observatory) private var observatory
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshScheduler) private var refreshScheduler
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.sleeper) private var sleeper
-  @DynamicInjected(\.uiApplication) private var uiApplication
-
-  private var cacheSession: FakeDataFetchable {
-    cacheManagerSession as! FakeDataFetchable
-  }
-  private var fakeBGTaskScheduler: FakeBGTaskScheduler {
-    bgTaskScheduler as! FakeBGTaskScheduler
-  }
+  @DynamicInjected(\.fakeCacheManagerSession) private var cacheSession
+  @DynamicInjected(\.fakeBGTaskScheduler) private var fakeBGTaskScheduler
   private var feedRefreshSubmissionCount: Int {
     fakeBGTaskScheduler.submissions
       .filter {
@@ -35,21 +25,11 @@ import UIKit
       }
       .count
   }
-  private var fakeApplication: FakeApplication {
-    uiApplication as! FakeApplication
-  }
-  private var fakeNetworkPathMonitor: FakeNetworkPathMonitor {
-    networkPathMonitor as! FakeNetworkPathMonitor
-  }
-  private var fakeObservatory: FakeObservatory {
-    observatory as! FakeObservatory
-  }
-  private var fakeSleeper: FakeSleeper {
-    sleeper as! FakeSleeper
-  }
-  private var session: FakeDataFetchable {
-    podcastFeedSession as! FakeDataFetchable
-  }
+  @DynamicInjected(\.fakeApplication) private var fakeApplication
+  @DynamicInjected(\.fakeNetworkPathMonitor) private var fakeNetworkPathMonitor
+  @DynamicInjected(\.fakeObservatory) private var fakeObservatory
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
 
   // A foreground loop sleeps for its initial delay, then for its cadence.
   private static let foregroundLoopSleeps: Set<Duration> = [.seconds(3), .minutes(4)]
@@ -66,7 +46,7 @@ import UIKit
     let podcastSeries = try await makeStaleSubscribedSeries()
     let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     let (startedSemaphore, finishSemaphore) = await session.releaseWaitRespond(
       to: podcastSeries.podcast.feedURL.rawValue,
@@ -110,7 +90,7 @@ import UIKit
     let podcastSeries = try await makeStaleSubscribedSeries()
     let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     let (requestStarted, releaseResponse) = await session.releaseWaitRespond(
       to: podcastSeries.podcast.feedURL.rawValue,
@@ -144,7 +124,7 @@ import UIKit
     let podcastSeries = try await makeStaleSubscribedSeries()
     let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     let (startedSemaphore, finishSemaphore) = await session.releaseWaitRespond(
       to: podcastSeries.podcast.feedURL.rawValue,
@@ -191,7 +171,7 @@ import UIKit
     let podcastSeries = try await makeStaleSubscribedSeries()
     let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     let (startedSemaphore, finishSemaphore) = await session.releaseWaitRespond(
       to: podcastSeries.podcast.feedURL.rawValue,
@@ -231,7 +211,7 @@ import UIKit
     let podcastSeries = try await makeStaleSubscribedSeries()
     let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: responseData)
     fakeApplication.applicationState = .background
@@ -264,7 +244,7 @@ import UIKit
     let podcastSeries = try await makeStaleSubscribedSeries()
     let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     let (startedSemaphore, finishSemaphore) = await session.releaseWaitRespond(
       to: podcastSeries.podcast.feedURL.rawValue,
@@ -357,7 +337,7 @@ import UIKit
     let podcastSeries = try await makeStaleSubscribedSeries()
     let responseData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: responseData)
     fakeApplication.applicationState = .background
@@ -476,7 +456,7 @@ import UIKit
   }
 
   private func makeStaleSubscribedSeries(
-    feedData: Data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS),
+    feedData: Data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS),
     feedURL: URL = URL.valid("https://example.com/feed.rss"),
     lastUpdate: Date = 5.hoursAgo
   ) async throws -> PodcastSeries {

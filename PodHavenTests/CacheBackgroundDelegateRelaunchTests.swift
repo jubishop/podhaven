@@ -4,6 +4,9 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import GRDB
+import IdentifiedCollections
+import Logging
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -11,7 +14,7 @@ import Testing
 @Suite("of CacheBackgroundDelegate relaunch handling", .container)
 @MainActor struct CacheBackgroundDelegateRelaunchTests {
   private var session: FakeDataFetchable {
-    Container.shared.cacheManagerSession() as! FakeDataFetchable
+    Container.shared.fakeCacheManagerSession()
   }
 
   @Test("cancelled callback after memory reset logs the missing episode at debug")

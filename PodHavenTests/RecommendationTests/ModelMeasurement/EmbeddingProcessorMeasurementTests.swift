@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import PodHaven
@@ -41,7 +42,9 @@ struct EmbeddingProcessorMeasurementTests {
         .filter { $0.contains("event=queueSpeed ") || $0.contains("event=embeddingModelSpeed ") }
       #expect(events.count == 3)
       #expect(events.first?.contains("event=queueSpeed queue=embeddings") == true)
-      #expect(events.dropFirst().allSatisfy { $0.contains("appState=background outcome=completed") })
+      #expect(
+        events.dropFirst().allSatisfy { $0.contains("appState=background outcome=completed") }
+      )
     }
     let embeddings = try await Container.shared.recommendationRepo()
       .embeddings(for: episodes.map(\.id))
@@ -55,9 +58,10 @@ struct EmbeddingProcessorMeasurementTests {
 
     processor.handleScenePhaseChange(to: .active)
     defer { processor.handleScenePhaseChange(to: .background) }
-    try await RecommendationHelpers.untilAdvancing({ measured.isOpen }) {
-      "The foreground never measured the models"
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      { measured.isOpen },
+      { "The foreground never measured the models" }
+    )
 
     let embeddings = try await Container.shared.recommendationRepo()
       .embeddings(for: episodes.map(\.id))

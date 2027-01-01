@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import GRDB
 import Semaphore
+import SwiftUI
 import Testing
 
 @testable import PodHaven
@@ -158,7 +159,7 @@ struct TranscriptionProcessorReplacementTests {
     #expect(stored.decodedTranscript?.segments.map(\.text) == [replacementText])
     #expect(stored.publisherTranscriptSource == nil)
     #expect(analysisCount() == 1)
-    let publisherSession = Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    let publisherSession = Container.shared.fakePublisherTranscriptSession()
     #expect(await publisherSession.requests.isEmpty)
     #expect(try await Container.shared.repo().transcriptionCheckpoint(episode.id) == nil)
   }
@@ -384,7 +385,7 @@ struct TranscriptionProcessorReplacementTests {
       language: "en"
     )
     let fetchCount = ThreadSafe(0)
-    let publisherSession = Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    let publisherSession = Container.shared.fakePublisherTranscriptSession()
     await publisherSession.respond(to: transcriptURL) { url in
       let invocation = fetchCount {
         $0 += 1
@@ -479,7 +480,7 @@ struct TranscriptionProcessorReplacementTests {
       mimeType: "text/vtt",
       language: "en"
     )
-    let publisherSession = Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    let publisherSession = Container.shared.fakePublisherTranscriptSession()
     await publisherSession.respond(to: transcriptURL) { url in
       (
         Data(

@@ -2,6 +2,8 @@
 
 import FactoryKit
 import Foundation
+import Logging
+import SwiftUI
 import Testing
 
 @testable import PodHaven
@@ -16,7 +18,7 @@ struct EmbeddingModelMeasurementTests {
   )
 
   private var repo: FakeRecommendationRepo {
-    Container.shared.recommendationRepo() as! FakeRecommendationRepo
+    Container.shared.fakeRecommendationRepo()
   }
 
   init() async {

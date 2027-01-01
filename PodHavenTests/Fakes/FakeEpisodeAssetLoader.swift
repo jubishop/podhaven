@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import Semaphore
+import Tagged
 
 @testable import PodHaven
 
@@ -57,7 +58,7 @@ actor FakeEpisodeAssetLoader {
     respond(to: taggedURL) { episode in data }
   }
 
-  func respond<T: RawRepresentable>(to taggedURL: T, error: Error) where T.RawValue == URL {
+  func respond<T: RawRepresentable>(to taggedURL: T, error: any Error) where T.RawValue == URL {
     respond(to: taggedURL) { _ in throw error }
   }
 
@@ -75,7 +76,7 @@ actor FakeEpisodeAssetLoader {
 
   func waitRespond<T: RawRepresentable>(
     to taggedURL: T,
-    error: Error
+    error: any Error
   ) async -> AsyncSemaphore where T.RawValue == URL {
     let asyncSemaphore = AsyncSemaphore(value: 0)
     respond(to: taggedURL) { episode in

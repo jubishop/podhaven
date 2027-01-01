@@ -10,9 +10,7 @@ import Testing
 
 @Suite("of Debounce tests", .container)
 struct DebounceTests {
-  @DynamicInjected(\.sleeper) private var sleeper
-
-  private var fakeSleeper: FakeSleeper { sleeper as! FakeSleeper }
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
 
   // Without generation tracking on `state.task`, the outer task's defer
   // clears the storage and clobbers the inner schedule's entry — the inner
