@@ -39,6 +39,10 @@ SSH_OPTIONS = ("-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "Se
                "-o", "ServerAliveCountMax=4")
 PROBE_TIMEOUT_SECONDS = 120
 PUSH_TIMEOUT_SECONDS = 900
+# git push's exit status when it reached the mirror, which refused the commit, and how often to send it, this far apart.
+PUSH_REFUSED = 1
+PUSH_TRIES = 3
+PUSH_RETRY_SECONDS = 1
 HEARTBEAT_SECONDS = 15
 # How long ssh gets to exit after SIGTERM when this check stops.
 STOP_SECONDS = 5
@@ -150,16 +154,24 @@ class SecondMac:
         return None
 
     def push(self, commit):
-        """Send the commit to the adopter's mirror, returning why that failed, or None."""
+        """Send the commit to the adopter's mirror, returning why that failed, or None.
+
+        While the mirror takes one push of a new commit, it refuses another of the same commit, since git stores both in
+        files of the same names. The next try finds the commit there."""
         environment = {**self.environment, "GIT_SSH_COMMAND": shlex.join(["ssh", *SSH_OPTIONS])}
-        try:
-            result = subprocess.run(["git", "push", "--quiet", "--no-verify",
-                                     "--receive-pack=" + self.host_command("receive", self.app),
-                                     f"{self.host}:{host_side.mirror(self.app)}", f"+{commit}:{self.ref}"],
-                                    cwd=self.root, env=environment, stdin=subprocess.DEVNULL, capture_output=True,
-                                    text=True, timeout=PUSH_TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired:
-            return f"sending the commit to it took over {PUSH_TIMEOUT_SECONDS} seconds"
+        for number in range(PUSH_TRIES):
+            if number:
+                time.sleep(PUSH_RETRY_SECONDS)
+            try:
+                result = subprocess.run(["git", "push", "--quiet", "--no-verify",
+                                         "--receive-pack=" + self.host_command("receive", self.app),
+                                         f"{self.host}:{host_side.mirror(self.app)}", f"+{commit}:{self.ref}"],
+                                        cwd=self.root, env=environment, stdin=subprocess.DEVNULL, capture_output=True,
+                                        text=True, timeout=PUSH_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                return f"sending the commit to it took over {PUSH_TIMEOUT_SECONDS} seconds"
+            if result.returncode != PUSH_REFUSED:
+                break
         if not result.returncode:
             return None
         # git's first line names the cause, such as the connection's or the mirror's; its last is generic advice.

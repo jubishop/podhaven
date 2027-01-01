@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,11 @@ METAL_ERROR = re.compile(r"^(?![├└]─).*?\[node-llama-cpp\] ggml_(?:backend
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 CPU_ONLY = {"QMD_FORCE_CPU": "1", "GGML_METAL_DEVICES": "0"}
 CPU_SETTINGS = " ".join(name + "=" + value for name, value in CPU_ONLY.items())
+# What QMD's search prints when it finds nothing: text, JSON, CSV, XML, and for Markdown or a file list, nothing at all.
+NO_RESULTS = {"No results found.", "No results found above minimum score threshold.", "[]",
+              "docid,score,file,title,context,line,snippet", "<results></results>", ""}
+# The options of QMD's search that take the next argument as their value.
+SEARCH_VALUES = {"-n", "-c", "--collection", "--min-score", "--format", "--filter", "--intent"}
 
 
 def stamp():
@@ -43,6 +49,17 @@ def stamp():
 def metal_failed(output):
     """Return whether QMD's output holds a Metal error its backend logged, colored or not."""
     return METAL_ERROR.search(ANSI_ESCAPE.sub("", output)) is not None
+
+
+def search_words(arguments):
+    """Return the words that the arguments of a QMD search look for, leaving out its options."""
+    words, rest = [], iter(arguments)
+    for argument in rest:
+        if argument in SEARCH_VALUES:
+            next(rest, None)
+        elif not argument.startswith("-"):
+            words += argument.split()
+    return words
 
 
 def git_environment():
@@ -637,6 +654,9 @@ class Knowledge:
             raise RuntimeError("Knowledge changed during lookup; results discarded. Retry after " +
                                self.refresh_command + " completes.")
         sys.stdout.write(results)
+        if args[0] == "search" and results.strip() in NO_RESULTS and len(search_words(args[1:])) > 1:
+            print("Nothing found, but search finds only pages that hold every word. To look up a topic, run: " +
+                  shlex.join([sys.argv[0], "query", *args[1:], "--no-rerank"]), file=sys.stderr)
         return 0
 
     def run_lookup(self, command, env):
