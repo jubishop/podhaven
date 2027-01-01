@@ -7,6 +7,7 @@ import SwiftUI
 struct SearchView: View {
   @DynamicInjected(\.navigation) private var navigation
 
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.pixelLength) private var pixelLength
   @ScaledMetric(relativeTo: .largeTitle) private var placeholderIconSize: CGFloat = 48
   @State private var viewModel: SearchViewModel
@@ -209,6 +210,9 @@ struct SearchView: View {
 
   // MARK: - Recommendation Banner
 
+  // Looks like a capsule around one line, and keeps its corners clear of the text around more.
+  private static let bannerCornerRadius: CGFloat = 26
+
   @ViewBuilder
   private var recommendationBanner: some View {
     let collector = viewModel.recommendationCollector
@@ -247,9 +251,10 @@ struct SearchView: View {
           bannerLabel(text: text, showsChevron: true)
         }
         .buttonStyle(.glass)
+        .buttonBorderShape(.roundedRectangle(radius: Self.bannerCornerRadius))
       } else {
         bannerLabel(text: text, showsChevron: false)
-          .glassEffect()
+          .glassEffect(in: .rect(cornerRadius: Self.bannerCornerRadius))
       }
     }
     .listMargins()
@@ -262,7 +267,8 @@ struct SearchView: View {
       Text(text)
         .font(.subheadline.weight(.semibold))
         .foregroundColor(.primary)
-        .lineLimit(1)
+        .lineLimit(dynamicTypeSize > .large ? nil : 1)
+        .multilineTextAlignment(.leading)
       Spacer(minLength: 8)
       if showsChevron {
         AppIcon.navigateInto.image

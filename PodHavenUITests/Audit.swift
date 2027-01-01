@@ -134,6 +134,10 @@ struct AuditExemption {
   // With the gap between it and the tab bar.
   static let playBarHeight: CGFloat = 56
 
+  // How Search's banner begins while it looks for picks. It is on glass, as `onGlass` texts are, but
+  // can go at any moment, before its contrast could be measured.
+  private static let searchBanner = "Finding top picks"
+
   // Texts that stop growing at a large text size on purpose, and so fail the Dynamic Type check.
   private static let limited: Set<String> = [
     // `PlayBar`, whose height the tab view fixes.
@@ -170,7 +174,8 @@ struct AuditExemption {
     switch issue.auditType {
     case .contrast:
       // The check reads the play bar or the keyboard over a text beneath it.
-      return measured.contains(label) || coverTop.map { element.frame.maxY > $0 } ?? false
+      return measured.contains(label) || label.hasPrefix(Self.searchBanner)
+        || coverTop.map { element.frame.maxY > $0 } ?? false
     case .dynamicType:
       return issue.compactDescription.contains("partially unsupported")
         && (Self.limited.contains(label) || Self.isInRow(label) || pushedOff.contains(label))
