@@ -164,33 +164,7 @@ struct UnsavedPodcast:
   // MARK: - Helpers
 
   func getOrCreatePodcast() async throws -> Podcast {
-    let repo = Container.shared.repo()
-
-    if let existingPodcast = try await repo.podcast(feedURL, iTunesID: iTunesID) {
-      return existingPodcast
-    }
-
-    // Podcast doesn't exist by our keys, parse feed to discover resolved URL
-    let podcastFeed = try await PodcastFeed.parse(feedURL)
-
-    // The parsed feed may have a different feedURL (redirect/itunes:new-feed-url).
-    // Check if that resolved URL matches an existing podcast.
-    if podcastFeed.updatedFeedURL != feedURL {
-      if let existingPodcast = try await repo.podcast(
-        podcastFeed.updatedFeedURL,
-        iTunesID: iTunesID
-      ) {
-        if existingPodcast.iTunesID == nil, let iTunesID {
-          try await repo.updateITunesID(existingPodcast.id, iTunesID: iTunesID)
-        }
-        return existingPodcast
-      }
-    }
-
-    let podcastSeries = try await repo.insertSeries(
-      try podcastFeed.toUnsavedSeries(iTunesID: iTunesID)
-    )
-    return podcastSeries.podcast
+    try await Podcast.getOrCreate(feedURL, iTunesID: iTunesID)
   }
 
   // MARK: - Reset
@@ -299,6 +273,41 @@ struct Podcast: PodcastDisplayable, Saved, RSSUpdatable {
   var description: String { unsaved.description }
   var link: URL? { unsaved.link }
   var subscriptionDate: Date? { unsaved.subscriptionDate }
+
+  // MARK: - Helpers
+
+  static func getOrCreate(
+    _ feedURL: FeedURL,
+    iTunesID: ITunesPodcastID? = nil
+  ) async throws -> Podcast {
+    let repo = Container.shared.repo()
+
+    if let existingPodcast = try await repo.podcast(feedURL, iTunesID: iTunesID) {
+      return existingPodcast
+    }
+
+    // Podcast doesn't exist by our keys, parse feed to discover resolved URL
+    let podcastFeed = try await PodcastFeed.parse(feedURL)
+
+    // The parsed feed may have a different feedURL (redirect/itunes:new-feed-url).
+    // Check if that resolved URL matches an existing podcast.
+    if podcastFeed.updatedFeedURL != feedURL {
+      if let existingPodcast = try await repo.podcast(
+        podcastFeed.updatedFeedURL,
+        iTunesID: iTunesID
+      ) {
+        if existingPodcast.iTunesID == nil, let iTunesID {
+          try await repo.updateITunesID(existingPodcast.id, iTunesID: iTunesID)
+        }
+        return existingPodcast
+      }
+    }
+
+    let podcastSeries = try await repo.insertSeries(
+      try podcastFeed.toUnsavedSeries(iTunesID: iTunesID)
+    )
+    return podcastSeries.podcast
+  }
 
   // MARK: - Reset
 
