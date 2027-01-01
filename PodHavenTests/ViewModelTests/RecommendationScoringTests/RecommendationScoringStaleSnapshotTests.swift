@@ -47,7 +47,6 @@ import Testing
     recommendationEngine.$scoringRevision.update { $0 += 1 }
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { fakeRepo.isEmbeddingsGateSuspended },
       { "Expected scoring pass to suspend on gated embeddings call before list change." }
     )
@@ -68,7 +67,6 @@ import Testing
     await RecommendationScoringTestHelpers.drainRecommendationSleeper()
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { @MainActor in
         Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == expectedIDs
       },
@@ -89,7 +87,6 @@ import Testing
         maxAttempts: 50,
         countLatePolls: true,
         delay: .milliseconds(20),
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) != expectedIDs
         },
@@ -153,7 +150,6 @@ import Testing
 
     let initialIDs = Set(savedEpisodes.map(\.id))
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved
           && Set(viewModel.episodeList.allEntries.compactMap(\.episodeID)) == initialIDs
@@ -168,7 +164,6 @@ import Testing
 
     viewModel.currentSortMethod = .recommendationScore
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { @MainActor in
         Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == initialIDs
       },

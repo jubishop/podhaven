@@ -53,7 +53,6 @@ import Testing
 
     // The bootstrap scoring pass suspends on the gated embeddings call.
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { fakeRepo.isEmbeddingsGateSuspended },
       { "Expected bootstrap scoring to suspend on the gated embeddings call." }
     )
@@ -118,7 +117,6 @@ import Testing
     viewModel.appear()
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { fakeRepo.isEmbeddingsGateSuspended },
       { "Expected the bootstrap recommendation fetch to suspend." }
     )
@@ -136,7 +134,6 @@ import Testing
     try await RecommendationHelpers.embedEpisodes(freshSignals, embeddable: embeddable)
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { @MainActor in
         if case .recommendation = viewModel.displayedScore { return true }
         return false
@@ -214,7 +211,6 @@ import Testing
     // one-shot has been consumed so we know the pass actually ran (rather than
     // racing past the assertion before the error reached scoreSavedEpisode).
     try await Wait.until(
-      priority: .userInitiated,
       { fakeRepo.embeddingFetchError() == nil },
       { "Expected the armed embedding-fetch error to be consumed by the first pass." }
     )
@@ -228,7 +224,6 @@ import Testing
     viewModel.appear()
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         if case .recommendation = viewModel.displayedScore { return true }
         return false

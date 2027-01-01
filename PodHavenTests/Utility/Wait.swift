@@ -8,10 +8,10 @@ import Testing
 
 @testable import PodHaven
 
-// Polls keep the caller's priority unless `priority` sets another, since the work
-// that a block starts, such as a database observation's task, inherits it, and
-// a busy host can leave .background work waiting past any budget. Use
-// completion signals for low-priority workers.
+// Polls keep the caller's priority, since the work that a block starts, such as
+// a database observation's task, inherits it, and a busy host can leave
+// .background work waiting past any budget. Use completion signals for
+// low-priority workers.
 //
 // A busy test host holds up the awaited work, which mostly needs the main
 // actor, while polls go on. So only polls on time count toward `maxAttempts`,
@@ -27,13 +27,11 @@ enum Wait {
   static func forValue<T: Sendable>(
     maxAttempts: Int = 1000,
     delay: Duration = .milliseconds(10),
-    priority: TaskPriority? = nil,
     _ block: @Sendable @escaping () async throws -> T?
   ) async throws -> T {
     let value = try await poll(
       maxAttempts: maxAttempts,
       delay: delay,
-      priority: priority,
       block
     )
     guard let value else { throw TestError.waitForValueFailure(String(describing: T.self)) }
@@ -44,15 +42,13 @@ enum Wait {
     maxAttempts: Int = 1000,
     countLatePolls: Bool = false,
     delay: Duration = .milliseconds(10),
-    priority: TaskPriority? = nil,
     _ block: @Sendable @escaping () async throws -> Bool,
     _ errorMessage: @Sendable @escaping () async throws -> String
   ) async throws {
     let met: Void? = try await poll(
       maxAttempts: maxAttempts,
       countLatePolls: countLatePolls,
-      delay: delay,
-      priority: priority
+      delay: delay
     ) {
       try await block() ? () : nil
     }
@@ -65,7 +61,6 @@ enum Wait {
     maxAttempts: Int = 1000,
     countLatePolls: Bool = false,
     delay: Duration = .milliseconds(10),
-    priority: TaskPriority? = nil,
     clock: C = ContinuousClock(),
     askMainActor: @Sendable @escaping (@Sendable @escaping () -> Void) -> Void = { answer in
       DispatchQueue.main.async(execute: answer)
@@ -73,7 +68,7 @@ enum Wait {
     _ block: @Sendable @escaping () async throws -> T?
   ) async throws -> T? where C.Duration == Duration {
     try await withThrowingTaskGroup(of: T?.self) { group in
-      group.addTask(priority: priority) {
+      group.addTask {
         let start = clock.now
         let answered = ThreadSafe(true)
         var attempts = 0

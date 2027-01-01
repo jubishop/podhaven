@@ -144,10 +144,7 @@ import Testing
     )
     try await PodcastDetailTestHelpers.appear(viewModel)
 
-    // The recommendation observation work can inherit the poller's priority;
-    // keep this above `.background` so CI load does not starve the sort update.
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved
           && viewModel.episodeList.allEntries.count == candidateEpisodes.count
@@ -164,7 +161,6 @@ import Testing
     viewModel.currentSortMethod = .recommendationScore
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.episodeList.filteredEntries.compactMap(\.episodeID) == expectedOrder
       },
@@ -212,7 +208,6 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved && viewModel.episodeList.allEntries.count == targetEpisodes.count
       },
@@ -229,7 +224,6 @@ import Testing
 
     let embeddedIDs = Set(embeddedEpisodes.map(\.id))
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == embeddedIDs
       },
@@ -248,7 +242,6 @@ import Testing
 
     let allIDs = Set(targetEpisodes.map(\.id))
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       {
         await MainActor.run {
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == allIDs
@@ -338,7 +331,6 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in viewModel.episodeList.allEntries.count == unsavedPodcastEpisodes.count },
       { @MainActor in
         """
@@ -352,7 +344,6 @@ import Testing
     viewModel.currentSortMethod = .recommendationScore
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.episodeList.filteredEntries.map(\.mediaGUID) == expectedOrder
       },
@@ -405,7 +396,6 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in viewModel.episodeList.allEntries.count == unsavedPodcastEpisodes.count },
       { @MainActor in
         """
@@ -421,7 +411,6 @@ import Testing
     viewModel.currentSortMethod = .recommendationScore
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         unsavedPodcastEpisodes.allSatisfy {
           viewModel.similarityScoreByMediaGUID[$0.mediaGUID] != nil
@@ -501,7 +490,6 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in viewModel.episodeList.allEntries.count == unsavedPodcastEpisodes.count },
       { @MainActor in
         """
@@ -549,7 +537,6 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.episodeList.filteredEntries.map(\.mediaGUID) == expectedOrder
       },
@@ -711,7 +698,6 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in viewModel.episodeList.allEntries.count == unsavedPodcastEpisodes.count },
       { @MainActor in "Expected all unsaved episodes to surface before subscribe." }
     )
@@ -719,7 +705,6 @@ import Testing
     viewModel.currentSortMethod = .recommendationScore
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.episodeList.filteredEntries.map(\.mediaGUID) == unsavedExpectedOrder
       },
@@ -735,13 +720,11 @@ import Testing
     viewModel.subscribe()
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in viewModel.saved },
       { @MainActor in "Expected VM to transition to .saved after subscribe()." }
     )
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         Set(viewModel.episodeList.allEntries.map(\.mediaGUID)) == originalMediaGUIDs
       },

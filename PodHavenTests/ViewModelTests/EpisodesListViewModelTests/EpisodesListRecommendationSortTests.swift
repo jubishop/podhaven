@@ -118,7 +118,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.episodeList.filteredEntries.compactMap(\.episodeID) == expectedOrder
         },
@@ -213,7 +212,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.episodeList.filteredEntries.compactMap(\.episodeID) == pubDateOrder
         },
@@ -229,7 +227,6 @@ import Testing
       viewModel.currentSortMethod = .recommendationScore
 
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.episodeList.filteredEntries.compactMap(\.episodeID) == scoreOrder
         },
@@ -313,7 +310,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           let ids = Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID))
           return ids == Set(includedEpisodes.map(\.id))
@@ -379,7 +375,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded && !viewModel.episodeList.filteredEntries.isEmpty
         },

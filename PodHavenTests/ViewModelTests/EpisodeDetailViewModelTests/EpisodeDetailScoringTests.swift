@@ -365,7 +365,6 @@ import Testing
     viewModel.appear()
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         if case .similarity = viewModel.displayedScore { return true }
         return false
@@ -424,7 +423,6 @@ import Testing
     await Container.shared.contextualEmbedding().loadAssetsIfAvailable()
 
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         if case .similarity = viewModel.displayedScore { return true }
         return false

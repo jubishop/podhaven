@@ -49,7 +49,6 @@ import Testing
     let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(targetPodcast))
     try await PodcastDetailTestHelpers.appear(viewModel)
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved && viewModel.episodeList.allEntries.count == candidateEpisodes.count
       },
@@ -81,7 +80,6 @@ import Testing
     let engine = recommendationEngine
     let revisionBeforeRefresh = engine.scoringRevision
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { engine.scoringRevision > revisionBeforeRefresh },
       {
         """
@@ -107,7 +105,6 @@ import Testing
     )
 
     try await RecommendationHelpers.untilAdvancing(
-      priority: .userInitiated,
       { @MainActor in
         let order = viewModel.episodeList.filteredEntries.compactMap(\.episodeID)
         return order == expectedOrder

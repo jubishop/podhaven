@@ -278,6 +278,41 @@ struct CacheManagerAwaitTests {
     #expect(actualData == data)
   }
 
+  @Test("cachedURL(downloadingIfNeeded:) joins a download that another caller is starting")
+  func joinsDownloadThatAnotherCallerIsStarting() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    let episodeID = podcastEpisode.id
+    let fakeRepo = try #require(repo as? FakeRepo)
+
+    // Start-up can clear the row too, so finish it before claiming the download.
+    try await cacheManager.startAndReconcile()
+
+    // The row is claimed, but no task or attempt exists yet.
+    fakeRepo.downloadClaimHold.holdNext()
+    let starting = Task { try await cacheManager.downloadToCache(for: episodeID) }
+    try await fakeRepo.downloadClaimHold.awaitParked()
+    defer { fakeRepo.downloadClaimHold.release() }
+
+    let pending = Task { try await cacheManager.cachedURL(downloadingIfNeeded: episodeID) }
+    defer { pending.cancel() }
+    try await CacheHelpers.allowTimeToClearDownloading(episodeID)
+
+    // cachedURL has chosen its download by the time it re-reads the row.
+    fakeRepo.episodeFetchHold.holdNext()
+    fakeRepo.downloadClaimHold.release()
+    let taskID = try #require(try await starting.valueUnlessCancelled())
+    try await fakeRepo.episodeFetchHold.awaitParked()
+    defer { fakeRepo.episodeFetchHold.release() }
+    try #require(session.downloadTasks().map(\.taskID) == [taskID], "The download started twice")
+
+    fakeRepo.episodeFetchHold.release()
+    let data = Data.random()
+    try await CacheHelpers.simulateBackgroundFinish(taskID, data: data)
+    let resolved = try #require(try await pending.valueUnlessCancelled())
+    let actualData = try await CacheHelpers.cachedFileData(for: resolved)
+    #expect(actualData == data)
+  }
+
   // Mimics a relaunch: a live reattached task with downloading == true, but no
   // attempt or latch in memory yet.
   private func reattachDownload(for podcastEpisode: PodcastEpisode) async throws

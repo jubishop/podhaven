@@ -40,6 +40,28 @@ struct CacheManagerReconcileTests {
     #expect(liveEpisode?.downloading == true)
   }
 
+  @Test("start() keeps a download that another caller is starting")
+  func keepsDownloadThatAnotherCallerIsStarting() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    let episodeID = podcastEpisode.id
+    let fakeRepo = try #require(repo as? FakeRepo)
+
+    // The row is claimed, but no task or attempt exists yet.
+    fakeRepo.downloadClaimHold.holdNext()
+    let starting = Task { try await cacheManager.downloadToCache(for: episodeID) }
+    try await fakeRepo.downloadClaimHold.awaitParked()
+    defer { fakeRepo.downloadClaimHold.release() }
+
+    cacheManager.start()
+    try await CacheHelpers.allowTimeToClearDownloading(episodeID)
+    fakeRepo.downloadClaimHold.release()
+    let taskID = try #require(try await starting.valueUnlessCancelled())
+    try await cacheManager.startAndReconcile()
+
+    #expect(try await cacheManager.downloadToCache(for: episodeID) == nil)
+    #expect(session.downloadTasks().map(\.taskID) == [taskID])
+  }
+
   @Test("start() resumes a stranded download for the current episode")
   func resumesStrandedCurrentEpisodeOnStart() async throws {
     let podcastEpisode = try await Create.podcastEpisode()
