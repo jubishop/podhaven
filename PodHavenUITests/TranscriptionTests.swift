@@ -19,7 +19,7 @@ final class TranscriptionTests: XCTestCase {
 
   @MainActor
   private func transcribe(in app: XCUIApplication) throws {
-    app.open("Planting Bulbs")
+    app.open("Finding Orion")
     app.buttons["Transcription"].firstMatch.tapOnceItAppears()
     // The toolbar has the same button.
     let transcribe = app.scrollViews.buttons["Transcribe"]
@@ -32,9 +32,10 @@ final class TranscriptionTests: XCTestCase {
     XCTAssertTrue(app.buttons["Discard Progress"].appears())
     try app.performPodHavenAudit(pushedOff: recommendation)
 
-    // Back to the list, for an episode that waits while the first transcribes.
-    app.openTab("Up Next")
-    app.open("Finding Orion")
+    // Another episode without a transcript, which waits while the first transcribes.
+    app.openTab("Episodes")
+    app.open("Recent Episodes")
+    app.open("Counting Meteors")
     app.buttons["Transcription"].firstMatch.tapOnceItAppears()
     XCTAssertTrue(transcribe.appears())
     // Out from under the play bar.
@@ -43,8 +44,8 @@ final class TranscriptionTests: XCTestCase {
 
     app.openTab("Settings")
     app.open("Transcription Queue")
-    XCTAssertTrue(app.staticTexts["Planting Bulbs"].appears())
     XCTAssertTrue(app.staticTexts["Finding Orion"].appears())
+    XCTAssertTrue(app.staticTexts["Counting Meteors"].appears())
     try app.performPodHavenAudit()
   }
 }
