@@ -89,6 +89,7 @@ and has a free lane.
 ### Run a Specific Test Suite
 ```sh
 bin/test-ios -only-testing:PodHavenTests/SomeSuite
+bin/test-ios -only-testing:PodHavenUITests/SomeTests
 ```
 [`bin/test-ios`](docs/ios-app/README.md#focused-runs) makes its own iPhone Simulator, checks the
 results itself, and runs on the second Mac or here, whichever is free first.
@@ -103,7 +104,7 @@ bin/appstore            # Release the next App Store version.
 bin/appstore --status   # Show App Store and TestFlight status, changing nothing.
 ```
 
-Releases run from a clean, pushed `main`, pass `bin/check --full` first, and
+Releases run from a clean, pushed `main`, pass `bin/check-release` first, and
 draft their notes with `llm` unless `--notes` gives them. If one stops, run the
 same command again; it reuses a completed upload. Each command's `--help` gives
 its options and requirements, such as the App Store Connect API key in
@@ -133,6 +134,7 @@ PodHaven is built using modern Swift practices and a clean, modular architecture
 | **PodHavenWidget** | Home screen widget extension |
 | **PodHavenMacros** | Swift macro compilation target |
 | **PodHavenTests** | Parallelized test suite |
+| **PodHavenUITests** | UI tests, which drive the app in the Simulator |
 
 ### Dependencies
 
@@ -155,7 +157,7 @@ PodHaven is built using modern Swift practices and a clean, modular architecture
 
 ### Testing
 
-Tests use the **Swift Testing** framework with the `@Suite` / `#expect` DSL. The test plan runs all suites in parallel. An in-memory GRDB database (`AppDB.inMemory()`) powers repository tests, and Factory overrides with `.context(.test)` provide test fakes.
+Tests use the **Swift Testing** framework with the `@Suite` / `#expect` DSL. The test plan runs all suites in parallel. An in-memory GRDB database (`AppDB.inMemory()`) powers repository tests, and Factory overrides with `.context(.test)` provide test fakes. **XCUITest** journeys drive the app itself, on made-up podcasts and without a network; see [UI tests](docs/writing-tests.md#ui-tests).
 
 ## Contributing
 

@@ -27,6 +27,7 @@ enum LogSubsystem {
     case queueSpeedDiagnostics = "QueueSpeedDiagnostics"
     case sentryEventProcessor = "SentryEventProcessor"
     case sheet = "Sheet"
+    case uiTesting = "UITesting"
     case userSettings = "UserSettings"
 
     var level: Logger.Level {

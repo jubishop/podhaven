@@ -60,8 +60,15 @@ struct AppLauncher: Sendable {
       return
     }
 
+    #if DEBUG
+    let uiTestLaunch = UITestLaunch()
+    uiTestLaunch?.eraseData()
+    #endif
     AppInfo.initializeEnvironment()
     configureLogging(didFinishLaunchingAt: didFinishLaunchingAt)
+    #if DEBUG
+    uiTestLaunch?.prepare()
+    #endif
     Container.shared.siriRequestDiagnostics().recordLaunch(at: didFinishLaunchingAt)
     Self.removeRetiredChartDiagnostics()
     guard AppInfo.environment != .testing else { return }

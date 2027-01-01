@@ -70,6 +70,16 @@
                ReferencedContainer = "container:PodHaven.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A14010000000000000000001"
+               BuildableName = "PodHavenUITests.xctest"
+               BlueprintName = "PodHavenUITests"
+               ReferencedContainer = "container:PodHaven.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

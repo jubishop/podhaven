@@ -68,7 +68,7 @@ class ProductionPathsTests(unittest.TestCase):
         packages = set(re.findall(r"\brelativePath = \"?([^\";]+)\"?;", project))
         self.assertIn("PodHaven", targets)
         self.assertIn("PodHavenMacros", packages)
-        folders = tuple(folder + "/" for folder in (targets - {"PodHavenTests"}) | packages)
+        folders = tuple(folder + "/" for folder in (targets - {"PodHavenTests", "PodHavenUITests"}) | packages)
         built = {path for path in self.files if path.endswith(".xcconfig")
                  or path.startswith(folders) and path.endswith(".swift") and "/Tests/" not in path}
         self.assertEqual(built - self.production - set(self.manifest["production"]), set())

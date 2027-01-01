@@ -93,6 +93,7 @@ struct PodcastDetailView: View {
             (viewModel.podcast.subscribed ? AppIcon.unsubscribe : AppIcon.subscribe).image
           }
         )
+        .accessibilityIdentifier("Subscription")
       }
 
       if viewModel.saved {
