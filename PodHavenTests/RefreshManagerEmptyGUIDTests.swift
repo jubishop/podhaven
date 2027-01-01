@@ -16,7 +16,7 @@ actor RefreshManagerEmptyGUIDTests {
     podcastFeedSession as! FakeDataFetchable
   }
 
-  private static let feedURL = FeedURL(URL(string: "https://example.com/empty-guid.rss")!)
+  private static let feedURL = FeedURL(URL.valid("https://example.com/empty-guid.rss"))
 
   @Test("refreshSeries gives a new episode with an empty guid its own row")
   func newEpisodeWithEmptyGUIDGetsItsOwnRow() async throws {
@@ -81,7 +81,7 @@ actor RefreshManagerEmptyGUIDTests {
   }
 
   private static func mediaURL(_ episode: Int) -> MediaURL {
-    MediaURL(URL(string: "https://example.com/episode-\(episode).mp3")!)
+    MediaURL(URL.valid("https://example.com/episode-\(episode).mp3"))
   }
 
   private static func feed(episodes: ClosedRange<Int>) -> Data {

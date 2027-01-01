@@ -20,17 +20,17 @@ import Testing
     ["/podhaven/episode", "/podhaven/open/episode"]
   )
   func existingEpisode(host: String, path: String) async throws {
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
     try await repo.insertSeries(podcastFeed.toUnsavedSeries())
-    var components = URLComponents(string: "https://\(host)\(path)")!
+    var components = try #require(URLComponents(string: "https://\(host)\(path)"))
     components.queryItems = [
       URLQueryItem(name: "feedURL", value: feedURL.absoluteString),
       URLQueryItem(name: "guid", value: "substack:post:167485876"),
       URLQueryItem(name: "startTime", value: "90"),
     ]
-    let url = components.url!
+    let url = try #require(components.url)
 
     #expect(ShareService.isShareURL(url))
     try await shareService.handleIncomingURL(url)
@@ -50,14 +50,14 @@ import Testing
   )
   func newPodcast(host: String) async throws {
     Container.shared.fakeDate().freeze()
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     let session = podcastFeedSession as! FakeDataFetchable
     await session.respond(to: feedURL, data: feedData)
-    var components = URLComponents(string: "https://\(host)/podhaven/open/podcast")!
+    var components = try #require(URLComponents(string: "https://\(host)/podhaven/open/podcast"))
     components.queryItems = [URLQueryItem(name: "feedURL", value: feedURL.absoluteString)]
 
-    try await shareService.handleIncomingURL(components.url!)
+    try await shareService.handleIncomingURL(try #require(components.url))
 
     let feed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
     #expect(navigation.currentTab == .search)
@@ -82,7 +82,7 @@ import Testing
     ]
   )
   func rejectInvalidURL(value: String) async {
-    let url = URL(string: value)!
+    let url = URL.valid(value)
     #expect(!ShareService.isShareURL(url))
     await #expect(throws: URLError.self) {
       try await shareService.handleIncomingURL(url)

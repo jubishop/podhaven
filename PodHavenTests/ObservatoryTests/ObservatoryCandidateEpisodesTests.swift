@@ -32,7 +32,7 @@ actor ObservatoryCandidateEpisodesTests {
         unsavedEpisode: try Create.unsavedEpisode()
       )
     ])
-    return podcastEpisodes.first!
+    return try #require(podcastEpisodes.first)
   }
 
   private func insertEmbedding(for episodeID: Episode.ID) async throws {

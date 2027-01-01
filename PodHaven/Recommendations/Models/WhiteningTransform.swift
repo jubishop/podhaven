@@ -5,8 +5,7 @@ import Foundation
 
 // Decone parameters for `NLContextualEmbedding` vectors. `mean` is the cone
 // center; `principalComponents` are the next-most-dominant common directions,
-// which empirically encode podcast *format* rather than topic — see
-// `docs/research/embedding-model-alternatives.md`.
+// which empirically encode podcast *format* rather than topic.
 struct WhiteningTransform: Sendable {
   static let principalComponentCount = 3
 

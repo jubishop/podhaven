@@ -16,10 +16,10 @@ struct UIViewAnimationsTests {
   @Test("UIKit can't turn animations back on")
   func uiKitCannotTurnAnimationsBackOn() throws {
     let selector = #selector(UIView.setAnimationsEnabled)
-    let setter = try #require(class_getClassMethod(UIView.self, selector))
-    let original = method_getImplementation(setter)
+    let setter = unsafe try #require(class_getClassMethod(UIView.self, selector))
+    let original = unsafe method_getImplementation(setter)
     defer {
-      method_setImplementation(setter, original)
+      unsafe method_setImplementation(setter, original)
       UIView.setAnimationsEnabled(true)
     }
     #expect(enabledInsideUIKitsOwnAnimation() == true)
@@ -36,7 +36,7 @@ struct UIViewAnimationsTests {
     guard UIView.responds(to: performWithAnimation) else { return nil }
     var enabled: Bool?
     let block: @convention(block) () -> Void = { enabled = UIView.areAnimationsEnabled }
-    _ = UIView.perform(performWithAnimation, with: block)
+    _ = unsafe UIView.perform(performWithAnimation, with: block)
     return enabled
   }
 }

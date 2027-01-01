@@ -61,7 +61,7 @@ import Testing
   @Test("asset failure during persisted restore keeps the episode on deck and out of Up Next")
   func assetFailureDuringPersistedRestoreKeepsEpisodeOnDeckAndOutOfUpNext() async throws {
     dataLoader.setDefaultHandler { url in
-      FakeDataLoader.create(url).pngData()!
+      try #require(FakeDataLoader.create(url).pngData())
     }
     let (podcastEpisode, queuedEpisode) = try await Create.twoPodcastEpisodes(
       Create.unsavedEpisode(image: URL.valid())

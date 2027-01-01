@@ -83,7 +83,7 @@ import Testing
 
   @Test("refreshing a series under newestFirst places a new episode at the top, not the bottom")
   func refreshMergesNewEpisodeAtTopUnderNewestFirstSort() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/refresh-sort.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/refresh-sort.rss"))
     let olderPubDate = Date(timeIntervalSince1970: 100)
     let newerPubDate = Date(timeIntervalSince1970: 200)
     let newestPubDate = Date(timeIntervalSince1970: 300)
@@ -138,7 +138,7 @@ import Testing
 
   @Test("switching sorts stays correct after a refresh merges a new episode")
   func switchingSortsStaysCorrectAfterRefreshMergesANewEpisode() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/sort-switch.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/sort-switch.rss"))
     let olderPubDate = Date(timeIntervalSince1970: 100)
     let newerPubDate = Date(timeIntervalSince1970: 200)
     let newestPubDate = Date(timeIntervalSince1970: 300)

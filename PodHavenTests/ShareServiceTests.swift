@@ -19,6 +19,11 @@ import Testing
   var itunesSession: FakeDataFetchable { iTunesServiceSession as! FakeDataFetchable }
   var feedSession: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
 
+  private func lookupURL(for itunesID: String) throws -> URL {
+    let podcastID = ITunesPodcastID(try #require(Int(itunesID)))
+    return try #require(ITunesURL.lookupRequest(podcastIDs: [podcastID]).url)
+  }
+
   @Test(
     "that a new apple podcast URL is correctly imported",
     arguments: [
@@ -34,16 +39,16 @@ import Testing
     let itunesData = TestBundle.loadAsset(named: "lenny", in: .iTunesResults)
     let itunesID: String = "1627920305"
     await itunesSession.respond(
-      to: ITunesURL.lookupRequest(podcastIDs: [ITunesPodcastID(Int(itunesID)!)]).url!,
+      to: try lookupURL(for: itunesID),
       data: itunesData
     )
 
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     await feedSession.respond(to: feedURL, data: feedData)
 
     try await shareService.handleIncomingURL(
-      ShareHelpers.shareURL(with: URL(string: "\(origin)/us/podcast/lenny/id\(itunesID)")!)
+      ShareHelpers.shareURL(with: URL.valid("\(origin)/us/podcast/lenny/id\(itunesID)"))
     )
 
     // Podcast should NOT be saved to repo
@@ -64,14 +69,14 @@ import Testing
   func lookalikeApplePodcastsHostIsNotLookedUp(origin: String) async throws {
     let itunesID = "1627920305"
     await itunesSession.respond(
-      to: ITunesURL.lookupRequest(podcastIDs: [ITunesPodcastID(Int(itunesID)!)]).url!,
+      to: try lookupURL(for: itunesID),
       data: TestBundle.loadAsset(named: "lenny", in: .iTunesResults)
     )
     await feedSession.respond(
-      to: URL(string: "https://api.substack.com/feed/podcast/10845.rss")!,
+      to: URL.valid("https://api.substack.com/feed/podcast/10845.rss"),
       data: TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     )
-    let lookalikeURL = URL(string: "\(origin)/us/podcast/lenny/id\(itunesID)")!
+    let lookalikeURL = URL.valid("\(origin)/us/podcast/lenny/id\(itunesID)")
     await feedSession.respond(to: lookalikeURL, data: Data("<html></html>".utf8))
 
     await #expect(throws: (any Error).self) {
@@ -87,7 +92,7 @@ import Testing
     arguments: [false, true]  // podcast.subscribed
   )
   func existingApplePodcastURLShowsSuccessfully(subscribed: Bool) async throws {
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
 
     // Pre-populate the database with the podcast and episodes
@@ -107,7 +112,7 @@ import Testing
     let itunesData = TestBundle.loadAsset(named: "lenny", in: .iTunesResults)
     let itunesID: String = "1627920305"
     await itunesSession.respond(
-      to: ITunesURL.lookupRequest(podcastIDs: [ITunesPodcastID(Int(itunesID)!)]).url!,
+      to: try lookupURL(for: itunesID),
       data: itunesData
     )
 
@@ -123,7 +128,7 @@ import Testing
     )
 
     #expect(try await repo.allPodcasts(AppDB.noOp).count == 1)
-    let podcastSeries = try await repo.storedSeries(FeedURL(feedURL))!
+    let podcastSeries = try #require(try await repo.storedSeries(FeedURL(feedURL)))
     #expect(podcastSeries.podcast.subscribed == subscribed)
     #expect(podcastSeries.podcast.title == "Lenny's Podcast: Product | Growth | Career")
     #expect(podcastSeries.episodes.count == 32)
@@ -139,7 +144,7 @@ import Testing
 
   @Test("that an error is thrown for URLs without url parameter")
   func errorForMissingURLParameter() async throws {
-    let shareURL = URL(string: "podhaven://share?invalid=true")!
+    let shareURL = URL.valid("podhaven://share?invalid=true")
 
     await #expect(throws: (any Error).self) {
       try await self.shareService.handleIncomingURL(shareURL)
@@ -148,7 +153,7 @@ import Testing
 
   @Test("that an error is thrown for URLs with empty url parameter")
   func errorForEmptyURLParameter() async throws {
-    let shareURL = URL(string: "podhaven://share?url=")!
+    let shareURL = URL.valid("podhaven://share?url=")
 
     await #expect(throws: (any Error).self) {
       try await self.shareService.handleIncomingURL(shareURL)
@@ -157,9 +162,9 @@ import Testing
 
   @Test("that an error is thrown for unknown urls")
   func errorForUnknownURLs() async throws {
-    let unsupportedURL = URL(string: "https://example.com/podcast")!
+    let unsupportedURL = URL.valid("https://example.com/podcast")
     await feedSession.respond(to: unsupportedURL, data: Data("<html></html>".utf8))
-    let shareURL = ShareHelpers.shareURL(with: unsupportedURL)
+    let shareURL = try ShareHelpers.shareURL(with: unsupportedURL)
 
     await #expect(throws: (any Error).self) {
       try await self.shareService.handleIncomingURL(shareURL)
@@ -170,8 +175,8 @@ import Testing
   func errorForITunesLookupFailure() async throws {
     let itunesID = "1234567890"
     let applePodcastsURL = ShareHelpers.itunesPodcastURL(for: itunesID, withTitle: "Test Podcast")
-    let shareURL = ShareHelpers.shareURL(with: applePodcastsURL)
-    let lookupURL = ITunesURL.lookupRequest(podcastIDs: [ITunesPodcastID(Int(itunesID)!)]).url!
+    let shareURL = try ShareHelpers.shareURL(with: applePodcastsURL)
+    let lookupURL = try lookupURL(for: itunesID)
 
     await itunesSession.respond(to: lookupURL, error: URLError(.networkConnectionLost))
 
@@ -184,9 +189,9 @@ import Testing
   func errorForInvalidITunesResponse() async throws {
     let itunesID = "1234567890"
     let applePodcastsURL = ShareHelpers.itunesPodcastURL(for: itunesID, withTitle: "Test Podcast")
-    let shareURL = ShareHelpers.shareURL(with: applePodcastsURL)
-    let lookupURL = ITunesURL.lookupRequest(podcastIDs: [ITunesPodcastID(Int(itunesID)!)]).url!
-    let invalidJSON = "invalid json".data(using: .utf8)!
+    let shareURL = try ShareHelpers.shareURL(with: applePodcastsURL)
+    let lookupURL = try lookupURL(for: itunesID)
+    let invalidJSON = Data("invalid json".utf8)
 
     await itunesSession.respond(to: lookupURL, data: invalidJSON)
 
@@ -199,10 +204,11 @@ import Testing
   func errorWhenFeedFetchFails() async throws {
     let itunesID = "1627920305"
     let applePodcastsURL = ShareHelpers.itunesPodcastURL(for: itunesID, withTitle: "Test Podcast")
-    let shareURL = ShareHelpers.shareURL(with: applePodcastsURL)
-    let lookupURL = ITunesURL.lookupRequest(podcastIDs: [ITunesPodcastID(Int(itunesID)!)]).url!
+    let shareURL = try ShareHelpers.shareURL(with: applePodcastsURL)
+    let lookupURL = try lookupURL(for: itunesID)
 
-    let itunesData = """
+    let itunesData = Data(
+      """
       {
         "resultCount": 1,
         "results": [
@@ -215,11 +221,12 @@ import Testing
         ]
       }
       """
-      .data(using: .utf8)!
+      .utf8
+    )
 
     await itunesSession.respond(to: lookupURL, data: itunesData)
 
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     await feedSession.respond(to: feedURL, error: URLError(.cannotConnectToHost))
 
     await #expect(throws: (any Error).self) {
@@ -229,7 +236,7 @@ import Testing
 
   @Test("that episode URL navigates to Podcast")
   func episodeURLNavigatesToPodcast() async throws {
-    let feedURL = URL(string: "https://feeds.simplecast.com/7_9d7yco")!
+    let feedURL = URL.valid("https://feeds.simplecast.com/7_9d7yco")
     try await repo.insertSeries(
       UnsavedPodcastSeries(
         unsavedPodcast: Create.unsavedPodcast(
@@ -243,7 +250,7 @@ import Testing
     let episodeID = "69420"
     let itunesData = TestBundle.loadAsset(named: "dell", in: .iTunesResults)
     await itunesSession.respond(
-      to: ITunesURL.lookupRequest(podcastIDs: [ITunesPodcastID(Int(podcastID)!)]).url!,
+      to: try lookupURL(for: podcastID),
       data: itunesData
     )
 
@@ -260,7 +267,7 @@ import Testing
       )
     )
 
-    let podcastSeries = try await repo.storedSeries(FeedURL(feedURL))!
+    let podcastSeries = try #require(try await repo.storedSeries(FeedURL(feedURL)))
     #expect(navigation.currentTab == .podcasts)
     #expect(
       navigation.podcasts.path == [
@@ -274,9 +281,9 @@ import Testing
     arguments: ["OPML", "xml"]
   )
   func sharedOPMLFileOpensReview(fileExtension: String) async throws {
-    let feedURL = URL(
-      string: "https://feeds.soundcloud.com/users/soundcloud:users:122508048/sounds.rss"
-    )!
+    let feedURL = URL.valid(
+      "https://feeds.soundcloud.com/users/soundcloud:users:122508048/sounds.rss"
+    )
     let feedData = TestBundle.loadAsset(named: "techdirt", in: .FeedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
@@ -353,7 +360,7 @@ import Testing
     "that a remote OPML share URL is rejected with a clear message, without fetching or subscribing"
   )
   func remoteOPMLShareURLIsRejected() async throws {
-    let libraryFeedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let libraryFeedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let libraryPodcast =
       try await repo.insertSeries(
         UnsavedPodcastSeries(
@@ -364,10 +371,10 @@ import Testing
         )
       )
       .podcast
-    let newFeedURL = URL(string: "https://feeds.simplecast.com/l2i9YnTd")!
+    let newFeedURL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
     let newFeedData = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     await feedSession.respond(to: newFeedURL, data: newFeedData)
-    let opmlURL = URL(string: "https://attacker.example/list.opml")!
+    let opmlURL = URL.valid("https://attacker.example/list.opml")
     let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
     try await fakeFileManager.writeData(
       Data(
@@ -418,7 +425,7 @@ import Testing
       case .subdirectory:
         container.appendingPathComponent("Library").appendingPathComponent(sharedOPMLName)
       case .parentTraversal:
-        URL(string: container.absoluteString + "/../" + sharedOPMLName)!
+        URL.valid(container.absoluteString + "/../" + sharedOPMLName)
       }
     }
   }
@@ -457,12 +464,12 @@ import Testing
   func invalidFeedURLIsRejected(value: String) async throws {
     let feedData = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
     for feedURL in ["file:///var/mobile/feed.xml", "ftp://example.com/feed.xml"] {
-      await feedSession.respond(to: URL(string: feedURL)!, data: feedData)
+      await feedSession.respond(to: URL.valid(feedURL), data: feedData)
     }
 
     await #expect(throws: URLError.self) {
       try await self.shareService.handleIncomingURL(
-        ShareHelpers.shareURL(with: URL(string: value)!)
+        ShareHelpers.shareURL(with: URL.valid(value))
       )
     }
 
@@ -477,12 +484,12 @@ import Testing
   )
   func httpFeedURLIsFetchedOverHTTPS(wrapped: Bool) async throws {
     Container.shared.fakeDate().freeze()
-    let feedURL = URL(string: "https://changelog.com/podcast/feed")!
+    let feedURL = URL.valid("https://changelog.com/podcast/feed")
     let feedData = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
     let httpFeedURL = "http://changelog.com/podcast/feed"
     let sharedURL =
-      wrapped ? ShareHelpers.podcastURL(feedURL: httpFeedURL) : URL(string: httpFeedURL)!
+      wrapped ? try ShareHelpers.podcastURL(feedURL: httpFeedURL) : URL.valid(httpFeedURL)
 
     try await shareService.handleIncomingURL(ShareHelpers.shareURL(with: sharedURL))
 
@@ -502,12 +509,12 @@ import Testing
     [false, true]  // wrapped in a PodHaven share link
   )
   func httpFeedURLOpensSavedPodcast(sharedFeedURL: String, wrapped: Bool) async throws {
-    let feedURL = URL(string: "https://changelog.com/podcast/feed")!
+    let feedURL = URL.valid("https://changelog.com/podcast/feed")
     let feedData = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
     let podcastSeries = try await repo.insertSeries(podcastFeed.toUnsavedSeries())
     let sharedURL =
-      wrapped ? ShareHelpers.podcastURL(feedURL: sharedFeedURL) : URL(string: sharedFeedURL)!
+      wrapped ? try ShareHelpers.podcastURL(feedURL: sharedFeedURL) : URL.valid(sharedFeedURL)
 
     try await shareService.handleIncomingURL(ShareHelpers.shareURL(with: sharedURL))
 
@@ -524,9 +531,9 @@ import Testing
   @Test("that a plain feed URL is imported successfully")
   func plainFeedURLImportsSuccessfully() async throws {
     Container.shared.fakeDate().freeze()
-    let feedURL = URL(
-      string: "https://changelog.com/podcast/feed"
-    )!
+    let feedURL = URL.valid(
+      "https://changelog.com/podcast/feed"
+    )
     let feedData = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
@@ -548,12 +555,12 @@ import Testing
     Container.shared.fakeDate().freeze()
     #expect(try await repo.allPodcasts(AppDB.noOp).isEmpty)
 
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
     let episodeGUID = "substack:post:167681269"
-    let episodeURL = ShareHelpers.episodeURL(
+    let episodeURL = try ShareHelpers.episodeURL(
       feedURL: feedURL.absoluteString,
       guid: episodeGUID
     )
@@ -567,9 +574,11 @@ import Testing
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
     let expectedUnsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let unsavedEpisodes = podcastFeed.toUnsavedEpisodes()
-    let expectedUnsavedEpisode = unsavedEpisodes.first {
-      $0.mediaGUID.guid.rawValue == episodeGUID
-    }!
+    let expectedUnsavedEpisode = try #require(
+      unsavedEpisodes.first {
+        $0.mediaGUID.guid.rawValue == episodeGUID
+      }
+    )
     let expectedUnsavedPodcastEpisode = UnsavedPodcastEpisode(
       unsavedPodcast: expectedUnsavedPodcast,
       unsavedEpisode: expectedUnsavedEpisode
@@ -587,7 +596,7 @@ import Testing
 
   @Test("that an existing episode URL with feedURL and guid navigates to specific episode")
   func existingEpisodeURLWithGUIDNavigatesToEpisode() async throws {
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
 
     // Pre-populate the database with the podcast
@@ -598,7 +607,7 @@ import Testing
     await feedSession.respond(to: feedURL, data: feedData)
 
     let episodeGUID = "substack:post:167485876"  // Second episode in the feed
-    let episodeURL = ShareHelpers.episodeURL(
+    let episodeURL = try ShareHelpers.episodeURL(
       feedURL: feedURL.absoluteString,
       guid: episodeGUID
     )
@@ -623,12 +632,12 @@ import Testing
   @Test("that an episode URL with invalid guid falls back to podcast")
   func episodeURLWithInvalidGUIDFallsBackToPodcast() async throws {
     Container.shared.fakeDate().freeze()
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
     let invalidGUID = "nonexistent-guid-12345"
-    let episodeURL = ShareHelpers.episodeURL(
+    let episodeURL = try ShareHelpers.episodeURL(
       feedURL: feedURL.absoluteString,
       guid: invalidGUID
     )
@@ -648,7 +657,7 @@ import Testing
 
   @Test("that an episode URL with startTime passes startTime through to navigation")
   func episodeURLWithStartTimePassesThrough() async throws {
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
 
     // Pre-populate the database with the podcast
@@ -658,7 +667,7 @@ import Testing
     await feedSession.respond(to: feedURL, data: feedData)
 
     let episodeGUID = "substack:post:167485876"
-    let episodeURL = ShareHelpers.episodeURL(
+    let episodeURL = try ShareHelpers.episodeURL(
       feedURL: feedURL.absoluteString,
       guid: episodeGUID,
       startTime: 90
@@ -676,7 +685,7 @@ import Testing
 
   @Test("that an episode URL with negative startTime ignores startTime")
   func episodeURLWithNegativeStartTimeIgnoresIt() async throws {
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
 
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
@@ -686,14 +695,18 @@ import Testing
 
     let episodeGUID = "substack:post:167485876"
     // Manually construct URL with negative startTime
-    var components = URLComponents(string: "https://www.artisanalsoftware.com/podhaven/episode")!
+    var components = try #require(
+      URLComponents(string: "https://www.artisanalsoftware.com/podhaven/episode")
+    )
     components.queryItems = [
       URLQueryItem(name: "feedURL", value: feedURL.absoluteString),
       URLQueryItem(name: "guid", value: episodeGUID),
       URLQueryItem(name: "startTime", value: "-5"),
     ]
 
-    try await shareService.handleIncomingURL(ShareHelpers.shareURL(with: components.url!))
+    try await shareService.handleIncomingURL(
+      ShareHelpers.shareURL(with: try #require(components.url))
+    )
 
     guard case .episode(_, let startTime) = navigation.podcasts.path[safe: 2] else {
       Issue.record("Expected navigation to episode")
@@ -705,11 +718,11 @@ import Testing
   @Test("that a podcast URL with only feedURL (no guid) navigates to podcast")
   func podcastURLWithoutGUIDNavigatesToPodcast() async throws {
     Container.shared.fakeDate().freeze()
-    let feedURL = URL(string: "https://api.substack.com/feed/podcast/10845.rss")!
+    let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
-    let podcastURL = ShareHelpers.podcastURL(feedURL: feedURL.absoluteString)
+    let podcastURL = try ShareHelpers.podcastURL(feedURL: feedURL.absoluteString)
 
     try await shareService.handleIncomingURL(ShareHelpers.shareURL(with: podcastURL))
 

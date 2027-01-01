@@ -40,7 +40,7 @@ actor RefreshManagerTests {
     )
 
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let feedURL = FeedURL(URL(string: "https://example.com/embedding-work.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/embedding-work.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: feedURL)
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -80,7 +80,7 @@ actor RefreshManagerTests {
     )
 
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let feedURL = FeedURL(URL(string: "https://example.com/no-embedding-work.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/no-embedding-work.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: feedURL)
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -101,7 +101,7 @@ actor RefreshManagerTests {
   @Test("that refreshSeries works")
   func testRefreshSeriesWorks() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -129,12 +129,12 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
     let refreshEnd = Self.ceiledToMillisecond(Date.now)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
     #expect(updatedSeries.podcast.lastUpdate >= refreshStart)
     #expect(updatedSeries.podcast.lastUpdate <= refreshEnd)
     #expect(
       updatedSeries.podcast.feedURL
-        == FeedURL(URL(string: "https://feeds.simplecast.com/l2i9YnTdNEW")!)
+        == FeedURL(URL.valid("https://feeds.simplecast.com/l2i9YnTdNEW"))
     )
     #expect(updatedSeries.podcast.title == "Hard Fork version 2")
     #expect(updatedSeries.episodes.count == 3)
@@ -150,7 +150,7 @@ actor RefreshManagerTests {
   @Test("that refreshSeries still updates lastUpdate even when everything else is the same")
   func testRefreshSeriesWorksAlwaysUpdatesLastUpdate() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -166,7 +166,7 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
     let refreshEnd = Self.ceiledToMillisecond(Date.now)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
     #expect(updatedSeries.podcast.lastUpdate >= refreshStart)
     #expect(updatedSeries.podcast.lastUpdate <= refreshEnd)
   }
@@ -185,7 +185,7 @@ actor RefreshManagerTests {
   @Test("that selective updates only update changed content")
   func testSelectiveUpdates() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -228,7 +228,7 @@ actor RefreshManagerTests {
   @Test("that new episodes with duplicate MediaURLs are deduped")
   func testDedupingNewMediaURLs() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -247,17 +247,17 @@ actor RefreshManagerTests {
     // One test is that this doesn't throw a UNIQUE constraint error on MediaURLs
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
     #expect(
       Set(updatedSeries.episodes.map({ $0.mediaURL }))
-        .contains(MediaURL(URL(string: "https://dts.podtrac.com/redirect_dupe.mp3/")!))
+        .contains(MediaURL(URL.valid("https://dts.podtrac.com/redirect_dupe.mp3/")))
     )
   }
 
   @Test("that new episodes with duplicate GUIDs are deduped")
   func testDedupingNewGUIDs() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -276,14 +276,14 @@ actor RefreshManagerTests {
     // One test is that this doesn't throw a UNIQUE constraint error on GUIDs
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
     #expect(Set(updatedSeries.episodes.map({ $0.guid })).contains(GUID("dupe_guid")))
   }
 
   @Test("that unchanged content skips updateSeriesFromFeed but still flushes lastUpdate")
   func testUnchangedContentSkipsSeriesWriteButFlushesLastUpdate() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -311,7 +311,7 @@ actor RefreshManagerTests {
   @Test("that a feed can update when the guid changes with the same media")
   func testFeedUpdatesWhenGuidChangesButMediaRemainsSame() async throws {
     let data = TestBundle.loadAsset(named: "thisamericanlife", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
     let podcastSeries = try await repo.insertSeries(
@@ -321,17 +321,19 @@ actor RefreshManagerTests {
       )
     )
 
-    let originalEpisode = podcastSeries.episodes.first(where: {
-      $0.guid == GUID("37163 at https://www.thisamericanlife.org")
-    })!
+    let originalEpisode = try #require(
+      podcastSeries.episodes.first(where: {
+        $0.guid == GUID("37163 at https://www.thisamericanlife.org")
+      })
+    )
     #expect(originalEpisode.title == "510: Fiasco! (2013)")
 
     let expectedDuration = CMTime.seconds(2_468)
     let expectedCurrentTime = CMTime.seconds(321)
     let episodeID = originalEpisode.id
     try await repo.markFinished(episodeID)
-    let completionSeedEpisode = try await repo.episode(episodeID)!
-    let expectedFinishDate = completionSeedEpisode.finishDate!
+    let completionSeedEpisode = try #require(try await repo.episode(episodeID))
+    let expectedFinishDate = try #require(completionSeedEpisode.finishDate)
     try await repo.updateDuration(episodeID, duration: expectedDuration)
     try await repo.updateCurrentTime(episodeID, currentTime: expectedCurrentTime)
 
@@ -342,8 +344,8 @@ actor RefreshManagerTests {
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: updatedData)
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
-    let updatedEpisodeByID = try await repo.episode(episodeID)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
+    let updatedEpisodeByID = try #require(try await repo.episode(episodeID))
     #expect(updatedEpisodeByID.currentTime.seconds == expectedCurrentTime.seconds)
     #expect(updatedEpisodeByID.duration.seconds == expectedDuration.seconds)
     #expect(updatedEpisodeByID.finishDate?.approximatelyEquals(expectedFinishDate) == true)
@@ -356,16 +358,17 @@ actor RefreshManagerTests {
     )
 
     // New guid
-    let updatedEpisode = updatedSeries.episodes.first(where: {
-      $0.guid == GUID("45921 at https://www.thisamericanlife.org")
-    })!
+    let updatedEpisode = try #require(
+      updatedSeries.episodes.first(where: {
+        $0.guid == GUID("45921 at https://www.thisamericanlife.org")
+      })
+    )
     #expect(
       updatedEpisode.mediaURL
         == MediaURL(
-          URL(
-            string:
-              "https://pfx.vpixl.com/6qj4J/dts.podtrac.com/redirect.mp3/chrt.fm/track/138C95/pdst.fm/e/prefix.up.audio/s/traffic.megaphone.fm/NPR4143637574.mp3"
-          )!
+          URL.valid(
+            "https://pfx.vpixl.com/6qj4J/dts.podtrac.com/redirect.mp3/chrt.fm/track/138C95/pdst.fm/e/prefix.up.audio/s/traffic.megaphone.fm/NPR4143637574.mp3"
+          )
         )
     )
     #expect(updatedEpisode.title == "511: Fiasco! (2013)")
@@ -394,10 +397,12 @@ actor RefreshManagerTests {
     )
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Verify new episode is at the top of the queue
     queuedIDs = try await PlayHelpers.queuedEpisodeIDs
@@ -428,10 +433,12 @@ actor RefreshManagerTests {
     )
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Verify new episode is at the bottom of the queue
     queuedIDs = try await PlayHelpers.queuedEpisodeIDs
@@ -456,7 +463,7 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Verify series was updated with new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     #expect(updatedSeries.episodes.count == 3)
 
     // Verify queue still only contains the original episodes
@@ -476,15 +483,17 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Verify that a notification request was added
     #expect(fakeUserNotificationCenter.addedRequests.count == 1)
-    let request = fakeUserNotificationCenter.addedRequests.first!
+    let request = try #require(fakeUserNotificationCenter.addedRequests.first)
     #expect(request.title == podcastSeries.podcast.title)
     #expect(request.body == newEpisode.title)
   }
@@ -501,16 +510,18 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Wait for new episode to start being cached
     try await CacheHelpers.waitForDownloading(newEpisode.id)
 
-    let episodeAfterRefresh = try await repo.episode(newEpisode.id)!
+    let episodeAfterRefresh = try #require(try await repo.episode(newEpisode.id))
     #expect(episodeAfterRefresh.downloading)
     // saveInCache should remain false for .cache mode
     #expect(episodeAfterRefresh.saveInCache == false)
@@ -528,17 +539,19 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Verify series was updated with new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     #expect(updatedSeries.episodes.count == 3)
 
     // Get the new episode
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Verify the new episode was not cached
-    let episodeAfterRefresh = try await repo.episode(newEpisode.id)!
+    let episodeAfterRefresh = try #require(try await repo.episode(newEpisode.id))
     #expect(episodeAfterRefresh.cacheStatus != .cached)
     #expect(!episodeAfterRefresh.downloading)
   }
@@ -546,7 +559,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries skips writes for plain text response")
   func testRefreshSeriesPlainTextResponse() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -557,7 +570,7 @@ actor RefreshManagerTests {
 
     fakeRepo.clearAllCalls()
 
-    let plainText = "GoDaddy has moved this domain".data(using: .utf8)!
+    let plainText = Data("GoDaddy has moved this domain".utf8)
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: plainText)
     await #expect(throws: PodcastFeedError.self) {
       try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
@@ -570,7 +583,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries skips writes for HTML response")
   func testRefreshSeriesHTMLResponse() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -581,7 +594,7 @@ actor RefreshManagerTests {
 
     fakeRepo.clearAllCalls()
 
-    let html = "<html><body><h1>404 Not Found</h1></body></html>".data(using: .utf8)!
+    let html = Data("<html><body><h1>404 Not Found</h1></body></html>".utf8)
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: html)
     await #expect(throws: DecodingError.self) {
       try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
@@ -594,7 +607,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries skips writes for valid XML that is not RSS")
   func testRefreshSeriesValidXMLNotRSS() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -605,11 +618,13 @@ actor RefreshManagerTests {
 
     fakeRepo.clearAllCalls()
 
-    let xml = """
+    let xml = Data(
+      """
       <?xml version="1.0" encoding="UTF-8"?>
       <root><message>This is not RSS</message></root>
       """
-      .data(using: .utf8)!
+      .utf8
+    )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: xml)
     await #expect(throws: DecodingError.self) {
       try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
@@ -622,7 +637,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries skips writes for download error")
   func testRefreshSeriesDownloadError() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -658,23 +673,25 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Wait for new episode to start being cached
     try await CacheHelpers.waitForDownloading(newEpisode.id)
 
-    let episodeAfterRefresh = try await repo.episode(newEpisode.id)!
+    let episodeAfterRefresh = try #require(try await repo.episode(newEpisode.id))
     #expect(episodeAfterRefresh.downloading)
     // saveInCache should be set to true for .save mode
     #expect(episodeAfterRefresh.saveInCache == true)
 
     // Verify existing episodes were NOT modified (saveInCache should still be false)
     for existingEpisodeID in existingEpisodeIDs {
-      let existingEpisode = try await repo.episode(existingEpisodeID)!
+      let existingEpisode = try #require(try await repo.episode(existingEpisodeID))
       #expect(existingEpisode.saveInCache == false)
     }
   }
@@ -690,7 +707,7 @@ actor RefreshManagerTests {
       let data = TestBundle.loadAsset(named: fixture, in: .FeedRSS)
       let parsedFeed = try await PodcastFeed.parse(
         data,
-        from: FeedURL(URL(string: "https://example.com/\(fixture).rss")!)
+        from: FeedURL(URL.valid("https://example.com/\(fixture).rss"))
       )
       let unsavedPodcast = try parsedFeed.toUnsavedPodcast()
       let series = try await repo.insertSeries(
@@ -718,7 +735,7 @@ actor RefreshManagerTests {
     #expect(Set(flush.parameters.map(\.id)) == Set(podcastIDs))
 
     for podcastID in podcastIDs {
-      let refreshed = try await repo.storedSeries(podcastID)!
+      let refreshed = try #require(try await repo.storedSeries(podcastID))
       #expect(refreshed.podcast.lastUpdate > 1.hoursAgo)
     }
   }
@@ -728,14 +745,14 @@ actor RefreshManagerTests {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     let parsedFeed = try await PodcastFeed.parse(
       data,
-      from: FeedURL(URL(string: "https://example.com/large-library.rss")!)
+      from: FeedURL(URL.valid("https://example.com/large-library.rss"))
     )
     let feedEpisodes = Array(parsedFeed.toUnsavedEpisodes())
     let backCatalog = try (0..<100)
       .map { index in
         try Create.unsavedEpisode(
           guid: GUID("back-catalog-\(index)"),
-          mediaURL: MediaURL(URL(string: "https://example.com/back-catalog-\(index).mp3")!),
+          mediaURL: MediaURL(URL.valid("https://example.com/back-catalog-\(index).mp3")),
           title: "Back Catalog \(index)"
         )
       }
@@ -770,7 +787,7 @@ actor RefreshManagerTests {
   @Test("refreshSeries called concurrently for the same series only fetches once")
   func testRefreshSeriesInFlightDedupAcrossConcurrentCallers() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -806,7 +823,7 @@ actor RefreshManagerTests {
   )
   func testRefreshDuringBatchFlushWindowIsDeduped() async throws {
     let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(

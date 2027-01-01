@@ -420,7 +420,7 @@ class TagsTests {
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/a.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/a.rss")),
             title: "A"
           )
         )
@@ -430,7 +430,7 @@ class TagsTests {
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/b.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/b.rss")),
             title: "B"
           )
         )
@@ -440,7 +440,7 @@ class TagsTests {
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/c.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/c.rss")),
             title: "C"
           )
         )
@@ -466,7 +466,7 @@ class TagsTests {
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/tagged.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/tagged.rss")),
             title: "Tagged"
           )
         )
@@ -476,7 +476,7 @@ class TagsTests {
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/untagged.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/untagged.rss")),
             title: "Untagged"
           )
         )
@@ -499,7 +499,7 @@ class TagsTests {
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/a.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/a.rss")),
             title: "A"
           )
         )
@@ -509,7 +509,7 @@ class TagsTests {
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/b.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/b.rss")),
             title: "B"
           )
         )
@@ -519,7 +519,7 @@ class TagsTests {
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/c.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/c.rss")),
             title: "C"
           )
         )

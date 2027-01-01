@@ -64,7 +64,7 @@ import UIKit
     var pixels = [UInt8](repeating: 0, count: width * height * 4)
     let rendered = pixels.withUnsafeMutableBytes { bytes in
       guard
-        let context = CGContext(
+        let context = unsafe CGContext(
           data: bytes.baseAddress,
           width: width,
           height: height,
@@ -89,7 +89,7 @@ import UIKit
     var expectedBlue: CGFloat = 0
     var expectedAlpha: CGFloat = 0
     guard
-      color.resolvedColor(with: view.traitCollection)
+      unsafe color.resolvedColor(with: view.traitCollection)
         .getRed(
           &expectedRed,
           green: &expectedGreen,

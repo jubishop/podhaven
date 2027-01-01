@@ -98,7 +98,7 @@ import Testing
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/has-episodes.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/has-episodes.rss")),
             title: "Has Episodes"
           ),
           unsavedEpisodes: [try Create.unsavedEpisode(pubDate: 5.minutesAgo)]
@@ -109,7 +109,7 @@ import Testing
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/zero-episodes.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/zero-episodes.rss")),
             title: "Zero Episodes"
           )
         )
@@ -134,7 +134,7 @@ import Testing
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/subscribed.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/subscribed.rss")),
             title: "Subscribed",
             subscriptionDate: 5.minutesAgo
           )
@@ -145,7 +145,7 @@ import Testing
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/unsubscribed.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/unsubscribed.rss")),
             title: "Unsubscribed",
             subscriptionDate: nil
           )
@@ -332,12 +332,12 @@ import Testing
   func subscribeSelectedKeepsExistingSubscriptionDate() async throws {
     let originalSubscriptionDate = 30.daysAgo
     let alreadySubscribed = try await Create.podcast(
-      feedURL: FeedURL(URL(string: "https://example.com/already-subscribed.rss")!),
+      feedURL: FeedURL(URL.valid("https://example.com/already-subscribed.rss")),
       title: "Already Subscribed",
       subscriptionDate: originalSubscriptionDate
     )
     let unsubscribed = try await Create.podcast(
-      feedURL: FeedURL(URL(string: "https://example.com/unsubscribed.rss")!),
+      feedURL: FeedURL(URL.valid("https://example.com/unsubscribed.rss")),
       title: "Unsubscribed"
     )
     let viewModel = PodcastsListViewModel(title: "Test")
@@ -529,7 +529,7 @@ import Testing
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/p1.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/p1.rss")),
             title: "P1"
           )
         )
@@ -539,7 +539,7 @@ import Testing
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/p2.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/p2.rss")),
             title: "P2"
           )
         )
@@ -549,7 +549,7 @@ import Testing
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/p3.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/p3.rss")),
             title: "P3"
           )
         )
@@ -559,7 +559,7 @@ import Testing
       try await repo.insertSeries(
         UnsavedPodcastSeries(
           unsavedPodcast: try Create.unsavedPodcast(
-            feedURL: FeedURL(URL(string: "https://example.com/p4.rss")!),
+            feedURL: FeedURL(URL.valid("https://example.com/p4.rss")),
             title: "P4"
           )
         )

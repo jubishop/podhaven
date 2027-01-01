@@ -35,7 +35,7 @@ class DisplayedPodcastTests {
     let unsavedPodcast = try Create.unsavedPodcast(
       title: "Forward Unsaved Display",
       description: "Unsaved description",
-      link: URL(string: "https://example.com/unsaved")!,
+      link: URL.valid("https://example.com/unsaved"),
       subscriptionDate: Date(timeIntervalSince1970: 1_000),
       defaultPlaybackRate: 1.25,
       queueAllEpisodes: .onTop,
@@ -65,7 +65,7 @@ class DisplayedPodcastTests {
     let podcast = try await Create.podcast(
       title: "Forward Saved Display",
       description: "Saved description",
-      link: URL(string: "https://example.com/saved")!,
+      link: URL.valid("https://example.com/saved"),
       subscriptionDate: Date(timeIntervalSince1970: 2_000),
       defaultPlaybackRate: 1.5,
       queueAllEpisodes: .onBottom,
@@ -136,7 +136,7 @@ class DisplayedPodcastTests {
 
   @Test("getOrCreatePodcast returns the existing Podcast for unsaved input")
   func getOrCreatePodcastForUnsaved() async throws {
-    let feedURL = FeedURL(URL(string: "https://example.com/displayed-get-or-create.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/displayed-get-or-create.rss"))
     let podcast = try await Create.podcast(
       feedURL: feedURL,
       title: "Displayed GetOrCreate Unsaved"

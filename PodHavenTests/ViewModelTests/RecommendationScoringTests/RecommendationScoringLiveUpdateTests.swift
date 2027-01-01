@@ -60,9 +60,8 @@ import Testing
     viewModel.currentSortMethod = .recommendationScore
 
     let initialOrder: [Episode.ID] = try await RecommendationHelpers.waitAdvancing {
-      let order = await MainActor.run {
-        viewModel.episodeList.filteredEntries.compactMap(\.episodeID)
-      }
+      @MainActor in
+      let order = viewModel.episodeList.filteredEntries.compactMap(\.episodeID)
       return order.count == candidateEpisodes.count && order != newestFirstOrder
         ? order
         : nil

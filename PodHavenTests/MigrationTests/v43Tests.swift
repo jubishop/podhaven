@@ -45,7 +45,7 @@ class V43MigrationTests {
             "guid-\(i)",
             "https://example.com/ep-\(i).mp3",
             "Episode \(i)",
-            "2024-01-\(String(format: "%02d", i + 1)) 00:00:00",
+            "2024-01-\((i + 1).zeroPadded(to: 2)) 00:00:00",
           ]
         )
       }

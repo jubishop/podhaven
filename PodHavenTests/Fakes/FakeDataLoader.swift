@@ -28,15 +28,11 @@ struct FakeDataLoader: DataLoading {
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
     completion: @escaping @Sendable ((any Error)?) -> Void
   ) -> any Cancellable {
-    let url = request.url!
+    guard let url = request.url else {
+      completion(URLError(.badURL))
+      return TaskCancellable(task: Task {})
+    }
     loadedURLs { set in set.insert(url) }
-
-    let response = HTTPURLResponse(
-      url: url,
-      statusCode: 200,
-      httpVersion: nil,
-      headerFields: nil
-    )!
 
     let handler = fakeHandlers[url] ?? defaultHandler()
 
@@ -48,7 +44,7 @@ struct FakeDataLoader: DataLoading {
       do {
         let data = try await handler(url)
         try Task.checkCancellation()
-        didReceiveData(data, response)
+        didReceiveData(data, URL.response(url))
         completion(nil)
       } catch {
         completion(error)

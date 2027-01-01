@@ -180,7 +180,7 @@ import UIKit
 
     var detectedItalic = false
 
-    nsAttributed.enumerateAttributes(in: expectedItalicRange, options: []) { attributes, _, _ in
+    unsafe nsAttributed.enumerateAttributes(in: expectedItalicRange) { attributes, _, _ in
       let font = attributes[.font] as? UIFont
       if let font {
         #expect(font.fontDescriptor.symbolicTraits.contains(.traitBold))
@@ -255,7 +255,7 @@ import UIKit
 
   @Test("that links keep link styling isolated")
   func testLinkStylingIsolation() throws {
-    let url = URL(string: "https://example.com")!
+    let url = URL.valid("https://example.com")
     let html = "<a href=\"https://example.com\"><u><b>Bold Link</b></u></a> after"
     guard
       let attributed = HTMLContent.attributedString(
@@ -268,11 +268,7 @@ import UIKit
     }
 
     let nsAttributed = NSAttributedString(attributed)
-    let linkRange = (nsAttributed.string as NSString).range(of: "Bold Link")
-    #expect(linkRange.location != NSNotFound)
-
-    let linkAttribute = nsAttributed.attribute(.link, at: linkRange.location, effectiveRange: nil)
-    #expect(linkAttribute as? URL == url)
+    #expect(Self.link(for: "Bold Link", in: attributed).url == url)
 
     if let swiftRange = attributed.range(of: "Bold Link") {
       let linkSlice = attributed[swiftRange]
@@ -283,7 +279,7 @@ import UIKit
 
     let trailingRange = (nsAttributed.string as NSString).range(of: "after")
     #expect(trailingRange.location != NSNotFound)
-    let trailingLink = nsAttributed.attribute(
+    let trailingLink = unsafe nsAttributed.attribute(
       .link,
       at: trailingRange.location,
       effectiveRange: nil
@@ -407,9 +403,7 @@ import UIKit
       return
     }
 
-    let nsAttributed = NSAttributedString(attributed)
-    let link = nsAttributed.attribute(.link, at: 0, effectiveRange: nil) as? URL
-
+    let link = Self.link(for: "Example", in: attributed).url
     #expect(link?.absoluteString == "https://Example.com/CaseSensitive")
   }
 
@@ -490,12 +484,7 @@ import UIKit
     let string = String(attributed.characters)
     #expect(string.contains("• Item with link"))
 
-    let nsAttributed = NSAttributedString(attributed)
-    let linkRange = (nsAttributed.string as NSString).range(of: "link")
-    #expect(linkRange.location != NSNotFound)
-
-    let linkAttribute = nsAttributed.attribute(.link, at: linkRange.location, effectiveRange: nil)
-    #expect(linkAttribute as? URL == URL(string: "https://example.com"))
+    #expect(Self.link(for: "link", in: attributed).url == URL.valid("https://example.com"))
   }
 
   @Test("that unclosed list items still convert to bullets")
@@ -690,11 +679,7 @@ import UIKit
       return
     }
 
-    let nsAttributed = NSAttributedString(attributed)
-    let linkRange = (nsAttributed.string as NSString).range(of: "Example")
-    #expect(linkRange.location != NSNotFound)
-    let linkAttribute = nsAttributed.attribute(.link, at: linkRange.location, effectiveRange: nil)
-    #expect(linkAttribute as? URL == URL(string: "https://example.com"))
+    #expect(Self.link(for: "Example", in: attributed).url == URL.valid("https://example.com"))
   }
 
   // MARK: - Block Tags
@@ -843,7 +828,11 @@ import UIKit
     let range = (nsAttributed.string as NSString).range(of: urlString)
     guard range.location != NSNotFound else { return (nil, 0) }
     var effectiveRange = NSRange()
-    let value = nsAttributed.attribute(.link, at: range.location, effectiveRange: &effectiveRange)
+    let value = unsafe nsAttributed.attribute(
+      .link,
+      at: range.location,
+      effectiveRange: &effectiveRange
+    )
     return (value as? URL, effectiveRange.length)
   }
 

@@ -66,13 +66,15 @@ class EpisodePersistenceTests {
       )
     )
 
-    let podcastSeries = try await repo.db.read { db in
-      try Podcast
-        .filter { $0.feedURL == url }
-        .including(all: Podcast.episodes)
-        .asRequest(of: PodcastSeries.self)
-        .fetchOne(db)
-    }!
+    let podcastSeries = try #require(
+      try await repo.db.read { db in
+        try Podcast
+          .filter { $0.feedURL == url }
+          .including(all: Podcast.episodes)
+          .asRequest(of: PodcastSeries.self)
+          .fetchOne(db)
+      }
+    )
     #expect(
       podcastSeries.episodes.elements
         == podcastSeries.episodes.sorted { $0.pubDate > $1.pubDate }
@@ -90,7 +92,7 @@ class EpisodePersistenceTests {
       )
     )
 
-    let episode = podcastSeries.episodes.first!
+    let episode = try #require(podcastSeries.episodes.first)
 
     let updatedGUID: GUID = GUID(String.random())
     _ = try await self.appDB.unsafeTestDB.write { db in
@@ -118,17 +120,21 @@ class EpisodePersistenceTests {
     )
     let podcast = podcastSeries.podcast
 
-    let episode = try await repo.db.read { db in
-      try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcast.id])
-    }!
+    let episode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcast.id])
+      }
+    )
     #expect(episode.currentTime == cmTime)
 
     let newCMTime = CMTime.seconds(60)
     try await repo.updateCurrentTime(episode.id, currentTime: newCMTime)
 
-    let updatedEpisode = try await repo.db.read { db in
-      try Episode.fetchOne(db, id: episode.id)
-    }!
+    let updatedEpisode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, id: episode.id)
+      }
+    )
     #expect(updatedEpisode.currentTime == newCMTime)
   }
 
@@ -142,24 +148,24 @@ class EpisodePersistenceTests {
         unsavedEpisodes: [unsavedEpisode]
       )
     )
-    let episode = podcastSeries.episodes.first!
+    let episode = try #require(podcastSeries.episodes.first)
     #expect(episode.maxPlaybackTime == .zero)
 
     // Advancing forward lifts both currentTime and maxPlaybackTime.
     try await repo.updateCurrentTime(episode.id, currentTime: CMTime.seconds(120))
-    var fetched = try await repo.episode(episode.id)!
+    var fetched = try #require(try await repo.episode(episode.id))
     #expect(fetched.currentTime == CMTime.seconds(120))
     #expect(fetched.maxPlaybackTime == CMTime.seconds(120))
 
     // Seeking backward moves currentTime but leaves maxPlaybackTime at the peak.
     try await repo.updateCurrentTime(episode.id, currentTime: CMTime.seconds(45))
-    fetched = try await repo.episode(episode.id)!
+    fetched = try #require(try await repo.episode(episode.id))
     #expect(fetched.currentTime == CMTime.seconds(45))
     #expect(fetched.maxPlaybackTime == CMTime.seconds(120))
 
     // Advancing past the prior peak lifts maxPlaybackTime again.
     try await repo.updateCurrentTime(episode.id, currentTime: CMTime.seconds(200))
-    fetched = try await repo.episode(episode.id)!
+    fetched = try #require(try await repo.episode(episode.id))
     #expect(fetched.currentTime == CMTime.seconds(200))
     #expect(fetched.maxPlaybackTime == CMTime.seconds(200))
   }
@@ -174,12 +180,12 @@ class EpisodePersistenceTests {
         unsavedEpisodes: [unsavedEpisode]
       )
     )
-    let episode = podcastSeries.episodes.first!
+    let episode = try #require(podcastSeries.episodes.first)
 
     try await repo.updateCurrentTime(episode.id, currentTime: CMTime.seconds(300))
     try await repo.markFinished(episode.id)
 
-    let finished = try await repo.episode(episode.id)!
+    let finished = try #require(try await repo.episode(episode.id))
     #expect(finished.currentTime == .zero)
     #expect(finished.maxPlaybackTime == .zero)
     #expect(finished.finishDate != nil)
@@ -228,17 +234,21 @@ class EpisodePersistenceTests {
     )
     let podcast = podcastSeries.podcast
 
-    let episode = try await repo.db.read { db in
-      try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcast.id])
-    }!
+    let episode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcast.id])
+      }
+    )
     #expect(episode.duration == cmTime)
 
     let newCMTime = CMTime.seconds(60)
     try await repo.updateDuration(episode.id, duration: newCMTime)
 
-    let updatedEpisode = try await repo.db.read { db in
-      try Episode.fetchOne(db, id: episode.id)
-    }!
+    let updatedEpisode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, id: episode.id)
+      }
+    )
     #expect(updatedEpisode.duration == newCMTime)
   }
 
@@ -260,17 +270,21 @@ class EpisodePersistenceTests {
     )
     let podcast = podcastSeries.podcast
 
-    let episode = try await repo.db.read { db in
-      try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcast.id])
-    }!
+    let episode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcast.id])
+      }
+    )
     #expect(episode.cachedURL == CacheManager.resolveCachedFilepath(for: initialCachedFilename))
 
     let newCachedFilename = "new-cache.mp3"
     try await repo.updateCachedFilename(episode.id, cachedFilename: newCachedFilename)
 
-    let updatedEpisode = try await repo.db.read { db in
-      try Episode.fetchOne(db, id: episode.id)
-    }!
+    let updatedEpisode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, id: episode.id)
+      }
+    )
     #expect(
       updatedEpisode.cachedURL == CacheManager.resolveCachedFilepath(for: newCachedFilename)
     )
@@ -278,9 +292,11 @@ class EpisodePersistenceTests {
     // Test clearing the cached filename (setting to nil)
     try await repo.updateCachedFilename(episode.id, cachedFilename: nil)
 
-    let clearedEpisode = try await repo.db.read { db in
-      try Episode.fetchOne(db, id: episode.id)
-    }!
+    let clearedEpisode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, id: episode.id)
+      }
+    )
     #expect(clearedEpisode.cachedURL == nil)
   }
 
@@ -298,23 +314,29 @@ class EpisodePersistenceTests {
     )
     let podcast = podcastSeries.podcast
 
-    let episode = try await repo.db.read { db in
-      try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcast.id])
-    }!
+    let episode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcast.id])
+      }
+    )
     #expect(episode.saveInCache == false)
 
     try await repo.updateSaveInCache(episode.id, saveInCache: true)
 
-    let updatedEpisode = try await repo.db.read { db in
-      try Episode.fetchOne(db, id: episode.id)
-    }!
+    let updatedEpisode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, id: episode.id)
+      }
+    )
     #expect(updatedEpisode.saveInCache == true)
 
     try await repo.updateSaveInCache(episode.id, saveInCache: false)
 
-    let reUpdatedEpisode = try await repo.db.read { db in
-      try Episode.fetchOne(db, id: episode.id)
-    }!
+    let reUpdatedEpisode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, id: episode.id)
+      }
+    )
     #expect(reUpdatedEpisode.saveInCache == false)
   }
 
@@ -337,7 +359,7 @@ class EpisodePersistenceTests {
     #expect(updated == ids.count)
 
     for id in ids {
-      let episode = try await repo.episode(id)!
+      let episode = try #require(try await repo.episode(id))
       #expect(episode.saveInCache == true)
     }
 
@@ -345,7 +367,7 @@ class EpisodePersistenceTests {
     #expect(cleared == ids.count)
 
     for id in ids {
-      let episode = try await repo.episode(id)!
+      let episode = try #require(try await repo.episode(id))
       #expect(episode.saveInCache == false)
     }
 
@@ -364,14 +386,14 @@ class EpisodePersistenceTests {
       )
     )
 
-    let episode = podcastSeries.episodes.first!
+    let episode = try #require(podcastSeries.episodes.first)
     #expect(episode.finished == false)
     #expect(episode.currentTime == CMTime.seconds(60))
     try await repo.markFinished(episode.id)
 
-    let finishedEpisode: Episode? = try await repo.episode(episode.id)!
-    #expect(finishedEpisode?.finished == true)
-    #expect(finishedEpisode?.currentTime == CMTime.zero)
+    let finishedEpisode = try #require(try await repo.episode(episode.id))
+    #expect(finishedEpisode.finished == true)
+    #expect(finishedEpisode.currentTime == CMTime.zero)
   }
 
   @Test("that multiple episodes can be marked finished")
@@ -393,7 +415,7 @@ class EpisodePersistenceTests {
     try await repo.markFinished(episodes.map(\.id))
 
     for episode in episodes {
-      let finishedEpisode = try await repo.episode(episode.id)!
+      let finishedEpisode = try #require(try await repo.episode(episode.id))
       #expect(finishedEpisode.finished == true)
       #expect(finishedEpisode.currentTime == CMTime.zero)
     }

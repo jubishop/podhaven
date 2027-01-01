@@ -22,14 +22,16 @@ class WhiteningRepoTests {
     revision: Int = 1,
     recipeVersion: Int = EmbeddingService.recipeVersion
   ) async throws {
-    let podcastEpisode = try await repo
-      .upsertPodcastEpisodes([
-        UnsavedPodcastEpisode(
-          unsavedPodcast: try Create.unsavedPodcast(),
-          unsavedEpisode: try Create.unsavedEpisode()
-        )
-      ])
-      .first!
+    let podcastEpisode = try #require(
+      try await repo
+        .upsertPodcastEpisodes([
+          UnsavedPodcastEpisode(
+            unsavedPodcast: try Create.unsavedPodcast(),
+            unsavedEpisode: try Create.unsavedEpisode()
+          )
+        ])
+        .first
+    )
     let unsaved = UnsavedEpisodeEmbedding(
       episodeId: podcastEpisode.episode.id,
       vector: UnsavedEpisodeEmbedding.vectorData(from: vector),

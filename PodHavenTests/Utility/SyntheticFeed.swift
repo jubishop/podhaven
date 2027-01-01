@@ -8,11 +8,11 @@ import Testing
 // Distinct, minimal RSS feeds and OPML subscriptions for imports of any size.
 enum SyntheticFeed {
   static func url(_ index: Int) -> URL {
-    URL(string: "https://synthetic.test/feed/\(index)")!
+    URL.valid("https://synthetic.test/feed/\(index)")
   }
 
   static func movedURL(_ index: Int) -> URL {
-    URL(string: "https://synthetic.test/moved/\(index)")!
+    URL.valid("https://synthetic.test/moved/\(index)")
   }
 
   static func index(of url: URL) -> Int? {

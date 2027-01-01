@@ -28,7 +28,9 @@ class EpisodeUpsertTests {
     #expect(insertedPodcastEpisode.podcast.feedURL == unsavedPodcast.feedURL)
     #expect(insertedPodcastEpisode.episode.mediaURL == unsavedEpisode.mediaURL)
 
-    let fetchedPodcastEpisode = try await repo.podcastEpisode(insertedPodcastEpisode.id)!
+    let fetchedPodcastEpisode = try #require(
+      try await repo.podcastEpisode(insertedPodcastEpisode.id)
+    )
     #expect(fetchedPodcastEpisode.podcast.title == insertedPodcastEpisode.podcast.title)
     #expect(fetchedPodcastEpisode.episode.guid == insertedPodcastEpisode.episode.guid)
 
@@ -40,7 +42,7 @@ class EpisodeUpsertTests {
       )
     )
 
-    let fetchedPodcastSeries = try await repo.storedSeries(unsavedPodcast.feedURL)!
+    let fetchedPodcastSeries = try #require(try await repo.storedSeries(unsavedPodcast.feedURL))
     #expect(fetchedPodcastSeries.episodes.count == 2)
   }
 
@@ -75,7 +77,9 @@ class EpisodeUpsertTests {
     #expect(updatedPodcastEpisode.podcast.title == matchingPodcast.title)
     #expect(updatedPodcastEpisode.episode.title == matchingEpisode.title)
 
-    let fetchedPodcastEpisode = try await repo.podcastEpisode(updatedPodcastEpisode.id)!
+    let fetchedPodcastEpisode = try #require(
+      try await repo.podcastEpisode(updatedPodcastEpisode.id)
+    )
     #expect(fetchedPodcastEpisode.podcast.title == updatedPodcastEpisode.podcast.title)
     #expect(fetchedPodcastEpisode.episode.title == updatedPodcastEpisode.episode.title)
   }
@@ -117,7 +121,9 @@ class EpisodeUpsertTests {
 
     var fetchedPodcastEpisodes: [PodcastEpisode] = []
     for podcastEpisode in podcastEpisodes {
-      fetchedPodcastEpisodes.append(try await repo.podcastEpisode(podcastEpisode.id)!)
+      fetchedPodcastEpisodes.append(
+        try #require(try await repo.podcastEpisode(podcastEpisode.id))
+      )
     }
     #expect(Set(podcastEpisodes) == Set(fetchedPodcastEpisodes))
   }
@@ -156,7 +162,9 @@ class EpisodeUpsertTests {
     #expect(updatedPodcastEpisode.podcast.creationDate == creationDate)
     #expect(updatedPodcastEpisode.episode.creationDate == creationDate)
 
-    let fetchedPodcastEpisode = try await repo.podcastEpisode(updatedPodcastEpisode.id)!
+    let fetchedPodcastEpisode = try #require(
+      try await repo.podcastEpisode(updatedPodcastEpisode.id)
+    )
     #expect(fetchedPodcastEpisode.podcast.creationDate == creationDate)
     #expect(fetchedPodcastEpisode.episode.creationDate == creationDate)
   }
@@ -234,7 +242,9 @@ class EpisodeUpsertTests {
     #expect(upsertedPodcastEpisode.episode.cachedURL == expectedCachedURL)
 
     // Step 6: Verify by fetching from database
-    let fetchedPodcastEpisode = try await repo.podcastEpisode(upsertedPodcastEpisode.id)!
+    let fetchedPodcastEpisode = try #require(
+      try await repo.podcastEpisode(upsertedPodcastEpisode.id)
+    )
     #expect(fetchedPodcastEpisode.podcast.subscribed == true)
     #expect(fetchedPodcastEpisode.episode.currentTime == currentTime)
     #expect(fetchedPodcastEpisode.episode.finishDate != nil)

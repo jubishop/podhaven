@@ -138,7 +138,7 @@ class EpisodeQueryTests {
       )
     )
 
-    let insertedEpisode = podcastSeries.episodes.first!
+    let insertedEpisode = try #require(podcastSeries.episodes.first)
 
     // Query by (MediaGUID, feedURL) should match query by ID
     let podcastEpisodeByGUID = try await repo.podcastEpisode(
@@ -340,8 +340,8 @@ class EpisodeQueryTests {
 
   @Test("episodesMatching returns matches by mediaURL only when guids is empty")
   func episodesMatchingByMediaURLOnly() async throws {
-    let urlA = MediaURL(URL(string: "https://example.com/a.mp3")!)
-    let urlB = MediaURL(URL(string: "https://example.com/b.mp3")!)
+    let urlA = MediaURL(URL.valid("https://example.com/a.mp3"))
+    let urlB = MediaURL(URL.valid("https://example.com/b.mp3"))
     let targetA = try Create.unsavedEpisode(mediaURL: urlA)
     let targetB = try Create.unsavedEpisode(mediaURL: urlB)
     let other = try Create.unsavedEpisode()
@@ -355,7 +355,7 @@ class EpisodeQueryTests {
     let results = try await repo.episodesMatching(
       podcastID: series.podcast.id,
       guids: [],
-      mediaURLs: [urlA, urlB, MediaURL(URL(string: "https://example.com/missing.mp3")!)]
+      mediaURLs: [urlA, urlB, MediaURL(URL.valid("https://example.com/missing.mp3"))]
     )
 
     #expect(Set(results.map(\.mediaURL)) == Set([urlA, urlB]))
@@ -364,7 +364,7 @@ class EpisodeQueryTests {
   @Test("episodesMatching unions guid and mediaURL matches")
   func episodesMatchingUnionsBothCriteria() async throws {
     let guidMatch = try Create.unsavedEpisode(guid: "by-guid")
-    let urlMatchURL = MediaURL(URL(string: "https://example.com/by-url.mp3")!)
+    let urlMatchURL = MediaURL(URL.valid("https://example.com/by-url.mp3"))
     let urlMatch = try Create.unsavedEpisode(mediaURL: urlMatchURL)
     let neither = try Create.unsavedEpisode()
     let series = try await repo.insertSeries(
@@ -385,7 +385,7 @@ class EpisodeQueryTests {
 
   @Test("episodesMatching returns a single row when an episode matches both criteria")
   func episodesMatchingDeduplicatesDoubleMatch() async throws {
-    let doubleURL = MediaURL(URL(string: "https://example.com/double.mp3")!)
+    let doubleURL = MediaURL(URL.valid("https://example.com/double.mp3"))
     let double = try Create.unsavedEpisode(guid: "double", mediaURL: doubleURL)
     let series = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -415,7 +415,7 @@ class EpisodeQueryTests {
         unsavedEpisodes: [
           try Create.unsavedEpisode(
             guid: sharedGUID,
-            mediaURL: MediaURL(URL(string: "https://example.com/target.mp3")!)
+            mediaURL: MediaURL(URL.valid("https://example.com/target.mp3"))
           )
         ]
       )
@@ -426,7 +426,7 @@ class EpisodeQueryTests {
         unsavedEpisodes: [
           try Create.unsavedEpisode(
             guid: sharedGUID,
-            mediaURL: MediaURL(URL(string: "https://example.com/other.mp3")!)
+            mediaURL: MediaURL(URL.valid("https://example.com/other.mp3"))
           )
         ]
       )
@@ -454,7 +454,7 @@ class EpisodeQueryTests {
     let results = try await repo.episodesMatching(
       podcastID: series.podcast.id,
       guids: ["absent"],
-      mediaURLs: [MediaURL(URL(string: "https://example.com/absent.mp3")!)]
+      mediaURLs: [MediaURL(URL.valid("https://example.com/absent.mp3"))]
     )
 
     #expect(results.isEmpty)

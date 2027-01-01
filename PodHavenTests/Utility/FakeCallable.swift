@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2025
 
 import Foundation
+import Testing
 
 @testable import PodHaven
 
@@ -59,13 +60,14 @@ extension FakeCallable {
     return (callsByType[key] as? [T]) ?? []
   }
 
+  func calls(methodName: String) -> [any MethodCalling] {
+    callsByType().values.flatMap { $0 }.filter { $0.methodName == methodName }
+  }
+
   // MARK: - Assertion Helpers
 
   func expectCalls(methodName: String, count: Int = 1) throws -> [any MethodCalling] {
-    let allCalls = callsByType().values.flatMap { $0 }
-    let methodMatchingCalls = allCalls.filter { call in
-      call.methodName == methodName
-    }
+    let methodMatchingCalls = calls(methodName: methodName)
     guard methodMatchingCalls.count == count else {
       throw TestError.unexpectedCallCount(
         expected: count,
@@ -79,7 +81,7 @@ extension FakeCallable {
   func expectCall<Parameters: Sendable>(methodName: String, parameters: Parameters.Type)
     throws -> MethodCall<Parameters>
   {
-    let call = try expectCalls(methodName: methodName).first!
+    let call = try #require(try expectCalls(methodName: methodName).first)
     guard let typedCall = call as? MethodCall<Parameters> else {
       throw TestError.unexpectedCall(
         type: "MethodCall<\(String(describing: Parameters.self))>.\(methodName)",
@@ -90,8 +92,7 @@ extension FakeCallable {
   }
 
   func expectNoCall(methodName: String) throws {
-    let allCalls = callsByType().values.flatMap { $0 }
-    let methodMatchingCalls = allCalls.filter { call in call.methodName == methodName }
+    let methodMatchingCalls = calls(methodName: methodName)
     guard methodMatchingCalls.isEmpty else {
       throw TestError.unexpectedCall(
         type: methodName,

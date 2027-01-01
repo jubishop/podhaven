@@ -82,12 +82,9 @@ import Testing
     // Drive the engine's embedding-table observation through its 400ms
     // debounce so scoringRevision bumps and the saved-side fetch re-runs
     // with the newly-inserted embedding visible.
-    _ = try await RecommendationHelpers.waitAdvancing {
-      let isRecommendation = await MainActor.run {
-        if case .recommendation = viewModel.displayedScore { return true }
-        return false
-      }
-      return isRecommendation ? true : nil
+    _ = try await RecommendationHelpers.waitAdvancing { @MainActor in
+      if case .recommendation = viewModel.displayedScore { return true }
+      return nil
     }
   }
 
@@ -548,12 +545,9 @@ import Testing
     // Drive the engine's embedding-table observation through its 400ms
     // debounce so scoringRevision bumps and the saved-side fetch produces a
     // recommendation-kind score with the new embedding visible.
-    _ = try await RecommendationHelpers.waitAdvancing {
-      let isRecommendation = await MainActor.run {
-        if case .recommendation = viewModel.displayedScore { return true }
-        return false
-      }
-      return isRecommendation ? true : nil
+    _ = try await RecommendationHelpers.waitAdvancing { @MainActor in
+      if case .recommendation = viewModel.displayedScore { return true }
+      return nil
     }
   }
 

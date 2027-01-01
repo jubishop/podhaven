@@ -16,7 +16,7 @@ import Testing
   ) async throws -> PodcastSeries {
     try await repo.insertSeries(
       UnsavedPodcastSeries(
-        unsavedPodcast: try Create.unsavedPodcast(feedURL: FeedURL(URL(string: feedURL)!)),
+        unsavedPodcast: try Create.unsavedPodcast(feedURL: FeedURL(URL.valid(feedURL))),
         unsavedEpisodes: try dayOffsets.map { try Create.unsavedEpisode(pubDate: $0.daysAgo) }
       )
     )

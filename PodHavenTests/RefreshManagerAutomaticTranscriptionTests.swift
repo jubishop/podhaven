@@ -23,7 +23,7 @@ actor RefreshManagerAutomaticTranscriptionTests {
   func refreshSeriesQueuesAutomaticTranscription() async throws {
     await transcriptionQueue.waitUntilLoaded()
     let podcastSeries = try await NewEpisodeFeed.insertSeries(
-      feedURL: URL(string: "https://example.com/automatic-transcription.rss")!,
+      feedURL: URL.valid("https://example.com/automatic-transcription.rss"),
       alwaysTranscribeNewEpisodes: true
     )
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
@@ -58,7 +58,7 @@ actor RefreshManagerAutomaticTranscriptionTests {
     await transcriptionQueue.waitUntilLoaded()
 
     let podcastSeries = try await NewEpisodeFeed.insertSeries(
-      feedURL: URL(string: "https://example.com/cancelled-automatic-transcription.rss")!,
+      feedURL: URL.valid("https://example.com/cancelled-automatic-transcription.rss"),
       alwaysTranscribeNewEpisodes: true
     )
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
@@ -95,7 +95,7 @@ actor RefreshManagerAutomaticTranscriptionTests {
             try Create.unsavedEpisode(
               guid: GUID("automatic-transcription-filler-\($0)"),
               mediaURL: MediaURL(
-                URL(string: "https://example.com/automatic-transcription-filler-\($0).mp3")!
+                URL.valid("https://example.com/automatic-transcription-filler-\($0).mp3")
               )
             )
           }
@@ -105,7 +105,7 @@ actor RefreshManagerAutomaticTranscriptionTests {
     try await transcriptionQueue.enqueue(fillerEpisodeIDs)
 
     let podcastSeries = try await NewEpisodeFeed.insertSeries(
-      feedURL: URL(string: "https://example.com/full-automatic-transcription.rss")!,
+      feedURL: URL.valid("https://example.com/full-automatic-transcription.rss"),
       alwaysTranscribeNewEpisodes: true
     )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: NewEpisodeFeed.data)

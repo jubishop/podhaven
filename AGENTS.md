@@ -119,7 +119,6 @@ exception, with its reason; those win.
 - **Warnings:** in PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). UI tests silence one [false runtime report](docs/swift-validation.md#a-false-priority-inversion). Linker and framework runtime warnings count too, but not the app's own warning and error logs from error-path tests. Keep diagnostic reporting and App Intents extraction enabled.
 - **Dynamic Type:** dense rows clamp it to `.small ... .xxxLarge` so they stay legible: list rows through `ListRowModifier`, the Up Next on-deck row, and the Podcast and Episode Detail header and metadata rows. Keep those clamps; scale fixed sizes inside them with `@ScaledMetric`. `PlayBar`, whose height the tab view fixes, stops growing at `.accessibility1`, the largest size that fits. Its expanded sheet has no limit.
 - **UI tests:** they run no audits, and there is no `TextColors.swift`, until jubishop/podhaven#1404.
-- **Tests and macros:** `PodHavenTests` and `PodHavenMacros` build without strict memory safety, and the tests keep hundreds of force unwraps and other old breaks of the shared Swift rules, only until jubishop/podhaven#1409 fixes them. Add no more.
 
 ## MCP Usage
 - Swift/SwiftUI/iOS: consult apple-docs MCP for current info.
@@ -169,7 +168,7 @@ exception, with its reason; those win.
 - Choose checks with the [validation table](docs/development-workflow.md#checks-and-project-extensions), and read [focused tests](docs/swift-validation.md#focused-tests) before a focused Swift run or the [current-revision workflow](docs/swift-validation.md#current-revision-swift-validation) before full validation.
 - Before pushing, merging, or releasing functionally material changes, run `bin/check --full` on the final clean revision; it must pass with zero skipped tests. Comments and formatting-only changes use relevant focused checks.
 - Never substitute a historical revision or copy selected current files onto old source for acceptance. Label historical reproductions as diagnostic experiments.
-- Swift Testing: follow existing fixtures (`@Suite("...", .container)`, `#expect`, `AppDB.inMemory()`, `Create`, `PodHavenTests/Fakes`). `.container` isolates Factory state per test, so never use `.serialized`.
+- Swift Testing: follow existing fixtures (`@Suite("...", .container)`, `#expect`, `AppDB.inMemory()`, `Create`, `URL.valid("…")`, `PodHavenTests/Fakes`). `.container` isolates Factory state per test, so never use `.serialized`.
 - Cover a journey through the running app in `PodHavenUITests`, as [UI tests](docs/writing-tests.md#ui-tests) describes, and run one with `bin/test-ios -only-testing:PodHavenUITests/SomeTests`. Use a throwaway [Simulator check](docs/simulator-checks.md) only for what no lasting test should hold.
 - Use `FactoryKit` with `scope(.cached)` and then override with `context(.test)` in `PodHavenTests/Extensions/Container.swift` for test injection.
 - Every functional change requires [a regression test that fails before implementation and passes after](docs/writing-tests.md#test-driven-development).

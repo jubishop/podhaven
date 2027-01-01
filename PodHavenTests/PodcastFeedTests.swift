@@ -18,13 +18,13 @@ struct PodcastFeedTests {
   @Test("parsing the Pod Save America feed")
   func parsePodSaveAmericaFeed() async throws {
     let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
     #expect(unsavedPodcast.title == "Pod Save America")
     #expect(unsavedPodcast.link == URL(string: "https://crooked.com"))
     #expect(unsavedPodcast.image.absoluteString.contains("simplecastcdn"))
-    let unsavedEpisode = feed.toUnsavedEpisodes().first!
+    let unsavedEpisode = try #require(feed.toUnsavedEpisodes().first)
     #expect(unsavedEpisode.duration == CMTime.seconds(2643))
   }
 
@@ -39,8 +39,8 @@ struct PodcastFeedTests {
 
     // title: "What will a GOP-ruled Congress do with Trump" is removed for invalid MediaURL
     #expect(unsavedEpisodes.count == 49)
-    #expect(unsavedEpisodes.first!.title == "Happy New Year! The cold weather could cost you.")
-    #expect(unsavedEpisodes.last!.title == "What’s better, a pension or a 401(k)?")
+    #expect(unsavedEpisodes.first?.title == "Happy New Year! The cold weather could cost you.")
+    #expect(unsavedEpisodes.last?.title == "What’s better, a pension or a 401(k)?")
   }
 
   @Test("parsing the Land of the Giants")
@@ -53,8 +53,8 @@ struct PodcastFeedTests {
     #expect(unsavedPodcast.title == "Land of the Giants")
     #expect(unsavedPodcast.subscribed == false)
     #expect(unsavedEpisodes.count == 71)
-    #expect(unsavedEpisodes.first!.title == "Disney is a Tech Company?")
-    #expect(unsavedEpisodes.last!.title == "The Rise of Amazon")
+    #expect(unsavedEpisodes.first?.title == "Disney is a Tech Company?")
+    #expect(unsavedEpisodes.last?.title == "The Rise of Amazon")
   }
 
   @Test("parsing the invalid Game Informer feed")
@@ -70,19 +70,21 @@ struct PodcastFeedTests {
   @Test("parsing the seattle official feed with duplicate guids")
   func parseSeattleOfficialFeedWithDuplicateGuids() async throws {
     let data = TestBundle.loadAsset(named: "seattle_official", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let episodes = feed.toUnsavedEpisodes()
-    let duplicatedEpisode = episodes.first(where: {
-      $0.guid == GUID("178f32e0-7246-11ec-b14e-19521896ea35")
-    })!
+    let duplicatedEpisode = try #require(
+      episodes.first(where: {
+        $0.guid == GUID("178f32e0-7246-11ec-b14e-19521896ea35")
+      })
+    )
     #expect(Calendar.current.component(.year, from: duplicatedEpisode.pubDate) == 2024)
   }
 
   @Test("parsing the morningbrew feed with duplicate mediaURLs")
   func parseMorningBrewFeedWithDuplicateMediaURLs() async throws {
     let data = TestBundle.loadAsset(named: "morningbrew", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
     let episodes = feed.toUnsavedEpisodes()
@@ -94,21 +96,22 @@ struct PodcastFeedTests {
     }
 
     let episodesByMediaURL = IdentifiedArray(uniqueElements: episodes, id: \.mediaURL)
-    let duplicatedEpisode = episodesByMediaURL[
-      id: MediaURL(
-        URL(
-          string:
+    let duplicatedEpisode = try #require(
+      episodesByMediaURL[
+        id: MediaURL(
+          URL.valid(
             "https://www.podtrac.com/pts/redirect.mp3/pdst.fm/e/tracking.swap.fm/track/bHsDpvy53mYwJpnc1UL5/traffic.megaphone.fm/MOBI2606610581.mp3?updated=1750937895"
-        )!
-      )
-    ]!
+          )
+        )
+      ]
+    )
     #expect(Calendar.current.component(.year, from: duplicatedEpisode.pubDate) == 2026)
   }
 
   @Test("parsing the seattlenow feed with a <p> tagged description")
   func parseSeattleNowFeedWithPTagInDescription() async throws {
     let data = TestBundle.loadAsset(named: "seattlenow", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
     #expect(
@@ -120,7 +123,7 @@ struct PodcastFeedTests {
   @Test("parsing the makingsense feed with items missing media urls")
   func parseMakingSenseFeedWithMissingMediaUrls() async throws {
     let data = TestBundle.loadAsset(named: "makingsense", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let episodes = feed.toUnsavedEpisodes()
 
@@ -162,9 +165,9 @@ struct PodcastFeedTests {
       """
     let feed = try await PodcastFeed.parse(
       Data(xml.utf8),
-      from: FeedURL(URL(string: "https://example.com/other.xml")!)
+      from: FeedURL(URL.valid("https://example.com/other.xml"))
     )
-    #expect(feed.feedURL == FeedURL(URL(string: "https://example.com/feed.xml")!))
+    #expect(feed.feedURL == FeedURL(URL.valid("https://example.com/feed.xml")))
 
     let episodes = feed.toUnsavedEpisodes()
     #expect(Set(episodes.map(\.guid)) == [GUID("valid"), GUID("empty-image")])
@@ -175,7 +178,7 @@ struct PodcastFeedTests {
     let emptyImageEpisode = try #require(episodes.first { $0.guid == GUID("empty-image") })
     #expect(emptyImageEpisode.title == "Empty Image")
     #expect(
-      emptyImageEpisode.mediaURL == MediaURL(URL(string: "https://example.com/empty-image.mp3")!)
+      emptyImageEpisode.mediaURL == MediaURL(URL.valid("https://example.com/empty-image.mp3"))
     )
     #expect(emptyImageEpisode.image == nil)
   }
@@ -185,7 +188,7 @@ struct PodcastFeedTests {
     arguments: ["/feed.xml", "feed://example.com/rss", "feed.xml", "//example.com/feed.xml"]
   )
   func parseFeedWithNonAbsoluteSelfLink(selfLink: String) async throws {
-    let fetchedURL = FeedURL(URL(string: "https://example.com/podcast/rss")!)
+    let fetchedURL = FeedURL(URL.valid("https://example.com/podcast/rss"))
     let feed = try await PodcastFeed.parse(feedData(selfLink: selfLink), from: fetchedURL)
 
     #expect(feed.feedURL == fetchedURL)
@@ -204,10 +207,10 @@ struct PodcastFeedTests {
   func parseFeedWithAbsoluteSelfLink(selfLink: String, expected: String) async throws {
     let feed = try await PodcastFeed.parse(
       feedData(selfLink: selfLink),
-      from: FeedURL(URL(string: "https://example.com/podcast/rss")!)
+      from: FeedURL(URL.valid("https://example.com/podcast/rss"))
     )
 
-    let expectedURL = FeedURL(URL(string: expected)!)
+    let expectedURL = FeedURL(URL.valid(expected))
     #expect(feed.feedURL == expectedURL)
     #expect(try feed.toUnsavedPodcast().feedURL == expectedURL)
   }
@@ -217,10 +220,10 @@ struct PodcastFeedTests {
     arguments: ["/feed.xml", "feed://example.com/rss", "feed.xml", "//example.com/feed.xml"]
   )
   func parseFeedWithNonAbsoluteNewFeedURL(newFeedURL: String) async throws {
-    let selfURL = FeedURL(URL(string: "https://example.com/feed.xml")!)
+    let selfURL = FeedURL(URL.valid("https://example.com/feed.xml"))
     let feed = try await PodcastFeed.parse(
       feedData(selfLink: selfURL.rawValue.absoluteString, newFeedURL: newFeedURL),
-      from: FeedURL(URL(string: "https://example.com/podcast/rss")!)
+      from: FeedURL(URL.valid("https://example.com/podcast/rss"))
     )
 
     #expect(feed.updatedFeedURL == selfURL)
@@ -235,10 +238,10 @@ struct PodcastFeedTests {
         selfLink: "https://example.com/feed.xml",
         newFeedURL: "http://example.com/new.xml"
       ),
-      from: FeedURL(URL(string: "https://example.com/podcast/rss")!)
+      from: FeedURL(URL.valid("https://example.com/podcast/rss"))
     )
 
-    let newURL = FeedURL(URL(string: "https://example.com/new.xml")!)
+    let newURL = FeedURL(URL.valid("https://example.com/new.xml"))
     #expect(feed.updatedFeedURL == newURL)
     #expect(try feed.toUnsavedPodcast().feedURL == newURL)
   }
@@ -266,7 +269,7 @@ struct PodcastFeedTests {
         episodeLink: "\(prefix)episode",
         transcript: "\(prefix)episode.vtt"
       ),
-      from: FeedURL(URL(string: "https://example.com/podcast/rss")!)
+      from: FeedURL(URL.valid("https://example.com/podcast/rss"))
     )
 
     let unsavedPodcast = try feed.toUnsavedPodcast()
@@ -274,14 +277,14 @@ struct PodcastFeedTests {
     #expect(unsavedPodcast.link == URL(string: "\(expectedPrefix)show"))
 
     let episode = try #require(feed.toUnsavedEpisodes().first)
-    let mediaURL = MediaURL(URL(string: "\(expectedPrefix)episode.mp3")!)
+    let mediaURL = MediaURL(URL.valid("\(expectedPrefix)episode.mp3"))
     #expect(episode.mediaURL == mediaURL)
     #expect(episode.guid == GUID(mediaURL.rawValue.absoluteString))
     #expect(episode.image == URL(string: "\(expectedPrefix)episode.jpg"))
     #expect(episode.link == URL(string: "\(expectedPrefix)episode"))
     #expect(
       episode.publisherTranscriptReferences.map(\.url)
-        == [URL(string: "\(expectedPrefix)episode.vtt")!]
+        == [URL.valid("\(expectedPrefix)episode.vtt")]
     )
   }
 
@@ -297,14 +300,14 @@ struct PodcastFeedTests {
         transcript: "ftp://example.com/episode.vtt",
         skippedEnclosure: "ftp://example.com/skipped.mp3"
       ),
-      from: FeedURL(URL(string: "https://example.com/podcast/rss")!)
+      from: FeedURL(URL.valid("https://example.com/podcast/rss"))
     )
 
     #expect(try feed.toUnsavedPodcast().link == nil)
 
     let episodes = feed.toUnsavedEpisodes()
     #expect(
-      episodes.map(\.mediaURL) == [MediaURL(URL(string: "https://example.com/episode.mp3")!)]
+      episodes.map(\.mediaURL) == [MediaURL(URL.valid("https://example.com/episode.mp3"))]
     )
     let episode = try #require(episodes.first)
     #expect(episode.image == nil)
@@ -326,7 +329,7 @@ struct PodcastFeedTests {
     await #expect(throws: DecodingError.self) {
       try await PodcastFeed.parse(
         data,
-        from: FeedURL(URL(string: "https://example.com/podcast/rss")!)
+        from: FeedURL(URL.valid("https://example.com/podcast/rss"))
       )
     }
   }
@@ -358,7 +361,7 @@ struct PodcastFeedTests {
       """
     let feed = try await PodcastFeed.parse(
       Data(xml.utf8),
-      from: FeedURL(URL(string: "https://example.com/feed.xml")!)
+      from: FeedURL(URL.valid("https://example.com/feed.xml"))
     )
 
     let podcast = try feed.toUnsavedPodcast()
@@ -398,7 +401,7 @@ struct PodcastFeedTests {
       """
     let feed = try await PodcastFeed.parse(
       Data(xml.utf8),
-      from: FeedURL(URL(string: "https://example.com/feed.xml")!)
+      from: FeedURL(URL.valid("https://example.com/feed.xml"))
     )
 
     #expect(try feed.toUnsavedPodcast().image == URL(string: expectedImage))
@@ -428,7 +431,7 @@ struct PodcastFeedTests {
     await #expect(throws: DecodingError.self) {
       try await PodcastFeed.parse(
         Data(xml.utf8),
-        from: FeedURL(URL(string: "https://example.com/feed.xml")!)
+        from: FeedURL(URL.valid("https://example.com/feed.xml"))
       )
     }
   }
@@ -462,7 +465,7 @@ struct PodcastFeedTests {
       """
     let feed = try await PodcastFeed.parse(
       Data(xml.utf8),
-      from: FeedURL(URL(string: "https://example.com/feed.xml")!)
+      from: FeedURL(URL.valid("https://example.com/feed.xml"))
     )
 
     let episodes = feed.toUnsavedEpisodes()
@@ -497,13 +500,13 @@ struct PodcastFeedTests {
       id: Episode.ID(rawValue: 1),
       from: try Create.unsavedEpisode(
         guid: GUID("episode"),
-        mediaURL: MediaURL(URL(string: "https://example.com/episode.mp3")!),
+        mediaURL: MediaURL(URL.valid("https://example.com/episode.mp3")),
         duration: storedDuration
       )
     )
     let feed = try await PodcastFeed.parse(
       durationFeedData(duration: duration),
-      from: FeedURL(URL(string: "https://example.com/feed.xml")!)
+      from: FeedURL(URL.valid("https://example.com/feed.xml"))
     )
 
     let episode = try #require(feed.toEpisodeMatches(merging: [storedEpisode]).first)
@@ -569,7 +572,7 @@ struct PodcastFeedTests {
       """
     let feed = try await PodcastFeed.parse(
       Data(xml.utf8),
-      from: FeedURL(URL(string: "https://example.com/feed.xml")!)
+      from: FeedURL(URL.valid("https://example.com/feed.xml"))
     )
 
     let episodes = feed.toUnsavedEpisodes()
@@ -585,7 +588,7 @@ struct PodcastFeedTests {
 
   @Test("parsing with invalid feedURL throws error")
   func parseWithInvalidFeedURL() async throws {
-    let url = URL(string: "file://invalid.url")!
+    let url = URL.valid("file://invalid.url")
     await feedSession.respond(to: url, error: URLError(.fileDoesNotExist))
 
     await #expect(throws: (any Error).self) {
@@ -662,10 +665,10 @@ struct PodcastFeedTests {
   @Test("parsing the jon_stewart feed with content:encoded priority")
   func parseJonStewartFeedWithContentEncodedPriority() async throws {
     let data = TestBundle.loadAsset(named: "jon_stewart", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://feeds.megaphone.fm/BVLLC2163264914")!)
+    let fakeURL = FeedURL(URL.valid("https://feeds.megaphone.fm/BVLLC2163264914"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
-    let unsavedEpisode = feed.toUnsavedEpisodes().first!
+    let unsavedEpisode = try #require(feed.toUnsavedEpisodes().first)
 
     #expect(unsavedPodcast.title == "The Weekly Show with Jon Stewart")
 
@@ -673,16 +676,16 @@ struct PodcastFeedTests {
     #expect(unsavedPodcast.description.contains("<p>On Mondays"))
 
     // Episode description should use content:encoded (has HTML)
-    #expect(unsavedEpisode.description!.contains("<p>As the Pentagon"))
+    #expect(unsavedEpisode.description?.contains("<p>As the Pentagon") == true)
 
     // Verify HTML formatting is preserved from content:encoded
-    #expect(unsavedEpisode.description!.contains("<strong>"))
+    #expect(unsavedEpisode.description?.contains("<strong>") == true)
   }
 
   @Test("toUnsavedPodcast leaves freshnessCadence nil for first-time subscriptions")
   func freshnessCadenceNilOnNewSubscription() async throws {
     let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
 
@@ -695,7 +698,7 @@ struct PodcastFeedTests {
   @Test("toUnsavedPodcast preserves automatic transcription and cadence when merging")
   func preservesCadenceWhenMerging() async throws {
     let data = TestBundle.loadAsset(named: "pod_save_america", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://example.com/feed.rss")!)
+    let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
 
     // Insert once with a user-chosen cadence, then update the cadence to
@@ -732,7 +735,7 @@ struct PodcastFeedTests {
   @Test("parsing and inserting the twentyminutevc feed via repo")
   func parseTwentyMinuteVCFeedAndInsert() async throws {
     let data = TestBundle.loadAsset(named: "twentyminutevc", in: .FeedRSS)
-    let fakeURL = FeedURL(URL(string: "https://thetwentyminutevc.libsyn.com/rss")!)
+    let fakeURL = FeedURL(URL.valid("https://thetwentyminutevc.libsyn.com/rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
     let unsavedEpisodes = feed.toUnsavedEpisodes()

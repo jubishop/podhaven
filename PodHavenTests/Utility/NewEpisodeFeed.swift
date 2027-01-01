@@ -13,7 +13,7 @@ enum NewEpisodeFeed {
   }
 
   static func insertSeries(
-    feedURL: URL = URL(string: "https://example.com/feed.rss")!,
+    feedURL: URL = URL.valid("https://example.com/feed.rss"),
     lastUpdate: Date? = nil,
     subscriptionDate: Date? = Date(),
     queueAllEpisodes: QueueAllEpisodes = .never,

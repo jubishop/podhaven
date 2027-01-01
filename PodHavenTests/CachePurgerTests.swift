@@ -790,7 +790,8 @@ import UIKit
     }
 
     // Verify file no longer exists
-    #expect(!fileManager.fileExists(at: episode.cachedURL!.rawValue))
+    let cachedURL = try #require(episode.cachedURL)
+    #expect(!fileManager.fileExists(at: cachedURL.rawValue))
 
     try await cachePurger.executePurge()
 

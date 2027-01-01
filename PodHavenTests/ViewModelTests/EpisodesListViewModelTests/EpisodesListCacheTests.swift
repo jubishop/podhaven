@@ -39,7 +39,7 @@ import Testing
     viewModel.uncacheSelectedEpisodes()
 
     try await Wait.until(
-      { (try? fakeRepo.expectCalls(methodName: "updateSaveInCache")) != nil },
+      { fakeRepo.calls(methodName: "updateSaveInCache").count == 1 },
       { "uncacheSelectedEpisodes never invoked updateSaveInCache" }
     )
 
@@ -51,7 +51,7 @@ import Testing
         maxAttempts: 50,
         countLatePolls: true,
         delay: .milliseconds(20),
-        { (try? fakeRepo.expectCalls(methodName: "updateCachedFilename")) != nil },
+        { fakeRepo.calls(methodName: "updateCachedFilename").count == 1 },
         { "regression: clearCache ran despite updateSaveInCache throwing" }
       )
       Issue.record("regression: clearCache ran despite updateSaveInCache throwing")
@@ -158,7 +158,7 @@ import Testing
     viewModel.uncacheEpisode(listable)
 
     try await Wait.until(
-      { (try? fakeRepo.expectCalls(methodName: "updateSaveInCache")) != nil },
+      { fakeRepo.calls(methodName: "updateSaveInCache").count == 1 },
       { "uncacheEpisode never invoked updateSaveInCache" }
     )
 
@@ -170,7 +170,7 @@ import Testing
         maxAttempts: 50,
         countLatePolls: true,
         delay: .milliseconds(20),
-        { (try? fakeRepo.expectCalls(methodName: "updateCachedFilename")) != nil },
+        { fakeRepo.calls(methodName: "updateCachedFilename").count == 1 },
         { "regression: clearCache ran despite updateSaveInCache throwing" }
       )
       Issue.record("regression: clearCache ran despite updateSaveInCache throwing")

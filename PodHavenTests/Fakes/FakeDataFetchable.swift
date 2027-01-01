@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import IdentifiedCollections
 import Semaphore
+import Testing
 
 @testable import PodHaven
 
@@ -182,17 +183,18 @@ actor FakeDataFetchable: DataFetchable {
 
   // Like a background URLSession, these list a terminal task until its delegate
   // callback has run, and not while the app's asynchronous finalization continues.
-  func finishDownload(taskID: URLSessionDownloadTask.ID, didFinishDownloadingTo location: URL) async
+  func finishDownload(taskID: URLSessionDownloadTask.ID, didFinishDownloadingTo location: URL)
+    async throws
   {
-    let task = downloadTasks()[id: taskID]!
+    let task = try #require(downloadTasks[id: taskID])
     await task.assertResumed()
     let finalization = cacheBackgroundDelegate.finishDownload(task, in: self, at: location)
     downloadTasks { $0.remove(id: taskID) }
     await finalization?.value
   }
 
-  func failDownload(taskID: URLSessionDownloadTask.ID, error: any Error) async {
-    let task = downloadTasks()[id: taskID]!
+  func failDownload(taskID: URLSessionDownloadTask.ID, error: any Error) async throws {
+    let task = try #require(downloadTasks[id: taskID])
     await task.assertResumed()
     let finalization = cacheBackgroundDelegate.failDownload(task, in: self, with: error)
     downloadTasks { $0.remove(id: taskID) }
@@ -203,12 +205,13 @@ actor FakeDataFetchable: DataFetchable {
     taskID: URLSessionDownloadTask.ID,
     totalBytesWritten: Int64,
     totalBytesExpectedToWrite: Int64
-  ) async {
+  ) async throws {
     guard totalBytesExpectedToWrite > 0 else { return }
-    await downloadTasks[id: taskID]!.assertResumed()
+    let task = try #require(downloadTasks[id: taskID])
+    await task.assertResumed()
     await cacheBackgroundDelegate.urlSession(
       self,
-      downloadTask: downloadTasks[id: taskID]!,
+      downloadTask: task,
       didWriteData: totalBytesWritten,
       totalBytesWritten: totalBytesWritten,
       totalBytesExpectedToWrite: totalBytesExpectedToWrite

@@ -18,8 +18,8 @@ enum SearchRecommendationCollectorTestHelpers {
   static func makeUnsavedRow(
     feedURL: FeedURL,
     iTunesID: ITunesPodcastID
-  ) -> PodcastWithEpisodeMetadata<ListedPodcast> {
-    let unsaved = try! Create.unsavedPodcast(
+  ) throws -> PodcastWithEpisodeMetadata<ListedPodcast> {
+    let unsaved = try Create.unsavedPodcast(
       feedURL: feedURL,
       iTunesID: iTunesID,
       title: "Discovery Source",

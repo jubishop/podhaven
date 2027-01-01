@@ -48,7 +48,7 @@ import UIKit
     var pixels = [UInt8](repeating: 0, count: cropped.width * cropped.height * 4)
     try pixels.withUnsafeMutableBytes { bytes in
       let context = try #require(
-        CGContext(
+        unsafe CGContext(
           data: bytes.baseAddress,
           width: cropped.width,
           height: cropped.height,

@@ -60,21 +60,21 @@ struct TimestampTests {
   @Test("matches valid timestamps in text")
   func regexMatches() {
     let text = "0:00 Intro 2:15 Topic 1:02:15 Deep Dive"
-    let matches = text.matches(of: Timestamp.regex).map { String($0.output) }
+    let matches = unsafe text.matches(of: Timestamp.regex).map { String($0.output) }
     #expect(matches == ["0:00", "2:15", "1:02:15"])
   }
 
   @Test("does not match timestamps followed by more digits")
   func regexRejectsTrailingDigits() {
     let text = "5:300 not valid 10:00 valid"
-    let matches = text.matches(of: Timestamp.regex).map { String($0.output) }
+    let matches = unsafe text.matches(of: Timestamp.regex).map { String($0.output) }
     #expect(matches == ["10:00"])
   }
 
   @Test("skips positions where lookahead fails due to trailing colons")
   func regexSkipsTrailingColons() {
     let text = "1:02:03:04 mixed 5:00 valid"
-    let matches = text.matches(of: Timestamp.regex).map { String($0.output) }
+    let matches = unsafe text.matches(of: Timestamp.regex).map { String($0.output) }
     #expect(matches == ["02:03:04", "5:00"])
   }
 }

@@ -23,14 +23,14 @@ enum TestFiles {
     } catch {
       Assert.fatal("Failed to create test files root \(root.path): \(error)")
     }
-    let lock = open(
+    let lock = unsafe open(
       root.appendingPathComponent(lockName).path,
       O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK,
       0o600
     )
     guard lock >= 0
     else { Assert.fatal("Failed to lock test files root \(root.path): errno \(errno)") }
-    atexit { try? FileManager.default.removeItem(at: TestFiles.root) }
+    atexit { TestFiles.remove(TestFiles.root) }
     return root
   }()
 
@@ -45,13 +45,22 @@ enum TestFiles {
       Assert.fatal("Failed to list \(URL.temporaryDirectory.path): \(error)")
     }
     for entry in entries where entry.lastPathComponent.hasPrefix(rootPrefix) {
-      let lock = open(
+      let lock = unsafe open(
         entry.appendingPathComponent(lockName).path,
         O_RDWR | O_EXLOCK | O_NONBLOCK
       )
       guard lock >= 0 else { continue }
       defer { close(lock) }
-      try? FileManager.default.removeItem(at: entry)
+      remove(entry)
+    }
+  }
+
+  // No test owns this cleanup, so a failure goes to the run's output.
+  private static func remove(_ root: URL) {
+    do {
+      try FileManager.default.removeItem(at: root)
+    } catch {
+      print("Failed to remove test files root \(root.path): \(error)")
     }
   }
 }

@@ -111,7 +111,7 @@ struct TranscriptionProcessorReplacementTests {
       }
     }
 
-    let transcriptURL = URL(string: "https://example.com/replacement.vtt")!
+    let transcriptURL = URL.valid("https://example.com/replacement.vtt")
     let source = PublisherTranscriptReference(
       url: transcriptURL,
       mimeType: "text/vtt",
@@ -167,7 +167,7 @@ struct TranscriptionProcessorReplacementTests {
   @MainActor func failedReplacementPreservesPublisherTranscript() async throws {
     TranscriptionHelpers.stubSpeechFailure()
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/failing-replacement.vtt")!,
+      url: URL.valid("https://example.com/failing-replacement.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -227,7 +227,7 @@ struct TranscriptionProcessorReplacementTests {
       }
     }
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/paused-replacement.vtt")!,
+      url: URL.valid("https://example.com/paused-replacement.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -282,7 +282,7 @@ struct TranscriptionProcessorReplacementTests {
       ]
     )
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/promotion-pause.vtt")!,
+      url: URL.valid("https://example.com/promotion-pause.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -377,7 +377,7 @@ struct TranscriptionProcessorReplacementTests {
       }
     }
 
-    let transcriptURL = URL(string: "https://example.com/concurrent-replacement.vtt")!
+    let transcriptURL = URL.valid("https://example.com/concurrent-replacement.vtt")
     let source = PublisherTranscriptReference(
       url: transcriptURL,
       mimeType: "text/vtt",
@@ -473,7 +473,7 @@ struct TranscriptionProcessorReplacementTests {
       }
     }
 
-    let transcriptURL = URL(string: "https://example.com/active-replacement.vtt")!
+    let transcriptURL = URL.valid("https://example.com/active-replacement.vtt")
     let source = PublisherTranscriptReference(
       url: transcriptURL,
       mimeType: "text/vtt",
@@ -554,7 +554,7 @@ struct TranscriptionProcessorReplacementTests {
       ]
     )
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/serialized-replacement.vtt")!,
+      url: URL.valid("https://example.com/serialized-replacement.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )
@@ -646,7 +646,7 @@ struct TranscriptionProcessorReplacementTests {
     }
 
     let source = PublisherTranscriptReference(
-      url: URL(string: "https://example.com/reordered-after-commit.vtt")!,
+      url: URL.valid("https://example.com/reordered-after-commit.vtt"),
       mimeType: "text/vtt",
       language: "en-US"
     )

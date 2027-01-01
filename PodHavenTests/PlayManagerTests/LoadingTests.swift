@@ -44,7 +44,7 @@ import Testing
 
     await playManager.start()
     dataLoader.setDefaultHandler { url in
-      FakeDataLoader.create(url).pngData()!
+      try #require(FakeDataLoader.create(url).pngData())
     }
     let podcastEpisode = try await Create.podcastEpisode(Create.unsavedEpisode(image: URL.valid()))
 
@@ -73,7 +73,7 @@ import Testing
     expectedInfo[MPNowPlayingInfoPropertyPlaybackQueueCount] = 1
 
     #expect(
-      await PlayHelpers.withNowPlayingInfo { Set($0!.keys) }
+      await PlayHelpers.withNowPlayingInfo { Set(($0 ?? [:]).keys) }
         == Set(expectedInfo.keys).union([MPMediaItemPropertyArtwork])
     )
 
@@ -93,7 +93,7 @@ import Testing
     // Check each value (except artwork which needs special handling)
     await PlayHelpers.withNowPlayingInfo { [expectedInfo] info in
       for (key, expectedValue) in expectedInfo {
-        let actualValue = info![key]
+        let actualValue = info?[key]
         #expect(
           isEqual(actualValue, expectedValue),
           """
@@ -108,11 +108,11 @@ import Testing
     // Check artwork separately, requesting it off the PlayActor as MediaPlayer does
     nonisolated(unsafe) var actualArtwork: MPMediaItemArtwork?
     await PlayHelpers.withNowPlayingInfo { info in
-      actualArtwork = info![MPMediaItemPropertyArtwork] as? MPMediaItemArtwork
+      unsafe actualArtwork = info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork
     }
-    if let actualArtwork {
+    if let actualArtwork = unsafe actualArtwork {
       let image = try await imagePipeline.image(for: podcastEpisode.image)
-      let actualImage = actualArtwork.image(at: image.size)!
+      let actualImage = try #require(actualArtwork.image(at: image.size))
       #expect(actualImage.isVisuallyEqual(to: image))
     } else {
       Issue.record("MPMediaItemPropertyArtwork is missing or wrong type")
@@ -275,15 +275,15 @@ import Testing
 
     await playManager.start()
     dataLoader.setDefaultHandler { url in
-      FakeDataLoader.create(url).pngData()!
+      try #require(FakeDataLoader.create(url).pngData())
     }
     let podcastEpisode = try await Create.podcastEpisode(Create.unsavedEpisode(image: URL.valid()))
 
     _ = try await PlayHelpers.load(podcastEpisode)
     try await PlayHelpers.waitForOnDeckArtwork()
+    let artwork = try #require(sharedState.onDeck?.artwork)
     #expect(
-      sharedState.onDeck!.artwork!
-        .isVisuallyEqual(to: try await imagePipeline.image(for: podcastEpisode.image))
+      artwork.isVisuallyEqual(to: try await imagePipeline.image(for: podcastEpisode.image))
     )
   }
 
@@ -394,8 +394,8 @@ import Testing
     let whiteImage = FakeDataLoader.createSolidColor(.white)
     let blackImage = FakeDataLoader.createSolidColor(.black)
 
-    dataLoader.respond(to: originalEpisode.image, data: whiteImage.pngData()!)
-    dataLoader.respond(to: incomingEpisode.image, data: blackImage.pngData()!)
+    dataLoader.respond(to: originalEpisode.image, data: try #require(whiteImage.pngData()))
+    dataLoader.respond(to: incomingEpisode.image, data: try #require(blackImage.pngData()))
 
     // Set up to load incoming episode during original's image fetch
     try await PlayHelpers.executeMidImageFetch(for: originalEpisode.image, uiImage: whiteImage) {
@@ -411,7 +411,8 @@ import Testing
     try await PlayHelpers.waitForOnDeckArtwork()
 
     // Confirm artwork is black (incoming's), not white (original's)
-    let artworkColor = FakeDataLoader.pixelColor(of: sharedState.onDeck!.artwork!)
+    let artwork = try #require(sharedState.onDeck?.artwork)
+    let artworkColor = FakeDataLoader.pixelColor(of: artwork)
     #expect(FakeDataLoader.colorsApproximatelyEqual(artworkColor, .black))
     #expect(!FakeDataLoader.colorsApproximatelyEqual(artworkColor, .white))
   }

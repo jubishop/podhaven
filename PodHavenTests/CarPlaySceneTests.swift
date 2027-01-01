@@ -221,12 +221,15 @@ import Testing
   @Test("disconnect releases the controller even while completion is pending")
   func releasesController() {
     let coordinator = Container.shared.carPlayCoordinator()
-    var controller: FakeCarPlayInterfaceController? = FakeCarPlayInterfaceController()
-    weak let weakController = controller
-    coordinator.connect(controller!)
-    let completion = controller!.completions[0]
-    coordinator.disconnect(controller!)
-    controller = nil
+    weak var weakController: FakeCarPlayInterfaceController?
+    let completion = {
+      let controller = FakeCarPlayInterfaceController()
+      weakController = controller
+      coordinator.connect(controller)
+      let completion = controller.completions[0]
+      coordinator.disconnect(controller)
+      return completion
+    }()
     #expect(weakController == nil)
     completion(false, nil)
   }

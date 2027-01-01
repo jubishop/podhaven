@@ -2,9 +2,17 @@
 
 import Foundation
 
+@testable import PodHaven
+
 extension URL {
   static func valid() -> URL {
-    URL(string: "https://www.valid.com/\(String.random())")!
+    valid("https://www.valid.com/\(String.random())")
+  }
+
+  static func valid(_ string: String, file: String = #fileID, line: UInt = #line) -> URL {
+    guard let url = URL(string: string)
+    else { Assert.fatal("Not a URL: \(string)", file: file, line: line) }
+    return url
   }
 
   static func response(
@@ -12,11 +20,14 @@ extension URL {
     statusCode: Int = 200,
     headerFields: [String: String] = [:]
   ) -> HTTPURLResponse {
-    HTTPURLResponse(
-      url: url,
-      statusCode: statusCode,
-      httpVersion: nil,
-      headerFields: headerFields
-    )!
+    guard
+      let response = HTTPURLResponse(
+        url: url,
+        statusCode: statusCode,
+        httpVersion: nil,
+        headerFields: headerFields
+      )
+    else { Assert.fatal("No response with status \(statusCode) for \(url)") }
+    return response
   }
 }

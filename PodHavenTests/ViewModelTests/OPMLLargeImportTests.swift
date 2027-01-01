@@ -22,7 +22,7 @@ import Testing
   private static let episodesPerFeed = 20
   // Apple counts main-thread work this long as a hang.
   private static let hangThreshold: Duration = .milliseconds(250)
-  private static let opmlURL = URL(string: "file:///large.opml")!
+  private static let opmlURL = URL.valid("file:///large.opml")
 
   // One sequential flow, so no other import shares the main thread being measured.
   @Test("a stopped 5,000-feed import and its reimport stay responsive and finish within budget")

@@ -25,9 +25,9 @@ actor PodcastsWithMetadataTests {
   func testPodcastsWithEpisodeMetadataFeedURLsNonExisting() async throws {
     // Test with feed URLs that don't exist in database
     let nonExistentFeedURLs = [
-      FeedURL(URL(string: "https://example1.com/feed.rss")!),
-      FeedURL(URL(string: "https://example2.com/feed.rss")!),
-      FeedURL(URL(string: "https://example3.com/feed.rss")!),
+      FeedURL(URL.valid("https://example1.com/feed.rss")),
+      FeedURL(URL.valid("https://example2.com/feed.rss")),
+      FeedURL(URL.valid("https://example3.com/feed.rss")),
     ]
 
     let podcastsWithMetadata: [PodcastWithEpisodeMetadata<Podcast>] =
@@ -38,9 +38,9 @@ actor PodcastsWithMetadataTests {
   @Test("podcastsWithEpisodeMetadata(feedURLs) with existing podcasts")
   func testPodcastsWithEpisodeMetadataFeedURLsExisting() async throws {
     // Create test podcasts with specific feed URLs
-    let feedURL1 = FeedURL(URL(string: "https://podcast1.com/feed.rss")!)
-    let feedURL2 = FeedURL(URL(string: "https://podcast2.com/feed.rss")!)
-    let feedURL3 = FeedURL(URL(string: "https://podcast3.com/feed.rss")!)
+    let feedURL1 = FeedURL(URL.valid("https://podcast1.com/feed.rss"))
+    let feedURL2 = FeedURL(URL.valid("https://podcast2.com/feed.rss"))
+    let feedURL3 = FeedURL(URL.valid("https://podcast3.com/feed.rss"))
 
     let unsavedPodcast1 = try Create.unsavedPodcast(feedURL: feedURL1, title: "Podcast 1")
     let unsavedPodcast2 = try Create.unsavedPodcast(feedURL: feedURL2, title: "Podcast 2")
@@ -84,21 +84,25 @@ actor PodcastsWithMetadataTests {
     #expect(podcastTitles == Set(["Podcast 1", "Podcast 2"]))
 
     // Verify metadata for each podcast
-    let podcast1Metadata = podcastsWithMetadata.first { $0.podcast.feedURL == feedURL1 }!
+    let podcast1Metadata = try #require(
+      podcastsWithMetadata.first { $0.podcast.feedURL == feedURL1 }
+    )
     #expect(podcast1Metadata.episodeCount == 2)
-    #expect(podcast1Metadata.mostRecentEpisodeDate!.approximatelyEquals(tenMinutesAgo))
+    #expect(podcast1Metadata.mostRecentEpisodeDate?.approximatelyEquals(tenMinutesAgo) == true)
 
-    let podcast2Metadata = podcastsWithMetadata.first { $0.podcast.feedURL == feedURL2 }!
+    let podcast2Metadata = try #require(
+      podcastsWithMetadata.first { $0.podcast.feedURL == feedURL2 }
+    )
     #expect(podcast2Metadata.episodeCount == 1)
-    #expect(podcast2Metadata.mostRecentEpisodeDate!.approximatelyEquals(fiveMinutesAgo))
+    #expect(podcast2Metadata.mostRecentEpisodeDate?.approximatelyEquals(fiveMinutesAgo) == true)
   }
 
   @Test("podcastsWithEpisodeMetadata(feedURLs) with mixed existing and non-existing")
   func testPodcastsWithEpisodeMetadataFeedURLsMixed() async throws {
     // Create test podcasts
-    let existingFeedURL1 = FeedURL(URL(string: "https://existing1.com/feed.rss")!)
-    let existingFeedURL2 = FeedURL(URL(string: "https://existing2.com/feed.rss")!)
-    let nonExistentFeedURL = FeedURL(URL(string: "https://nonexistent.com/feed.rss")!)
+    let existingFeedURL1 = FeedURL(URL.valid("https://existing1.com/feed.rss"))
+    let existingFeedURL2 = FeedURL(URL.valid("https://existing2.com/feed.rss"))
+    let nonExistentFeedURL = FeedURL(URL.valid("https://nonexistent.com/feed.rss"))
 
     let unsavedPodcast1 = try Create.unsavedPodcast(feedURL: existingFeedURL1, title: "Existing 1")
     let unsavedPodcast2 = try Create.unsavedPodcast(feedURL: existingFeedURL2, title: "Existing 2")
@@ -131,19 +135,23 @@ actor PodcastsWithMetadataTests {
     #expect(podcastTitles == Set(["Existing 1", "Existing 2"]))
 
     // Verify metadata
-    let podcast1Metadata = podcastsWithMetadata.first { $0.podcast.feedURL == existingFeedURL1 }!
+    let podcast1Metadata = try #require(
+      podcastsWithMetadata.first { $0.podcast.feedURL == existingFeedURL1 }
+    )
     #expect(podcast1Metadata.episodeCount == 1)
 
-    let podcast2Metadata = podcastsWithMetadata.first { $0.podcast.feedURL == existingFeedURL2 }!
+    let podcast2Metadata = try #require(
+      podcastsWithMetadata.first { $0.podcast.feedURL == existingFeedURL2 }
+    )
     #expect(podcast2Metadata.episodeCount == 2)
   }
 
   @Test("podcastsWithEpisodeMetadata(feedURLs) with limit")
   func testPodcastsWithEpisodeMetadataFeedURLsLimit() async throws {
     // Create podcasts with different last update times
-    let feedURL1 = FeedURL(URL(string: "https://newest.com/feed.rss")!)
-    let feedURL2 = FeedURL(URL(string: "https://oldest.com/feed.rss")!)
-    let feedURL3 = FeedURL(URL(string: "https://middle.com/feed.rss")!)
+    let feedURL1 = FeedURL(URL.valid("https://newest.com/feed.rss"))
+    let feedURL2 = FeedURL(URL.valid("https://oldest.com/feed.rss"))
+    let feedURL3 = FeedURL(URL.valid("https://middle.com/feed.rss"))
 
     let unsavedPodcast1 = try Create.unsavedPodcast(
       feedURL: feedURL1,
@@ -190,8 +198,8 @@ actor PodcastsWithMetadataTests {
 
   @Test("podcastsWithEpisodeMetadata(feedURLs) AsyncSequence receives updates")
   func testPodcastsWithEpisodeMetadataFeedURLsAsyncSequence() async throws {
-    let feedURL1 = FeedURL(URL(string: "https://podcast1.com/feed.rss")!)
-    let feedURL2 = FeedURL(URL(string: "https://podcast2.com/feed.rss")!)
+    let feedURL1 = FeedURL(URL.valid("https://podcast1.com/feed.rss"))
+    let feedURL2 = FeedURL(URL.valid("https://podcast2.com/feed.rss"))
 
     let observedMetadata = ActorContainer<[PodcastWithEpisodeMetadata<Podcast>]>()
 
@@ -239,10 +247,10 @@ actor PodcastsWithMetadataTests {
     )
 
     // Verify the metadata details
-    var currentMetadata = await observedMetadata.get()!
-    var podcast1Current = currentMetadata.first { $0.podcast.feedURL == feedURL1 }!
+    var currentMetadata = try #require(await observedMetadata.get())
+    var podcast1Current = try #require(currentMetadata.first { $0.podcast.feedURL == feedURL1 })
     #expect(podcast1Current.episodeCount == 2)
-    #expect(podcast1Current.mostRecentEpisodeDate!.approximatelyEquals(fiveMinutesAgo))
+    #expect(podcast1Current.mostRecentEpisodeDate?.approximatelyEquals(fiveMinutesAgo) == true)
 
     // Step 3: Insert second podcast with 1 episode
     let unsavedPodcast2 = try Create.unsavedPodcast(
@@ -264,12 +272,12 @@ actor PodcastsWithMetadataTests {
     )
 
     // Verify episode counts
-    currentMetadata = await observedMetadata.get()!
-    podcast1Current = currentMetadata.first { $0.podcast.feedURL == feedURL1 }!
-    let podcast2Current = currentMetadata.first { $0.podcast.feedURL == feedURL2 }!
+    currentMetadata = try #require(await observedMetadata.get())
+    podcast1Current = try #require(currentMetadata.first { $0.podcast.feedURL == feedURL1 })
+    let podcast2Current = try #require(currentMetadata.first { $0.podcast.feedURL == feedURL2 })
     #expect(podcast1Current.episodeCount == 2)
     #expect(podcast2Current.episodeCount == 1)
-    #expect(podcast2Current.mostRecentEpisodeDate!.approximatelyEquals(tenMinutesAgo))
+    #expect(podcast2Current.mostRecentEpisodeDate?.approximatelyEquals(tenMinutesAgo) == true)
 
     // Step 4: Insert podcast with different feed URL (should not trigger update)
     let unsavedPodcast3 = try Create.unsavedPodcast(title: "Podcast 3 - Different Feed")
@@ -282,7 +290,7 @@ actor PodcastsWithMetadataTests {
 
     // Should still have only 2 podcasts
     try await Wait.until(
-      { await observedMetadata.get()!.count == 2 },
+      { await observedMetadata.get()?.count == 2 },
       { "Expected 2 podcasts to remain" }
     )
 
@@ -299,16 +307,16 @@ actor PodcastsWithMetadataTests {
     // Wait for updated metadata with new episode count
     try await Wait.until(
       {
-        let current = await observedMetadata.get()!
-        let updated = current.first { $0.podcast.feedURL == feedURL1 }
+        let current = await observedMetadata.get()
+        let updated = current?.first { $0.podcast.feedURL == feedURL1 }
         return updated?.episodeCount == 3
       },
       { "Expected podcast1 to have 3 episodes" }
     )
 
     // Verify most recent episode date also updated
-    let finalMetadata = await observedMetadata.get()!
-    let podcast1Final = finalMetadata.first { $0.podcast.feedURL == feedURL1 }!
-    #expect(podcast1Final.mostRecentEpisodeDate!.approximatelyEquals(oneMinuteAgo))
+    let finalMetadata = try #require(await observedMetadata.get())
+    let podcast1Final = try #require(finalMetadata.first { $0.podcast.feedURL == feedURL1 })
+    #expect(podcast1Final.mostRecentEpisodeDate?.approximatelyEquals(oneMinuteAgo) == true)
   }
 }

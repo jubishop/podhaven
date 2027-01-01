@@ -95,7 +95,7 @@ import Testing
     let withEpisodes = PodcastWithEpisodeMetadata(
       podcast: ListedPodcast(
         unsavedSearchResult: try Create.unsavedPodcast(
-          feedURL: FeedURL(URL(string: "https://example.com/has-episodes.rss")!),
+          feedURL: FeedURL(URL.valid("https://example.com/has-episodes.rss")),
           title: "Has Episodes"
         )
       ),
@@ -105,7 +105,7 @@ import Testing
     let noEpisodeDate = PodcastWithEpisodeMetadata(
       podcast: ListedPodcast(
         unsavedSearchResult: try Create.unsavedPodcast(
-          feedURL: FeedURL(URL(string: "https://example.com/no-episode-date.rss")!),
+          feedURL: FeedURL(URL.valid("https://example.com/no-episode-date.rss")),
           title: "No Episode Date"
         )
       ),

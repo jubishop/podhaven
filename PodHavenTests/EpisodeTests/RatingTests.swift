@@ -27,7 +27,7 @@ class EpisodeRatingTests {
     let podcastEpisodes = try await repo.upsertPodcastEpisodes([
       UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsavedEpisode)
     ])
-    return podcastEpisodes.first!.episode
+    return try #require(podcastEpisodes.first).episode
   }
 
   private func ratedSignals() async throws -> [SignalEpisode] {
@@ -62,7 +62,7 @@ class EpisodeRatingTests {
 
     try await repo.updateRating(episode.id, rating: .liked)
 
-    let updated = try await repo.episode(episode.id)!
+    let updated = try #require(try await repo.episode(episode.id))
     #expect(updated.rating == .liked)
     #expect(updated.ratingDate != nil)
   }
@@ -73,7 +73,7 @@ class EpisodeRatingTests {
 
     try await repo.updateRating(episode.id, rating: nil)
 
-    let updated = try await repo.episode(episode.id)!
+    let updated = try #require(try await repo.episode(episode.id))
     #expect(updated.rating == nil)
     #expect(updated.ratingDate == nil)
   }
@@ -85,9 +85,10 @@ class EpisodeRatingTests {
 
     try await repo.updateRating(episode.id, rating: .loved)
 
-    let updated = try await repo.episode(episode.id)!
+    let updated = try #require(try await repo.episode(episode.id))
     #expect(updated.rating == .loved)
-    #expect(updated.ratingDate! > originalDate)
+    let updatedDate = try #require(updated.ratingDate)
+    #expect(updatedDate > originalDate)
   }
 
   // MARK: - Bulk Update Rating
@@ -102,7 +103,7 @@ class EpisodeRatingTests {
     #expect(updated == 3)
 
     for id in [one.id, two.id, three.id] {
-      let fetched = try await repo.episode(id)!
+      let fetched = try #require(try await repo.episode(id))
       #expect(fetched.rating == .loved)
       #expect(fetched.ratingDate != nil)
     }
@@ -117,7 +118,7 @@ class EpisodeRatingTests {
     #expect(updated == 2)
 
     for id in [one.id, two.id] {
-      let fetched = try await repo.episode(id)!
+      let fetched = try #require(try await repo.episode(id))
       #expect(fetched.rating == nil)
       #expect(fetched.ratingDate == nil)
     }
@@ -136,11 +137,11 @@ class EpisodeRatingTests {
 
     try await repo.updateRating([target.id], rating: .disliked)
 
-    let updatedTarget = try await repo.episode(target.id)!
+    let updatedTarget = try #require(try await repo.episode(target.id))
     #expect(updatedTarget.rating == .disliked)
     #expect(updatedTarget.ratingDate != nil)
 
-    let untouchedAfter = try await repo.episode(untouched.id)!
+    let untouchedAfter = try #require(try await repo.episode(untouched.id))
     #expect(untouchedAfter.rating == .liked)
   }
 
@@ -269,11 +270,13 @@ class EpisodeRatingTests {
   func partialSignalsReturnsPlayedUnrated() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     let unsaved = try Create.unsavedEpisode(duration: CMTime.seconds(300))
-    let pe = try await repo
-      .upsertPodcastEpisodes([
-        UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
-      ])
-      .first!
+    let pe = try #require(
+      try await repo
+        .upsertPodcastEpisodes([
+          UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
+        ])
+        .first
+    )
 
     try await repo.updatePlayback(
       pe.episode.id,
@@ -297,11 +300,13 @@ class EpisodeRatingTests {
       rating: .liked,
       ratingDate: Date()
     )
-    let pe = try await repo
-      .upsertPodcastEpisodes([
-        UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
-      ])
-      .first!
+    let pe = try #require(
+      try await repo
+        .upsertPodcastEpisodes([
+          UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
+        ])
+        .first
+    )
 
     try await repo.updatePlayback(
       pe.episode.id,
@@ -321,11 +326,13 @@ class EpisodeRatingTests {
   func partialSignalsSurvivesFinish() async throws {
     let unsavedPodcast = try Create.unsavedPodcast()
     let unsaved = try Create.unsavedEpisode(duration: CMTime.seconds(300))
-    let pe = try await repo
-      .upsertPodcastEpisodes([
-        UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
-      ])
-      .first!
+    let pe = try #require(
+      try await repo
+        .upsertPodcastEpisodes([
+          UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
+        ])
+        .first
+    )
 
     try await repo.updatePlayback(
       pe.episode.id,
@@ -347,11 +354,13 @@ class EpisodeRatingTests {
       duration: CMTime.seconds(300),
       finishDate: Date()
     )
-    let pe = try await repo
-      .upsertPodcastEpisodes([
-        UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
-      ])
-      .first!
+    let pe = try #require(
+      try await repo
+        .upsertPodcastEpisodes([
+          UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
+        ])
+        .first
+    )
 
     let partials = try await partialSignals()
     #expect(partials.contains { $0.id == pe.episode.id } == false)
@@ -367,11 +376,13 @@ class EpisodeRatingTests {
     // ratio floor) but coveredSeconds=30 is below the 60s absolute floor —
     // think autoplay-skip on a short episode.
     let unsaved = try Create.unsavedEpisode(duration: CMTime.seconds(200))
-    let pe = try await repo
-      .upsertPodcastEpisodes([
-        UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
-      ])
-      .first!
+    let pe = try #require(
+      try await repo
+        .upsertPodcastEpisodes([
+          UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
+        ])
+        .first
+    )
 
     try await repo.updatePlayback(
       pe.episode.id,
@@ -391,11 +402,13 @@ class EpisodeRatingTests {
     // absolute floor but ratio=0.09 is below the 10% ratio floor —
     // think autoplay-skip on a long episode.
     let unsaved = try Create.unsavedEpisode(duration: CMTime.seconds(1000))
-    let pe = try await repo
-      .upsertPodcastEpisodes([
-        UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
-      ])
-      .first!
+    let pe = try #require(
+      try await repo
+        .upsertPodcastEpisodes([
+          UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
+        ])
+        .first
+    )
 
     try await repo.updatePlayback(
       pe.episode.id,
@@ -414,11 +427,13 @@ class EpisodeRatingTests {
     // 600s episode played 0..60s: coveredSeconds=60 (==60 floor) and
     // ratio=0.10 (==10% floor). Both boundaries are inclusive.
     let unsaved = try Create.unsavedEpisode(duration: CMTime.seconds(600))
-    let pe = try await repo
-      .upsertPodcastEpisodes([
-        UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
-      ])
-      .first!
+    let pe = try #require(
+      try await repo
+        .upsertPodcastEpisodes([
+          UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
+        ])
+        .first
+    )
 
     try await repo.updatePlayback(
       pe.episode.id,
@@ -471,7 +486,7 @@ class EpisodeRatingTests {
       ratingDate: Date()
     )
 
-    let fetched = try await repo.episode(notInterested.id)!
+    let fetched = try #require(try await repo.episode(notInterested.id))
     #expect(fetched.rating == .notInterested)
 
     let signals = try await ratedSignals()
@@ -504,11 +519,13 @@ class EpisodeRatingTests {
       rating: .notInterested,
       ratingDate: Date()
     )
-    let pe = try await repo
-      .upsertPodcastEpisodes([
-        UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
-      ])
-      .first!
+    let pe = try #require(
+      try await repo
+        .upsertPodcastEpisodes([
+          UnsavedPodcastEpisode(unsavedPodcast: unsavedPodcast, unsavedEpisode: unsaved)
+        ])
+        .first
+    )
 
     try await repo.updatePlayback(
       pe.episode.id,
@@ -534,7 +551,7 @@ class EpisodeRatingTests {
         .updateAll(db, Episode.Columns.rating.set(to: "notInterested"))
     }
 
-    let updated = try await repo.episode(episode.id)!
+    let updated = try #require(try await repo.episode(episode.id))
     #expect(updated.rating == .notInterested)
   }
 }

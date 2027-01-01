@@ -295,7 +295,7 @@ struct SiriCatalogTests {
           let podcastIDs = try (0..<podcastCount)
             .map { podcast in
               try Create.unsavedPodcast(
-                feedURL: FeedURL(URL(string: feed(podcast))!),
+                feedURL: FeedURL(URL.valid(feed(podcast))),
                 title: show(podcast)
               )
               .insertAndFetch(db, as: Podcast.self).id

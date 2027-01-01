@@ -12,7 +12,7 @@ struct PodcastRSSTests {
   func parseChangelogFeed() async throws {
     let data = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
     let podcast = try await PodcastRSS.parse(data)
-    let episode = podcast.episodes.first!
+    let episode = try #require(podcast.episodes.first)
     #expect(podcast.title == "The Changelog: Software Development, Open Source")
     let desc = "Software's best weekly news brief, deep technical interviews & talk show."
     #expect(podcast.description == desc)
@@ -29,11 +29,12 @@ struct PodcastRSSTests {
       episode.enclosure?.url?.absoluteString
         == "https://op3.dev/e/https://cdn.changelog.com/uploads/friends/74/changelog--friends-74.mp3"
     )
-    #expect(episode.pubDate! == Date.rfc2822.date(from: "Fri, 20 Dec 2024 20:00:00 +0000"))
-    #expect(episode.iTunes.duration! == "2:08:21")
+    let pubDate = try #require(episode.pubDate)
+    #expect(pubDate == Date.rfc2822.date(from: "Fri, 20 Dec 2024 20:00:00 +0000"))
+    #expect(episode.iTunes.duration == "2:08:21")
     // Episode description now uses content:encoded which has HTML formatting
     // Just verify it starts with expected HTML
-    #expect(episode.description!.hasPrefix("<p>Our 7th annual year-end wrap-up"))
+    #expect(episode.description?.hasPrefix("<p>Our 7th annual year-end wrap-up") == true)
     #expect(episode.link?.absoluteString == "https://changelog.com/friends/74")
     #expect(
       episode.iTunes.image?.href?.absoluteString
@@ -48,11 +49,11 @@ struct PodcastRSSTests {
     #expect(podcast.title == "Git News AI")
     #expect(podcast.episodes.count == 3)
 
-    let episode = podcast.episodes.first!
+    let episode = try #require(podcast.episodes.first)
     #expect(episode.title == "AI Repo: HKUDS/AI-Trader")
 
     var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
     let expectedPubDate = calendar.date(from: DateComponents(year: 2026, month: 7, day: 7))
     #expect(episode.pubDate == expectedPubDate)
   }
@@ -135,7 +136,7 @@ struct PodcastRSSTests {
     #expect(podcast.episodes[1].iTunes.image?.href == nil)
     #expect(podcast.episodes[2].iTunes.image?.href == nil)
     #expect(
-      podcast.episodes[1].enclosure?.url == MediaURL(URL(string: "https://example.com/two.mp3")!)
+      podcast.episodes[1].enclosure?.url == MediaURL(URL.valid("https://example.com/two.mp3"))
     )
   }
 
@@ -167,7 +168,7 @@ struct PodcastRSSTests {
     let podcast = try await PodcastRSS.parse(Data(xml.utf8))
     #expect(podcast.episodes.map(\.title) == ["Episode One", "Episode Two", "Episode Three"])
     #expect(
-      podcast.episodes[0].enclosure?.url == MediaURL(URL(string: "https://example.com/one.mp3")!)
+      podcast.episodes[0].enclosure?.url == MediaURL(URL.valid("https://example.com/one.mp3"))
     )
     #expect(podcast.episodes[1].enclosure?.url == nil)
     #expect(podcast.episodes[2].enclosure?.url == nil)
@@ -194,7 +195,7 @@ struct PodcastRSSTests {
       """
     let podcast = try await PodcastRSS.parse(Data(xml.utf8))
     #expect(podcast.title == "Empty Atom Link")
-    #expect(podcast.feedURL == FeedURL(URL(string: "https://example.com/feed.xml")!))
+    #expect(podcast.feedURL == FeedURL(URL.valid("https://example.com/feed.xml")))
     #expect(podcast.episodes.map(\.title) == ["Episode One"])
   }
 
@@ -218,7 +219,7 @@ struct PodcastRSSTests {
       """
     let podcast = try await PodcastRSS.parse(Data(xml.utf8))
     #expect(podcast.title == "Atom Link Without Rel")
-    #expect(podcast.feedURL == FeedURL(URL(string: "https://example.com/feed.xml")!))
+    #expect(podcast.feedURL == FeedURL(URL.valid("https://example.com/feed.xml")))
     #expect(podcast.episodes.map(\.title) == ["Episode One"])
   }
 
@@ -381,7 +382,7 @@ struct PodcastRSSTests {
   func parseJonStewartFeedWithContentEncoded() async throws {
     let data = TestBundle.loadAsset(named: "jon_stewart", in: .FeedRSS)
     let podcast = try await PodcastRSS.parse(data)
-    let episode = podcast.episodes.first!
+    let episode = try #require(podcast.episodes.first)
 
     #expect(podcast.title == "The Weekly Show with Jon Stewart")
 
@@ -389,7 +390,7 @@ struct PodcastRSSTests {
     #expect(podcast.description.contains("<p>On Mondays"))
 
     // Episode should use content:encoded which has HTML formatting
-    #expect(episode.description!.contains("<p>As the Pentagon"))
+    #expect(episode.description?.contains("<p>As the Pentagon") == true)
 
     // Verify content:encoded takes priority over itunes:summary
     // (itunes:summary is plain text, content:encoded has HTML)

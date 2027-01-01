@@ -9,7 +9,7 @@ import NaturalLanguage
 // after the embeddable has been handed to a `ContextualEmbedding`. The actor
 // stores its embeddable in a `let`, so a struct copy can't be mutated — a
 // class read through a `ThreadSafe` box can.
-final class MutableEmbeddable: Embeddable, @unchecked Sendable {
+final class MutableEmbeddable: Embeddable, Sendable {
   let revision: Int
   private let assetsAvailable: ThreadSafe<Bool>
   private let vectorFor: @Sendable (String) -> [Double]

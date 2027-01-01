@@ -47,12 +47,12 @@ struct AppDBExportTests {
     let first = try await appDB.exportSnapshot(named: "db.sqlite", in: directory)
     let earlierData = try Data(contentsOf: first)
     let reader = try FileHandle(forReadingFrom: first)
-    defer { try? reader.close() }
 
     try await insertPodcast()
     _ = try await appDB.exportSnapshot(named: "db.sqlite", in: directory)
 
     #expect(try reader.readToEnd() == earlierData)
+    try reader.close()
   }
 
   @Test("exportSnapshot(named:in:) removes leftovers of an interrupted export")

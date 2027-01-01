@@ -35,7 +35,7 @@ struct DownloadManagerTests {
     )
 
     // Add enough urls to ensure we hit our max concurrency
-    let urls = (1...100).map { URL(string: "https://example.com/data\($0)")! }
+    let urls = (1...100).map { URL.valid("https://example.com/data\($0)") }
     var asyncSemaphores: [AsyncSemaphore] = []
     var tasks: [DownloadTask] = []
 
@@ -147,7 +147,11 @@ struct DownloadManagerTests {
 
     // Cancels the task, not immediately but before it is done
     Task {
-      try? await task.downloadBegan()
+      do {
+        try await task.downloadBegan()
+      } catch {
+        Issue.record(error)
+      }
       await task.cancel()
     }
 
@@ -344,13 +348,7 @@ struct DownloadManagerTests {
 
     let url = URL.valid()
     await session.respond(to: url) { url in
-      let response = HTTPURLResponse(
-        url: url,
-        statusCode: 404,
-        httpVersion: nil,
-        headerFields: nil
-      )!
-      return (Data(), response)
+      (Data(), URL.response(url, statusCode: 404))
     }
 
     let downloadTask = await downloadManager.addURL(url)
@@ -367,13 +365,7 @@ struct DownloadManagerTests {
 
     let url = URL.valid()
     await session.respond(to: url) { url in
-      let response = HTTPURLResponse(
-        url: url,
-        statusCode: 500,
-        httpVersion: nil,
-        headerFields: nil
-      )!
-      return (Data(), response)
+      (Data(), URL.response(url, statusCode: 500))
     }
 
     let downloadTask = await downloadManager.addURL(url)
@@ -430,18 +422,12 @@ struct DownloadManagerTests {
   func multipleFailuresHandledCorrectly() async throws {
     let downloadManager = DownloadManager(session: session, byteLimit: .max)
 
-    let urls = (1...3).map { URL(string: "https://example.com/fail\($0)")! }
+    let urls = (1...3).map { URL.valid("https://example.com/fail\($0)") }
 
     // Set up different failure types
     await session.respond(to: urls[0], error: URLError(.notConnectedToInternet))
     await session.respond(to: urls[1]) { url in
-      let response = HTTPURLResponse(
-        url: url,
-        statusCode: 404,
-        httpVersion: nil,
-        headerFields: nil
-      )!
-      return (Data(), response)
+      (Data(), URL.response(url, statusCode: 404))
     }
     await session.respond(to: urls[2], error: URLError(.timedOut))
 
@@ -679,7 +665,7 @@ struct DownloadManagerTests {
 
     let activeURLs = (0..<maxConcurrentDownloads)
       .map { index in
-        URL(string: "https://example.com/active-\(index)")!
+        URL.valid("https://example.com/active-\(index)")
       }
     let activeTasks = await activeURLs.asyncMap { url in
       _ = await session.waitRespond(to: url)

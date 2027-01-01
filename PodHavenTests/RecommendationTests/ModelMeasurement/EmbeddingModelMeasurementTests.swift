@@ -168,7 +168,10 @@ struct EmbeddingModelMeasurementTests {
     case heat
   }
 
-  @Test("nothing is measured when the phone or its owner rules it out", arguments: Obstacle.allCases)
+  @Test(
+    "nothing is measured when the phone or its owner rules it out",
+    arguments: Obstacle.allCases
+  )
   func respectsObstacle(_ obstacle: Obstacle) async throws {
     try await createEpisodes()
     switch obstacle {
@@ -260,7 +263,7 @@ struct EmbeddingModelMeasurementTests {
   @Test("a cancelled session stops quietly, and another can follow in the same launch")
   func stopsWhenCancelled() async throws {
     try await createEpisodes()
-    useBGESmall { withUnsafeCurrentTask { $0?.cancel() } }
+    useBGESmall { unsafe withUnsafeCurrentTask { unsafe $0?.cancel() } }
 
     let lines = await measure()
     #expect(models(in: lines) == ["current", "bgeSmall"])

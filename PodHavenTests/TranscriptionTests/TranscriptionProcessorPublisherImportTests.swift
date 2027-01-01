@@ -36,7 +36,7 @@ struct TranscriptionProcessorPublisherImportTests {
       }
     }
 
-    let transcriptURL = URL(string: "https://example.com/race.vtt")!
+    let transcriptURL = URL.valid("https://example.com/race.vtt")
     let reference = PublisherTranscriptReference(
       url: transcriptURL,
       mimeType: "text/vtt",
@@ -110,7 +110,7 @@ struct TranscriptionProcessorPublisherImportTests {
     Container.shared.speechModelManager.register {
       FakeSpeechModelManager(supportedIdentifiers: [])
     }
-    let transcriptURL = URL(string: "https://example.com/withdrawn.vtt")!
+    let transcriptURL = URL.valid("https://example.com/withdrawn.vtt")
     let reference = PublisherTranscriptReference(
       url: transcriptURL,
       mimeType: "text/vtt",
@@ -182,7 +182,7 @@ struct TranscriptionProcessorPublisherImportTests {
       }
     }
 
-    let transcriptURL = URL(string: "https://example.com/offline.vtt")!
+    let transcriptURL = URL.valid("https://example.com/offline.vtt")
     let reference = PublisherTranscriptReference(
       url: transcriptURL,
       mimeType: "text/vtt",

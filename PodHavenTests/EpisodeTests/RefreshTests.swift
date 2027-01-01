@@ -43,7 +43,7 @@ class EpisodeRefreshTests {
     )
 
     let originalPodcast = podcastSeries.podcast
-    let originalEpisode = podcastSeries.episodes.first!
+    let originalEpisode = try #require(podcastSeries.episodes.first)
 
     // Step 2: Update user state and duration (simulating PodAVPlayer updating duration)
     let actualDuration = CMTime.seconds(1800)  // 30 minutes actual duration from media file
@@ -120,8 +120,10 @@ class EpisodeRefreshTests {
     #expect(automation?.podcast.title == newPodcastTitle)
 
     // Step 4: Confirm user state from step 2 wasn't overwritten by step 3
-    let updatedSeries = try await repo.storedSeries(originalPodcast.id)!
-    let updatedExistingEpisode = updatedSeries.episodes.first { $0.title == newEpisodeTitle }!
+    let updatedSeries = try #require(try await repo.storedSeries(originalPodcast.id))
+    let updatedExistingEpisode = try #require(
+      updatedSeries.episodes.first { $0.title == newEpisodeTitle }
+    )
 
     // Verify we're testing all Podcast RSS columns (test will fail if rssUpdatableColumns changes)
     let podcastRSSColumnNames = Set(updatedPodcast.rssUpdatableColumns.map { $0.0.name })

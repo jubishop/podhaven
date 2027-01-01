@@ -21,14 +21,14 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/discovery.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/discovery.rss"))
     await H.respondWithFeed(at: feedURL, title: "Discovery", episodes: 3)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(101))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(101))]
     )
 
     try await H.advanceStableSourceDebounce()
@@ -53,14 +53,14 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/slow.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/slow.rss"))
     await H.respondWithFeed(at: feedURL, title: "Slow", episodes: 2)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(202))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(202))]
     )
 
     try await H.fakeSleeper.waitForSleepRequests(
@@ -88,7 +88,7 @@ import Testing
     try await H.primeEngine(embeddable: H.makeScriptedEmbeddable())
     try await H.fakeSleeper.waitForSleepRequests(count: 1)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/late-debounce.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/late-debounce.rss"))
     await H.respondWithFeed(at: feedURL, title: "Late Debounce", episodes: 1)
 
     async let advanced: Void = H.advanceStableSourceDebounce()
@@ -98,7 +98,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(203))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(203))]
     )
     try await advanced
 
@@ -121,9 +121,9 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let canonicalFeedURL = FeedURL(URL(string: "https://example.com/dedupe-canonical.rss")!)
-    let slotA = FeedURL(URL(string: "https://example.com/dedupe-slot-a.rss")!)
-    let slotB = FeedURL(URL(string: "https://example.com/dedupe-slot-b.rss")!)
+    let canonicalFeedURL = FeedURL(URL.valid("https://example.com/dedupe-canonical.rss"))
+    let slotA = FeedURL(URL.valid("https://example.com/dedupe-slot-a.rss"))
+    let slotB = FeedURL(URL.valid("https://example.com/dedupe-slot-b.rss"))
     let iTunesID = ITunesPodcastID(4101)
 
     _ = try await repo.insertSeries(
@@ -147,8 +147,8 @@ import Testing
     collector.recordSourcePodcasts(
       source: source,
       podcasts: [
-        H.makeUnsavedRow(feedURL: slotA, iTunesID: iTunesID),
-        H.makeUnsavedRow(feedURL: slotB, iTunesID: iTunesID),
+        try H.makeUnsavedRow(feedURL: slotA, iTunesID: iTunesID),
+        try H.makeUnsavedRow(feedURL: slotB, iTunesID: iTunesID),
       ]
     )
     try await H.advanceStableSourceDebounce()
@@ -179,8 +179,8 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let canonicalFeedURL = FeedURL(URL(string: "https://example.com/canonical.rss")!)
-    let searchFeedURL = FeedURL(URL(string: "https://example.com/search-row.rss")!)
+    let canonicalFeedURL = FeedURL(URL.valid("https://example.com/canonical.rss"))
+    let searchFeedURL = FeedURL(URL.valid("https://example.com/search-row.rss"))
     let iTunesID = ITunesPodcastID(909)
 
     // Different feedURL but matching iTunesID — must reconcile by iTunes ID.
@@ -196,7 +196,7 @@ import Testing
       )
     )
 
-    let alsoUnsubscribedFeedURL = FeedURL(URL(string: "https://example.com/pass.rss")!)
+    let alsoUnsubscribedFeedURL = FeedURL(URL.valid("https://example.com/pass.rss"))
     await H.respondWithFeed(at: alsoUnsubscribedFeedURL, title: "Pass-Through", episodes: 2)
 
     let source = SearchRecommendationCollector.Source.trending(
@@ -206,8 +206,8 @@ import Testing
     collector.recordSourcePodcasts(
       source: source,
       podcasts: [
-        H.makeUnsavedRow(feedURL: searchFeedURL, iTunesID: iTunesID),
-        H.makeUnsavedRow(feedURL: alsoUnsubscribedFeedURL, iTunesID: ITunesPodcastID(910)),
+        try H.makeUnsavedRow(feedURL: searchFeedURL, iTunesID: iTunesID),
+        try H.makeUnsavedRow(feedURL: alsoUnsubscribedFeedURL, iTunesID: ITunesPodcastID(910)),
       ]
     )
 
@@ -235,7 +235,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/gated.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/gated.rss"))
 
     // Existing rated row matching one RSS GUID — must be dropped by the gate.
     let ratedGUID = GUID("gated-ep-rated")
@@ -273,7 +273,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(303))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(303))]
     )
 
     try await H.advanceStableSourceDebounce()
@@ -302,7 +302,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/gated-cache.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/gated-cache.rss"))
 
     // Existing cached row matching one RSS GUID — must be dropped by the gate.
     let cachedGUID = GUID("gated-ep-cached")
@@ -344,7 +344,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(404))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(404))]
     )
 
     try await H.advanceStableSourceDebounce()
@@ -370,7 +370,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/order.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/order.rss"))
     await H.session.respond(
       to: feedURL.rawValue,
       data: H.rssXML(
@@ -387,7 +387,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(404))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(404))]
     )
 
     try await H.advanceStableSourceDebounce()
@@ -413,7 +413,7 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let comedyFeed = FeedURL(URL(string: "https://example.com/independent-comedy.rss")!)
+    let comedyFeed = FeedURL(URL.valid("https://example.com/independent-comedy.rss"))
     await H.respondWithFeed(at: comedyFeed, title: "Comedy", episodes: 2)
 
     let comedy = SearchRecommendationCollector.Source.trending(
@@ -426,7 +426,7 @@ import Testing
     collector.setActiveSource(comedy)
     collector.recordSourcePodcasts(
       source: comedy,
-      podcasts: [H.makeUnsavedRow(feedURL: comedyFeed, iTunesID: ITunesPodcastID(901))]
+      podcasts: [try H.makeUnsavedRow(feedURL: comedyFeed, iTunesID: ITunesPodcastID(901))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -454,14 +454,14 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let feedURL = FeedURL(URL(string: "https://example.com/score-projection.rss")!)
+    let feedURL = FeedURL(URL.valid("https://example.com/score-projection.rss"))
     await H.respondWithFeed(at: feedURL, title: "Score Projection", episodes: 3)
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(902))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(902))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -489,10 +489,10 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let sharedFeed = FeedURL(URL(string: "https://example.com/shared.rss")!)
+    let sharedFeed = FeedURL(URL.valid("https://example.com/shared.rss"))
     await H.respondWithFeed(at: sharedFeed, title: "Shared", episodes: 2)
 
-    let row = H.makeUnsavedRow(feedURL: sharedFeed, iTunesID: ITunesPodcastID(808))
+    let row = try H.makeUnsavedRow(feedURL: sharedFeed, iTunesID: ITunesPodcastID(808))
 
     let comedy = SearchRecommendationCollector.Source.trending(
       .init(genreID: 1303, title: "Comedy")
@@ -536,11 +536,11 @@ import Testing
     let scripted = H.makeScriptedEmbeddable()
     try await H.primeEngine(embeddable: scripted)
 
-    let failingFeed = FeedURL(URL(string: "https://example.com/failing.rss")!)
+    let failingFeed = FeedURL(URL.valid("https://example.com/failing.rss"))
     await H.session.respond(to: failingFeed.rawValue, error: URLError(.timedOut))
 
     let source = SearchRecommendationCollector.Source.trending(.init(genreID: nil, title: "Top"))
-    let failingRow = H.makeUnsavedRow(feedURL: failingFeed, iTunesID: ITunesPodcastID(501))
+    let failingRow = try H.makeUnsavedRow(feedURL: failingFeed, iTunesID: ITunesPodcastID(501))
 
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(source: source, podcasts: [failingRow])
@@ -559,9 +559,9 @@ import Testing
       }
     )
 
-    let fenceFeed = FeedURL(URL(string: "https://example.com/fence.rss")!)
+    let fenceFeed = FeedURL(URL.valid("https://example.com/fence.rss"))
     await H.respondWithFeed(at: fenceFeed, title: "Fence", episodes: 1)
-    let fenceRow = H.makeUnsavedRow(feedURL: fenceFeed, iTunesID: ITunesPodcastID(502))
+    let fenceRow = try H.makeUnsavedRow(feedURL: fenceFeed, iTunesID: ITunesPodcastID(502))
 
     collector.recordSourcePodcasts(source: source, podcasts: [failingRow, fenceRow])
     try await H.advanceStableSourceDebounce()

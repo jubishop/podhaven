@@ -477,7 +477,7 @@ import UIKit
 
   private func makeStaleSubscribedSeries(
     feedData: Data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS),
-    feedURL: URL = URL(string: "https://example.com/feed.rss")!,
+    feedURL: URL = URL.valid("https://example.com/feed.rss"),
     lastUpdate: Date = 5.hoursAgo
   ) async throws -> PodcastSeries {
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
