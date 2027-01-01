@@ -33,7 +33,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: feeds.map { H.makeUnsavedRow(feedURL: $0.feedURL, iTunesID: $0.iTunesID) }
+      podcasts: try feeds.map { try H.makeUnsavedRow(feedURL: $0.feedURL, iTunesID: $0.iTunesID) }
     )
     try await H.advanceStableSourceDebounce()
 
@@ -140,7 +140,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: requestedFeed, iTunesID: ITunesPodcastID(7401))]
+      podcasts: [try H.makeUnsavedRow(feedURL: requestedFeed, iTunesID: ITunesPodcastID(7401))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -374,8 +374,8 @@ import Testing
     collector.recordSourcePodcasts(
       source: source,
       podcasts: [
-        H.makeUnsavedRow(feedURL: firstFeed, iTunesID: ITunesPodcastID(7301)),
-        H.makeUnsavedRow(feedURL: secondFeed, iTunesID: ITunesPodcastID(7302)),
+        try H.makeUnsavedRow(feedURL: firstFeed, iTunesID: ITunesPodcastID(7301)),
+        try H.makeUnsavedRow(feedURL: secondFeed, iTunesID: ITunesPodcastID(7302)),
       ]
     )
     try await H.advanceStableSourceDebounce()

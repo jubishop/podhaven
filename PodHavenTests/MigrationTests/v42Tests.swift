@@ -26,10 +26,10 @@ class V42MigrationTests {
     let episodeWithCoverage: Int64
   }
 
-  /// Populate at v41 with rows covering every existing rating value (the v35
-  /// CHECK set: loved/liked/disliked/NULL) and the v41 playback-coverage
-  /// columns, so we can verify byte-for-byte preservation across the v42
-  /// rebuild.
+  // Populate at v41 with rows covering every existing rating value (the v35
+  // CHECK set: loved/liked/disliked/NULL) and the v41 playback-coverage
+  // columns, so we can verify byte-for-byte preservation across the v42
+  // rebuild.
   private func populateAtV41() async throws -> FixtureIDs {
     try migrator.migrate(appDB.unsafeTestDB, upTo: "v41")
 

@@ -320,7 +320,7 @@ struct FileLogHandlerTests {
     for index in 0..<written {
       log(
         handler,
-        message: "entry-\(String(format: "%04d", index))-\(padding)",
+        message: "entry-\(index.zeroPadded(to: 4))-\(padding)",
         line: UInt(index)
       )
     }
@@ -336,7 +336,7 @@ struct FileLogHandlerTests {
     // ending at the final write — a gap would mean a write missed the live file.
     let firstIndex = try #require(entries.first.map { Int($0.line) })
     #expect(entries.map { Int($0.line) } == Array(firstIndex..<written))
-    #expect(entries.last?.message == "entry-\(String(format: "%04d", written - 1))-\(padding)")
+    #expect(entries.last?.message == "entry-\((written - 1).zeroPadded(to: 4))-\(padding)")
   }
 
   @Test("a log's records since a time leave out older ones and one cut off mid-write")
@@ -786,7 +786,7 @@ struct FileLogHandlerTests {
     for index in 0..<written {
       log(
         handler,
-        message: "entry-\(String(format: "%04d", index))-\(padding)",
+        message: "entry-\(index.zeroPadded(to: 4))-\(padding)",
         line: UInt(index)
       )
       if index.isMultiple(of: 128) { FileLogHandler.flush(fileURL: fileURL) }
@@ -802,6 +802,6 @@ struct FileLogHandlerTests {
 
     let firstIndex = try #require(entries.first.map { Int($0.line) })
     #expect(entries.map { Int($0.line) } == Array(firstIndex..<written))
-    #expect(entries.last?.message == "entry-\(String(format: "%04d", written - 1))-\(padding)")
+    #expect(entries.last?.message == "entry-\((written - 1).zeroPadded(to: 4))-\(padding)")
   }
 }

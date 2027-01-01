@@ -138,7 +138,7 @@ class EmbeddingServiceTests {
     #expect(cached?.dimension == 3)
 
     // Second call should skip (already cached)
-    let originalComputedAt = cached!.creationDate
+    let originalComputedAt = try #require(cached).creationDate
     try await EmbeddingService.upsertEpisodeEmbeddings(
       for: [episode],
       embedding: embedding
@@ -165,8 +165,10 @@ class EmbeddingServiceTests {
       for: [episode],
       embedding: embedding
     )
-    let correctHash = try await recommendationRepo.embedding(for: episode.id)!.sourceHash
-    let correctVector = try await recommendationRepo.embedding(for: episode.id)!.floatVector
+    let correctHash = try #require(try await recommendationRepo.embedding(for: episode.id))
+      .sourceHash
+    let correctVector = try #require(try await recommendationRepo.embedding(for: episode.id))
+      .floatVector
 
     // Overwrite with a stale hash but different vector
     let staleVector: [Float] = [99.0, 99.0, 99.0]
@@ -182,7 +184,7 @@ class EmbeddingServiceTests {
     try await recommendationRepo.upsertEmbeddings([staleEmbedding])
 
     // Verify stale embedding was saved
-    let afterStale = try await recommendationRepo.embedding(for: episode.id)!
+    let afterStale = try #require(try await recommendationRepo.embedding(for: episode.id))
     #expect(afterStale.sourceHash == "stale-hash")
 
     // Recompute — should detect stale hash and recompute
@@ -191,7 +193,7 @@ class EmbeddingServiceTests {
       embedding: embedding
     )
 
-    let refreshed = try await recommendationRepo.embedding(for: episode.id)!
+    let refreshed = try #require(try await recommendationRepo.embedding(for: episode.id))
     #expect(refreshed.sourceHash == correctHash)
     #expect(refreshed.floatVector == correctVector)
     #expect(refreshed.unsaved.recipeVersion == EmbeddingService.recipeVersion)

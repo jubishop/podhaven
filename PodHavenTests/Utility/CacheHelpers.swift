@@ -39,7 +39,7 @@ enum CacheHelpers {
 
   @discardableResult
   static func downloadToCache(_ episodeID: Episode.ID) async throws -> URLSessionDownloadTask.ID {
-    let taskID = try await cacheManager.downloadToCache(for: episodeID)!
+    let taskID = try #require(try await cacheManager.downloadToCache(for: episodeID))
     try await waitForResumed(taskID)
     try await waitForDownloading(episodeID)
     return taskID
@@ -62,7 +62,7 @@ enum CacheHelpers {
   static func waitForNotCached(_ episodeID: Episode.ID) async throws {
     try await Wait.until(
       {
-        let episode: Episode = try await repo.episode(episodeID)!
+        let episode: Episode = try #require(try await repo.episode(episodeID))
         return episode.cacheStatus != .cached
       },
       { "Episode \(episodeID) is still cached" }
@@ -72,7 +72,7 @@ enum CacheHelpers {
   static func waitForDownloading(_ episodeID: Episode.ID) async throws {
     try await Wait.until(
       {
-        let episode: Episode = try await repo.episode(episodeID)!
+        let episode: Episode = try #require(try await repo.episode(episodeID))
         return episode.downloading
       },
       { "Episode \(episodeID) is not downloading" }
@@ -82,7 +82,7 @@ enum CacheHelpers {
   static func waitForNotDownloading(_ episodeID: Episode.ID) async throws {
     try await Wait.until(
       {
-        let episode: Episode = try await repo.episode(episodeID)!
+        let episode: Episode = try #require(try await repo.episode(episodeID))
         return !episode.downloading
       },
       { "Episode \(episodeID) is still downloading" }
@@ -207,7 +207,7 @@ enum CacheHelpers {
       UnsavedPodcastSeries(unsavedPodcast: unsavedPodcast, unsavedEpisodes: [unsavedEpisode])
     )
 
-    let episode = podcastSeries.episodes.first!
+    let episode = try #require(podcastSeries.episodes.first)
 
     // Write fake file to simulate cached episode
     if let cachedURL = episode.cachedURL {
@@ -232,7 +232,7 @@ enum CacheHelpers {
     let fileURL = TestFiles.uniqueURL()
     try await fileManager.writeData(data, to: fileURL)
 
-    await session.finishDownload(
+    try await session.finishDownload(
       taskID: taskID,
       didFinishDownloadingTo: fileURL
     )
@@ -244,7 +244,7 @@ enum CacheHelpers {
     _ taskID: URLSessionDownloadTask.ID,
     error: Error = NSError(domain: "Test", code: -1)
   ) async throws {
-    await session.failDownload(
+    try await session.failDownload(
       taskID: taskID,
       error: error
     )

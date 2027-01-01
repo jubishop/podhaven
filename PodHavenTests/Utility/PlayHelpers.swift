@@ -584,7 +584,7 @@ enum PlayHelpers {
     dataLoader.respond(to: imageURL) { _ in
       fetchSemaphoreBegun.signal()
       await finishFetchingSemaphore.wait()
-      return uiImage.pngData()!
+      return try #require(uiImage.pngData())
     }
     Task {
       do {
@@ -655,8 +655,8 @@ enum PlayHelpers {
   }
 
   @PlayActor
-  static var nowPlayingProgress: Double {
-    withNowPlayingInfo { $0![MPNowPlayingInfoPropertyPlaybackProgress] as! Double }
+  static var nowPlayingProgress: Double? {
+    withNowPlayingInfo { $0?[MPNowPlayingInfoPropertyPlaybackProgress] as? Double }
   }
 
   // MARK: - Comparison Helpers

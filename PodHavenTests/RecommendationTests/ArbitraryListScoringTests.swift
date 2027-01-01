@@ -121,12 +121,12 @@ class ArbitraryListScoringTests {
     #expect(map.isEmpty)
   }
 
-  // Issue #411 regression: the UpNext sort scores already-queued (non-candidate)
-  // episodes via `unscaledRecommendationScores(forEpisodeIDs:)`. Their raw scores
-  // can exceed the display anchor (calibrated only over the candidate pool), and
-  // the display rescale clamps everything above the anchor to 1.0 — collapsing
-  // the ordering of the highest-scoring queued episodes into a tie. The sort path
-  // must return raw scores so distinct top scores stay distinct.
+  // The UpNext sort scores already-queued (non-candidate) episodes via
+  // `unscaledRecommendationScores(forEpisodeIDs:)`. Their raw scores can exceed
+  // the display anchor (calibrated only over the candidate pool), and the display
+  // rescale clamps everything above the anchor to 1.0 — collapsing the ordering
+  // of the highest-scoring queued episodes into a tie. The sort path must return
+  // raw scores so distinct top scores stay distinct.
   @Test("unscaledRecommendationScores(forEpisodeIDs:) preserves ordering above the anchor")
   func unscaledRecommendationScoresPreservesOrderAboveAnchor() async throws {
     // Pure podcast-affinity scoring: each episode's raw score is its podcast's

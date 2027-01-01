@@ -25,7 +25,6 @@ struct SiriCatalogFileTests {
       try writer.truncate(atOffset: UInt64(limit * 2))
       try writer.close()
       let observer = try FileHandle(forReadingFrom: file.url)
-      defer { try? observer.close() }
       let duplicate = dup(observer.fileDescriptor)
       try #require(duplicate >= 0)
       let handle = FakeSiriCatalogReadHandle(
@@ -40,6 +39,7 @@ struct SiriCatalogFileTests {
       )
       await #expect(throws: SiriMediaFailure.unavailable) { try await bounded.read() }
       #expect(try observer.offset() == UInt64(limit + 1))
+      try observer.close()
       #expect(handle.requestedCounts() == [limit + 1])
       #expect(handle.closeCount() == 1)
     }

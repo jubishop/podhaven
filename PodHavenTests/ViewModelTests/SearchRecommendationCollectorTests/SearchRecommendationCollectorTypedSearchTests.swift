@@ -31,7 +31,7 @@ import Testing
     collector.setActiveSource(firstSource)
     collector.recordSourcePodcasts(
       source: firstSource,
-      podcasts: [H.makeUnsavedRow(feedURL: firstQueryFeed, iTunesID: ITunesPodcastID(606))]
+      podcasts: [try H.makeUnsavedRow(feedURL: firstQueryFeed, iTunesID: ITunesPodcastID(606))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -44,7 +44,7 @@ import Testing
     collector.setActiveSource(secondSource)
     collector.recordSourcePodcasts(
       source: secondSource,
-      podcasts: [H.makeUnsavedRow(feedURL: secondQueryFeed, iTunesID: ITunesPodcastID(607))]
+      podcasts: [try H.makeUnsavedRow(feedURL: secondQueryFeed, iTunesID: ITunesPodcastID(607))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -96,7 +96,7 @@ import Testing
     collector.setActiveSource(typedSource)
     collector.recordSourcePodcasts(
       source: typedSource,
-      podcasts: [H.makeUnsavedRow(feedURL: staleFeed, iTunesID: ITunesPodcastID(3001))]
+      podcasts: [try H.makeUnsavedRow(feedURL: staleFeed, iTunesID: ITunesPodcastID(3001))]
     )
 
     // Fire the typed debounce. The reconcile is now awaiting its observation.
@@ -109,7 +109,7 @@ import Testing
     collector.setActiveSource(trendingSource)
     collector.recordSourcePodcasts(
       source: trendingSource,
-      podcasts: [H.makeUnsavedRow(feedURL: trendingFeed, iTunesID: ITunesPodcastID(3002))]
+      podcasts: [try H.makeUnsavedRow(feedURL: trendingFeed, iTunesID: ITunesPodcastID(3002))]
     )
 
     // Fire the trending debounce. This gives the stale reconcile ample time
@@ -150,7 +150,7 @@ import Testing
     collector.setActiveSource(typedSource)
     collector.recordSourcePodcasts(
       source: typedSource,
-      podcasts: [H.makeUnsavedRow(feedURL: queryFeed, iTunesID: ITunesPodcastID(1901))]
+      podcasts: [try H.makeUnsavedRow(feedURL: queryFeed, iTunesID: ITunesPodcastID(1901))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -196,7 +196,7 @@ import Testing
     collector.setActiveSource(typedSource)
     collector.recordSourcePodcasts(
       source: typedSource,
-      podcasts: [H.makeUnsavedRow(feedURL: queryFeed, iTunesID: ITunesPodcastID(2001))]
+      podcasts: [try H.makeUnsavedRow(feedURL: queryFeed, iTunesID: ITunesPodcastID(2001))]
     )
 
     try await H.fakeSleeper.waitForSleepRequests(
@@ -210,7 +210,7 @@ import Testing
     collector.setActiveSource(trendingSource)
     collector.recordSourcePodcasts(
       source: trendingSource,
-      podcasts: [H.makeUnsavedRow(feedURL: trendingFeed, iTunesID: ITunesPodcastID(2002))]
+      podcasts: [try H.makeUnsavedRow(feedURL: trendingFeed, iTunesID: ITunesPodcastID(2002))]
     )
 
     // Trending debouncer fires after another stable-source advance — past
@@ -252,7 +252,7 @@ import Testing
     collector.setActiveSource(fooSource)
     collector.recordSourcePodcasts(
       source: fooSource,
-      podcasts: [H.makeUnsavedRow(feedURL: fooFeed, iTunesID: ITunesPodcastID(1801))]
+      podcasts: [try H.makeUnsavedRow(feedURL: fooFeed, iTunesID: ITunesPodcastID(1801))]
     )
 
     try await H.fakeSleeper.waitForSleepRequests(
@@ -263,7 +263,7 @@ import Testing
     collector.setActiveSource(barSource)
     collector.recordSourcePodcasts(
       source: barSource,
-      podcasts: [H.makeUnsavedRow(feedURL: barFeed, iTunesID: ITunesPodcastID(1802))]
+      podcasts: [try H.makeUnsavedRow(feedURL: barFeed, iTunesID: ITunesPodcastID(1802))]
     )
 
     // Replacing foo cancelled its pending sleep, so the one left is bar's.
@@ -307,7 +307,7 @@ import Testing
     )
     let firstSemaphore = await H.session.waitRespond(to: sharedFeed.rawValue, data: xml)
 
-    let row = H.makeUnsavedRow(feedURL: sharedFeed, iTunesID: ITunesPodcastID(701))
+    let row = try H.makeUnsavedRow(feedURL: sharedFeed, iTunesID: ITunesPodcastID(701))
     let firstSource = SearchRecommendationCollector.Source.search(query: "foo")
     collector.setActiveSource(firstSource)
     collector.recordSourcePodcasts(source: firstSource, podcasts: [row])
@@ -370,7 +370,7 @@ import Testing
     collector.setActiveSource(trending)
     collector.recordSourcePodcasts(
       source: trending,
-      podcasts: [H.makeUnsavedRow(feedURL: sharedFeed, iTunesID: ITunesPodcastID(1201))]
+      podcasts: [try H.makeUnsavedRow(feedURL: sharedFeed, iTunesID: ITunesPodcastID(1201))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -384,7 +384,7 @@ import Testing
     collector.setActiveSource(fSource)
     collector.recordSourcePodcasts(
       source: fSource,
-      podcasts: [H.makeUnsavedRow(feedURL: sharedFeed, iTunesID: ITunesPodcastID(1201))]
+      podcasts: [try H.makeUnsavedRow(feedURL: sharedFeed, iTunesID: ITunesPodcastID(1201))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -393,7 +393,7 @@ import Testing
     collector.setActiveSource(gSource)
     collector.recordSourcePodcasts(
       source: gSource,
-      podcasts: [H.makeUnsavedRow(feedURL: gOnlyFeed, iTunesID: ITunesPodcastID(1202))]
+      podcasts: [try H.makeUnsavedRow(feedURL: gOnlyFeed, iTunesID: ITunesPodcastID(1202))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -441,9 +441,9 @@ import Testing
       feedURLs.append(url)
       semaphores.append(sem)
     }
-    let rows = feedURLs.enumerated()
+    let rows = try feedURLs.enumerated()
       .map { (i, url) in
-        H.makeUnsavedRow(feedURL: url, iTunesID: ITunesPodcastID(7000 + i))
+        try H.makeUnsavedRow(feedURL: url, iTunesID: ITunesPodcastID(7000 + i))
       }
 
     let typed = SearchRecommendationCollector.Source.search(query: "race")

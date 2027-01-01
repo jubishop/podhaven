@@ -142,7 +142,7 @@ import Testing
     defer { gate.signal() }
     let entered = ThreadSafe(false)
     let returned = ThreadSafe(false)
-    let data = FakeDataLoader.create(episode.image).pngData()!
+    let data = try #require(FakeDataLoader.create(episode.image).pngData())
     Container.shared.fakeDataLoader()
       .respond(to: episode.image) { _ in
         entered(true)

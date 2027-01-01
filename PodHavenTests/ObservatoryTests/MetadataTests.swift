@@ -72,22 +72,26 @@ actor MetadataTests {
       try await observatory.podcastsWithEpisodeMetadata().get()
     #expect(allPodcastsWithEpisodeMetadata.count == 2)
 
-    let podcastWithMetadata = allPodcastsWithEpisodeMetadata.first {
-      $0.feedURL == podcast.feedURL
-    }!
+    let podcastWithMetadata = try #require(
+      allPodcastsWithEpisodeMetadata.first {
+        $0.feedURL == podcast.feedURL
+      }
+    )
     #expect(podcastWithMetadata.episodeCount == 5)
     #expect(
-      podcastWithMetadata.mostRecentEpisodeDate!
-        .approximatelyEquals(newerPlayedEpisode.pubDate)
+      podcastWithMetadata.mostRecentEpisodeDate?
+        .approximatelyEquals(newerPlayedEpisode.pubDate) == true
     )
 
-    let fetchedPodcastAllPlayed = allPodcastsWithEpisodeMetadata.first {
-      $0.feedURL == podcastAllPlayed.feedURL
-    }!
+    let fetchedPodcastAllPlayed = try #require(
+      allPodcastsWithEpisodeMetadata.first {
+        $0.feedURL == podcastAllPlayed.feedURL
+      }
+    )
     #expect(fetchedPodcastAllPlayed.episodeCount == 1)
     #expect(
-      fetchedPodcastAllPlayed.mostRecentEpisodeDate!
-        .approximatelyEquals(playedEpisode.pubDate)
+      fetchedPodcastAllPlayed.mostRecentEpisodeDate?
+        .approximatelyEquals(playedEpisode.pubDate) == true
     )
   }
 
@@ -113,10 +117,12 @@ actor MetadataTests {
     let results: [PodcastWithEpisodeMetadata<Podcast>] =
       try await observatory.podcastsWithEpisodeMetadata().get()
 
-    let taggedResult = results.first { $0.feedURL == taggedPodcast.podcast.feedURL }!
+    let taggedResult = try #require(results.first { $0.feedURL == taggedPodcast.podcast.feedURL })
     #expect(taggedResult.tagIDs == [apple.id, mango.id, zebra.id])
 
-    let untaggedResult = results.first { $0.feedURL == untaggedPodcast.podcast.feedURL }!
+    let untaggedResult = try #require(
+      results.first { $0.feedURL == untaggedPodcast.podcast.feedURL }
+    )
     #expect(untaggedResult.tagIDs.isEmpty)
   }
 
@@ -151,7 +157,7 @@ actor MetadataTests {
 
     let results: [PodcastWithEpisodeMetadata<ListablePodcast>] =
       try await observatory.listablePodcastsWithEpisodeMetadata().get()
-    let result = results.first { $0.feedURL == series.podcast.feedURL }!
+    let result = try #require(results.first { $0.feedURL == series.podcast.feedURL })
     #expect(result.resolvedFreshnessCadence == .weekly)
   }
 
@@ -169,7 +175,7 @@ actor MetadataTests {
 
     let results: [PodcastWithEpisodeMetadata<ListablePodcast>] =
       try await observatory.listablePodcastsWithEpisodeMetadata().get()
-    let result = results.first { $0.feedURL == series.podcast.feedURL }!
+    let result = try #require(results.first { $0.feedURL == series.podcast.feedURL })
     #expect(result.resolvedFreshnessCadence == .weekly)
   }
 
@@ -190,7 +196,7 @@ actor MetadataTests {
 
     let results: [PodcastWithEpisodeMetadata<ListablePodcast>] =
       try await observatory.listablePodcastsWithEpisodeMetadata().get()
-    let result = results.first { $0.feedURL == series.podcast.feedURL }!
+    let result = try #require(results.first { $0.feedURL == series.podcast.feedURL })
     #expect(result.resolvedFreshnessCadence == .daily)
   }
 
@@ -202,7 +208,7 @@ actor MetadataTests {
 
     let results: [PodcastWithEpisodeMetadata<ListablePodcast>] =
       try await observatory.listablePodcastsWithEpisodeMetadata().get()
-    let result = results.first { $0.feedURL == series.podcast.feedURL }!
+    let result = try #require(results.first { $0.feedURL == series.podcast.feedURL })
     #expect(result.resolvedFreshnessCadence == nil)
   }
 }

@@ -20,7 +20,7 @@ struct WhiteningTransformTests {
     var dest = [Float](repeating: 0, count: 3)
     input.withUnsafeBufferPointer { inBuf in
       dest.withUnsafeMutableBufferPointer { destBuf in
-        unsafe transform.apply(inBuf, strippingTopK: 0, into: destBuf)
+        transform.apply(inBuf, strippingTopK: 0, into: destBuf)
       }
     }
     // input - mean = [0.5, 0, 0]; normalized = [1, 0, 0]
@@ -41,7 +41,7 @@ struct WhiteningTransformTests {
     var dest = [Float](repeating: 0, count: 3)
     input.withUnsafeBufferPointer { inBuf in
       dest.withUnsafeMutableBufferPointer { destBuf in
-        unsafe transform.apply(inBuf, strippingTopK: 1, into: destBuf)
+        transform.apply(inBuf, strippingTopK: 1, into: destBuf)
       }
     }
     #expect(dest == [0, 0, 0])
@@ -57,7 +57,7 @@ struct WhiteningTransformTests {
     var dest = [Float](repeating: 0, count: 3)
     input.withUnsafeBufferPointer { inBuf in
       dest.withUnsafeMutableBufferPointer { destBuf in
-        unsafe transform.apply(inBuf, strippingTopK: 1, into: destBuf)
+        transform.apply(inBuf, strippingTopK: 1, into: destBuf)
       }
     }
     // x is stripped, residual = [0, 0, 0.4], normalized = [0, 0, 1]
@@ -76,7 +76,7 @@ struct WhiteningTransformTests {
     var dest = [Float](repeating: 7, count: 5)  // wrong size
     input.withUnsafeBufferPointer { inBuf in
       dest.withUnsafeMutableBufferPointer { destBuf in
-        unsafe transform.apply(inBuf, strippingTopK: 0, into: destBuf)
+        transform.apply(inBuf, strippingTopK: 0, into: destBuf)
       }
     }
     #expect(dest == [0, 0, 0, 0, 0])
@@ -93,7 +93,7 @@ struct WhiteningTransformTests {
     input.withUnsafeBufferPointer { inBuf in
       dest.withUnsafeMutableBufferPointer { destBuf in
         // Asking for 5 PCs when only 1 exists should clamp to 1.
-        unsafe transform.apply(inBuf, strippingTopK: 5, into: destBuf)
+        transform.apply(inBuf, strippingTopK: 5, into: destBuf)
       }
     }
     // Orthogonal to the single PC, so passes through normalized: [0, 1, 0]

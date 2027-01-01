@@ -278,7 +278,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
       object: current
     )
     notifier.continuation(for: AVPlayerItem.didPlayToEndTimeNotification)
-      .yield(notification)
+      .yield(unsafe notification)
   }
 
   func advanceTime(to cmTime: CMTime) {

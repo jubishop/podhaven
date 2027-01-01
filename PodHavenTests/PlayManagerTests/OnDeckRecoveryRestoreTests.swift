@@ -77,7 +77,11 @@ import Testing
     let selection = Task { try await playManager.play(selected) }
     try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
     fakeRepo.podcastEpisodeFetchHold.release()
-    _ = try? await load.valueUnlessCancelled()
+    switch failedLoad {
+    case .recoveryReload: try await load.valueUnlessCancelled()
+    case .selection:
+      await #expect(throws: (any Error).self) { try await load.valueUnlessCancelled() }
+    }
 
     try await PlayHelpers.recoverAudioSessionConfiguration()
     _ = try await selection.valueUnlessCancelled()

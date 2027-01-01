@@ -147,7 +147,11 @@ struct DownloadManagerTests {
 
     // Cancels the task, not immediately but before it is done
     Task {
-      try? await task.downloadBegan()
+      do {
+        try await task.downloadBegan()
+      } catch {
+        Issue.record(error)
+      }
       await task.cancel()
     }
 
@@ -344,13 +348,7 @@ struct DownloadManagerTests {
 
     let url = URL.valid()
     await session.respond(to: url) { url in
-      let response = HTTPURLResponse(
-        url: url,
-        statusCode: 404,
-        httpVersion: nil,
-        headerFields: nil
-      )!
-      return (Data(), response)
+      (Data(), URL.response(url, statusCode: 404))
     }
 
     let downloadTask = await downloadManager.addURL(url)
@@ -367,13 +365,7 @@ struct DownloadManagerTests {
 
     let url = URL.valid()
     await session.respond(to: url) { url in
-      let response = HTTPURLResponse(
-        url: url,
-        statusCode: 500,
-        httpVersion: nil,
-        headerFields: nil
-      )!
-      return (Data(), response)
+      (Data(), URL.response(url, statusCode: 500))
     }
 
     let downloadTask = await downloadManager.addURL(url)
@@ -435,13 +427,7 @@ struct DownloadManagerTests {
     // Set up different failure types
     await session.respond(to: urls[0], error: URLError(.notConnectedToInternet))
     await session.respond(to: urls[1]) { url in
-      let response = HTTPURLResponse(
-        url: url,
-        statusCode: 404,
-        httpVersion: nil,
-        headerFields: nil
-      )!
-      return (Data(), response)
+      (Data(), URL.response(url, statusCode: 404))
     }
     await session.respond(to: urls[2], error: URLError(.timedOut))
 

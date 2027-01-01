@@ -41,8 +41,8 @@ import Testing
     let withExt = try await Create.podcastEpisode(
       Create.unsavedEpisode(mediaURL: MediaURL(URL.valid("https://a.b/c/d.wav")))
     )
-    let noExtTaskID = try await cacheManager.downloadToCache(for: noExt.id)!
-    let withExtTaskID = try await cacheManager.downloadToCache(for: withExt.id)!
+    let noExtTaskID = try #require(try await cacheManager.downloadToCache(for: noExt.id))
+    let withExtTaskID = try #require(try await cacheManager.downloadToCache(for: withExt.id))
 
     try await CacheHelpers.simulateBackgroundFinish(noExtTaskID)
     try await CacheHelpers.simulateBackgroundFinish(withExtTaskID)
@@ -61,7 +61,7 @@ import Testing
         mediaURL: MediaURL(URL.valid("https://a.b/c/d." + String(repeating: "a", count: 250)))
       )
     )
-    let taskID = try await cacheManager.downloadToCache(for: podcastEpisode.id)!
+    let taskID = try #require(try await cacheManager.downloadToCache(for: podcastEpisode.id))
 
     try await CacheHelpers.simulateBackgroundFinish(taskID)
 
@@ -271,7 +271,7 @@ import Testing
     fakeRepo.episodeFetchHold.holdNext()
 
     let delayedProgress = Task {
-      await session.progressDownload(
+      try await session.progressDownload(
         taskID: cancelledTaskID,
         totalBytesWritten: 90,
         totalBytesExpectedToWrite: 100
@@ -357,7 +357,7 @@ import Testing
     let podcastEpisode = try await Create.podcastEpisode()
     let taskID = try await CacheHelpers.unshiftToQueue(podcastEpisode.id)
 
-    await session.progressDownload(
+    try await session.progressDownload(
       taskID: taskID,
       totalBytesWritten: 50,
       totalBytesExpectedToWrite: 100
@@ -373,7 +373,7 @@ import Testing
     let podcastEpisode = try await Create.podcastEpisode()
     let taskID = try await CacheHelpers.unshiftToQueue(podcastEpisode.id)
 
-    await session.progressDownload(
+    try await session.progressDownload(
       taskID: taskID,
       totalBytesWritten: 50,
       totalBytesExpectedToWrite: 100
@@ -392,7 +392,7 @@ import Testing
     fakeRepo.episodeFetchHold.holdNext()
 
     let delayedProgress = Task {
-      await session.progressDownload(
+      try await session.progressDownload(
         taskID: taskID,
         totalBytesWritten: 90,
         totalBytesExpectedToWrite: 100
@@ -418,7 +418,7 @@ import Testing
     fakeRepo.episodeFetchHold.holdNext()
 
     let staleProgress = Task {
-      await session.progressDownload(
+      try await session.progressDownload(
         taskID: firstTaskID,
         totalBytesWritten: 90,
         totalBytesExpectedToWrite: 100
@@ -431,7 +431,7 @@ import Testing
       try await cacheManager.downloadToCache(for: podcastEpisode.id)
     )
     try await CacheHelpers.waitForResumed(replacementTaskID)
-    await session.progressDownload(
+    try await session.progressDownload(
       taskID: replacementTaskID,
       totalBytesWritten: 10,
       totalBytesExpectedToWrite: 100
@@ -477,9 +477,9 @@ import Testing
     )
     await finalization.value
 
-    let updated2 = try await repo.episode(podcastEpisode2.id)!
+    let updated2 = try #require(try await repo.episode(podcastEpisode2.id))
     #expect(updated2.cacheStatus == .cached)
-    let updated1 = try await repo.episode(podcastEpisode1.id)!
+    let updated1 = try #require(try await repo.episode(podcastEpisode1.id))
     #expect(updated1.cacheStatus != .cached)
   }
 
@@ -505,7 +505,7 @@ import Testing
 
     // The give-up path must clear downloading too, not just skip the write;
     // .uncached asserts both (not cached, not downloading).
-    let updated = try await repo.episode(podcastEpisode.id)!
+    let updated = try #require(try await repo.episode(podcastEpisode.id))
     #expect(updated.cacheStatus == .uncached)
   }
 
@@ -533,7 +533,7 @@ import Testing
     )
     await finalization.value
 
-    let updated = try await repo.episode(podcastEpisode.id)!
+    let updated = try #require(try await repo.episode(podcastEpisode.id))
     #expect(updated.cacheStatus == .uncached)
     let stagedFile = try #require(fileManager.destination(ofMovedItem: tempFile))
     #expect(!fileManager.fileExists(at: stagedFile))
@@ -559,7 +559,7 @@ import Testing
     )
     .value
 
-    let updated = try await repo.episode(podcastEpisode.id)!
+    let updated = try #require(try await repo.episode(podcastEpisode.id))
     #expect(updated.cacheStatus == .uncached)
   }
 }

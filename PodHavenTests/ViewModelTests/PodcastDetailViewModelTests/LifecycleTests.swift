@@ -105,7 +105,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
       to: feedURL.rawValue,
       data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     )
-    let imageData = FakeDataLoader.createSolidColor(.purple).pngData()!
+    let imageData = try #require(FakeDataLoader.createSolidColor(.purple).pngData())
     let initLoadCount = ThreadSafe(0)
     fakeDataLoader.respond(to: imageURL) { _ in
       initLoadCount { $0 += 1 }
@@ -158,7 +158,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
   func initDoesNotRequestShareArtwork() async throws {
     let initImageURL = try #require(URL(string: "https://example.com/init-artwork-image.png"))
     let drainImageURL = try #require(URL(string: "https://example.com/init-artwork-drain.png"))
-    let imageData = FakeDataLoader.createSolidColor(.blue).pngData()!
+    let imageData = try #require(FakeDataLoader.createSolidColor(.blue).pngData())
     let initLoadCount = ThreadSafe(0)
     let drainLoadCount = ThreadSafe(0)
     fakeDataLoader.respond(to: initImageURL) { _ in
@@ -222,7 +222,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     )
     fakeDataLoader.respond(
       to: imageURL,
-      data: FakeDataLoader.createSolidColor(.green).pngData()!
+      data: try #require(FakeDataLoader.createSolidColor(.green).pngData())
     )
 
     let savedSeries = try await repo.insertSeries(
@@ -331,7 +331,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     )
     fakeDataLoader.respond(
       to: imageURL,
-      data: FakeDataLoader.createSolidColor(.green).pngData()!
+      data: try #require(FakeDataLoader.createSolidColor(.green).pngData())
     )
 
     let savedSeries = try await repo.insertSeries(
@@ -420,7 +420,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
       to: feedURL.rawValue,
       data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
     )
-    let imageData = FakeDataLoader.createSolidColor(.red).pngData()!
+    let imageData = try #require(FakeDataLoader.createSolidColor(.red).pngData())
     let loadCount = ThreadSafe(0)
     fakeDataLoader.respond(to: imageURL) { _ in
       loadCount { $0 += 1 }

@@ -505,7 +505,7 @@ actor StateManagerTests {
     )
 
     // Verify order is 1, 2, 3
-    var episodes = await observedEpisodes.get()!
+    var episodes = try #require(await observedEpisodes.get())
     #expect(episodes.map(\.id) == [episode1.id, episode2.id, episode3.id])
 
     // Move episode3 to top
@@ -519,7 +519,7 @@ actor StateManagerTests {
     )
 
     // Verify order is now 3, 1, 2
-    episodes = await observedEpisodes.get()!
+    episodes = try #require(await observedEpisodes.get())
     #expect(episodes.map(\.id) == [episode3.id, episode1.id, episode2.id])
 
     task.cancel()
@@ -562,9 +562,11 @@ actor StateManagerTests {
   // MARK: - Helpers
 
   private func fetchPodcastEpisode(_ guid: String) async throws -> PodcastEpisode {
-    let episode = try await repo.db.read { db in
-      try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcastSeries.podcast.id])
-    }!
+    let episode = try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcastSeries.podcast.id])
+      }
+    )
     return PodcastEpisode(podcast: podcastSeries.podcast, episode: episode)
   }
 }

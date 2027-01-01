@@ -8,25 +8,25 @@ import Testing
 @Suite("of ShareURL tests")
 struct ShareURLTests {
   @Test("that episode URL includes startTime query parameter")
-  func episodeURLWithStartTime() {
+  func episodeURLWithStartTime() throws {
     let feedURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let guid = GUID("episode-123")
 
-    let url = ShareURL.episode(feedURL: feedURL, guid: guid, startTime: 90)
+    let url = try #require(ShareURL.episode(feedURL: feedURL, guid: guid, startTime: 90))
 
-    let components = URLComponents(url: url!, resolvingAgainstBaseURL: false)!
+    let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
     let startTimeItem = components.queryItems?.first { $0.name == "startTime" }
     #expect(startTimeItem?.value == "90")
   }
 
   @Test("that episode URL without startTime omits query parameter")
-  func episodeURLWithoutStartTime() {
+  func episodeURLWithoutStartTime() throws {
     let feedURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let guid = GUID("episode-123")
 
-    let url = ShareURL.episode(feedURL: feedURL, guid: guid)
+    let url = try #require(ShareURL.episode(feedURL: feedURL, guid: guid))
 
-    let components = URLComponents(url: url!, resolvingAgainstBaseURL: false)!
+    let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
     let startTimeItem = components.queryItems?.first { $0.name == "startTime" }
     #expect(startTimeItem == nil)
   }

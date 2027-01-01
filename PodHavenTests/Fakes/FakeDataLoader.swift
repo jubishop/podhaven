@@ -28,15 +28,11 @@ struct FakeDataLoader: DataLoading {
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
     completion: @escaping @Sendable ((any Error)?) -> Void
   ) -> any Cancellable {
-    let url = request.url!
+    guard let url = request.url else {
+      completion(URLError(.badURL))
+      return TaskCancellable(task: Task {})
+    }
     loadedURLs { set in set.insert(url) }
-
-    let response = HTTPURLResponse(
-      url: url,
-      statusCode: 200,
-      httpVersion: nil,
-      headerFields: nil
-    )!
 
     let handler = fakeHandlers[url] ?? defaultHandler()
 
@@ -48,7 +44,7 @@ struct FakeDataLoader: DataLoading {
       do {
         let data = try await handler(url)
         try Task.checkCancellation()
-        didReceiveData(data, response)
+        didReceiveData(data, URL.response(url))
         completion(nil)
       } catch {
         completion(error)
@@ -117,7 +113,7 @@ struct FakeDataLoader: DataLoading {
     var pixelData = [UInt8](repeating: 0, count: 4)
 
     guard
-      let context = unsafe CGContext(
+      let context = CGContext(
         data: &pixelData,
         width: 1,
         height: 1,
@@ -163,8 +159,8 @@ struct FakeDataLoader: DataLoading {
     var b2: CGFloat = 0
     var a2: CGFloat = 0
 
-    unsafe color1.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-    unsafe color2.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+    color1.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+    color2.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
 
     return abs(r1 - r2) <= tolerance
       && abs(g1 - g2) <= tolerance

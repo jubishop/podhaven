@@ -190,44 +190,49 @@ struct ContextualEmbeddingTests {
 
 // MARK: - Controllable Fake
 
-// Mutable test fake — `hasAvailableAssets` is flipped by tests to simulate
-// asset arrival after construction. `@unchecked Sendable` is acceptable in
-// test code (per AGENTS.md) since tests serialize access via awaits on the
-// actor.
-private final class ControllableEmbeddable: Embeddable, @unchecked Sendable {
-  var hasAvailableAssets: Bool
+// Tests flip `hasAvailableAssets` to simulate assets that arrive after
+// construction.
+private final class ControllableEmbeddable: Embeddable, Sendable {
+  typealias Completion = @Sendable (NLContextualEmbedding.AssetsResult, (any Error)?) -> Void
+
   let revision: Int
   let vectors: [[Double]]
 
-  private(set) var loadCount = 0
-  private(set) var requestAssetsCount = 0
-  private var completion: (@Sendable (NLContextualEmbedding.AssetsResult, (any Error)?) -> Void)?
+  private let assetsAvailable: ThreadSafe<Bool>
+  private let loads = ThreadSafe(0)
+  private let assetRequests = ThreadSafe(0)
+  private let pendingCompletion = ThreadSafe<Completion?>(nil)
+
+  var hasAvailableAssets: Bool {
+    get { assetsAvailable() }
+    set { assetsAvailable(newValue) }
+  }
+  var loadCount: Int { loads() }
+  var requestAssetsCount: Int { assetRequests() }
 
   init(
     hasAvailableAssets: Bool,
     vectors: [[Double]] = [[0.5, 0.5, 0.5]],
     revision: Int = 1
   ) {
-    self.hasAvailableAssets = hasAvailableAssets
+    self.assetsAvailable = ThreadSafe(hasAvailableAssets)
     self.vectors = vectors
     self.revision = revision
   }
 
   func load() throws {
-    loadCount += 1
+    loads { $0 += 1 }
   }
 
-  func requestAssets(
-    completionHandler completion:
-      @escaping @Sendable (NLContextualEmbedding.AssetsResult, (any Error)?) -> Void
-  ) {
-    requestAssetsCount += 1
-    self.completion = completion
+  func requestAssets(completionHandler completion: @escaping Completion) {
+    assetRequests { $0 += 1 }
+    pendingCompletion(completion)
   }
 
   func completeRequest() {
+    let completion = pendingCompletion()
+    pendingCompletion(nil)
     completion?(.available, nil)
-    completion = nil
   }
 
   func embeddingResult(for string: String) throws -> any EmbeddableResult {

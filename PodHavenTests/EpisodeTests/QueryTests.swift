@@ -138,7 +138,7 @@ class EpisodeQueryTests {
       )
     )
 
-    let insertedEpisode = podcastSeries.episodes.first!
+    let insertedEpisode = try #require(podcastSeries.episodes.first)
 
     // Query by (MediaGUID, feedURL) should match query by ID
     let podcastEpisodeByGUID = try await repo.podcastEpisode(

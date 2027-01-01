@@ -41,8 +41,8 @@ import Testing
     (player.current as! FakeAVPlayerItem).setStatus(.readyToPlay)
     try await PlayHelpers.waitForPeriodicTimeObserver()
     player.advanceTime(to: .seconds(1.5))
-    try await Wait.until(maxAttempts: 100) {
-      await MainActor.run { player.seekRequests.contains { abs($0.seconds - 3.7) < 0.001 } }
+    try await Wait.until(maxAttempts: 100) { @MainActor in
+      player.seekRequests.contains { abs($0.seconds - 3.7) < 0.001 }
     } _: {
       "No automatic cut to the protected end of the quiet interval"
     }
@@ -130,16 +130,16 @@ import Testing
     #expect(player.preciseSeekRequests.isEmpty)
     await manager.play()
     let target = 10 - 0.3 / sqrt(2)
-    try await Wait.until(maxAttempts: 200) {
-      await MainActor.run { abs(player.currentTime().seconds - target) < 0.001 }
+    try await Wait.until(maxAttempts: 200) { @MainActor in
+      abs(player.currentTime().seconds - target) < 0.001
     } _: {
       "Resume did not shorten the remaining silence at the selected speed"
     }
     #expect(player.preciseSeekRequests.last?.1 == .zero)
     #expect(player.preciseSeekRequests.last?.2 == .zero)
     await manager.seek(to: .seconds(5))
-    try await Wait.until(maxAttempts: 200) {
-      await MainActor.run { player.preciseSeekRequests.count == 2 }
+    try await Wait.until(maxAttempts: 200) { @MainActor in
+      player.preciseSeekRequests.count == 2
     } _: {
       "Manual reentry should allow a new cut in the same interval"
     }
@@ -156,8 +156,8 @@ import Testing
     defer { release.signal() }
     await Container.shared.playManager().play()
     player.advanceTime(to: .seconds(2))
-    try await Wait.until(maxAttempts: 200) {
-      await MainActor.run { !player.preciseSeekRequests.isEmpty }
+    try await Wait.until(maxAttempts: 200) { @MainActor in
+      !player.preciseSeekRequests.isEmpty
     } _: {
       "Automatic seek was not requested"
     }
@@ -182,8 +182,8 @@ import Testing
     let manager = Container.shared.playManager()
     await manager.play()
     player.advanceTime(to: .seconds(2))
-    try await Wait.until(maxAttempts: 200) {
-      await MainActor.run { !player.preciseSeekRequests.isEmpty }
+    try await Wait.until(maxAttempts: 200) { @MainActor in
+      !player.preciseSeekRequests.isEmpty
     } _: {
       "Automatic seek was not requested"
     }
@@ -200,8 +200,8 @@ import Testing
     player.seekHandler = { _ in false }
     await Container.shared.playManager().play()
     player.advanceTime(to: .seconds(2))
-    try await Wait.until(maxAttempts: 200) {
-      await MainActor.run { !player.preciseSeekRequests.isEmpty }
+    try await Wait.until(maxAttempts: 200) { @MainActor in
+      !player.preciseSeekRequests.isEmpty
     } _: {
       "Automatic seek was not requested"
     }
@@ -249,8 +249,8 @@ import Testing
     defer { release.signal() }
     await Container.shared.playManager().play()
     player.advanceTime(to: .seconds(2))
-    try await Wait.until(maxAttempts: 200) {
-      await MainActor.run { !player.preciseSeekRequests.isEmpty }
+    try await Wait.until(maxAttempts: 200) { @MainActor in
+      !player.preciseSeekRequests.isEmpty
     } _: {
       "Automatic seek was not requested"
     }
@@ -410,8 +410,8 @@ import Testing
     let viewModel = PlayBarViewModel()
     await Container.shared.playManager().play()
     player.advanceTime(to: .seconds(6.5))
-    try await Wait.until(maxAttempts: 200) {
-      await MainActor.run { abs(player.currentTime().seconds - 17.7) < 0.001 }
+    try await Wait.until(maxAttempts: 200) { @MainActor in
+      abs(player.currentTime().seconds - 17.7) < 0.001
     } _: {
       "Silence was not shortened"
     }

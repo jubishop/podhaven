@@ -24,7 +24,7 @@ struct PodcastFeedTests {
     #expect(unsavedPodcast.title == "Pod Save America")
     #expect(unsavedPodcast.link == URL(string: "https://crooked.com"))
     #expect(unsavedPodcast.image.absoluteString.contains("simplecastcdn"))
-    let unsavedEpisode = feed.toUnsavedEpisodes().first!
+    let unsavedEpisode = try #require(feed.toUnsavedEpisodes().first)
     #expect(unsavedEpisode.duration == CMTime.seconds(2643))
   }
 
@@ -39,8 +39,8 @@ struct PodcastFeedTests {
 
     // title: "What will a GOP-ruled Congress do with Trump" is removed for invalid MediaURL
     #expect(unsavedEpisodes.count == 49)
-    #expect(unsavedEpisodes.first!.title == "Happy New Year! The cold weather could cost you.")
-    #expect(unsavedEpisodes.last!.title == "What’s better, a pension or a 401(k)?")
+    #expect(unsavedEpisodes.first?.title == "Happy New Year! The cold weather could cost you.")
+    #expect(unsavedEpisodes.last?.title == "What’s better, a pension or a 401(k)?")
   }
 
   @Test("parsing the Land of the Giants")
@@ -53,8 +53,8 @@ struct PodcastFeedTests {
     #expect(unsavedPodcast.title == "Land of the Giants")
     #expect(unsavedPodcast.subscribed == false)
     #expect(unsavedEpisodes.count == 71)
-    #expect(unsavedEpisodes.first!.title == "Disney is a Tech Company?")
-    #expect(unsavedEpisodes.last!.title == "The Rise of Amazon")
+    #expect(unsavedEpisodes.first?.title == "Disney is a Tech Company?")
+    #expect(unsavedEpisodes.last?.title == "The Rise of Amazon")
   }
 
   @Test("parsing the invalid Game Informer feed")
@@ -73,9 +73,11 @@ struct PodcastFeedTests {
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let episodes = feed.toUnsavedEpisodes()
-    let duplicatedEpisode = episodes.first(where: {
-      $0.guid == GUID("178f32e0-7246-11ec-b14e-19521896ea35")
-    })!
+    let duplicatedEpisode = try #require(
+      episodes.first(where: {
+        $0.guid == GUID("178f32e0-7246-11ec-b14e-19521896ea35")
+      })
+    )
     #expect(Calendar.current.component(.year, from: duplicatedEpisode.pubDate) == 2024)
   }
 
@@ -94,13 +96,15 @@ struct PodcastFeedTests {
     }
 
     let episodesByMediaURL = IdentifiedArray(uniqueElements: episodes, id: \.mediaURL)
-    let duplicatedEpisode = episodesByMediaURL[
-      id: MediaURL(
-        URL.valid(
-          "https://www.podtrac.com/pts/redirect.mp3/pdst.fm/e/tracking.swap.fm/track/bHsDpvy53mYwJpnc1UL5/traffic.megaphone.fm/MOBI2606610581.mp3?updated=1750937895"
+    let duplicatedEpisode = try #require(
+      episodesByMediaURL[
+        id: MediaURL(
+          URL.valid(
+            "https://www.podtrac.com/pts/redirect.mp3/pdst.fm/e/tracking.swap.fm/track/bHsDpvy53mYwJpnc1UL5/traffic.megaphone.fm/MOBI2606610581.mp3?updated=1750937895"
+          )
         )
-      )
-    ]!
+      ]
+    )
     #expect(Calendar.current.component(.year, from: duplicatedEpisode.pubDate) == 2026)
   }
 
@@ -664,7 +668,7 @@ struct PodcastFeedTests {
     let fakeURL = FeedURL(URL.valid("https://feeds.megaphone.fm/BVLLC2163264914"))
     let feed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try feed.toUnsavedPodcast()
-    let unsavedEpisode = feed.toUnsavedEpisodes().first!
+    let unsavedEpisode = try #require(feed.toUnsavedEpisodes().first)
 
     #expect(unsavedPodcast.title == "The Weekly Show with Jon Stewart")
 
@@ -672,10 +676,10 @@ struct PodcastFeedTests {
     #expect(unsavedPodcast.description.contains("<p>On Mondays"))
 
     // Episode description should use content:encoded (has HTML)
-    #expect(unsavedEpisode.description!.contains("<p>As the Pentagon"))
+    #expect(unsavedEpisode.description?.contains("<p>As the Pentagon") == true)
 
     // Verify HTML formatting is preserved from content:encoded
-    #expect(unsavedEpisode.description!.contains("<strong>"))
+    #expect(unsavedEpisode.description?.contains("<strong>") == true)
   }
 
   @Test("toUnsavedPodcast leaves freshnessCadence nil for first-time subscriptions")

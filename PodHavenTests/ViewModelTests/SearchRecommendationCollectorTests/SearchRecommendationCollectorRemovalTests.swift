@@ -28,7 +28,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(505))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(505))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -85,7 +85,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: requestedURL, iTunesID: ITunesPodcastID(1901))]
+      podcasts: [try H.makeUnsavedRow(feedURL: requestedURL, iTunesID: ITunesPodcastID(1901))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -160,8 +160,8 @@ import Testing
     collector.recordSourcePodcasts(
       source: source,
       podcasts: [
-        H.makeUnsavedRow(feedURL: firstFeedURL, iTunesID: ITunesPodcastID(2600)),
-        H.makeUnsavedRow(feedURL: secondFeedURL, iTunesID: ITunesPodcastID(2601)),
+        try H.makeUnsavedRow(feedURL: firstFeedURL, iTunesID: ITunesPodcastID(2600)),
+        try H.makeUnsavedRow(feedURL: secondFeedURL, iTunesID: ITunesPodcastID(2601)),
       ]
     )
     try await H.advanceStableSourceDebounce()
@@ -188,7 +188,7 @@ import Testing
     collector.setActiveSource(laterSource)
     collector.recordSourcePodcasts(
       source: laterSource,
-      podcasts: [H.makeUnsavedRow(feedURL: secondFeedURL, iTunesID: ITunesPodcastID(2601))]
+      podcasts: [try H.makeUnsavedRow(feedURL: secondFeedURL, iTunesID: ITunesPodcastID(2601))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -242,7 +242,7 @@ import Testing
     collector.setActiveSource(laterSource)
     collector.recordSourcePodcasts(
       source: laterSource,
-      podcasts: [H.makeUnsavedRow(feedURL: secondFeedURL, iTunesID: ITunesPodcastID(2601))]
+      podcasts: [try H.makeUnsavedRow(feedURL: secondFeedURL, iTunesID: ITunesPodcastID(2601))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -293,7 +293,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(2500))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(2500))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -341,7 +341,7 @@ import Testing
     collector.setActiveSource(controlSource)
     collector.recordSourcePodcasts(
       source: controlSource,
-      podcasts: [H.makeUnsavedRow(feedURL: controlFeedURL, iTunesID: ITunesPodcastID(2501))]
+      podcasts: [try H.makeUnsavedRow(feedURL: controlFeedURL, iTunesID: ITunesPodcastID(2501))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -381,7 +381,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(2200))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(2200))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -421,7 +421,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(2400))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(2400))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -471,7 +471,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(606))]
+      podcasts: [try H.makeUnsavedRow(feedURL: feedURL, iTunesID: ITunesPodcastID(606))]
     )
     try await H.advanceStableSourceDebounce()
 
@@ -559,7 +559,7 @@ import Testing
     collector.setActiveSource(source)
     collector.recordSourcePodcasts(
       source: source,
-      podcasts: [H.makeUnsavedRow(feedURL: requestedURL, iTunesID: iTunesID)]
+      podcasts: [try H.makeUnsavedRow(feedURL: requestedURL, iTunesID: iTunesID)]
     )
     try await H.advanceStableSourceDebounce()
 

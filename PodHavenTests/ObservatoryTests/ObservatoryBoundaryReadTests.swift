@@ -28,7 +28,7 @@ actor ObservatoryBoundaryReadTests {
         unsavedEpisode: try Create.unsavedEpisode(rating: rating)
       )
     ])
-    return podcastEpisodes.first!
+    return try #require(podcastEpisodes.first)
   }
 
   private func insertEmbedding(for episodeID: Episode.ID) async throws {

@@ -200,13 +200,13 @@ import Testing
       name: endNotification,
       object: retiredItem
     )
-    notifier.continuation(for: endNotification).yield(retiredNotification)
+    notifier.continuation(for: endNotification).yield(unsafe retiredNotification)
 
     nonisolated(unsafe) let replacementNotification = Notification(
       name: endNotification,
       object: replacementItem
     )
-    notifier.continuation(for: endNotification).yield(replacementNotification)
+    notifier.continuation(for: endNotification).yield(unsafe replacementNotification)
 
     fakeRepo.clearAllCalls()
     playManager.startStreamConsumers()
@@ -227,7 +227,7 @@ import Testing
       name: endNotification,
       object: nextItem
     )
-    notifier.continuation(for: endNotification).yield(nextNotification)
+    notifier.continuation(for: endNotification).yield(unsafe nextNotification)
     try await followingEpisodeObserved.waitUnlessCancelled()
     try await followingEpisodePlaying.waitUnlessCancelled()
 

@@ -129,7 +129,7 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
     let refreshEnd = Self.ceiledToMillisecond(Date.now)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
     #expect(updatedSeries.podcast.lastUpdate >= refreshStart)
     #expect(updatedSeries.podcast.lastUpdate <= refreshEnd)
     #expect(
@@ -166,7 +166,7 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
     let refreshEnd = Self.ceiledToMillisecond(Date.now)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
     #expect(updatedSeries.podcast.lastUpdate >= refreshStart)
     #expect(updatedSeries.podcast.lastUpdate <= refreshEnd)
   }
@@ -247,7 +247,7 @@ actor RefreshManagerTests {
     // One test is that this doesn't throw a UNIQUE constraint error on MediaURLs
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
     #expect(
       Set(updatedSeries.episodes.map({ $0.mediaURL }))
         .contains(MediaURL(URL.valid("https://dts.podtrac.com/redirect_dupe.mp3/")))
@@ -276,7 +276,7 @@ actor RefreshManagerTests {
     // One test is that this doesn't throw a UNIQUE constraint error on GUIDs
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
     #expect(Set(updatedSeries.episodes.map({ $0.guid })).contains(GUID("dupe_guid")))
   }
 
@@ -321,17 +321,19 @@ actor RefreshManagerTests {
       )
     )
 
-    let originalEpisode = podcastSeries.episodes.first(where: {
-      $0.guid == GUID("37163 at https://www.thisamericanlife.org")
-    })!
+    let originalEpisode = try #require(
+      podcastSeries.episodes.first(where: {
+        $0.guid == GUID("37163 at https://www.thisamericanlife.org")
+      })
+    )
     #expect(originalEpisode.title == "510: Fiasco! (2013)")
 
     let expectedDuration = CMTime.seconds(2_468)
     let expectedCurrentTime = CMTime.seconds(321)
     let episodeID = originalEpisode.id
     try await repo.markFinished(episodeID)
-    let completionSeedEpisode = try await repo.episode(episodeID)!
-    let expectedFinishDate = completionSeedEpisode.finishDate!
+    let completionSeedEpisode = try #require(try await repo.episode(episodeID))
+    let expectedFinishDate = try #require(completionSeedEpisode.finishDate)
     try await repo.updateDuration(episodeID, duration: expectedDuration)
     try await repo.updateCurrentTime(episodeID, currentTime: expectedCurrentTime)
 
@@ -342,8 +344,8 @@ actor RefreshManagerTests {
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: updatedData)
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
-    let updatedSeries = try await repo.storedSeries(podcastSeries.podcast.id)!
-    let updatedEpisodeByID = try await repo.episode(episodeID)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.podcast.id))
+    let updatedEpisodeByID = try #require(try await repo.episode(episodeID))
     #expect(updatedEpisodeByID.currentTime.seconds == expectedCurrentTime.seconds)
     #expect(updatedEpisodeByID.duration.seconds == expectedDuration.seconds)
     #expect(updatedEpisodeByID.finishDate?.approximatelyEquals(expectedFinishDate) == true)
@@ -356,9 +358,11 @@ actor RefreshManagerTests {
     )
 
     // New guid
-    let updatedEpisode = updatedSeries.episodes.first(where: {
-      $0.guid == GUID("45921 at https://www.thisamericanlife.org")
-    })!
+    let updatedEpisode = try #require(
+      updatedSeries.episodes.first(where: {
+        $0.guid == GUID("45921 at https://www.thisamericanlife.org")
+      })
+    )
     #expect(
       updatedEpisode.mediaURL
         == MediaURL(
@@ -393,10 +397,12 @@ actor RefreshManagerTests {
     )
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Verify new episode is at the top of the queue
     queuedIDs = try await PlayHelpers.queuedEpisodeIDs
@@ -427,10 +433,12 @@ actor RefreshManagerTests {
     )
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Verify new episode is at the bottom of the queue
     queuedIDs = try await PlayHelpers.queuedEpisodeIDs
@@ -455,7 +463,7 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Verify series was updated with new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     #expect(updatedSeries.episodes.count == 3)
 
     // Verify queue still only contains the original episodes
@@ -475,15 +483,17 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Verify that a notification request was added
     #expect(fakeUserNotificationCenter.addedRequests.count == 1)
-    let request = fakeUserNotificationCenter.addedRequests.first!
+    let request = try #require(fakeUserNotificationCenter.addedRequests.first)
     #expect(request.title == podcastSeries.podcast.title)
     #expect(request.body == newEpisode.title)
   }
@@ -500,16 +510,18 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Wait for new episode to start being cached
     try await CacheHelpers.waitForDownloading(newEpisode.id)
 
-    let episodeAfterRefresh = try await repo.episode(newEpisode.id)!
+    let episodeAfterRefresh = try #require(try await repo.episode(newEpisode.id))
     #expect(episodeAfterRefresh.downloading)
     // saveInCache should remain false for .cache mode
     #expect(episodeAfterRefresh.saveInCache == false)
@@ -527,17 +539,19 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Verify series was updated with new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     #expect(updatedSeries.episodes.count == 3)
 
     // Get the new episode
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Verify the new episode was not cached
-    let episodeAfterRefresh = try await repo.episode(newEpisode.id)!
+    let episodeAfterRefresh = try #require(try await repo.episode(newEpisode.id))
     #expect(episodeAfterRefresh.cacheStatus != .cached)
     #expect(!episodeAfterRefresh.downloading)
   }
@@ -556,7 +570,7 @@ actor RefreshManagerTests {
 
     fakeRepo.clearAllCalls()
 
-    let plainText = "GoDaddy has moved this domain".data(using: .utf8)!
+    let plainText = Data("GoDaddy has moved this domain".utf8)
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: plainText)
     await #expect(throws: PodcastFeedError.self) {
       try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
@@ -580,7 +594,7 @@ actor RefreshManagerTests {
 
     fakeRepo.clearAllCalls()
 
-    let html = "<html><body><h1>404 Not Found</h1></body></html>".data(using: .utf8)!
+    let html = Data("<html><body><h1>404 Not Found</h1></body></html>".utf8)
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: html)
     await #expect(throws: DecodingError.self) {
       try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
@@ -604,11 +618,13 @@ actor RefreshManagerTests {
 
     fakeRepo.clearAllCalls()
 
-    let xml = """
+    let xml = Data(
+      """
       <?xml version="1.0" encoding="UTF-8"?>
       <root><message>This is not RSS</message></root>
       """
-      .data(using: .utf8)!
+      .utf8
+    )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: xml)
     await #expect(throws: DecodingError.self) {
       try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
@@ -657,23 +673,25 @@ actor RefreshManagerTests {
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
 
     // Get the updated series to find the new episode
-    let updatedSeries = try await repo.storedSeries(podcastSeries.id)!
+    let updatedSeries = try #require(try await repo.storedSeries(podcastSeries.id))
     let existingEpisodeIDs = Set(podcastSeries.episodes.map(\.id))
-    let newEpisode = updatedSeries.episodes.first { episode in
-      !existingEpisodeIDs.contains(episode.id)
-    }!
+    let newEpisode = try #require(
+      updatedSeries.episodes.first { episode in
+        !existingEpisodeIDs.contains(episode.id)
+      }
+    )
 
     // Wait for new episode to start being cached
     try await CacheHelpers.waitForDownloading(newEpisode.id)
 
-    let episodeAfterRefresh = try await repo.episode(newEpisode.id)!
+    let episodeAfterRefresh = try #require(try await repo.episode(newEpisode.id))
     #expect(episodeAfterRefresh.downloading)
     // saveInCache should be set to true for .save mode
     #expect(episodeAfterRefresh.saveInCache == true)
 
     // Verify existing episodes were NOT modified (saveInCache should still be false)
     for existingEpisodeID in existingEpisodeIDs {
-      let existingEpisode = try await repo.episode(existingEpisodeID)!
+      let existingEpisode = try #require(try await repo.episode(existingEpisodeID))
       #expect(existingEpisode.saveInCache == false)
     }
   }
@@ -717,7 +735,7 @@ actor RefreshManagerTests {
     #expect(Set(flush.parameters.map(\.id)) == Set(podcastIDs))
 
     for podcastID in podcastIDs {
-      let refreshed = try await repo.storedSeries(podcastID)!
+      let refreshed = try #require(try await repo.storedSeries(podcastID))
       #expect(refreshed.podcast.lastUpdate > 1.hoursAgo)
     }
   }

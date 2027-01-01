@@ -35,9 +35,11 @@ import Testing
 
   private func fetchListable(_ episodeID: Episode.ID) async throws -> ListablePodcastEpisode {
     try await repo.db.read { db in
-      try ListablePodcastEpisode
-        .request(filter: Episode.Columns.id == episodeID)
-        .fetchOne(db)!
+      try #require(
+        try ListablePodcastEpisode
+          .request(filter: Episode.Columns.id == episodeID)
+          .fetchOne(db)
+      )
     }
   }
 

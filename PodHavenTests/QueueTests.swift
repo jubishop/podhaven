@@ -67,9 +67,9 @@ class QueueTests {
     #expect(topEpisode.queueOrder == 0)
     #expect(middleEpisode.queueOrder == 1)
     #expect(bottomEpisode.queueOrder == 2)
-    #expect(topEpisode.queueDate!.approximatelyEquals(beforeQueue))
-    #expect(middleEpisode.queueDate!.approximatelyEquals(beforeQueue))
-    #expect(bottomEpisode.queueDate!.approximatelyEquals(beforeQueue))
+    #expect(topEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
+    #expect(middleEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
+    #expect(bottomEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
     let fetchOrder = try await fetchOrder()
     #expect(fetchOrder == [0, 1, 2])
     let fetchGUIDs = try await fetchGUIDs()
@@ -94,9 +94,9 @@ class QueueTests {
     #expect(middleEpisode.queueOrder == 1)
     #expect(topEpisode.queueOrder == 2)
     // All episodes should have new queueDate timestamps (replace clears then re-queues)
-    #expect(bottomEpisode.queueDate!.approximatelyEquals(beforeQueue))
-    #expect(middleEpisode.queueDate!.approximatelyEquals(beforeQueue))
-    #expect(topEpisode.queueDate!.approximatelyEquals(beforeQueue))
+    #expect(bottomEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
+    #expect(middleEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
+    #expect(topEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
     #expect(bottomEpisode.queueDate != bottomOriginalQueueDate)
     #expect(middleEpisode.queueDate != middleOriginalQueueDate)
     #expect(topEpisode.queueDate != topOriginalQueueDate)
@@ -144,8 +144,8 @@ class QueueTests {
     middleEpisode = try await fetchEpisode("unqmiddle")
     #expect(topEpisode.queueOrder == 0)
     #expect(middleEpisode.queueOrder == 1)
-    #expect(topEpisode.queueDate!.approximatelyEquals(beforeQueue))
-    #expect(middleEpisode.queueDate!.approximatelyEquals(beforeQueue))
+    #expect(topEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
+    #expect(middleEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
     let fetchOrder = try await fetchOrder()
     #expect(fetchOrder == [0, 1, 2, 3, 4, 5, 6])
     let fetchGUIDs = try await fetchGUIDs()
@@ -168,7 +168,7 @@ class QueueTests {
     #expect(try await queue.nextEpisode?.episode == topEpisode)
     #expect(middleEpisode.queueOrder == 1)
     // Only the new episode should have queueDate updated
-    #expect(topEpisode.queueDate!.approximatelyEquals(beforeQueue))
+    #expect(topEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
     // The existing episode should retain its original queueDate
     #expect(middleEpisode.queueDate == middleOriginalQueueDate)
     let fetchOrder = try await fetchOrder()
@@ -220,7 +220,7 @@ class QueueTests {
     try await queue.insert(topEpisode.id, at: 0)
     topEpisode = try await fetchEpisode("unqtop")
     #expect(topEpisode.queueOrder == 0)
-    #expect(topEpisode.queueDate!.approximatelyEquals(beforeQueue))
+    #expect(topEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
     #expect(try await queue.nextEpisode?.episode == topEpisode)
     let fetchOrder = try await fetchOrder()
     #expect(fetchOrder == [0, 1, 2, 3, 4, 5])
@@ -236,7 +236,7 @@ class QueueTests {
     try await queue.insert(middleEpisode.id, at: 3)
     middleEpisode = try await fetchEpisode("unqmiddle")
     #expect(middleEpisode.queueOrder == 3)
-    #expect(middleEpisode.queueDate!.approximatelyEquals(beforeQueue))
+    #expect(middleEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
     let fetchOrder = try await fetchOrder()
     #expect(fetchOrder == [0, 1, 2, 3, 4, 5])
     let fetchGUIDs = try await fetchGUIDs()
@@ -342,8 +342,8 @@ class QueueTests {
     bottomEpisode = try await fetchEpisode("unqbottom")
     #expect(topEpisode.queueOrder == 5)
     #expect(bottomEpisode.queueOrder == 6)
-    #expect(topEpisode.queueDate!.approximatelyEquals(beforeQueue))
-    #expect(bottomEpisode.queueDate!.approximatelyEquals(beforeQueue))
+    #expect(topEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
+    #expect(bottomEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
     let fetchOrder = try await fetchOrder()
     #expect(fetchOrder == [0, 1, 2, 3, 4, 5, 6])
     let fetchGUIDs = try await fetchGUIDs()
@@ -380,7 +380,7 @@ class QueueTests {
     // Existing episode should not have queueDate updated
     #expect(middleEpisode.queueDate == middleOriginalQueueDate)
     // New episode should have queueDate set
-    #expect(topEpisode.queueDate!.approximatelyEquals(beforeQueue))
+    #expect(topEpisode.queueDate?.approximatelyEquals(beforeQueue) == true)
     let fetchOrder = try await fetchOrder()
     #expect(fetchOrder == [0, 1, 2, 3, 4, 5])
     let fetchGUIDs = try await fetchGUIDs()
@@ -859,8 +859,10 @@ class QueueTests {
     -> Episode
   {
     let podcastID = series?.podcast.id ?? podcastSeries.podcast.id
-    return try await repo.db.read { db in
-      try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcastID])
-    }!
+    return try #require(
+      try await repo.db.read { db in
+        try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcastID])
+      }
+    )
   }
 }

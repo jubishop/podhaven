@@ -72,11 +72,12 @@ import Testing
     )
 
     try await playManager.load(podcastEpisode)
-    try await PlayHelpers.waitForCurrentItem(podcastEpisode.episode.cachedURL!)
+    let cachedURL = try #require(podcastEpisode.episode.cachedURL)
+    try await PlayHelpers.waitForCurrentItem(cachedURL)
 
     // Verify the asset was loaded with the resolved cached URL
-    let currentItem = avPlayer.current! as! FakeAVPlayerItem
-    #expect(currentItem.url == podcastEpisode.episode.cachedURL!.rawValue)
+    let currentItem = try #require(avPlayer.current as? FakeAVPlayerItem)
+    #expect(currentItem.url == cachedURL.rawValue)
   }
 
   @Test("loading episode without cached media uses original URL")
@@ -88,7 +89,7 @@ import Testing
     try await PlayHelpers.waitForCurrentItem(podcastEpisode.episode.mediaURL)
 
     // Verify the asset was loaded with the original media URL
-    let currentItem = avPlayer.current! as! FakeAVPlayerItem
+    let currentItem = try #require(avPlayer.current as? FakeAVPlayerItem)
     #expect(currentItem.url == podcastEpisode.episode.mediaURL.rawValue)
   }
 
@@ -101,7 +102,7 @@ import Testing
     )
 
     await episodeAssetLoader.respond(
-      to: podcastEpisode.episode.cachedURL!,
+      to: try #require(podcastEpisode.episode.cachedURL),
       error: TestError.assetLoadFailure(podcastEpisode)
     )
 
@@ -109,7 +110,7 @@ import Testing
     try await PlayHelpers.waitForCurrentItem(podcastEpisode.episode.mediaURL)
 
     // Verify the asset was loaded with the original media URL
-    let currentItem = avPlayer.current! as! FakeAVPlayerItem
+    let currentItem = try #require(avPlayer.current as? FakeAVPlayerItem)
     #expect(currentItem.url == podcastEpisode.episode.mediaURL.rawValue)
   }
 

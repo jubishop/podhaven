@@ -329,7 +329,7 @@ actor UserNotificationManagerTests {
     )
 
     #expect(fakeCenter.addedRequests.count == 1)
-    let request = fakeCenter.addedRequests.first!
+    let request = try #require(fakeCenter.addedRequests.first)
     #expect(request.title == podcastEpisode.podcast.title)
     #expect(request.body == podcastEpisode.episode.title)
     #expect(request.hasSound == true)
@@ -345,7 +345,7 @@ actor UserNotificationManagerTests {
       episodes: [podcastEpisode.episode]
     )
 
-    let request = fakeCenter.addedRequests.first!
+    let request = try #require(fakeCenter.addedRequests.first)
     #expect(
       request.urlString
         == "podhaven://notification/episode/\(podcastEpisode.episode.id.rawValue)"
@@ -371,7 +371,7 @@ actor UserNotificationManagerTests {
       episodes: Array(podcastSeries.episodes)
     )
 
-    let request = fakeCenter.addedRequests.first!
+    let request = try #require(fakeCenter.addedRequests.first)
     #expect(
       request.urlString
         == "podhaven://notification/podcast/\(podcastSeries.podcast.id.rawValue)"
@@ -399,7 +399,7 @@ actor UserNotificationManagerTests {
     )
 
     #expect(fakeCenter.addedRequests.count == 1)
-    let request = fakeCenter.addedRequests.first!
+    let request = try #require(fakeCenter.addedRequests.first)
     #expect(request.title == podcastSeries.podcast.title)
     #expect(request.body == "3 new episodes available")
     #expect(request.hasSound == true)

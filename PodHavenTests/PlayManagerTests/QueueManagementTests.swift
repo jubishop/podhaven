@@ -182,7 +182,7 @@ import Testing
   // queue inside cleanUpAfterLoad{Success,Failure}, which left a window —
   // equal to the full load duration, ~12s of timeout in the field — where
   // the user's previously-playing episode existed neither as OnDeck nor in
-  // the queue. See log analysis in the PR.
+  // the queue.
   @Test("outgoing episode stays at top of queue throughout a successful load")
   func outgoingStaysAtTopOfQueueThroughoutSuccessfulLoad() async throws {
     await playManager.start()
@@ -204,7 +204,11 @@ import Testing
       try await PlayHelpers.waitForQueue([playingEpisode])
     } catch {
       loadingSemaphore.signal()
-      _ = try? await loadTask.valueUnlessCancelled()
+      do {
+        _ = try await loadTask.valueUnlessCancelled()
+      } catch {
+        Issue.record(error)
+      }
       throw error
     }
 
@@ -236,7 +240,7 @@ import Testing
       try await PlayHelpers.waitForQueue([playingEpisode])
     } catch {
       failureSemaphore.signal()
-      _ = try? await loadTask.valueUnlessCancelled()
+      await #expect(throws: (any Error).self) { try await loadTask.valueUnlessCancelled() }
       throw error
     }
 

@@ -139,7 +139,7 @@ import Testing
     let cachedURL = try await CacheHelpers.waitForCached(podcastEpisode.id)
     try await CacheHelpers.waitForCachedFile(cachedURL)
 
-    let updatedEpisode: Episode = try await repo.episode(podcastEpisode.id)!
+    let updatedEpisode: Episode = try #require(try await repo.episode(podcastEpisode.id))
     #expect(updatedEpisode.duration == expectedDuration)
 
     await episodeAssetLoader.setDefaultHandler { _ in
@@ -158,7 +158,7 @@ import Testing
     _ = try await CacheHelpers.simulateBackgroundFinish(taskID)
     try await CacheHelpers.waitForNotCached(podcastEpisode.id)
 
-    let episode: Episode = try await repo.episode(podcastEpisode.id)!
+    let episode: Episode = try #require(try await repo.episode(podcastEpisode.id))
     #expect(episode.cacheStatus == .uncached)
     #expect(episode.cachedURL == nil)
     #expect(episode.duration == .zero)
@@ -538,7 +538,7 @@ import Testing
   @Test("downloadToCache begins download")
   func downloadToCacheBeginsDownload() async throws {
     let podcastEpisode = try await Create.podcastEpisode()
-    let taskID = try await cacheManager.downloadToCache(for: podcastEpisode.id)!
+    let taskID = try #require(try await cacheManager.downloadToCache(for: podcastEpisode.id))
     try await CacheHelpers.waitForResumed(taskID)
     try await CacheHelpers.waitForDownloading(podcastEpisode.id)
   }
@@ -865,7 +865,7 @@ import Testing
     let podcastEpisode = try await Create.podcastEpisode()
     try await queue.unshift(podcastEpisode.id)
 
-    let episode = try await repo.episode(podcastEpisode.id)!
+    let episode = try #require(try await repo.episode(podcastEpisode.id))
     #expect(!CacheManager.canClearCache(episode))
   }
 

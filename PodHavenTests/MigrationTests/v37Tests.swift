@@ -29,9 +29,9 @@ class V37MigrationTests {
     let tagB: Int64
   }
 
-  /// Populates the database at v36 with rows spanning every column, every
-  /// CHECK-bounded value, both NULL and non-NULL nullables, every rating enum
-  /// value, and child rows in each FK-dependent table.
+  // Populates the database at v36 with rows spanning every column, every
+  // CHECK-bounded value, both NULL and non-NULL nullables, every rating enum
+  // value, and child rows in each FK-dependent table.
   private func populateAtV36() async throws -> FixtureIDs {
     try migrator.migrate(appDB.unsafeTestDB, upTo: "v36")
 

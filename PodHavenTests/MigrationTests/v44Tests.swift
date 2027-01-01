@@ -106,18 +106,22 @@ class V44MigrationTests {
     try migrator.migrate(appDB.unsafeTestDB, upTo: "v44")
 
     try await appDB.unsafeTestDB.read { db in
-      let staleRow = try Row.fetchOne(
-        db,
-        sql: "SELECT downloading FROM episode WHERE id = ?",
-        arguments: [ids.episodeWithStaleTaskID]
-      )!
+      let staleRow = try #require(
+        try Row.fetchOne(
+          db,
+          sql: "SELECT downloading FROM episode WHERE id = ?",
+          arguments: [ids.episodeWithStaleTaskID]
+        )
+      )
       #expect((staleRow["downloading"] as? Int64) == 0)
 
-      let cleanRow = try Row.fetchOne(
-        db,
-        sql: "SELECT downloading FROM episode WHERE id = ?",
-        arguments: [ids.episodeWithoutTaskID]
-      )!
+      let cleanRow = try #require(
+        try Row.fetchOne(
+          db,
+          sql: "SELECT downloading FROM episode WHERE id = ?",
+          arguments: [ids.episodeWithoutTaskID]
+        )
+      )
       #expect((cleanRow["downloading"] as? Int64) == 0)
     }
   }
@@ -135,10 +139,12 @@ class V44MigrationTests {
     }
 
     try await appDB.unsafeTestDB.read { db in
-      let count = try Int.fetchOne(
-        db,
-        sql: "SELECT COUNT(*) FROM episode WHERE downloading = 1"
-      )!
+      let count = try #require(
+        try Int.fetchOne(
+          db,
+          sql: "SELECT COUNT(*) FROM episode WHERE downloading = 1"
+        )
+      )
       #expect(count == 2)
     }
   }

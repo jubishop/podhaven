@@ -242,10 +242,8 @@ import Testing
 
     let allIDs = Set(targetEpisodes.map(\.id))
     try await RecommendationHelpers.untilAdvancing(
-      {
-        await MainActor.run {
-          Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == allIDs
-        }
+      { @MainActor in
+        Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == allIDs
       },
       { @MainActor in
         """

@@ -180,7 +180,10 @@ import UIKit
 
     var detectedItalic = false
 
-    nsAttributed.enumerateAttributes(in: expectedItalicRange, options: []) { attributes, _, _ in
+    nsAttributed.enumerateAttributes(in: expectedItalicRange, options: []) {
+      attributes,
+      _,
+      _ in
       let font = attributes[.font] as? UIFont
       if let font {
         #expect(font.fontDescriptor.symbolicTraits.contains(.traitBold))
@@ -271,7 +274,11 @@ import UIKit
     let linkRange = (nsAttributed.string as NSString).range(of: "Bold Link")
     #expect(linkRange.location != NSNotFound)
 
-    let linkAttribute = nsAttributed.attribute(.link, at: linkRange.location, effectiveRange: nil)
+    let linkAttribute = nsAttributed.attribute(
+      .link,
+      at: linkRange.location,
+      effectiveRange: nil
+    )
     #expect(linkAttribute as? URL == url)
 
     if let swiftRange = attributed.range(of: "Bold Link") {
@@ -494,7 +501,11 @@ import UIKit
     let linkRange = (nsAttributed.string as NSString).range(of: "link")
     #expect(linkRange.location != NSNotFound)
 
-    let linkAttribute = nsAttributed.attribute(.link, at: linkRange.location, effectiveRange: nil)
+    let linkAttribute = nsAttributed.attribute(
+      .link,
+      at: linkRange.location,
+      effectiveRange: nil
+    )
     #expect(linkAttribute as? URL == URL(string: "https://example.com"))
   }
 
@@ -693,7 +704,11 @@ import UIKit
     let nsAttributed = NSAttributedString(attributed)
     let linkRange = (nsAttributed.string as NSString).range(of: "Example")
     #expect(linkRange.location != NSNotFound)
-    let linkAttribute = nsAttributed.attribute(.link, at: linkRange.location, effectiveRange: nil)
+    let linkAttribute = nsAttributed.attribute(
+      .link,
+      at: linkRange.location,
+      effectiveRange: nil
+    )
     #expect(linkAttribute as? URL == URL(string: "https://example.com"))
   }
 
@@ -843,7 +858,11 @@ import UIKit
     let range = (nsAttributed.string as NSString).range(of: urlString)
     guard range.location != NSNotFound else { return (nil, 0) }
     var effectiveRange = NSRange()
-    let value = nsAttributed.attribute(.link, at: range.location, effectiveRange: &effectiveRange)
+    let value = nsAttributed.attribute(
+      .link,
+      at: range.location,
+      effectiveRange: &effectiveRange
+    )
     return (value as? URL, effectiveRange.length)
   }
 

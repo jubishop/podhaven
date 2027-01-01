@@ -108,7 +108,7 @@ import Testing
     defer { gate.signal() }
     let entered = AsyncLatch<Void>()
     let cancelled = AsyncLatch<Void>()
-    let data = FakeDataLoader.create(imageURL).pngData()!
+    let data = try #require(FakeDataLoader.create(imageURL).pngData())
     Container.shared.fakeDataLoader()
       .respond(to: imageURL) { _ in
         entered.open()
@@ -218,7 +218,7 @@ import Testing
     defer { gate.signal() }
     let entered = ThreadSafe(false)
     let returned = ThreadSafe(false)
-    let data = FakeDataLoader.create(imageURL).pngData()!
+    let data = try #require(FakeDataLoader.create(imageURL).pngData())
     Container.shared.fakeDataLoader()
       .respond(to: imageURL) { _ in
         entered(true)

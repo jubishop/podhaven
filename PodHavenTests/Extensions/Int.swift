@@ -10,4 +10,9 @@ extension Int {
   var hoursAgo: Date {
     Date().addingTimeInterval(-TimeInterval(self * 3600))
   }
+
+  func zeroPadded(to length: Int) -> String {
+    let digits = String(self)
+    return String(repeating: "0", count: Swift.max(0, length - digits.count)) + digits
+  }
 }

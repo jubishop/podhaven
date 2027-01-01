@@ -154,10 +154,10 @@ import Testing
     #expect(viewModel.recommendedEpisodes.map(\.id) == [first.id, second.id])
   }
 
-  // Regression for #168: when the queue is empty, `maxQueuePosition` is nil
-  // and unqueued episodes have `queueOrder == nil`. The old implementation
-  // returned `nil == nil` → true, which hid "Queue at Bottom" from swipe
-  // actions and context menus and made `queueEpisodeAtBottom` a silent no-op.
+  // When the queue is empty, `maxQueuePosition` is nil and unqueued episodes
+  // have `queueOrder == nil`. An implementation that returned `nil == nil` → true
+  // hid "Queue at Bottom" from swipe actions and context menus and made
+  // `queueEpisodeAtBottom` a silent no-op.
   @Test("isEpisodeAtBottomOfQueue is false for an unqueued episode when queue is empty")
   func isEpisodeAtBottomOfQueueFalseForUnqueuedWithEmptyQueue() async throws {
     let series = try await repo.insertSeries(
@@ -536,10 +536,10 @@ import Testing
     }
   }
 
-  // Regression for #338: queueing one of the published recommended episodes
-  // must drop it from `recommendedEpisodes` immediately, without waiting for
-  // the engine's debounced rebuild. The pool publishes IDs; the view model is
-  // responsible for filtering candidate-ineligible rows locally.
+  // Queueing one of the published recommended episodes must drop it from
+  // `recommendedEpisodes` immediately, without waiting for the engine's
+  // debounced rebuild. The pool publishes IDs; the view model is responsible
+  // for filtering candidate-ineligible rows locally.
   @Test("recommended row drops a queued episode instantly")
   func recommendedDropsQueuedEpisodeInstantly() async throws {
     let series = try await repo.insertSeries(
@@ -575,7 +575,7 @@ import Testing
     )
   }
 
-  // Regression for #338: rating a recommended episode must drop it instantly.
+  // Rating a recommended episode must drop it instantly.
   // The candidate gate excludes rated episodes; the view model's filter must
   // honor that without waiting for a recommendation-pool rebuild.
   @Test("recommended row drops a rated episode instantly")
@@ -618,8 +618,8 @@ import Testing
     )
   }
 
-  // Regression for #338: finishing a recommended episode must drop it
-  // instantly. Same shape as rating — different gate column.
+  // Finishing a recommended episode must drop it instantly. Same shape as
+  // rating — different gate column.
   @Test("recommended row drops a finished episode instantly")
   func recommendedDropsFinishedEpisodeInstantly() async throws {
     let series = try await repo.insertSeries(
@@ -660,8 +660,8 @@ import Testing
     )
   }
 
-  // Regression for #338: the currently-playing episode must not appear
-  // in the recommended row, even if it's still in the published pool.
+  // The currently-playing episode must not appear in the recommended row, even
+  // if it's still in the published pool.
   @Test("recommended row drops the current episode instantly")
   func recommendedDropsCurrentEpisodeInstantly() async throws {
     let series = try await repo.insertSeries(
@@ -698,8 +698,8 @@ import Testing
     )
   }
 
-  // Regression for #338: changing the user's "Recommended Episodes" slider
-  // must re-slice the visible row instantly — no engine rebuild required.
+  // Changing the user's "Recommended Episodes" slider must re-slice the visible
+  // row instantly — no engine rebuild required.
   @Test("recommended row reslices when maxRecommendedEpisodesInUpNext changes")
   func recommendedReslicesOnSettingChange() async throws {
     let userSettings = Container.shared.userSettings()
@@ -809,10 +809,10 @@ import Testing
     )
   }
 
-  // Issue #411: UpNext gains a recommendation-score sort that persists the
-  // reordered queue. Unlike the EpisodesList/PodcastDetail rec sorts, the
-  // queued episodes are not candidates (they're queued), so the engine must
-  // score them anyway and the new order has to land in the DB.
+  // UpNext's recommendation-score sort persists the reordered queue. Unlike the
+  // EpisodesList/PodcastDetail rec sorts, the queued episodes are not
+  // candidates (they're queued), so the engine must score them anyway and the
+  // new order has to land in the DB.
   @Test("recommendationScore sort persists the queue in score-descending order")
   func recommendationScoreSortPersistsScoreDescendingOrder() async throws {
     Container.shared.userSettings().$recommendationDeconeMode.new(.focused)
@@ -918,7 +918,7 @@ import Testing
     #expect(updateCall.parameters == expectedOrder)
   }
 
-  // Issue #411: because UpNext persists the sort, the rec-score option stays
+  // Because UpNext persists the sort, the rec-score option stays
   // hidden until the engine's scoring cache is warm (a cold cache would score
   // everything 0 and scramble the saved queue). The base options are always
   // offered.

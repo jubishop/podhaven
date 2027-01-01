@@ -107,13 +107,15 @@ class V46MigrationTests {
     }
 
     try await appDB.unsafeTestDB.read { db in
-      let count = try Int.fetchOne(
-        db,
-        sql: """
-          SELECT COUNT(*) FROM episode
-          WHERE guid = 'shared-guid' AND mediaURL = 'https://example.com/shared.mp3'
-          """
-      )!
+      let count = try #require(
+        try Int.fetchOne(
+          db,
+          sql: """
+            SELECT COUNT(*) FROM episode
+            WHERE guid = 'shared-guid' AND mediaURL = 'https://example.com/shared.mp3'
+            """
+        )
+      )
       #expect(count == 2)
     }
   }
@@ -166,24 +168,28 @@ class V46MigrationTests {
     try migrator.migrate(appDB.unsafeTestDB, upTo: "v46")
 
     try await appDB.unsafeTestDB.read { db in
-      let count = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM episode")!
+      let count = try #require(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM episode"))
       #expect(count == 2)
 
-      let sharedRow = try Row.fetchOne(
-        db,
-        sql: "SELECT podcastId, guid, mediaURL, downloading FROM episode WHERE id = ?",
-        arguments: [ids.sharedEpisode]
-      )!
+      let sharedRow = try #require(
+        try Row.fetchOne(
+          db,
+          sql: "SELECT podcastId, guid, mediaURL, downloading FROM episode WHERE id = ?",
+          arguments: [ids.sharedEpisode]
+        )
+      )
       #expect((sharedRow["podcastId"] as? Int64) == ids.podcastA)
       #expect((sharedRow["guid"] as? String) == "shared-guid")
       #expect((sharedRow["mediaURL"] as? String) == "https://example.com/shared.mp3")
       #expect((sharedRow["downloading"] as? Int64) == 1)
 
-      let otherRow = try Row.fetchOne(
-        db,
-        sql: "SELECT downloading FROM episode WHERE id = ?",
-        arguments: [ids.otherEpisode]
-      )!
+      let otherRow = try #require(
+        try Row.fetchOne(
+          db,
+          sql: "SELECT downloading FROM episode WHERE id = ?",
+          arguments: [ids.otherEpisode]
+        )
+      )
       #expect((otherRow["downloading"] as? Int64) == 0)
     }
   }
@@ -217,18 +223,22 @@ class V46MigrationTests {
     try migrator.migrate(appDB.unsafeTestDB, upTo: "v46")
 
     try await appDB.unsafeTestDB.read { db in
-      let tagLinks = try Int.fetchOne(
-        db,
-        sql: "SELECT COUNT(*) FROM episodeTag WHERE episodeId = ?",
-        arguments: [ids.sharedEpisode]
-      )!
+      let tagLinks = try #require(
+        try Int.fetchOne(
+          db,
+          sql: "SELECT COUNT(*) FROM episodeTag WHERE episodeId = ?",
+          arguments: [ids.sharedEpisode]
+        )
+      )
       #expect(tagLinks == 1)
 
-      let embeddings = try Int.fetchOne(
-        db,
-        sql: "SELECT COUNT(*) FROM episodeEmbedding WHERE episodeId = ?",
-        arguments: [ids.sharedEpisode]
-      )!
+      let embeddings = try #require(
+        try Int.fetchOne(
+          db,
+          sql: "SELECT COUNT(*) FROM episodeEmbedding WHERE episodeId = ?",
+          arguments: [ids.sharedEpisode]
+        )
+      )
       #expect(embeddings == 1)
 
       let fkViolations = try Row.fetchAll(db, sql: "PRAGMA foreign_key_check")

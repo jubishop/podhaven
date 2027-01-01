@@ -86,7 +86,7 @@ enum Wait {
           if onTime || countLatePolls { attempts += 1 }
         }
       }
-      return try await group.next()!
+      return try await group.next() ?? nil
     }
   }
 }

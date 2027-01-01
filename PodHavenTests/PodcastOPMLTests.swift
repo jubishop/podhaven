@@ -18,9 +18,9 @@ struct PodcastOPMLTests {
     #expect(opml.title == "Superphonic Podcast Subscriptions")
     #expect(opml.rssFeeds.feeds.count == 48)
     #expect(opml.rssFeeds.skippedCount == 0)
-    #expect(opml.rssFeeds.feeds.first!.title == "Chasing Life")
+    #expect(opml.rssFeeds.feeds.first?.title == "Chasing Life")
     #expect(
-      opml.rssFeeds.feeds.first!.feedURL.absoluteString
+      opml.rssFeeds.feeds.first?.feedURL.absoluteString
         == "https://feeds.megaphone.fm/WMHY6124370245"
     )
   }
@@ -252,12 +252,14 @@ struct PodcastOPMLTests {
     #expect(!titles.contains("Unsubscribed Podcast"))
 
     // Check specific podcast details
-    let freakonomicsOutline = opml.rssFeeds.feeds.first { $0.title == "Freakonomics Radio" }!
+    let freakonomicsOutline = try #require(
+      opml.rssFeeds.feeds.first { $0.title == "Freakonomics Radio" }
+    )
     #expect(freakonomicsOutline.feedURL.absoluteString == "https://feeds.simplecast.com/Y8lFbOT4")
 
     // Verify XML format by checking the actual XML string
     #expect(
-      String(data: opmlData, encoding: .utf8)! == """
+      String(data: opmlData, encoding: .utf8) == """
         <?xml version="1.0" encoding="UTF-8"?>
         <opml version="2.0">
             <head>
@@ -288,7 +290,7 @@ struct PodcastOPMLTests {
 
     // Verify XML format by checking the actual XML string
     #expect(
-      String(data: opmlData, encoding: .utf8)! == """
+      String(data: opmlData, encoding: .utf8) == """
         <?xml version="1.0" encoding="UTF-8"?>
         <opml version="2.0">
             <head>

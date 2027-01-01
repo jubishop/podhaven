@@ -225,7 +225,7 @@ actor PodcastsTests {
     // Order is not guaranteed, so just check both are present
     let expectedPodcasts = Set([podcast1, podcast2])
     try await Wait.until(
-      { Set(await observedPodcasts.get()!) == expectedPodcasts },
+      { Set(await observedPodcasts.get() ?? []) == expectedPodcasts },
       { "Expected podcasts to match: \(expectedPodcasts)" }
     )
 
@@ -241,18 +241,18 @@ actor PodcastsTests {
     // Should still have only 2 podcasts (no new update for unrelated podcast)
     // Since order is not guaranteed, we check the Set remains the same
     try await Wait.until(
-      { Set(await observedPodcasts.get()!) == expectedPodcasts },
+      { Set(await observedPodcasts.get() ?? []) == expectedPodcasts },
       { "Expected podcasts to remain unchanged: \(expectedPodcasts)" }
     )
 
     // Step 5: Test subscription updates (modify existing podcast)
     try await repo.markSubscribed(podcast1.id)
-    let updatedPodcast1 = try await repo.podcast(podcast1.id)!
+    let updatedPodcast1 = try #require(try await repo.podcast(podcast1.id))
 
     // Wait for observation with updated podcast
     let expectedUpdatedPodcasts = Set([updatedPodcast1, podcast2])
     try await Wait.until(
-      { Set(await observedPodcasts.get()!) == expectedUpdatedPodcasts },
+      { Set(await observedPodcasts.get() ?? []) == expectedUpdatedPodcasts },
       { "Expected updated podcasts to match: \(expectedUpdatedPodcasts)" }
     )
   }

@@ -92,7 +92,7 @@ final class Notifier: NotificationObserving, Sendable {
       return [reserved.continuation]
     }
     for continuation in continuations {
-      continuation.yield(notification)
+      continuation.yield(unsafe notification)
     }
   }
 

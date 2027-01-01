@@ -41,7 +41,7 @@ class EmbeddingRepoTests {
         )
       )
     ])
-    return podcastEpisodes.first!
+    return try #require(podcastEpisodes.first)
   }
 
   private func insertEmbedding(
@@ -99,8 +99,7 @@ class EmbeddingRepoTests {
   @Test("episode trigger updates contentUpdatedAt when title changes")
   func episodeTitleTrigger() async throws {
     let pe = try await createPodcastEpisode(title: "Original Title")
-    let before = try await contentUpdatedAt(forEpisode: pe.episode.id)
-    #expect(before != nil)
+    let before = try #require(try await contentUpdatedAt(forEpisode: pe.episode.id))
 
     _ = try await repo.upsertPodcastEpisodes([
       UnsavedPodcastEpisode(
@@ -113,9 +112,8 @@ class EmbeddingRepoTests {
       )
     ])
 
-    let after = try await contentUpdatedAt(forEpisode: pe.episode.id)
-    #expect(after != nil)
-    #expect(after! >= before!)
+    let after = try #require(try await contentUpdatedAt(forEpisode: pe.episode.id))
+    #expect(after >= before)
   }
 
   @Test("episode trigger updates contentUpdatedAt when description changes")
@@ -124,7 +122,7 @@ class EmbeddingRepoTests {
       title: "Trigger Test",
       description: "Original description"
     )
-    let before = try await contentUpdatedAt(forEpisode: pe.episode.id)
+    let before = try #require(try await contentUpdatedAt(forEpisode: pe.episode.id))
 
     _ = try await repo.upsertPodcastEpisodes([
       UnsavedPodcastEpisode(
@@ -138,8 +136,8 @@ class EmbeddingRepoTests {
       )
     ])
 
-    let after = try await contentUpdatedAt(forEpisode: pe.episode.id)
-    #expect(after! >= before!)
+    let after = try #require(try await contentUpdatedAt(forEpisode: pe.episode.id))
+    #expect(after >= before)
   }
 
   @Test("episode trigger does not fire when non-content fields change")
@@ -167,7 +165,7 @@ class EmbeddingRepoTests {
   @Test("podcast trigger updates contentUpdatedAt when description changes")
   func podcastDescriptionTrigger() async throws {
     let pe = try await createPodcastEpisode(podcastDescription: "Original podcast desc")
-    let before = try await contentUpdatedAt(forPodcast: pe.podcast.id)
+    let before = try #require(try await contentUpdatedAt(forPodcast: pe.podcast.id))
 
     _ = try await repo.upsertPodcastEpisodes([
       UnsavedPodcastEpisode(
@@ -182,8 +180,8 @@ class EmbeddingRepoTests {
       )
     ])
 
-    let after = try await contentUpdatedAt(forPodcast: pe.podcast.id)
-    #expect(after! >= before!)
+    let after = try #require(try await contentUpdatedAt(forPodcast: pe.podcast.id))
+    #expect(after >= before)
   }
 
   @Test("podcast trigger does not fire when description is unchanged")
