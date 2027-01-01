@@ -2,12 +2,15 @@
 
 import FactoryKit
 import Foundation
+import GRDB
 import Logging
 import PodHavenKit
 import Tagged
 
 @Observable @MainActor class ManualFeedEntryViewModel {
-  @ObservationIgnored @DynamicInjected(\.shareService) private var shareService
+  @ObservationIgnored @DynamicInjected(\.navigation) private var navigation
+  @ObservationIgnored @DynamicInjected(\.repo) private var repo
+
   private static let log = Log.as(LogSubsystem.SearchView.manual)
 
   // MARK: - Configuration
@@ -135,7 +138,11 @@ import Tagged
 
     state = .loading
     do {
-      try await shareService.handlePodcastURL(feedURL)
+      let podcastID = try await Podcast.getOrCreate(feedURL).id
+      try await repo.markSubscribed(podcastID)
+      guard let podcast = try await repo.podcast(podcastID)
+      else { throw DatabaseError(message: "Podcast not found for ID \(podcastID)") }
+      navigation.showPodcast(podcast)
       state = .idle
       urlText = ""
       return true
