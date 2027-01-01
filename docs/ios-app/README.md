@@ -102,7 +102,7 @@ the [release commands](#releases) share `project`, `scheme`, and
 | `moreTestPlans` | The [further test plans](#further-test-plans) that it runs after that one; optional |
 | `destinations` | Where the test plan runs: `iPhone`, `iPad`, or both |
 | `packageTests` | Swift package folders whose tests run with `swift test` on the Mac; may be `[]` |
-| `lintRoots` | Folders whose Swift files `bin/format-swift` formats and checks |
+| `lintRoots` | Folders whose Swift files, tests included, `bin/format-swift` formats and checks |
 | `checkedPaths` | Git pathspecs, magic included, of the app's own files, which a pass covers and release notes read; both add AppTelemetry's `Package.swift` and sources, and a pass `.swift-format`, so name neither, nor another file the bundle manages, which a sync may change with no checks |
 | `uiTestMap` | The path of the [map](#landing-checks) by which a landing check chooses UI tests, such as `ios/ui-tests.json`; `""` to run them all |
 | `testHostConfig` | The Git config key that holds the second Mac's SSH destination, such as `app.testHost` |

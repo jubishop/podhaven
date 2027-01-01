@@ -4,13 +4,15 @@
 Format the Swift files under the ios-app bundle's lintRoots setting with Xcode's swift-format and the rules in
 .swift-format. With --check, change nothing: report each difference from the rules once and fail if there is any, as
 bin/check-ios does and an Xcode build phase may. Only files Git tracks or would track count, so ignored build output
-never does.
+never does. --check also reports the force unwraps, forced casts, and try! that swift-format allows in tests.
 """
 
+import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -20,12 +22,52 @@ DIAGNOSTIC = re.compile(r"^(?P<path>[^:]+):(?P<line>\d+):\d+:\s+(?:warning|error
                         r"(?P<message>.*)$")
 NOTE = re.compile(r"^[^:]+:\d+:\d+:\s+note:\s")
 LEVEL = re.compile(r"(?:^|\s)(?:warning|error):")
+# swift-format skips these rules, with no setting to stop it, in a file that imports Testing or XCTest and in any @Test
+# function. TEST_MARK matches each of those names, whose last letter lint_tests() changes, so that swift-format sees no
+# test and every finding keeps its line and column.
+TEST_RULES = ("NeverForceUnwrap", "NeverUseForceTry")
+TEST_MARK = re.compile(rb"(\bimport\s+(?:(?:struct|class|enum|protocol|typealias|func|let|var)\s+)?(?:XCTes|Testin)"
+                       rb"|@(?:Testing\s*\.\s*)?Tes)[tg]\b")
 
 
 def swift_files(roots):
     listing = app.git("ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", *roots)
     return sorted(name for name in set(listing.split("\0"))
                   if name.endswith(".swift") and (app.ROOT / name).is_file())
+
+
+def swift_format(*arguments, files, folder=app.ROOT):
+    return subprocess.run(["xcrun", "swift-format", *arguments, "--parallel", "--configuration",
+                           app.FORMAT_CONFIGURATION, *files], cwd=folder, env=app.environment(), capture_output=True,
+                          text=True)
+
+
+def lint_tests(files):
+    """Return the output and exit status of swift-format's lint, by TEST_RULES, of copies of the tests among these files
+    that it doesn't take for tests. The output leaves out its findings on layout, which its lint of the files reports."""
+    with tempfile.TemporaryDirectory(prefix="ios-app-format-") as folder:
+        copies = []
+        for name in files:
+            source = (app.ROOT / name).read_bytes()
+            unmarked = TEST_MARK.sub(rb"\1_", source)
+            if unmarked != source:
+                copy = Path(folder, name)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_bytes(unmarked)
+                copies.append(name)
+        if not copies:
+            return "", 0
+        configuration = json.loads((app.ROOT / app.FORMAT_CONFIGURATION).read_text())
+        # The other rules would only take time.
+        configuration["rules"] = {rule: on and rule in TEST_RULES for rule, on in configuration["rules"].items()}
+        Path(folder, app.FORMAT_CONFIGURATION).write_text(json.dumps(configuration))
+        result = swift_format("lint", "--strict", files=copies, folder=folder)
+    lines = []
+    for line in (result.stdout + result.stderr).splitlines(keepends=True):
+        match = DIAGNOSTIC.match(line)
+        if match["rule"] in TEST_RULES if match else not NOTE.match(line):
+            lines.append(line)
+    return "".join(lines), result.returncode
 
 
 def report(output):
@@ -76,9 +118,9 @@ def main():
         print(f"format-swift: no Swift files under the lintRoots setting {', '.join(roots)}", file=sys.stderr)
         return 1
     mode = ["lint", "--strict"] if check else ["format", "--in-place"]
-    command = ["xcrun", "swift-format", *mode, "--parallel", "--configuration", app.FORMAT_CONFIGURATION, *files]
     try:
-        result = subprocess.run(command, cwd=app.ROOT, env=app.environment(), capture_output=True, text=True)
+        result = swift_format(*mode, files=files)
+        tests_output, tests_status = lint_tests(files) if check else ("", 0)
     except OSError as error:
         print(f"format-swift: could not run xcrun swift-format: {error}", file=sys.stderr)
         return 1
@@ -90,15 +132,16 @@ def main():
             return 1
         print(f"Formatted {len(files)} Swift files")
         return 0
-    diagnostics, lines = report(result.stdout + result.stderr)
+    output = result.stdout + result.stderr + tests_output
+    diagnostics, lines = report(output)
     if diagnostics:
         print(*lines, sep="\n", file=sys.stderr)
         print(f"format-swift: {len(diagnostics)} difference(s) from {app.FORMAT_CONFIGURATION}; run bin/format-swift "
-              "to fix them", file=sys.stderr)
+              "to fix those it can", file=sys.stderr)
         return 1
-    if result.returncode:
-        sys.stderr.write(result.stdout + result.stderr)
-        print(f"format-swift: swift-format lint exited with status {result.returncode} without reporting a difference",
+    if status := result.returncode or tests_status:
+        sys.stderr.write(output)
+        print(f"format-swift: swift-format lint exited with status {status} without reporting a difference",
               file=sys.stderr)
         return 1
     print(f"Swift format check passed for {len(files)} files")
