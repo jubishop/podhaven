@@ -211,6 +211,11 @@ Fix what an audit finds:
   `.accentText`, and `TitledSection` for a section with a title.
 - **Menu pickers:** the check passes over a picker's value, which the system draws in
   its own gray, so give each menu picker `.tint(.muted)`.
+- **Placeholders:** the check passes over these too, and the system's grays fall as
+  low as 1.7:1. Make each field with `TextField(placeholder:text:)`, and give a
+  `searchable` screen, which ignores a style on its prompt, `.mutedSearchPrompt()`.
+  `TextColorTests` measures every placeholder and menu picker, so add a new one's
+  screen to it.
 - **Hit regions:** iOS takes taps up to 44 points a side around a small button, but
   the check sees only its frame. Give one that should stay small
   `.contentShape(.accessibility, HitRegion())`, as `AppIcon`'s `imageButton` does.

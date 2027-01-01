@@ -51,7 +51,7 @@ struct SmartListConditionRow: View {
         .tint(.muted)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
-        TextField("Text", text: $condition.text)
+        TextField(placeholder: "Text", text: $condition.text)
       }
     case .state:
       Picker("State", selection: $condition.state) {
@@ -83,11 +83,11 @@ struct SmartListConditionRow: View {
       }
     case .duration:
       HStack {
-        TextField("Min", text: $condition.minMinutesText)
+        TextField(placeholder: "Min", text: $condition.minMinutesText)
           .keyboardType(.numberPad)
         Text("to")
           .foregroundStyle(.muted)
-        TextField("Max", text: $condition.maxMinutesText)
+        TextField(placeholder: "Max", text: $condition.maxMinutesText)
           .keyboardType(.numberPad)
         Text("minutes")
           .foregroundStyle(.muted)
@@ -103,7 +103,7 @@ struct SmartListConditionRow: View {
         .tint(.muted)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
-        TextField("Days", text: $condition.daysText)
+        TextField(placeholder: "Days", text: $condition.daysText)
           .keyboardType(.numberPad)
         Text("days")
           .foregroundStyle(.muted)

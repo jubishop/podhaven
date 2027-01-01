@@ -53,6 +53,10 @@ final class SubscribeTests: XCTestCase {
 
     app.buttons["Subscribe"].tapOnceItAppears()
     XCTAssertTrue(app.staticTexts["Baking Bread"].appears())
+
+    app.openTab("Podcasts")
+    app.open("Subscribed")
+    XCTAssertTrue(app.staticTexts["Kitchen Table"].appears())
   }
 
   // The field grows as the user types, and in the largest type it reaches below the keyboard's top.
