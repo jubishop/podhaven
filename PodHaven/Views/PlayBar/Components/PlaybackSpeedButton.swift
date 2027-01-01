@@ -54,8 +54,8 @@ struct PlaybackSpeedButton: View {
         .padding()
         .frame(idealWidth: containerWidth * 2.0 / 3.0)
         // The popover's glass alone leaves dark mode's pale text faint over light or vivid artwork, and
-        // light mode's dark text faint over black. The popover clips its content rounder than the glass,
-        // so a layer to its edges would leave gaps.
+        // light mode's dark text faint over dark artwork. The popover clips its content rounder than the
+        // glass, so a layer to its edges would leave gaps.
         .background {
           RoundedRectangle(cornerRadius: 30)
             .inset(by: 8)

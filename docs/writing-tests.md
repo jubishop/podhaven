@@ -199,11 +199,11 @@ at some of them the contrast check
 No journey audits Send Feedback, in Settings, which only release builds show,
 since UI tests run a debug build.
 
-The contrast check reads only texts. Measure an icon that can fall short, as on
-glass, with `app.expectContrast(of:atLeast:)`, which needs 3:1, as `PlaybackTests`
-does for the player's. It leaves out a disabled icon, which is dim on purpose: the
-player's Transcribe once the episode has a transcript, Next Chapter in the last
-one, Loading in place of Play, and the others while the speed popover is open.
+The contrast check reads only texts. A control's icon needs 3:1, so measure one
+that can fall short, as on glass, with `app.expectContrast(of:atLeast:)`, as
+`PlaybackTests` does for the player's. It leaves out disabled ones, which are dim on
+purpose: Transcribe once the episode has a transcript, Next Chapter in the last
+chapter, Loading in place of Play, and the others while the speed popover is open.
 
 Fix what an audit finds:
 
