@@ -2,11 +2,14 @@
 
 Validation slots limit how many heavy iOS checks do their work at once across every ios-app adopter, checkout, and
 session on this Mac, since they share its cores. Each slot is an advisory file lock, so the system frees a slot when
-its holder exits or is killed. Waiting runs take free slots in the order they began waiting, but for a ship-issues
-run's, as Place.join says: each holds the lock on a numbered ticket in the queue the same way, so a waiter that exits or
-is killed leaves the queue at once. A run inside a slot's live holder, as one command another starts, reuses its slot,
-and one in a lane of a second Mac takes none. The slots also tell a check whether another shares the Mac, which decides
-how many Simulators it may run at once.
+its holder exits or is killed. Waiting runs take free slots in the order they began waiting, but for those the user put
+first, as turn() says, and a ship-issues run's, as Place.join says: each holds the lock on a numbered ticket in the
+queue the same way, so a waiter that exits or is killed leaves the queue at once. A run inside a slot's live holder, as
+one command another starts, reuses its slot, and one in a lane of a second Mac takes none. The slots also tell a check
+whether another shares the Mac, which decides how many Simulators it may run at once.
+
+Runs that the user put first also stand in a queue of their own for the lanes, which have no other line: while one is in
+it, no run on this Mac whose turn comes later tries for a lane, as Place.ahead_for_lane says.
 
 A run that waits for a build slot, through _ios_build_slot.held() with its Place, gives its slot back meanwhile, since
 it does no work. Once it has the build slot, it takes a validation slot again without waiting, adding one when it finds
@@ -20,6 +23,7 @@ from contextlib import contextmanager, suppress
 from datetime import datetime
 import fcntl
 import itertools
+import math
 import os
 from pathlib import Path
 import re
@@ -43,13 +47,22 @@ DEFAULT_BESIDE = 2
 HOLDER_VARIABLE = "IOS_APP_VALIDATION_SLOT"
 POLL_SECONDS = 1
 QUEUE_NAME = "validation-queue"
+LANE_QUEUE_NAME = "lane-queue"
 SLOT_NAME = re.compile(r"validation-slot-[1-9]\d*\.lock")
 TICKET_NAME = re.compile(r"([1-9]\d*)\.lock")
 # The lines that say what a run does for a ship-issues run, as the build wrapper prints them and a ticket records them.
 SHIP_RUN_FIELD = "ship-issues-run"
 WORKER_FIELD = "worker"
+# The line that says when the user put a run first, in seconds since the epoch, as the build wrapper prints it and a
+# ticket records it. Only the user puts work first, so nothing here may say so of a run when the wrapper didn't.
+FIRST_FIELD = "first"
 # The line of a ticket that says when its run joined the queue, in seconds since the epoch.
 JOINED_FIELD = "joined"
+# The line of a ticket in the lanes' queue that names the second Mac.
+HOST_FIELD = "host"
+# How often a waiting run asks the build wrapper whether the user has put it first by now, which starts a process. Tests
+# shorten this.
+ASK_SECONDS = float(os.environ.get("IOS_APP_CHECK_ASK_SECONDS", 10))
 # How long a ship-issues run's landings may go ahead of a worker's run. Without a limit, a ship-issues run with steady
 # landings could hold a worker back for hours, as one did in the build wrapper's line, for which jubishop/zshrc#1190
 # sets the same limit.
@@ -128,8 +141,11 @@ class Ticket(NamedTuple):
 
     number: int
     inode: int
+    record: str
     part: Part | None
     joined: float  # when the run joined the queue, or 0 if a ticket from an older copy of this file doesn't say
+    first: float | None  # when the user put the run first, if they did
+    host: str | None  # the second Mac whose lanes the run waits for, in the lanes' queue
 
 
 def fields_in(text):
@@ -142,11 +158,22 @@ def part_in(fields):
     return Part(fields[SHIP_RUN_FIELD], fields.get(WORKER_FIELD)) if SHIP_RUN_FIELD in fields else None
 
 
+def first_in(fields):
+    """Return when these fields say that the user put the run first, or None."""
+    return float(fields[FIRST_FIELD]) if FIRST_FIELD in fields else None
+
+
+def turn(first, number):
+    """Return what sorts waiting runs by whose turn comes first: those the user put first, in the order they did, then
+    the others, each by its number in the queue."""
+    return first is None, first or 0, number
+
+
 @contextmanager
-def queue_lock():
-    """Hold the lock that each look at the queue, and each change to it, takes, first making the queue when missing."""
-    (directory() / QUEUE_NAME).mkdir(parents=True, exist_ok=True)
-    with (directory() / f"{QUEUE_NAME}.lock").open("a") as gate:
+def queue_lock(name=QUEUE_NAME):
+    """Hold the lock that each look at a queue, and each change to it, takes, first making the queue when missing."""
+    (directory() / name).mkdir(parents=True, exist_ok=True)
+    with (directory() / f"{name}.lock").open("a") as gate:
         fcntl.flock(gate, fcntl.LOCK_EX)
         yield
 
@@ -163,9 +190,31 @@ def queued_tickets(queue):
             continue
         # A run that leaves without the queue's lock, as a load test does, can be gone by now.
         with suppress(FileNotFoundError):
-            inode, fields = path.stat().st_ino, fields_in(path.read_text(errors="replace"))
-            tickets.append(Ticket(int(match[1]), inode, part_in(fields), float(fields.get(JOINED_FIELD, 0))))
+            inode, text = path.stat().st_ino, path.read_text(errors="replace")
+            fields = fields_in(text)
+            tickets.append(Ticket(int(match[1]), inode, text.partition("\n")[0], part_in(fields),
+                                  float(fields.get(JOINED_FIELD, 0)), first_in(fields), fields.get(HOST_FIELD)))
     return tickets
+
+
+def own_number(tickets, file):
+    """Return the number of the ticket among these whose open file this is, which another run may have renamed, or None
+    when none is."""
+    own = file and os.fstat(file.fileno()).st_ino
+    return next((ticket.number for ticket in tickets if ticket.inode == own), None)
+
+
+def next_number(tickets):
+    return 1 + max((ticket.number for ticket in tickets), default=0)
+
+
+def hold_ticket(path, text):
+    """Make a ticket with this text and return its open file, which holds its lock. Needs the queue's lock."""
+    ticket = path.open("w")
+    fcntl.flock(ticket, fcntl.LOCK_EX)
+    ticket.write(text)
+    ticket.flush()
+    return ticket
 
 
 def free_slot(numbers):
@@ -183,10 +232,11 @@ def free_slot(numbers):
 
 
 class Place:
-    """A run's place among the runs waiting for a validation slot, which it takes the first time it has to wait.
+    """A run's place among the runs waiting for a validation slot, which it takes the first time it has to wait, and,
+    for one that the user put first, among those waiting for a lane on a second Mac.
 
-    A run inside the live holder of a slot reuses that slot, and one in a second Mac's lane needs none, so either
-    takes no place."""
+    A run inside the live holder of a slot reuses that slot, and one in a second Mac's lane needs none, so neither
+    takes a place for one."""
 
     def __init__(self, holder):
         self.count = setting(COUNT_VARIABLE, DEFAULT_COUNT)
@@ -196,9 +246,10 @@ class Place:
         self.queue = directory() / QUEUE_NAME
         # The lanes already limit the checks on that Mac, however many it has.
         self.reused = LANE_NUMBER in os.environ or inherited_slot()
-        self.ticket = self.number = self.slot = self.lent = None
-        # What the run does for a ship-issues run, once it has had to wait and asked.
-        self.part, self.asked = None, False
+        self.ticket = self.number = self.slot = self.lent = self.lane_ticket = None
+        # What ask() learned, once the run has had to wait: what it does for a ship-issues run, and when the user put it
+        # first, if they did. Then when it last asked.
+        self.part = self.first = self.asked = None
         self.holders, self.ahead = (), 0
 
     def poll(self):
@@ -207,13 +258,27 @@ class Place:
         self.holders and the number of runs waiting ahead in self.ahead."""
         if self.reused or self.slot:
             return True
-        if self.look():
-            return True
-        if not self.asked:
-            # Not under the queue's lock, which would hold every other run up meanwhile, so then look for a slot again.
-            self.part, self.asked = part_in(fields_in(build_slot.part(os.environ))), True
-            return self.look()
-        return False
+        # Asked without the queue's lock, which would hold every other run up meanwhile, so news needs another look.
+        return self.look() or self.ask() and self.look()
+
+    def ask(self):
+        """Ask the build wrapper what the run does for a ship-issues run and whether the user put it first. Ask the
+        second again every ASK_SECONDS until they have, since they may while the run waits. From then on it's first
+        until it ends, as in the wrapper's own line. Return whether the answer was news."""
+        if self.first is not None or self.asked is not None and time.monotonic() - self.asked < ASK_SECONDS:
+            return False
+        fields, news = fields_in(build_slot.part(os.environ)), self.asked is None
+        if news:
+            self.part = part_in(fields)
+        self.first, self.asked = first_in(fields), time.monotonic()
+        if self.first is None:
+            return news
+        if self.ticket:
+            with queue_lock():
+                self.ticket.write(f"{FIRST_FIELD} {self.first}\n")
+                self.ticket.flush()
+        print("The user put this run first, so it goes ahead of the others that wait.", flush=True)
+        return True
 
     def look(self):
         """Take a free slot, unless a live run waits ahead, and return whether the run did. Otherwise join the queue, once
@@ -226,22 +291,22 @@ class Place:
                 self.drop_ticket()
                 return True
             self.holders = tuple(holder_of(slot_path(number)) for number in range(1, self.count + 1))
-            if self.asked and not self.ticket:
+            if self.asked is not None and not self.ticket:
                 self.join(tickets)
                 self.find(queued_tickets(self.queue))
         return False
 
     def find(self, tickets):
-        """Find the run's number among these tickets by its own ticket's file, which a landing that joined may have
-        renamed, and count the runs ahead: every other one while it has no ticket. Needs the queue's lock."""
-        own = self.ticket and os.fstat(self.ticket.fileno()).st_ino
-        self.number = next((ticket.number for ticket in tickets if ticket.inode == own), None)
+        """Find the run's number among these tickets, which a landing that joined may have changed, and count the runs
+        ahead, as if this one came last in the queue while it has no ticket. Needs the queue's lock."""
+        self.number = own_number(tickets, self.ticket)
         if self.ticket and not self.number:
             # Something deleted the file, as clearing the cache does. No other run sees a place without one, so this run
             # has none, and joins again.
             self.ticket.close()
             self.ticket = None
-        self.ahead = sum(self.number is None or ticket.number < self.number for ticket in tickets)
+        own = turn(self.first, self.number or math.inf)
+        self.ahead = sum(turn(ticket.first, ticket.number) < own for ticket in tickets)
 
     def ticket_path(self, number):
         return self.queue / f"{number}.lock"
@@ -251,17 +316,24 @@ class Place:
         place of its own workers that joined up to PASSED_SECONDS ago instead, and each of them the next one's, the last
         of them the one at the back. A worker's run takes none while another of that worker's has one. So a landing
         rarely stands behind its own run's work, its workers keep their order, each one's wait has an end however many
-        landings join, and no other run waits longer. Needs the queue's lock."""
-        number = 1 + max((ticket.number for ticket in tickets), default=0)
-        now = time.time()
+        landings join, and no other run waits longer.
+
+        A run that the user put first, even a worker's second, takes the place at the back too, and its ticket says that
+        its turn comes first. It renames none to get ahead: a load test remembers its ticket's path and deletes that as
+        it leaves, which by then could be another run's. A landing passes only the workers that the user put first when
+        it was, or that weren't put first either. Needs the queue's lock."""
+        number, now = next_number(tickets), time.time()
         text = f"{record(self.holder)}{JOINED_FIELD} {now:.3f}\n"
+        if self.first is not None:
+            text += f"{FIRST_FIELD} {self.first}\n"
         if self.part:
             workers = [ticket for ticket in tickets
                        if ticket.part and ticket.part.ship_run == self.part.ship_run and ticket.part.worker]
-            if self.part.worker in [ticket.part.worker for ticket in workers]:
+            if self.first is None and self.part.worker in [ticket.part.worker for ticket in workers]:
                 return
             if not self.part.worker:
-                passed = [ticket.number for ticket in workers if now - ticket.joined <= PASSED_SECONDS]
+                passed = [ticket.number for ticket in workers
+                          if ticket.first == self.first and now - ticket.joined <= PASSED_SECONDS]
                 # From the back, so that none takes the name of another's ticket. Each run goes on holding its own
                 # ticket's lock, and find() tells it where that is. A renamed ticket still says when its run joined.
                 for place in sorted(passed, reverse=True):
@@ -270,10 +342,28 @@ class Place:
             text += f"{SHIP_RUN_FIELD} {self.part.ship_run}\n"
             if self.part.worker:
                 text += f"{WORKER_FIELD} {self.part.worker}\n"
-        self.ticket = self.ticket_path(number).open("w")
-        fcntl.flock(self.ticket, fcntl.LOCK_EX)
-        self.ticket.write(text)
-        self.ticket.flush()
+        self.ticket = hold_ticket(self.ticket_path(number), text)
+
+    def ahead_for_lane(self, host):
+        """Return the record of the run that goes first for a lane on this second Mac, or None when it's this run's turn
+        or no run was put first. A run that the user put first joins the lanes' queue here, until leave_lanes()."""
+        with queue_lock(LANE_QUEUE_NAME):
+            queue = directory() / LANE_QUEUE_NAME
+            tickets = queued_tickets(queue)
+            number = own_number(tickets, self.lane_ticket)
+            if self.first is not None and number is None:
+                number = next_number(tickets)
+                self.lane_ticket = hold_ticket(queue / f"{number}.lock", f"{record(self.holder)}{FIRST_FIELD} "
+                                                                         f"{self.first}\n{HOST_FIELD} {host}\n")
+        ahead = [ticket for ticket in tickets
+                 if ticket.host == host and turn(ticket.first, ticket.number) < turn(self.first, number or math.inf)]
+        return min(ahead, key=lambda ticket: turn(ticket.first, ticket.number)).record if ahead else None
+
+    def leave_lanes(self):
+        """Let other runs try for lanes, now that this one has one or wants none. Their next look deletes its ticket."""
+        if self.lane_ticket:
+            self.lane_ticket.close()
+            self.lane_ticket = None
 
     def queue_report(self):
         """Say where the last look found the run in the queue."""

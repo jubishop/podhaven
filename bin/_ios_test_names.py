@@ -3,8 +3,9 @@
 xcodebuild knows such a function only by its full name, such as PlayerTests/closes(by:). It ignores PlayerTests/closes
 without an error, so -only-testing runs nothing for it and -skip-testing skips nothing. An XCTest method's name takes no
 parentheses. The sources of a commit tell the two apart before anything is built: this finds the functions that types
-declare there by matching braces, which takes no Swift compiler. Where that finds no such function, the name stays as it
-is.
+declare there by matching braces, which takes no Swift compiler. Since targets can have suites of the same name, it
+reads only the files below a folder with the target's name, or every file when no such folder has Swift files. Where
+that finds no such function, the name stays as it is.
 """
 
 import re
@@ -63,10 +64,17 @@ def functions(source):
             scopes.pop()
 
 
+def sources(target, commit):
+    """Return the paths of the target's Swift files in the commit, those below a folder with its name, or of all its
+    Swift files when there are none."""
+    paths = {path for path in app.git("ls-tree", "-rz", "--name-only", commit).split("\0") if path.endswith(".swift")}
+    return {path for path in paths if target in path.split("/")[:-1]} or paths
+
+
 def completed(test, commit):
     """Return the full name of the Swift Testing function that the test, such as AppTests/PlayerTests/closes, names in
-    the commit's sources without its parentheses, or the test as it is when it names none there, or an XCTest method
-    too. Fail when it names several."""
+    its target's sources in the commit without its parentheses, or the test as it is when it names none there, or an
+    XCTest method too. Fail when it names several."""
     target, *types = test.split("/")
     if not types or test.endswith(")"):
         return test
@@ -79,8 +87,10 @@ def completed(test, commit):
             raise
         # No file holds these words.
         return test
-    found = {(full, swift_testing) for file in files for path, function, full, swift_testing
-             in functions(app.git("show", file)) if (path, function) == (types, name)}
+    own = sources(target, commit)
+    found = {(full, swift_testing) for file in files if file.partition(":")[2] in own
+             for path, function, full, swift_testing in functions(app.git("show", file))
+             if (path, function) == (types, name)}
     names = sorted("/".join([target, *types, full]) for full, swift_testing in found if swift_testing)
     if not names or (f"{name}()", False) in found:
         return test
