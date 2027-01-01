@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
+import PodHavenKit
 import SwiftUI
 
 // The navigation stack of a form that opens the icon picker from an `IconPickerLink`.

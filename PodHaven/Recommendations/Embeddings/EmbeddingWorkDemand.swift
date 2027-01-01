@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import PodHavenKit
 
 extension Container {
   var embeddingWorkDemand: Factory<EmbeddingWorkDemand> {

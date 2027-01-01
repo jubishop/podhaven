@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenKit
 
 @MainActor
 final class CarPlaySmartListDetail {

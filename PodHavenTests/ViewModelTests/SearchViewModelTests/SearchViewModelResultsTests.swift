@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import IdentifiedCollections
 import OrderedCollections
+import PodHavenKitTesting
 import Tagged
 import Testing
 

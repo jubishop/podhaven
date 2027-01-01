@@ -2,6 +2,7 @@
 
 import FactoryKit
 import IdentifiedCollections
+import PodHavenKitTesting
 import Testing
 
 @testable import PodHaven

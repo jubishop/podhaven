@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2025
 
 public import Foundation
+import PodHavenKit
 
 extension URL: Stringable {
   public var toString: String { self.absoluteString }

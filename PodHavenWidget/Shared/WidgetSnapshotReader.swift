@@ -2,6 +2,7 @@
 
 import Foundation
 import Logging
+import PodHavenKit
 import UIKit
 
 enum WidgetSnapshotReader {

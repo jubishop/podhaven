@@ -112,7 +112,7 @@ exception, with its reason; those win.
 <!-- project-starter:end -->
 
 ## Exceptions to the shared iOS rules
-- **Code placement:** the app's logic stays in the app target, and its tests in `PodHavenTests`, only until jubishop/podhaven#1407 moves them into a package, `PodHavenKit`.
+- **Code placement:** `PodHavenKit` holds only what the extensions share. The rest of the app's logic stays in the app target, and its tests in `PodHavenTests`, until the stages of jubishop/podhaven#1407 move them there.
 - **Isolation:** every target defaults to `nonisolated`, since much of the app runs off the main actor, such as playback on `@PlayActor`.
 - **Icons:** use `AppIcon`, e.g. `AppIcon.playNow`, not `Image(systemName: "play.fill")`. It gives each action one title, symbol, and color everywhere it appears. The user's tags and Smart Lists show `LucideIcon` images.
 - **Errors:** `try?` may wrap `Task.checkCancellation()` and `sleeper.sleep()`, whose only error is cancellation, when silent failure is intentional. Use `Assert` rather than `fatalError()`, since it logs first.
@@ -123,7 +123,7 @@ exception, with its reason; those win.
 - Swift/SwiftUI/iOS: consult apple-docs MCP for current info.
 
 ## Xcode Project
-- `PodHavenMacros` and `Packages/AppTelemetry` are local SPM packages. When an extension also compiles a `PodHaven` file, keep the file's path current in that extension's `membershipExceptions` in `project.pbxproj`.
+- `PodHavenKit`, `PodHavenMacros`, and `Packages/AppTelemetry` are local SPM packages. Code that the app and an extension share goes in `PodHavenKit`, never in the extension's `membershipExceptions` in `project.pbxproj`. The one exception is the five `PodHaven/Widget/Intents` files: App Intents needs them in both targets, and they run the app's playback.
 
 ## Shared iOS Tooling
 - Project Starter's [ios-app bundle](docs/ios-app/README.md) provides the Swift checks, release commands, Sentry intake and triage, and Sentry start-up. PodHaven's own [Swift phases](docs/swift-validation.md#podhavens-own-swift-phases) and [Sentry facts](docs/sentry-triage.md) stay here.
@@ -168,13 +168,13 @@ exception, with its reason; those win.
 - Choose checks with the [validation table](docs/development-workflow.md#checks-and-project-extensions), and read [focused tests](docs/swift-validation.md#focused-tests) before a focused Swift run or the [current-revision workflow](docs/swift-validation.md#current-revision-swift-validation) before full validation.
 - Before pushing, merging, or releasing functionally material changes, run `bin/check --full` on the final clean revision; it must pass with zero skipped tests. Comments and formatting-only changes use relevant focused checks.
 - Never substitute a historical revision or copy selected current files onto old source for acceptance. Label historical reproductions as diagnostic experiments.
-- Swift Testing: follow existing fixtures (`@Suite("...", .container)`, `#expect`, `AppDB.inMemory()`, `Create`, `URL.valid("…")`, `PodHavenTests/Fakes`). `.container` isolates Factory state per test, so never use `.serialized`.
+- Swift Testing: follow existing fixtures (`@Suite("...", .container)`, `#expect`, `AppDB.inMemory()`, `Create`, `URL.valid("…")`, `PodHavenTests/Fakes`, and `PodHavenKitTesting`, which both test targets share). `.container` isolates Factory state per test, so never use `.serialized`.
 - Cover a journey through the running app in `PodHavenUITests`, as [UI tests](docs/writing-tests.md#ui-tests) describes, and run one with `bin/test-ios -only-testing:PodHavenUITests/SomeTests`. Use a throwaway [Simulator check](docs/simulator-checks.md) only for what no lasting test should hold.
-- Use `FactoryKit` with `scope(.cached)` and then override with `context(.test)` in `PodHavenTests/Extensions/Container.swift` for test injection. Reach a service's fake through a factory of its own, such as `Container.shared.fakeSleeper()`, never with `as!`.
+- Use `FactoryKit` with `scope(.cached)` and then override with `context(.test)` in `PodHavenTests/Extensions/Container.swift` for test injection, or in [`registerKitFakes()`](docs/writing-tests.md#package-tests) for a service `PodHavenKit` declares. Reach a service's fake through a factory of its own, such as `Container.shared.fakeSleeper()`, never with `as!`.
 - Every functional change requires [a regression test that fails before implementation and passes after](docs/writing-tests.md#test-driven-development).
 - Always pass `-hideShellScriptEnvironment` to `xcodebuild`; the shared scheme pre-action otherwise prints inherited environment values into raw logs.
 - New test waits await their event, such as `PlayHelpers.awaitStatus`, `CallHold.awaitParked`, a `Broadcast` stream, `withObservationTracking`, or an `AsyncLatch` a fake opens. As an exception to the shared rule against polling, a test may poll with [`Wait`](docs/writing-tests.md#polled-waits), only where no event exists. Never `Task.sleep` or thread blockers (`DispatchSemaphore`, `RunLoop.run`, `Thread.sleep`, `NSCondition.wait()`). Use `sleeper.sleep` only to advance production sleeps.
-- Macro tests belong in `PodHavenMacros/Tests`, and [tooling tests](docs/tooling-tests.md) in `bin/tests` or beside a skill's scripts.
+- Tests of a package's code belong in its own `Tests` folder, and [tooling tests](docs/tooling-tests.md) in `bin/tests` or beside a skill's scripts.
 - Migration tests use raw SQL and `Container.shared.standardDefaults()` only; no model types, `Create`, or drifting constructs.
 - Test observable behavior, not internals. Do not expose `private` methods, add test-only injection/accessors, or keep production API with only test callers. Delete all test-only surfaces.
 - Put the test seam at the OS-integration boundary, not above our own logic. Wrap system-framework types in app-owned protocols that the real types conform to (via `extension`) and fake those, so our orchestration runs for real in tests.

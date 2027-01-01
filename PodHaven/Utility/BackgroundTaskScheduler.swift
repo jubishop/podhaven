@@ -4,6 +4,7 @@ import BackgroundTasks
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenKit
 
 private enum BackgroundTaskRegistrationState: Sendable {
   case registering

@@ -2,6 +2,7 @@
 
 #if DEBUG
 import CoreMedia
+import PodHavenKit
 import Foundation
 import Logging
 import UIKit

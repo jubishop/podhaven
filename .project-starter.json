@@ -107,11 +107,14 @@
         "iPhone"
       ],
       "packageTests": [
+        "PodHavenKit",
         "PodHavenMacros"
       ],
       "lintRoots": [
         "PodHaven",
         "PodHavenIntents",
+        "PodHavenKit/Sources",
+        "PodHavenKit/Tests",
         "PodHavenMacros/Sources",
         "PodHavenMacros/Tests",
         "PodHavenShare",
@@ -127,6 +130,7 @@
         "PodHavenDatabase.xctestplan",
         "PodHavenTiming.xctestplan",
         "PodHavenIntents",
+        "PodHavenKit",
         "PodHavenMacros",
         "PodHavenShare",
         "PodHavenTests",

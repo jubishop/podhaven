@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenKit
 
 // SmartListSortMethod is defined in the data layer; its UI affordance and the
 // View-layer SortingMethod conformance live here so Database/ carries no UI

@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenKit
 
 extension Schema {
   static func migrateV40(_: Database) throws {

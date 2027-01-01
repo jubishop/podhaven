@@ -1,6 +1,8 @@
 // Copyright Justin Bishop, 2026
 
 import GRDB
+import PodHavenKit
+import PodHavenKitTesting
 import Testing
 
 @testable import PodHaven

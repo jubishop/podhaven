@@ -2,11 +2,13 @@
 
 import AppTelemetry
 import FactoryKit
-import FactoryTesting
 import Foundation
 import Logging
 import Observation
+import PodHavenKit
+import PodHavenKitTesting
 import Sentry
+import SwiftUI
 import Testing
 import UserNotifications
 
@@ -382,5 +384,38 @@ struct AppLauncherTests {
     await Container.shared.appLauncher().prepareForPlayback()
 
     try await CacheHelpers.unshiftToQueue(podcastEpisode.id)
+  }
+
+  @Test("background routine app logs format on the writer instead of the main thread")
+  @MainActor func backgroundRoutineFormattingUsesWorker() throws {
+    Container.shared.sharedState().$scenePhase.new(.background)
+    let formattedOnMain = ThreadSafe<[Bool]>([])
+    let files = [AppInfo.logFileURL, AppInfo.recentLogFileURL]
+    for file in files {
+      try FileManager.default.createDirectory(
+        at: file.deletingLastPathComponent(),
+        withIntermediateDirectories: true
+      )
+    }
+    for var handler in AppLauncher.fileLogHandlers(label: "PodHaven/BackgroundTest") {
+      handler.metadataProvider = .init {
+        formattedOnMain { $0.append(Thread.isMainThread) }
+        return [:]
+      }
+      handler.log(
+        event: LogEvent(
+          level: .debug,
+          message: "routine background work",
+          metadata: nil,
+          source: "PodHavenTests",
+          file: #fileID,
+          function: #function,
+          line: #line
+        )
+      )
+    }
+    FileLogHandler.flush()
+    #expect(formattedOnMain().count == 2)
+    #expect(formattedOnMain().allSatisfy { !$0 })
   }
 }

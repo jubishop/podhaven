@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2025
 
 import Foundation
+import PodHavenKit
 
 struct ThreadLock {
   private struct Waiter: Sendable {

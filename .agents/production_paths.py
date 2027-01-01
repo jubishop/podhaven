@@ -10,10 +10,10 @@ bin/testflight and its siblings still push the version changes they make to the 
 from pathlib import Path
 import subprocess
 
-# The folders that build into the app, and the tests in one of them.
-APPLICATION = ("Config/", "PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenMacros/", "PodHavenShare/",
-               "PodHavenWidget/")
-APPLICATION_TESTS = "PodHavenMacros/Tests/"
+# The folders that build into the app, and the tests and test helpers in them.
+APPLICATION = ("Config/", "PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenKit/", "PodHavenMacros/",
+               "PodHavenShare/", "PodHavenWidget/")
+APPLICATION_TESTS = ("PodHavenKit/Sources/PodHavenKitTesting/", "PodHavenKit/Tests/", "PodHavenMacros/Tests/")
 # The scripts whose build phases write files into the app.
 BUILD_PROGRAMS = ("bin/fetch-embedding-model",)
 # The program that the com.jubi.podhaven.worktree-cleanup LaunchAgent runs from the primary checkout every hour, then

@@ -9,12 +9,13 @@ import service_guard
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = ROOT / "PodHavenTests"
+KIT_TESTS = ROOT / "PodHavenKit/Tests/PodHavenKitTests"
 # The other app tests open in-memory DatabaseQueues, so the suites in these files, which use the database types
 # directly, also run on the DatabasePool that production opens.
 DATABASE_SUITES = ("**/*RepoTests.swift", "TagsTests.swift", "DatabaseTests/RepoFreshnessCadenceTests.swift",
                    "QueueTests.swift", "ObservatoryTests/*.swift")
-# Their budgets must not count other tests' work.
-TIMING_SUITES = {"OPMLLargeImportTests", "SiriLargeCatalogTests"}
+# By the folder of their target. Their budgets must not count other tests' work.
+TIMING_SUITES = {TESTS: {"OPMLLargeImportTests"}, KIT_TESTS: {"SiriLargeCatalogTests"}}
 SUITE = re.compile(r"^@Suite\b.*\n(?:@\w+ |final )*(?:actor|class|enum|struct) (\w+)", re.M)
 
 
@@ -52,12 +53,29 @@ class TestPlanTests(unittest.TestCase):
         self.assertEqual(variables("PodHavenDatabase").get("PODHAVEN_TEST_DATABASE"), "pool")
 
     def test_the_timing_plan_runs_exactly_the_suites_the_main_plan_skips(self):
-        self.assert_names(unit_tests("PodHaven")["skippedTests"], TIMING_SUITES)
-        self.assert_names(unit_tests("PodHavenTiming")["selectedTests"], TIMING_SUITES)
-        for suite in TIMING_SUITES:
-            declarations = [path for path in TESTS.rglob("*.swift")
-                            if re.search(rf"\b(?:struct|class|actor|enum) {suite}\b", path.read_text())]
-            self.assertEqual(len(declarations), 1, suite)
+        main, timing = targets("PodHaven"), targets("PodHavenTiming")
+        self.assertEqual(set(timing), {folder.name for folder in TIMING_SUITES})
+        for folder, suites in TIMING_SUITES.items():
+            self.assert_names(main[folder.name]["skippedTests"], suites)
+            self.assert_names(timing[folder.name]["selectedTests"], suites)
+            for suite in suites:
+                declarations = [path for path in folder.rglob("*.swift")
+                                if re.search(rf"\b(?:struct|class|actor|enum) {suite}\b", path.read_text())]
+                self.assertEqual(len(declarations), 1, suite)
+
+    def test_the_main_plan_runs_every_test_target(self):
+        self.assertEqual(set(targets("PodHaven")), {"PodHavenTests", "PodHavenKitTests", "PodHavenUITests"})
+
+    def test_the_project_lists_each_package_whose_tests_a_plan_runs(self):
+        # Xcode drops a plan's package tests, without a word when it builds every test, unless the package is also in
+        # the project's files. A package dependency alone doesn't count.
+        project = (ROOT / "PodHaven.xcodeproj/project.pbxproj").read_text()
+        for path in ROOT.glob("*.xctestplan"):
+            for name, target in targets(path.stem).items():
+                folder = target["target"]["containerPath"].removeprefix("container:")
+                if folder != "PodHaven.xcodeproj":
+                    self.assertRegex(project, rf"isa = PBXFileReference; lastKnownFileType = wrapper; path = {folder};",
+                                     f"{name} in {path.name}")
 
     def test_check_ios_runs_every_plan_and_the_timing_plan_alone(self):
         plans = {path.stem for path in ROOT.glob("*.xctestplan")}

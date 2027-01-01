@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import AppTelemetry
+import PodHavenKit
 import FactoryKit
 import Foundation
 import Intents

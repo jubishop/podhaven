@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Logging
+import PodHavenKit
 import UIKit
 
 extension Container {

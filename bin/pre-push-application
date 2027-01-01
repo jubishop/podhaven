@@ -33,8 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BRANCH = "main"
 TOOLING = ("bin/", ".agents/")
 MANIFEST = ".project-starter.json"
-APPLICATION = ("Config/", "Packages/", "PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenMacros/",
-               "PodHavenShare/", "PodHavenTests/", "PodHavenUITests/", "PodHavenWidget/", "ui-tests.json")
+APPLICATION = ("Config/", "Packages/", "PodHaven/", "PodHaven.xcodeproj/", "PodHavenIntents/", "PodHavenKit/",
+               "PodHavenMacros/", "PodHavenShare/", "PodHavenTests/", "PodHavenUITests/", "PodHavenWidget/", "ui-tests.json")
 # Git exports repository selectors and -c settings to hooks; the checks must see a plain environment.
 ENVIRONMENT = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 KEEPALIVE = re.compile(r"ServerAliveInterval[\s=]+0*[1-9]", re.IGNORECASE)

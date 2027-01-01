@@ -3,6 +3,7 @@
 import Foundation
 import GRDB
 import Logging
+import PodHavenKit
 
 extension Schema {
   // Note: the widget extension may refresh before the app runs this migration,

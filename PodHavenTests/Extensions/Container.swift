@@ -4,6 +4,8 @@ public import FactoryKit
 import Foundation
 import Intents
 import Nuke
+import PodHavenKit
+import PodHavenKitTesting
 import Testing
 import UIKit
 
@@ -16,10 +18,8 @@ extension Container: @retroactive AutoRegistering {
     // exits. A closure a registration returns can outlive the container, so it captures the
     // fakes it needs instead.
 
-    // Debug circular-dependency checks hold one process-wide lock across every resolution,
-    // serializing concurrent tests behind each other's dependency construction.
-    manager.circularDependencyTesting = false
-    LogCapture.installOnce()
+    registerKitFakes()
+
     // Production's scope governs, so tests see whether the logger is read again after start.
     sentryLogger.context(.test) { [unowned self] in self.fakeSentrySDK().logger }
     appHangTracking.context(.test) { [unowned self] in self.fakeAppHangTracking() }.scope(.cached)
@@ -99,22 +99,13 @@ extension Container: @retroactive AutoRegistering {
 
     sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
 
-    continuousClockNow.context(.test) { [unowned self] in
-      let clock = self.fakeContinuousClock()
-      return { clock.now }
-    }
-    .scope(.cached)
-
     processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
 
     isLowPowerModeEnabled.context(.test) { { false } }
 
-    dateProvider.context(.test) { [unowned self] in self.fakeDate() }.scope(.cached)
-
     userNotificationCenter.context(.test) { [unowned self] in self.fakeUserNotificationCenter() }
       .scope(.cached)
 
-    fileManager.context(.test) { [unowned self] in self.fakeFileManager() }.scope(.cached)
     databaseExportDirectory.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
     // A test never writes to the real host Desktop, even when run in the Simulator.
     simulatorHostDesktop.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
@@ -129,9 +120,6 @@ extension Container: @retroactive AutoRegistering {
     controlCenter.context(.test) { [unowned self] in self.fakeControlCenter() }.scope(.cached)
 
     widgetCenter.context(.test) { [unowned self] in self.fakeWidgetCenter() }.scope(.cached)
-
-    standardDefaults.context(.test) { [unowned self] in self.fakeStandardDefaults() }.scope(.cached)
-    sharedDefaults.context(.test) { [unowned self] in self.fakeSharedDefaults() }.scope(.cached)
 
     // Same reasoning as `avPlayer` above: `uiApplication` is `@MainActor` in
     // production. Match its `#function` key directly to register the `.test`

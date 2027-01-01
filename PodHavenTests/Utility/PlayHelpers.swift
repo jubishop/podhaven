@@ -5,6 +5,8 @@ import FactoryKit
 import Foundation
 import GRDB
 import MediaPlayer
+import PodHavenKit
+import PodHavenKitTesting
 import Semaphore
 import Testing
 
@@ -339,7 +341,7 @@ enum PlayHelpers {
     for await current in sharedState.$playbackStatus.stream() where current == status {
       return
     }
-    throw TestError.waitUntilFailure(
+    throw WaitError.conditionUnmet(
       "Status is: \(sharedState.playbackStatus), Expected: \(status)"
     )
   }

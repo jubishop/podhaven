@@ -4,6 +4,8 @@ import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
+import PodHavenKit
+import PodHavenKitTesting
 import Tagged
 
 @testable import PodHaven
@@ -147,7 +149,7 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     for await _ in embeddingsReadRecorded.stream() where embeddingsReadCount(matching: ids) > 0 {
       return
     }
-    throw TestError.waitUntilFailure("Expected an embeddings read of \(ids)")
+    throw WaitError.conditionUnmet("Expected an embeddings read of \(ids)")
   }
 
   // MARK: - Embedding Upsert Gate (test-facing)

@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenKit
 import Tagged
 
 // MARK: - Container

@@ -2,6 +2,7 @@
 
 import Foundation
 import Nuke
+import PodHavenKit
 
 extension PlayManager {
   func fetchImage(for podcastEpisode: PodcastEpisode) {

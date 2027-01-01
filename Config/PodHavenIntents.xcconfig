@@ -14,5 +14,4 @@ INFOPLIST_FILE = PodHavenIntents/Info.plist
 
 // An extension installs only inside the app.
 SKIP_INSTALL = YES
-SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) SIRI_EXTENSION
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

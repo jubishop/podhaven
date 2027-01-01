@@ -1,7 +1,7 @@
 """PodHaven's own Swift checks, which bin/check-application runs on a Mac with Xcode, after its tooling checks.
 
-check() first requires the macro package's pins to match the app's, then runs the ios-app bundle's bin/check-ios
---landing --reuse, which checks the formatting, tests the macro package, builds the Release variant, and runs each test
+check() first requires the local packages' pins to match the app's, then runs the ios-app bundle's bin/check-ios
+--landing --reuse, which checks the formatting, tests the local packages, builds the Release variant, and runs each test
 plan on an iPhone Simulator, here or on the second Mac, but for the UI tests that the change since the default branch
 can't affect. bin/check-release runs those too.
 
@@ -31,9 +31,9 @@ STEP_MINUTES = 60
 # The files besides the app's that decide whether these phases pass.
 PHASE_FILES = ("bin/_swift_phases.py", "bin/_build_warnings.py", "bin/_sentry_smoke.py", "bin/sentry-*-smoke",
                "bin/check-embedding-model", "bin/integration/**/*")
-# Xcode builds the macros from the app's pins; swift test uses the macro package's own.
+# Xcode builds the local packages from the app's pins; swift test uses each package's own.
 APP_PINS = ROOT / "PodHaven.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-MACRO_PINS = ROOT / "PodHavenMacros/Package.resolved"
+PACKAGES = ("PodHavenKit", "PodHavenMacros")
 
 
 class CheckFailure(Exception):
@@ -47,18 +47,20 @@ def package_pins(path):
         raise CheckFailure(f"Could not read package pins from {path.relative_to(ROOT)}: {error!r}") from error
 
 
-def check_macro_pins():
+def check_package_pins():
     def label(state):
         if state is None:
             return "none"
         return " ".join(filter(None, (state.get("version") or state.get("branch"), state.get("revision", "")[:12])))
 
     pins = package_pins(APP_PINS)
-    mismatches = [f"{identity} (macros {label(state)}, app {label(pins.get(identity))})"
-                  for identity, state in sorted(package_pins(MACRO_PINS).items()) if pins.get(identity) != state]
-    if mismatches:
-        raise CheckFailure(f"{MACRO_PINS.relative_to(ROOT)} must pin what the app's Package.resolved pins, "
-                           f"since Xcode builds the macros from the app's pins: {', '.join(mismatches)}")
+    for package in PACKAGES:
+        path = ROOT / package / "Package.resolved"
+        mismatches = [f"{identity} ({package} {label(state)}, app {label(pins.get(identity))})"
+                      for identity, state in sorted(package_pins(path).items()) if pins.get(identity) != state]
+        if mismatches:
+            raise CheckFailure(f"{path.relative_to(ROOT)} must pin what the app's Package.resolved pins, since Xcode "
+                               f"builds {package} from the app's pins: {', '.join(mismatches)}")
 
 
 def sentry_smokes():
@@ -139,7 +141,7 @@ def run_phases(output):
 
 def check():
     """Run every Swift check, or raise CheckFailure at the first that fails."""
-    check_macro_pins()
+    check_package_pins()
     pass_check_ios()
     found = app.settings(*app.CHECKS)
     tools, macos = app.toolchain(), app.run_text("sw_vers", "-productVersion")

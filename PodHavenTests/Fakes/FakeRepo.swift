@@ -5,6 +5,8 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenKit
+import PodHavenKitTesting
 import Tagged
 
 @testable import PodHaven

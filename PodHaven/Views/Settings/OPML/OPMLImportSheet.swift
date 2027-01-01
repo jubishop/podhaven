@@ -2,6 +2,7 @@
 
 import FactoryKit
 import OrderedCollections
+import PodHavenKit
 import SwiftUI
 
 struct OPMLImportSheet: View {

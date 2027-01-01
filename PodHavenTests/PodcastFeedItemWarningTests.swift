@@ -2,6 +2,7 @@
 
 import Foundation
 import Logging
+import PodHavenKitTesting
 import Tagged
 import Testing
 

@@ -2,6 +2,7 @@
 
 import AppIntents
 import FactoryKit
+import PodHavenKit
 
 struct SkipForwardIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Skip Forward"

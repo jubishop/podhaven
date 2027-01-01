@@ -5,6 +5,7 @@ import Foundation
 import ImageIO
 import Logging
 import PhotosUI
+import PodHavenKit
 import Sentry
 import SwiftUI
 import UniformTypeIdentifiers

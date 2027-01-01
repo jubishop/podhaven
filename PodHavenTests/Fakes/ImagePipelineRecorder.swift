@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import Nuke
+import PodHavenKit
 import UIKit
 
 @testable import PodHaven

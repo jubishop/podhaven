@@ -4,6 +4,7 @@ import Darwin
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenKit
 
 extension Container {
   var launchProcess: Factory<LaunchProcess> {

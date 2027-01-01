@@ -2,6 +2,7 @@
 
 import Foundation
 import GRDB
+import PodHavenKit
 
 enum SilenceMode: String, Codable, DatabaseValueConvertible, DefaultsStorable, CaseIterable,
   Identifiable, Sendable

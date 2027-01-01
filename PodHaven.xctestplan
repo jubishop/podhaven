@@ -30,9 +30,6 @@
         "suites" : [
           {
             "name" : "OPMLLargeImportTests"
-          },
-          {
-            "name" : "SiriLargeCatalogTests"
           }
         ]
       },
@@ -40,6 +37,20 @@
         "containerPath" : "container:PodHaven.xcodeproj",
         "identifier" : "8BD7F92F2CF2A49100CEDAA7",
         "name" : "PodHavenTests"
+      }
+    },
+    {
+      "skippedTests" : {
+        "suites" : [
+          {
+            "name" : "SiriLargeCatalogTests"
+          }
+        ]
+      },
+      "target" : {
+        "containerPath" : "container:PodHavenKit",
+        "identifier" : "PodHavenKitTests",
+        "name" : "PodHavenKitTests"
       }
     },
     {

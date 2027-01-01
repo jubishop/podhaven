@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import PodHavenKit
 import SwiftUI
 
 // Renders one nested group inline in the top group's condition list: a header

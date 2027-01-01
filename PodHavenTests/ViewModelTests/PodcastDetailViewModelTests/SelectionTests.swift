@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import IdentifiedCollections
+import PodHavenKitTesting
 import Tagged
 import Testing
 

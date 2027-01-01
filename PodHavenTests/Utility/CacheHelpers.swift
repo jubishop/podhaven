@@ -4,6 +4,8 @@ import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
+import PodHavenKit
+import PodHavenKitTesting
 import Tagged
 import Testing
 
@@ -102,7 +104,7 @@ enum CacheHelpers {
         { try await repo.episode(episodeID)?.downloading == false },
         { "Episode \(episodeID) is still downloading" }
       )
-    } catch TestError.waitUntilFailure {
+    } catch WaitError.conditionUnmet {
       // The timeout is the expected path.
     }
   }

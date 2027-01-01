@@ -58,8 +58,8 @@ The app and its extensions share one iOS 27 deployment target, since the
 system won't load an extension that targets a newer iOS than the device runs.
 A new Xcode target sets its own, so remove it: `Config/Base.xcconfig` sets
 everyone's, and `bin/tests/test_xcode_project.py` fails on another.
-The macro package also declares its minimum Swift tools version in
-`PodHavenMacros/Package.swift`.
+Each local package also declares its minimum Swift tools version in its
+`Package.swift`, and `PodHavenKit`'s names the platforms it supports.
 Keep development, CI, and release tools compatible with these requirements.
 Use the existing manifests and setup mechanisms instead of adding conflicting
 version declarations.
@@ -87,7 +87,7 @@ a release when a new Xcode breaks a package. Keeping every package on its
 development branch, as PodHaven did before, was rejected.
 
 Each requirement starts at a release and allows later ones up to the next major
-version: `upToNextMajorVersion` in the project, `from:` in the macro package's
+version: `upToNextMajorVersion` in the project, `from:` in a local package's
 manifest. Project Starter pins Sentry, as described below. One package stays on
 its development branch:
 
@@ -116,13 +116,12 @@ sentry-cocoa's `v9.x` branch (jubishop/podhaven#1248). AppTelemetry's move to
 Sentry v10 happens in Project Starter once a final 10.x release ships, and
 jubishop/podhaven#1249 then moves PodHaven's own Sentry calls.
 
-The app's `Package.resolved` and `PodHavenMacros/Package.resolved` pin the
-macro package's dependencies separately. Xcode builds the macros from the
-app's pins, while `bin/check-ios` tests them with `swift test` from the macro
-package's own. Before it runs either, `bin/check-application` fails when a
-macro package pin differs from or is missing in the app's file. After updating
-packages, copy the app's new pins for those dependencies into
-`PodHavenMacros/Package.resolved`.
+The app's `Package.resolved` and those of `PodHavenKit` and `PodHavenMacros`
+pin those packages' dependencies separately. Xcode builds both from the app's
+pins, while `bin/check-ios` tests each with `swift test` from its own. Before it
+runs either, `bin/check-application` fails when a local package's pin differs
+from or is missing in the app's file. After updating packages, copy the app's
+new pins for those dependencies into each package's `Package.resolved`.
 
 The agent configurations in `.mcp.json`, `.cursor/mcp.json`, and
 `.codex/config.toml` pin the Apple documentation MCP server,

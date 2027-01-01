@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import PodHavenKit
 import SwiftUI
 
 // Height-driven queue list: rows fill the available space top-to-bottom and

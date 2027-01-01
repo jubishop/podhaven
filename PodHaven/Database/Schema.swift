@@ -2,6 +2,7 @@
 
 import GRDB
 import Logging
+import PodHavenKit
 
 enum Schema {
   static let log = Log.as(LogSubsystem.Database.schema)

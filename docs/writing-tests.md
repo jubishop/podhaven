@@ -31,6 +31,32 @@ worker's configured priority once, then cover actual priority execution and
 overrides in the shared scheduler. Keep real audio decoding and the complete
 download-to-analysis journey in their dedicated tests.
 
+## Package tests
+
+`PodHavenKit`'s tests run with `swift test` on the Mac and, in the `PodHaven`
+plan, on iOS, in a process without the app. The package has two test products:
+
+- **`PodHavenKitTests`** holds the tests. A test of code that macOS lacks goes in
+  `#if os(iOS)`.
+- **`PodHavenKitTesting`** holds what those tests share with the app's: a fake for
+  each system service that `PodHavenKit` declares, and helpers such as `Wait`,
+  `TestFiles`, `LogCapture`, and `TestContainerTrait`.
+
+**Registering fakes:** `registerKitFakes()` in `PodHavenKitTesting` gives each of
+those services its `.test` context. Factory calls one `autoRegister()` in a
+process, so each test target declares its own, which calls that first and then
+registers fakes for services of its own. `PodHavenKitTests` adds only a
+`FakeBundle`, since its process has no app bundle. Each target also declares its
+own `.container`, a `TestContainerTrait` that ends what its services leave
+running. When a service moves into the package, move its fake to
+`PodHavenKitTesting` and its registration to `registerKitFakes()`.
+
+**One copy of FactoryKit:** a second copy has a container of its own, where no
+fake is registered. A test bundle that runs in the app links `PodHavenKitTesting`
+and never `PodHavenKit` or `FactoryKit`, which its files still import, and
+nothing links `FactoryTesting`. See
+[Factory v3](../memory/factory-v3-migration.md).
+
 ## Polled waits
 
 `Wait.until` and `Wait.forValue` poll for a condition. New tests await its

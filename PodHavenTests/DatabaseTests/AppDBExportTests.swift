@@ -1,9 +1,9 @@
 // Copyright Justin Bishop, 2025
 
 import FactoryKit
-import FactoryTesting
 import Foundation
 import GRDB
+import PodHavenKitTesting
 import Testing
 
 @testable import PodHaven

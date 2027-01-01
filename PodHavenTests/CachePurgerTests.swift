@@ -2,9 +2,10 @@
 
 import AVFoundation
 import FactoryKit
-import FactoryTesting
 import Foundation
 import Logging
+import PodHavenKit
+import PodHavenKitTesting
 import SwiftUI
 import Tagged
 import Testing
@@ -296,14 +297,12 @@ import UIKit
   @Test("a purge scheduled once its test's time has ended leaves no background task held")
   func purgeScheduledAfterTimeEndsHoldsNoBackgroundTask() async throws {
     let finishedTest = ThreadSafe<(container: WeakContainer, application: FakeApplication)?>(nil)
-    try await ContainerTrait<Container>.container
-      .provideScope(for: try #require(Test.current), testCase: Test.Case.current) {
-        @MainActor @Sendable in
-        let application = try #require(Container.shared.uiApplication() as? FakeApplication)
-        finishedTest((WeakContainer(container: Container.shared), application))
-        try #require(Container.shared.sleeper() as? FakeSleeper).end()
-        Container.shared.cachePurger().schedulePurge()
-      }
+    try await TestContainerTrait.withNewContainer { @MainActor @Sendable in
+      let application = try #require(Container.shared.uiApplication() as? FakeApplication)
+      finishedTest((WeakContainer(container: Container.shared), application))
+      try #require(Container.shared.sleeper() as? FakeSleeper).end()
+      Container.shared.cachePurger().schedulePurge()
+    }
 
     // The application's expiration handler keeps a held task alive, so it can't stop the process
     // when the container is released.

@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import PodHavenKit
 import Synchronization
 
 @testable import PodHaven

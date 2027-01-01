@@ -1,5 +1,7 @@
 // Copyright Justin Bishop, 2026
 
+import PodHavenKit
+
 enum DeferredRescan: Int, Comparable, Sendable {
   case none = 0
   case recommendations = 1

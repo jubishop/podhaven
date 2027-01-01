@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenKit
 
 // Async gate with an optional payload. Initially closed; tasks awaiting
 // `wait()` suspend until any caller invokes `open(_:)`, at which point all
