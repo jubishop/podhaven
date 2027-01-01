@@ -37,11 +37,13 @@ final class PlaybackTests: XCTestCase {
     let finish = app.buttons["Finish Episode"]
     XCTAssertTrue(finish.appears())
     try auditPlayer(of: app, over: Artwork.green, .full)
+    try measureIconsTurnedOn(in: app)
     try auditSpeedPopover(of: app)
 
     finish.tap()
     app.expectQueue(["Watering Wisely"])
     try auditPlayer(of: app, over: Artwork.black, .contrast)
+    try measureIconsTurnedOn(in: app)
     try auditSpeedPopover(of: app)
     try auditTranscript(["Face south after dark.", "Then look for three stars."], of: app)
 
@@ -63,6 +65,27 @@ final class PlaybackTests: XCTestCase {
     let texts = texts(of: app)
     // The sheet takes a moment to grow to fit larger type, and the check doesn't wait for it.
     try app.performPodHavenAudit(scope, measuring: texts, pushedOff: Set(texts.map(\.label)))
+    let icons = icons(of: app)
+    XCTAssertEqual(icons.count, 10, "The player shows \(icons.map(\.label))")
+    try app.expectContrast(of: icons, atLeast: 3)
+  }
+
+  // A rating and stop-after-episode have a color of their own while they are on.
+  @MainActor
+  private func measureIconsTurnedOn(in app: XCUIApplication) throws {
+    let rate = app.buttons["Rate Episode"]
+    let unrated = rate.label
+    rate.tap()
+    app.buttons["Love"].tapOnceItAppears()
+    let rated = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "label != %@", unrated),
+      object: rate
+    )
+    XCTAssertEqual(XCTWaiter().wait(for: [rated], timeout: XCUIElement.patience), .completed)
+    let stop = app.buttons["Stop After This Episode"]
+    stop.tap()
+    try app.expectContrast(of: [rate, stop], atLeast: 3)
+    stop.tap()
   }
 
   @MainActor
@@ -85,6 +108,15 @@ final class PlaybackTests: XCTestCase {
     try app.performPodHavenAudit(.contrast, measuring: lines + texts(of: app))
     try XCTUnwrap(app.reachable("Expand")).tap()
     XCTAssertTrue(lines[0].waitForNonExistence(timeout: XCUIElement.patience))
+  }
+
+  // The player's icons, all on glass. A disabled one is dim on purpose, such as Transcribe once the
+  // episode has a transcript.
+  @MainActor
+  private func icons(of app: XCUIApplication) -> [XCUIElement] {
+    app.buttons.allElementsBoundByIndex.filter {
+      $0.isHittable && $0.isEnabled && !["1.0x", "Sheet Grabber"].contains($0.label)
+    }
   }
 
   // The player's texts, all on glass.

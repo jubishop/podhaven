@@ -11,9 +11,13 @@ struct PlayPauseButton: View {
 
   var body: some View {
     if sharedState.playbackStatus.waiting {
-      AppIcon.loading.label
-        .labelStyle(.iconOnly)
-        .disabled(true)
+      Label {
+        Text(AppIcon.loading.textKey)
+      } icon: {
+        AppIcon.loading.image
+      }
+      .labelStyle(.iconOnly)
+      .disabled(true)
     } else if sharedState.playbackStatus.playing {
       AppIcon.pauseButton.imageButton(action: action)
     } else {

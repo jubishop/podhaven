@@ -31,6 +31,7 @@
       "PodHaven/Play/*",
       "PodHaven/UITesting/*",
       "PodHaven/Views/PlayBar/*",
+      "PodHavenKit/Sources/PodHavenKit/Environment/AppIconBackdrop.swift",
       "PodHavenKit/Sources/PodHavenKit/Environment/AppIconViews.swift",
       "PodHavenKit/Sources/PodHavenKit/Play/*",
       "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",

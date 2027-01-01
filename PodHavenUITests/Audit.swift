@@ -78,10 +78,7 @@ extension XCUIApplication {
     let measured =
       measuring.filter { !cover.hides($0) }
       + (stopped.exists && stopped.isHittable ? [stopped] : [])
-    for text in measured {
-      let contrast = try text.textContrast()
-      XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(text)'s contrast", file: file, line: line)
-    }
+    try expectContrast(of: measured, atLeast: 4.5, file: file, line: line)
 
     let exemption = AuditExemption(
       measured: Set(measured.map(\.label)),
@@ -96,6 +93,26 @@ extension XCUIApplication {
         self.report(issue)
         return false
       }
+    }
+  }
+
+  // Measures texts, which need 4.5:1, or icons, which need 3:1. The audit's contrast check reads only texts.
+  @MainActor
+  func expectContrast(
+    of elements: [XCUIElement],
+    atLeast minimum: Double,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) throws {
+    for element in elements {
+      let contrast = try element.contrast()
+      XCTAssertGreaterThanOrEqual(
+        contrast,
+        minimum,
+        "\(element)'s contrast",
+        file: file,
+        line: line
+      )
     }
   }
 
@@ -263,10 +280,10 @@ struct AuditExemption {
 }
 
 extension XCUIElement {
-  // The WCAG contrast ratio between a text and what is behind it, from the middle of its frame: the
-  // commonest color there, and the color whose luminance is farthest from it.
+  // The WCAG contrast ratio between a text or an icon and what is behind it, from the middle of its frame:
+  // the commonest color there, and the color whose luminance is farthest from it.
   @MainActor
-  fileprivate func textContrast() throws -> Double {
+  fileprivate func contrast() throws -> Double {
     let pixels = try Pixels(screenshot())
     var counts: [[UInt8]: Int] = [:]
     for y in pixels.height / 4..<pixels.height * 3 / 4 {
@@ -275,11 +292,11 @@ extension XCUIElement {
       }
     }
     let background = Pixels.luminance(try XCTUnwrap(counts.max { $0.value < $1.value }?.key))
-    let text = try XCTUnwrap(
+    let foreground = try XCTUnwrap(
       counts.keys.map(Pixels.luminance)
         .max { abs($0 - background) < abs($1 - background) }
     )
-    return (max(background, text) + 0.05) / (min(background, text) + 0.05)
+    return (max(background, foreground) + 0.05) / (min(background, foreground) + 0.05)
   }
 }
 

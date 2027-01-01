@@ -61,6 +61,39 @@ import UIKit
     }
   }
 
+  // The glass is as a screenshot showed it over the artwork that leaves it nearest to the icons: black in
+  // light mode, and pure green in dark mode.
+  @Test(
+    "the expanded player's icons keep a 3:1 contrast on its glass",
+    arguments: [
+      (ColorScheme.light, UIUserInterfaceStyle.light, Color(red: 0.518, green: 0.518, blue: 0.518)),
+      (.dark, .dark, Color(red: 0, green: 0.518, blue: 0)),
+    ]
+  )
+  func playerIconsKeepTheirContrast(
+    scheme: ColorScheme,
+    style: UIUserInterfaceStyle,
+    glass: Color
+  ) throws {
+    let on: [AppIcon] = [
+      .loveEpisode, .likeEpisode, .dislikeEpisode, .notInterestedEpisode, .stopAfterEpisodeOn,
+    ]
+    let others: [AppIcon] = [
+      .expandUp, .shareEpisode, .transcribeEpisode, .pauseTranscription, .resumeTranscription,
+      .rateEpisode, .silence, .quietAudioProtection, .finishEpisode, .jumpToMaxPosition,
+      .stopAfterEpisode, .previousChapter, .nextChapter, .seekBackward(15), .seekForward(30),
+      .undoSeekBackward, .undoSeekForward, .playButton, .pauseButton,
+    ]
+    let traits = traits(style, .base)
+    let behind = try RGB([glass], traits)
+    for icon in on + others {
+      let color = icon.color(for: scheme, on: .playerGlass)
+      let ratio = try RGB([color], traits, over: behind).contrast(with: behind)
+      #expect(ratio >= 3, "\(icon) is \(ratio)")
+      if scheme == .dark { #expect((color == .white) == others.contains(icon), "\(icon)") }
+    }
+  }
+
   // The UI tests' contrast check passes over these, and the system draws them in its own gray.
   @Test(
     "a menu picker's value keeps its contrast",
