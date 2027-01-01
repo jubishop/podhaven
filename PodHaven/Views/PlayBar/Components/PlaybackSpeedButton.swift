@@ -4,6 +4,8 @@ import PodHavenKit
 import SwiftUI
 
 struct PlaybackSpeedButton: View {
+  @Environment(\.colorScheme) private var colorScheme
+
   @Binding var rate: Float
   @Binding var isShowingPopover: Bool
 
@@ -51,6 +53,8 @@ struct PlaybackSpeedButton: View {
         }
         .padding()
         .frame(idealWidth: containerWidth * 2.0 / 3.0)
+        // Dark mode's pale text needs darker glass than the popover's over light or vivid artwork.
+        .background(Color.black.opacity(colorScheme == .dark ? 0.55 : 0).ignoresSafeArea())
         .presentationCompactAdaptation(.popover)
       }
     }

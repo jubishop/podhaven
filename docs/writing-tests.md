@@ -157,8 +157,8 @@ The `settings` argument names stored settings for that launch, as in
 
 The queue's three episodes have pure green, dark, and white artwork in turn, for
 what the player shows over it. Of 152 colors measured in dark mode on iOS 27.3 on
-2027-01-01, text on the player's glass had the least contrast over green, and text
-on the transcript panel over white.
+2027-01-01, text on the player's glass and in its speed popover had the least
+contrast over green, and text on the transcript panel over white.
 
 ### Finding controls
 

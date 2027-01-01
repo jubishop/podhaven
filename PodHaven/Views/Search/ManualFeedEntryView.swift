@@ -63,6 +63,7 @@ struct ManualFeedEntryView: View {
                   if case .loading = viewModel.state {
                     ProgressView()
                       .scaleEffect(0.8)
+                      .tint(.muted)
                   } else {
                     AppIcon.subscribe.label
                   }

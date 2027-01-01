@@ -37,6 +37,7 @@ final class PlaybackTests: XCTestCase {
     let finish = app.buttons["Finish Episode"]
     XCTAssertTrue(finish.appears())
     try auditPlayer(of: app, over: Artwork.green, .full)
+    try auditSpeedPopover(of: app)
 
     finish.tap()
     app.expectQueue(["Watering Wisely"])
@@ -66,6 +67,16 @@ final class PlaybackTests: XCTestCase {
     let texts = texts(of: app)
     // The sheet takes a moment to grow to fit larger type, and the check doesn't wait for it.
     try app.performPodHavenAudit(scope, measuring: texts, pushedOff: Set(texts.map(\.label)))
+  }
+
+  @MainActor
+  private func auditSpeedPopover(of app: XCUIApplication) throws {
+    app.buttons["1.0x"].tap()
+    let texts = ["Adjust Playback Speed", "0.8x", "2.0x"].map { app.staticTexts[$0] }
+    XCTAssertTrue(texts.allSatisfy { $0.appears() })
+    try app.performPodHavenAudit(.contrast, measuring: texts)
+    app.otherElements["PopoverDismissRegion"].firstMatch.tap()
+    XCTAssertTrue(texts[0].waitForNonExistence(timeout: XCUIElement.patience))
   }
 
   // The player's texts, all on glass.
