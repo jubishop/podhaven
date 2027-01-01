@@ -4,7 +4,6 @@ import AppTelemetry
 import FactoryKit
 import Foundation
 import Logging
-import Sentry
 import Testing
 
 @testable import PodHaven
@@ -103,7 +102,7 @@ import Testing
       ]
     )
 
-    SentrySDK.close()
+    await capture.quit()
     relaunch()
     capture.start(reports)
     try recordActivity("while off after a relaunch")
