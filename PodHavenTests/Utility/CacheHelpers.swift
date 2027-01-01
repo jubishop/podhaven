@@ -89,6 +89,22 @@ enum CacheHelpers {
     )
   }
 
+  // Nothing signals that a caller is waiting for a starting download, so give one that wrongly
+  // clears the row time to do it.
+  static func allowTimeToClearDownloading(_ episodeID: Episode.ID) async throws {
+    do {
+      try await Wait.until(
+        maxAttempts: 50,
+        countLatePolls: true,
+        delay: .milliseconds(5),
+        { try await repo.episode(episodeID)?.downloading == false },
+        { "Episode \(episodeID) is still downloading" }
+      )
+    } catch TestError.waitUntilFailure {
+      // The timeout is the expected path.
+    }
+  }
+
   // The taskID is no longer persisted, so we look up the live download
   // task in the fake session by its taskDescription (the episode id).
   @discardableResult

@@ -199,9 +199,13 @@ struct CacheManager {
 
   // Clear downloading flags stranded by a force-quit, which cancels background
   // tasks without delivering their callbacks: any downloading row absent from
-  // both the recreated session and terminal-work registry is dead.
+  // both the recreated session and terminal-work registry is dead. The
+  // lock keeps out a starting download, absent from both until it registers.
   private func reconcileStaleDownloads() async {
     do {
+      try await downloadStateLock.waitForClaim()
+      defer { downloadStateLock.release() }
+
       let downloadingIDs = try await repo.downloadingEpisodeIDs()
       guard !downloadingIDs.isEmpty else { return }
 
@@ -265,11 +269,9 @@ struct CacheManager {
       }
       attempt = startedAttempt
     case .caching:
-      if let activeAttempt = await activeDownloadAttempt(for: episodeID) {
+      if let activeAttempt = try await activeAttemptOrClearStranded(for: episodeID) {
         attempt = activeAttempt
       } else {
-        Self.log.debug("cachedURL: restarting stranded download for \(episodeID)")
-        try await repo.updateDownloading(episodeID, downloading: false)
         guard let restartedAttempt = try await startOrJoinDownload(for: podcastEpisode) else {
           return try await repo.episode(episodeID)?.cachedURL
         }
@@ -554,6 +556,20 @@ struct CacheManager {
   {
     if let attempt = try await startDownload(for: podcastEpisode) { return attempt }
     return await activeDownloadAttempt(for: podcastEpisode.id)
+  }
+
+  // A starting download holds the lock from claiming its row until it registers its
+  // attempt, so only under the lock does a missing attempt mean a stranded download.
+  private func activeAttemptOrClearStranded(for episodeID: Episode.ID) async throws
+    -> CacheDownloadAttempt?
+  {
+    try await downloadStateLock.waitForClaim()
+    defer { downloadStateLock.release() }
+
+    if let activeAttempt = await activeDownloadAttempt(for: episodeID) { return activeAttempt }
+    Self.log.debug("cachedURL: clearing stranded download for \(episodeID)")
+    try await repo.updateDownloading(episodeID, downloading: false)
+    return nil
   }
 
   private func activeDownloadAttempt(for episodeID: Episode.ID) async -> CacheDownloadAttempt? {
