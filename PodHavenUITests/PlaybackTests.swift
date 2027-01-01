@@ -5,9 +5,9 @@ import XCTest
 final class PlaybackTests: XCTestCase {
   // The luminance of each queued episode's artwork, in order.
   private enum Artwork {
-    static let strong = 0.2...0.5
+    static let green = 0.6...0.8
     static let dark = 0.0...0.1
-    static let pale = 0.9...1.0
+    static let white = 0.9...1.0
   }
 
   override func setUp() {
@@ -36,7 +36,7 @@ final class PlaybackTests: XCTestCase {
     expand.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.05)).tap()
     let finish = app.buttons["Finish Episode"]
     XCTAssertTrue(finish.appears())
-    try auditPlayer(of: app, over: Artwork.strong, .full)
+    try auditPlayer(of: app, over: Artwork.green, .full)
 
     finish.tap()
     app.expectQueue(["Watering Wisely"])
@@ -44,7 +44,7 @@ final class PlaybackTests: XCTestCase {
 
     finish.tap()
     app.expectQueue([])
-    try auditPlayer(of: app, over: Artwork.pale, .contrast)
+    try auditPlayer(of: app, over: Artwork.white, .contrast)
 
     // The play bar behind the sheet has the same button, out of reach.
     try XCTUnwrap(app.reachable("Expand")).tap()

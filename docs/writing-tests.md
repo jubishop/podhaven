@@ -136,7 +136,7 @@ question needs answering only once.
 
 ### Starting data
 
-`XCUIApplication.podHaven(_:settings:dark:)` launches the app with
+`XCUIApplication.podHaven(_:settings:dark:largeType:)` launches the app with
 `PODHAVEN_UI_TEST` in its environment, which only a debug build reads, in
 `PodHaven/UITesting/`. The app then:
 
@@ -152,10 +152,13 @@ question needs answering only once.
 - keeps UIKit's animations off.
 
 The `settings` argument names stored settings for that launch, as in
-`["showNowPlayingInUpNext": true]`, and `dark: true` turns on the app's dark mode.
+`["showNowPlayingInUpNext": true]`. `dark: true` turns on the app's dark mode, and
+`largeType: true` the largest type.
 
-The queue's three episodes have strongly colored, dark, and pale artwork in turn,
-for what the player shows over it.
+The queue's three episodes have pure green, dark, and white artwork in turn, for
+what the player shows over it. Of 152 colors measured in dark mode on iOS 27.3 on
+2027-01-01, text on the player's glass had the least contrast over green, and text
+on the transcript panel over white.
 
 ### Finding controls
 

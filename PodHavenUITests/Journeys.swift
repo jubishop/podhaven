@@ -22,17 +22,22 @@ extension XCUIApplication {
   }
 
   private static let appearance = "-appearanceMode"
+  private static let largestType = [
+    "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+  ]
 
-  // Whether `podHaven(_:settings:dark:)` launched it in dark mode.
+  // Whether `podHaven(_:settings:dark:largeType:)` launched it in dark mode.
   @MainActor
   var isDark: Bool { launchArguments.contains(Self.appearance) }
 
-  // Launches PodHaven Dev with its default settings, except those that `settings` names.
+  // Launches PodHaven Dev with its default settings, except those that `settings` names, and with the
+  // largest type when `largeType` says so.
   @MainActor
   static func podHaven(
     _ library: Library,
     settings: [String: Bool] = [:],
-    dark: Bool = false
+    dark: Bool = false,
+    largeType: Bool = false
   ) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchEnvironment["PODHAVEN_UI_TEST"] = library.rawValue
@@ -47,6 +52,7 @@ extension XCUIApplication {
     }
     app.launchArguments = settings.flatMap { ["-\($0)", stored("\($1)")] }
     if dark { app.launchArguments += [appearance, stored(#""Dark""#)] }
+    if largeType { app.launchArguments += largestType }
     app.launch()
     XCTAssertTrue(app.navigationBars["Up Next"].appears())
     return app

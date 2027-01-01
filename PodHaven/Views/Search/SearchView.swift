@@ -49,7 +49,7 @@ struct SearchView: View {
       .searchable(
         text: $viewModel.searchText,
         placement: .automatic,
-        prompt: Text("Search podcasts").foregroundStyle(.muted)
+        prompt: Text("Search podcasts")
       )
       .searchPresentationToolbarBehavior(.avoidHidingContent)
     }

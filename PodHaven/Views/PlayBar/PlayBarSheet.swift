@@ -388,8 +388,8 @@ private struct PlayerGlass<GlassShape: Shape>: ViewModifier {
 
   let shape: GlassShape
 
-  // Dark mode's white text needs darker glass than the system's over light artwork.
-  private var tint: Color? { colorScheme == .dark ? .black.opacity(0.4) : nil }
+  // Dark mode's white text needs darker glass than the system's over light or vivid artwork.
+  private var tint: Color? { colorScheme == .dark ? .black.opacity(0.45) : nil }
 
   func body(content: Content) -> some View {
     content.glassEffect(.regular.tint(tint).interactive(), in: shape)

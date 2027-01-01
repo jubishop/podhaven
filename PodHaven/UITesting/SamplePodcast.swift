@@ -21,8 +21,9 @@ struct SamplePodcast {
   let slug: String
   let title: String
   let description: String
-  // The one color of its artwork. The queue's episodes have strong, dark, and pale artwork in turn, for
-  // what the player shows over it.
+  // The one color of its artwork. The queue's episodes have green, dark, and white artwork in turn, for
+  // what the player shows over it. In dark mode, green leaves its glass brightest, and white its
+  // transcript panel.
   let artwork: UIColor
   let episodes: [Episode]
 
@@ -32,7 +33,7 @@ struct SamplePodcast {
       slug: "garden-hour",
       title: "Garden Hour",
       description: "An hour outdoors every week.",
-      artwork: UIColor(red: 0.28, green: 0.7, blue: 0.28, alpha: 1),
+      artwork: .green,
       episodes: [
         Episode(title: "Planting Bulbs", daysOld: 1),
         Episode(

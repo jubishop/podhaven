@@ -79,7 +79,7 @@ struct OPMLImportSheet: View {
     }
 
     List {
-      if dynamicTypeSize.isAccessibilitySize {
+      if dynamicTypeSize.isAccessibilitySize, hasNotes {
         Section {
           VStack(spacing: 8) { notes }
             .frame(maxWidth: .infinity)
@@ -93,6 +93,8 @@ struct OPMLImportSheet: View {
     }
     .interactiveDismissDisabled(true)
   }
+
+  private var hasNotes: Bool { opmlFile.skippedCount > 0 || opmlFile.phase == .reviewing }
 
   @ViewBuilder private var notes: some View {
     Group {
