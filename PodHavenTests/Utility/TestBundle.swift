@@ -6,9 +6,9 @@ import UIKit
 @testable import PodHaven
 
 enum AssetFolder: String {
-  case OPML
+  case opml = "OPML"
   case iTunesResults
-  case FeedRSS
+  case feedRSS = "FeedRSS"
 }
 
 enum TestBundle {

@@ -27,7 +27,7 @@ import Testing
     let controller = FakeCarPlayInterfaceController()
     coordinator.connect(controller)
     controller.completions[0](true, nil)
-    let nowPlaying = Container.shared.carPlayNowPlaying() as! FakeCarPlayNowPlaying
+    let nowPlaying = Container.shared.fakeCarPlayNowPlaying()
     let root = try #require(controller.roots.first as? CPTabBarTemplate)
     let queue = try #require(root.templates.first as? CPListTemplate)
     try await Wait.until({ await queue.itemCount == 1 }, { "Current episode must appear" })

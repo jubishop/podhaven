@@ -2,6 +2,8 @@
 
 import FactoryKit
 import Foundation
+import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -10,13 +12,8 @@ import Testing
 @MainActor final class PodcastDetailRefreshTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.connectionState) private var connectionState
-  @DynamicInjected(\.networkPathMonitor) private var networkPathMonitor
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
-
-  private var fakeNetworkPathMonitor: FakeNetworkPathMonitor {
-    networkPathMonitor as! FakeNetworkPathMonitor
-  }
-  private var feedSession: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
+  @DynamicInjected(\.fakeNetworkPathMonitor) private var fakeNetworkPathMonitor
+  @DynamicInjected(\.fakePodcastFeedSession) private var feedSession
 
   enum RefreshedPodcast: CaseIterable {
     case saved
@@ -123,7 +120,7 @@ import Testing
       )
       viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(savedSeries.podcast))
     case .unsaved:
-      let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
       await feedSession.respond(to: feedURL.rawValue, data: data)
       viewModel = PodcastDetailViewModel(
         podcast: DisplayedPodcast(try Create.unsavedPodcast(feedURL: feedURL))

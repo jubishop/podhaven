@@ -1,6 +1,14 @@
 // Copyright Justin Bishop, 2026
 
+import FactoryKit
+
 @testable import PodHaven
+
+extension Container {
+  var fakeControlCenter: Factory<FakeControlCenter> {
+    Factory(self) { FakeControlCenter() }.scope(.cached)
+  }
+}
 
 final class FakeControlCenter: ControlReloading, Sendable {
   private let reloadedKinds = ThreadSafe<[String]>([])

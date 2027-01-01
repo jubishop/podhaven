@@ -2,16 +2,15 @@
 
 import FactoryKit
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @Suite("of PodcastDetailViewModel performAppear tests", .container)
 @MainActor final class AppearTests {
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.repo) private var repo
-
-  private var feedSession: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
+  @DynamicInjected(\.fakePodcastFeedSession) private var feedSession
 
   @Test("performAppear loads a saved series and backfills its iTunes ID")
   func performAppearLoadsSavedSeriesAndBackfillsITunesID() async throws {
@@ -149,7 +148,7 @@ import Testing
   @Test("performAppear parses the feed when no saved series exists")
   func performAppearParsesFeedWhenUnsaved() async throws {
     let feedURL = FeedURL(URL.valid("https://feeds.simplecast.com/l2i9YnTd"))
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     await feedSession.respond(to: feedURL.rawValue, data: data)
     let viewModel = PodcastDetailViewModel(
       podcast: DisplayedPodcast(

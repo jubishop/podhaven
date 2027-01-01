@@ -210,7 +210,7 @@ import Testing
 
   private static func endpoints(of path: Path) -> [CGPoint] {
     var points: [CGPoint] = []
-    path.forEach { element in
+    func addEndpoint(of element: Path.Element) {
       switch element {
       case .move(let point), .line(let point):
         points.append(point)
@@ -220,6 +220,7 @@ import Testing
         break
       }
     }
+    path.forEach(addEndpoint)
     return points
   }
 }

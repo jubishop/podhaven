@@ -6,6 +6,7 @@ import FactoryTesting
 import Foundation
 import GRDB
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -19,10 +20,10 @@ import Testing
   @DynamicInjected(\.widgetSnapshotWriter) private var writer
 
   nonisolated private var fileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
   nonisolated private var widgetCenter: FakeWidgetCenter {
-    Container.shared.widgetCenter() as! FakeWidgetCenter
+    Container.shared.fakeWidgetCenter()
   }
   nonisolated private var widgetState: WidgetState { Container.shared.widgetState() }
 
@@ -195,7 +196,7 @@ import Testing
     writer.start()
     try await WidgetHelpers.waitForQueueSnapshot { $0.queueTotalCount == 1 }
 
-    let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
+    let fakeFileManager = Container.shared.fakeFileManager()
     let initialData = try await fakeFileManager.readData(from: WidgetInfo.queueSnapshotURL)
 
     // Update the episode in DB with a different currentTime (non-widget field),
@@ -370,7 +371,7 @@ import Testing
       { "playbackStatus was not updated to .playing" }
     )
 
-    let sleeper = Container.shared.sleeper() as! FakeSleeper
+    let sleeper = Container.shared.fakeSleeper()
 
     // Heartbeat registers a sleep for its interval
     try await sleeper.waitForSleepRequests(count: 1)
@@ -384,7 +385,7 @@ import Testing
   func heartbeatStopsAndRestarts() async throws {
     writer.start()
     try await WidgetHelpers.waitForQueueSnapshot()
-    let sleeper = Container.shared.sleeper() as! FakeSleeper
+    let sleeper = Container.shared.fakeSleeper()
 
     sharedState.$playbackStatus.new(.playing)
     try await Wait.until(
@@ -416,7 +417,7 @@ import Testing
   func heartbeatRestartsAfterTransientStates() async throws {
     writer.start()
     try await WidgetHelpers.waitForQueueSnapshot()
-    let sleeper = Container.shared.sleeper() as! FakeSleeper
+    let sleeper = Container.shared.fakeSleeper()
 
     // Loading an episode — no heartbeat
     sharedState.$playbackStatus.new(.loading("My Episode"))
@@ -455,7 +456,7 @@ import Testing
   // MARK: - Widget Timeline Reloads
 
   nonisolated private var fakeWidgetCenter: FakeWidgetCenter {
-    Container.shared.widgetCenter() as! FakeWidgetCenter
+    Container.shared.fakeWidgetCenter()
   }
 
   @Test(
@@ -518,7 +519,7 @@ import Testing
   // MARK: - Control Center Reloads
 
   nonisolated private var fakeControlCenter: FakeControlCenter {
-    Container.shared.controlCenter() as! FakeControlCenter
+    Container.shared.fakeControlCenter()
   }
 
   @Test("reloads play/pause control when playback status changes")

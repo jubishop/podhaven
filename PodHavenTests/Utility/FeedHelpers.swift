@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import Tagged
 
 @testable import PodHaven
 
@@ -9,7 +10,7 @@ enum FeedHelpers {
   // Fails fetches of `feedURL` as an unreachable host would. Saving an unsaved
   // episode first fetches its whole series and, when that fails, saves it alone.
   static func failFetch(of feedURL: FeedURL) async {
-    let session = Container.shared.podcastFeedSession() as! FakeDataFetchable
+    let session = Container.shared.fakePodcastFeedSession()
     await session.respond(to: feedURL.rawValue, error: URLError(.cannotFindHost))
   }
 }

@@ -3,16 +3,15 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @Suite("of ITunesService tests", .container)
 final class ITunesServiceTests {
-  @DynamicInjected(\.iTunesServiceSession) private var iTunesServiceSession
   @DynamicInjected(\.iTunesService) private var iTunesService
-
-  private var session: FakeDataFetchable { iTunesServiceSession as! FakeDataFetchable }
+  @DynamicInjected(\.fakeITunesServiceSession) private var session
 
   // MARK: - Tests
 

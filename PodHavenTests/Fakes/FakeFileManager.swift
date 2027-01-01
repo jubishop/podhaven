@@ -1,8 +1,15 @@
 // Copyright Justin Bishop, 2025
 
+import FactoryKit
 import Foundation
 
 @testable import PodHaven
+
+extension Container {
+  var fakeFileManager: Factory<FakeFileManager> {
+    Factory(self) { FakeFileManager() }.scope(.cached)
+  }
+}
 
 final class FakeFileManager: FileManaging, Sendable {
   // MARK: - State

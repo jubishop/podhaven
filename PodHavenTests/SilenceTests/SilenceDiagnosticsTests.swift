@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import Logging
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -29,7 +30,7 @@ struct SilenceDiagnosticsTests {
     try FileManager.default.copyItem(at: fixture, to: url)
     Container.shared.userSettings().$silenceMode.new(.balanced)
     Container.shared.silenceProcessor().register()
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     try await Wait.until {
       scheduler.pendingIdentifiers.contains(identifier)
     } _: {
@@ -42,7 +43,7 @@ struct SilenceDiagnosticsTests {
   func fastCompletion() async throws {
     _ = try await prepare()
     Container.shared.fakeContinuousClock().freeze()
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     let entries = try await LogCapture.withSink { sink in
       Container.shared.continuousClockNow.reset(.scope)
       let task = try #require(scheduler.launchTask(withIdentifier: identifier))
@@ -69,7 +70,7 @@ struct SilenceDiagnosticsTests {
   @Test("a slow scan notes progress during decoding and once at completion without buffer spam")
   func slowScan() async throws {
     _ = try await prepare()
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     let base = ContinuousClock.now
     let entries = try await LogCapture.withSink { sink in
       Container.shared.continuousClockNow.context(.test) {
@@ -112,7 +113,7 @@ struct SilenceDiagnosticsTests {
   )
   func interruptedScan(_ stopReason: String) async throws {
     let url = try await prepare()
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     let running = ThreadSafe<FakeBGTask?>(nil)
     let base = ContinuousClock.now
     let entries = try await LogCapture.withSink { sink in

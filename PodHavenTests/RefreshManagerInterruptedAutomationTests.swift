@@ -3,6 +3,7 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -11,25 +12,15 @@ import Testing
 // app it later ends, and runs a new launch's managers against the same database.
 @Suite("of RefreshManager interrupted automation tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct RefreshManagerInterruptedAutomationTests {
-  @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
   @DynamicInjected(\.cacheManager) private var cacheManager
-  @DynamicInjected(\.cacheManagerSession) private var cacheManagerSession
-  @DynamicInjected(\.networkPathMonitor) private var networkPathMonitor
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.refreshScheduler) private var refreshScheduler
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.transcriptionQueue) private var transcriptionQueue
-  @DynamicInjected(\.userNotificationCenter) private var userNotificationCenter
-
-  private var fakeBGTaskScheduler: FakeBGTaskScheduler { bgTaskScheduler as! FakeBGTaskScheduler }
-  private var fakeNetworkPathMonitor: FakeNetworkPathMonitor {
-    networkPathMonitor as! FakeNetworkPathMonitor
-  }
-  private var fakeRepo: FakeRepo { repo as! FakeRepo }
-  private var fakeUserNotificationCenter: FakeUserNotificationCenter {
-    userNotificationCenter as! FakeUserNotificationCenter
-  }
+  @DynamicInjected(\.fakeBGTaskScheduler) private var fakeBGTaskScheduler
+  @DynamicInjected(\.fakeNetworkPathMonitor) private var fakeNetworkPathMonitor
+  @DynamicInjected(\.fakeRepo) private var fakeRepo
+  @DynamicInjected(\.fakeUserNotificationCenter) private var fakeUserNotificationCenter
 
   @Test(
     "the next launch does everything a new episode's settings ask for",
@@ -232,7 +223,7 @@ import Testing
       alwaysTranscribeNewEpisodes: true,
       notifyNewEpisodes: true
     )
-    await (podcastFeedSession as! FakeDataFetchable)
+    await Container.shared.fakePodcastFeedSession()
       .respond(to: series.podcast.feedURL.rawValue, data: NewEpisodeFeed.data)
     return series
   }
@@ -270,7 +261,7 @@ import Testing
   }
 
   private func startedDownloadCount(for episode: Episode) -> Int {
-    (cacheManagerSession as! FakeDataFetchable).downloadTasks()
+    Container.shared.fakeCacheManagerSession().downloadTasks()
       .count { $0.taskDescription == String(episode.id.rawValue) && $0.isResumed() }
   }
 }

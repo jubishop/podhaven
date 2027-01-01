@@ -9,9 +9,7 @@ import Testing
 
 @Suite("of Debouncer tests", .container)
 @MainActor struct DebouncerTests {
-  @DynamicInjected(\.sleeper) private var sleeper
-
-  private var fakeSleeper: FakeSleeper { sleeper as! FakeSleeper }
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
 
   @Test("a burst of changes fires onChange once with the latest value")
   func burstFiresOnceWithLatestValue() async throws {

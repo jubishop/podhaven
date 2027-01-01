@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import AppTelemetry
 import FactoryKit
 import FactoryTesting
 import Foundation

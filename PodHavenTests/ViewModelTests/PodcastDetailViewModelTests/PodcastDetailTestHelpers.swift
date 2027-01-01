@@ -3,13 +3,14 @@
 import FactoryKit
 import Foundation
 import GRDB
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 enum PodcastDetailTestHelpers {
   private static var feedSession: FakeDataFetchable {
-    Container.shared.podcastFeedSession() as! FakeDataFetchable
+    Container.shared.fakePodcastFeedSession()
   }
   private static var observatory: any Observing { Container.shared.observatory() }
   private static var repo: any Databasing { Container.shared.repo() }
@@ -39,7 +40,7 @@ enum PodcastDetailTestHelpers {
   static func insertSeriesFromFeed(assetName: String, feedURL: FeedURL) async throws
     -> PodcastSeries
   {
-    let data = TestBundle.loadAsset(named: assetName, in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: assetName, in: .feedRSS)
     await feedSession.respond(to: feedURL.rawValue, data: data)
     let podcastFeed = try await PodcastFeed.parse(data, from: feedURL)
     return try await repo.insertSeries(podcastFeed.toUnsavedSeries())

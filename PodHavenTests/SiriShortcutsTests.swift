@@ -5,6 +5,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import MediaIntents
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -17,10 +18,9 @@ import Testing
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
-
-  private var fakeQueue: FakeQueue { queue as! FakeQueue }
-  private var fakeRepo: FakeRepo { repo as! FakeRepo }
-  private var sleeper: FakeSleeper { Container.shared.sleeper() as! FakeSleeper }
+  @DynamicInjected(\.fakeQueue) private var fakeQueue
+  @DynamicInjected(\.fakeRepo) private var fakeRepo
+  private var sleeper: FakeSleeper { Container.shared.fakeSleeper() }
 
   private func next() async throws { _ = try await PlayNextEpisodeIntent().perform() }
   private func resume() async throws { _ = try await ResumeEpisodeIntent().perform() }
@@ -160,7 +160,9 @@ import Testing
     try await first
     try await fakeRepo.podcastEpisodeFetchHold.awaitParked()
     resumed.open()
-    for await currentID in sharedState.$currentEpisodeID.stream() where currentID == top.id { break }
+    for await currentID in sharedState.$currentEpisodeID.stream() where currentID == top.id {
+      break
+    }
     fakeRepo.podcastEpisodeFetchHold.release()
 
     #expect(await second == .played)
@@ -306,7 +308,10 @@ import Testing
 
   // MARK: - Resume
 
-  @Test("resume plays the current episode, paused or restored by a launch", arguments: [true, false])
+  @Test(
+    "resume plays the current episode, paused or restored by a launch",
+    arguments: [true, false]
+  )
   func resumeCurrent(launched: Bool) async throws {
     let (current, top) = try await Create.twoPodcastEpisodes()
     try await queue.append(top.id)

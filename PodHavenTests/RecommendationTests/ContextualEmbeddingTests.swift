@@ -60,7 +60,7 @@ struct ContextualEmbeddingTests {
     fake.hasAvailableAssets = true
     fake.completeRequest()
     await embedding.requestAndLoadAssetsIfNeeded()
-    try await Wait.until({ embedding.assetsLoaded.isOpen }) { "Completed request did not load" }
+    try await Wait.until({ embedding.assetsLoaded.isOpen }, { "Completed request did not load" })
     #expect(embedding.assetsLoaded.isOpen)
     #expect(fake.loadCount == 1)
     #expect(fake.requestAssetsCount == 1)

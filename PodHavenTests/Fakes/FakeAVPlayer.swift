@@ -3,8 +3,21 @@
 import AVFoundation
 import FactoryKit
 import Foundation
+import Logging
 
 @testable import PodHaven
+
+extension Container {
+  // Production makes another player after a media services reset, so this finds the current one
+  // rather than keep its own.
+  @MainActor var fakeAVPlayer: Factory<FakeAVPlayer> {
+    Factory(self) {
+      guard let player = self.avPlayer() as? FakeAVPlayer
+      else { Assert.fatal("avPlayer isn't a FakeAVPlayer") }
+      return player
+    }
+  }
+}
 
 @MainActor
 class FakeAVPlayer: AVPlayable, Identifiable, Equatable {

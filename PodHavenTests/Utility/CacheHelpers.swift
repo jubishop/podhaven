@@ -3,6 +3,8 @@
 import FactoryKit
 import Foundation
 import GRDB
+import IdentifiedCollections
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -18,10 +20,10 @@ enum CacheHelpers {
   private static var repo: any Databasing { Container.shared.repo() }
 
   private static var fileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
   private static var session: FakeDataFetchable {
-    Container.shared.cacheManagerSession() as! FakeDataFetchable
+    Container.shared.fakeCacheManagerSession()
   }
 
   // MARK: - Queue Manipulation
@@ -242,7 +244,7 @@ enum CacheHelpers {
 
   static func simulateBackgroundFailure(
     _ taskID: URLSessionDownloadTask.ID,
-    error: Error = NSError(domain: "Test", code: -1)
+    error: any Error = NSError(domain: "Test", code: -1)
   ) async throws {
     try await session.failDownload(
       taskID: taskID,

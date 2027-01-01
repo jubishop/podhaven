@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import AppTelemetry
 import Foundation
 import Sentry
 import Testing

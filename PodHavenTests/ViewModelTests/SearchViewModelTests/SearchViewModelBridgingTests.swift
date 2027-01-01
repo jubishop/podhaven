@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import IdentifiedCollections
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -10,9 +11,7 @@ import Testing
 @Suite("of SearchViewModel bridging tests", .container)
 @MainActor final class SearchViewModelBridgingTests {
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.sleeper) private var sleeper
-
-  private var fakeSleeper: FakeSleeper { sleeper as! FakeSleeper }
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
 
   @Test("search results bridge saved podcasts by iTunes ID while preserving search identity")
   func searchResultsBridgeSavedPodcastsByITunesID() async throws {

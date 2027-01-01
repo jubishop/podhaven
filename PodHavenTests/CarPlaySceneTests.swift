@@ -71,9 +71,9 @@ import Testing
         == 0
     )
     #expect(Container.shared.fakeAudioSession().activeCalls.isEmpty)
-    #expect((Container.shared.avPlayer() as! FakeAVPlayer).current == nil)
+    #expect(Container.shared.fakeAVPlayer().current == nil)
 
-    let observatory = Container.shared.observatory() as! FakeObservatory
+    let observatory = Container.shared.fakeObservatory()
     try await Wait.until(
       { observatory.allCallsInOrder.count >= 3 },
       { "Shared data observers did not start" }
@@ -146,7 +146,7 @@ import Testing
         group.addTask { await launcher.prepareForForeground() }
       }
     }
-    let observatory = Container.shared.observatory() as! FakeObservatory
+    let observatory = Container.shared.fakeObservatory()
     try await Wait.until(
       { observatory.allCallsInOrder.contains { $0.methodName == "smartLists" } },
       { "Smart Lists observer did not start" }
@@ -168,7 +168,7 @@ import Testing
     try await player.load(episode)
     if playing { await player.play() }
     try await PlayHelpers.waitForAudioActive(true)
-    let avPlayer = Container.shared.avPlayer() as! FakeAVPlayer
+    let avPlayer = Container.shared.fakeAVPlayer()
     let current = avPlayer.current
     let status = avPlayer.timeControlStatus
     let audioCalls = Container.shared.fakeAudioSession().activeCalls

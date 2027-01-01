@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -21,7 +22,7 @@ import Testing
     let episode = try await Create.podcastEpisode()
     try await Container.shared.playManager().play(episode)
     try await PlayHelpers.waitFor(.playing)
-    let player = Container.shared.avPlayer() as! FakeAVPlayer
+    let player = Container.shared.fakeAVPlayer()
     player.resetTimeOnReplacement = true
     player.advanceTime(to: .seconds(12))
     await Container.shared.playManager().setRate(1.5)
@@ -42,7 +43,7 @@ import Testing
       let manager = Container.shared.playManager()
       try await manager.play(episode)
       try await PlayHelpers.waitFor(.playing)
-      let player = Container.shared.avPlayer() as! FakeAVPlayer
+      let player = Container.shared.fakeAVPlayer()
       player.resetTimeOnReplacement = true
       player.advanceTime(to: .seconds(12))
       await manager.setRate(1.5)
@@ -89,7 +90,7 @@ import Testing
       #expect(player.currentTime() == .seconds(12))
       #expect(player.timeControlStatus == .paused)
 
-      (player.current as! FakeAVPlayerItem).setStatus(.readyToPlay)
+      try #require(player.current as? FakeAVPlayerItem).setStatus(.readyToPlay)
       await manager.play()
       try await PlayHelpers.waitFor(.playing)
       #expect(player.rate == 1.5)
@@ -110,7 +111,7 @@ import Testing
     let episode = try await Create.podcastEpisode()
     let manager = Container.shared.playManager()
     try await manager.load(episode)
-    let player = Container.shared.avPlayer() as! FakeAVPlayer
+    let player = Container.shared.fakeAVPlayer()
     player.resetTimeOnReplacement = true
     await manager.seek(to: .seconds(12))
     try await PlayHelpers.waitFor(.seconds(12))
@@ -148,7 +149,7 @@ import Testing
       let manager = Container.shared.playManager()
       try await manager.play(episode)
       try await PlayHelpers.waitFor(.playing)
-      let player = Container.shared.avPlayer() as! FakeAVPlayer
+      let player = Container.shared.fakeAVPlayer()
       player.resetTimeOnReplacement = true
       player.advanceTime(to: .seconds(12))
       let streamingItem = try #require(player.current)
@@ -240,7 +241,7 @@ import Testing
   func failedReplacement() async throws {
     let (episode, player) = try await streaming()
     player.seekHandler = { _ in
-      !(player.current as! FakeAVPlayerItem).url.isFileURL
+      (player.current as? FakeAVPlayerItem)?.url.isFileURL == false
     }
     PlayBarViewModel().selectQuietAudioProtection(.low)
     PlayBarViewModel().selectSilenceMode(.balanced)
@@ -331,7 +332,7 @@ import Testing
   @Test("same-playback media recovery does not retry a rejected local source")
   func rejectedRecovery() async throws {
     let (_, player) = try await streaming()
-    player.seekHandler = { _ in !(player.current as! FakeAVPlayerItem).url.isFileURL }
+    player.seekHandler = { _ in (player.current as? FakeAVPlayerItem)?.url.isFileURL == false }
     PlayBarViewModel().selectQuietAudioProtection(.low)
     PlayBarViewModel().selectSilenceMode(.balanced)
     await Container.shared.playManager().pause()
@@ -344,7 +345,7 @@ import Testing
     Container.shared.notifier().continuation(for: AVAudioSession.mediaServicesWereResetNotification)
       .yield(Notification(name: AVAudioSession.mediaServicesWereResetNotification))
     try await Wait.until(maxAttempts: 200) { @MainActor in
-      (Container.shared.avPlayer() as! FakeAVPlayer) != player
+      Container.shared.fakeAVPlayer() != player
     } _: {
       "Media recovery did not replace the player"
     }

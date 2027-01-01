@@ -4,6 +4,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import GRDB
+import SwiftUI
 import Testing
 
 @testable import PodHaven
@@ -31,9 +32,10 @@ struct EmbeddingProcessorLifecycleTests {
     let processor = Container.shared.embeddingProcessor()
     processor.register()
     defer { processor.handleScenePhaseChange(to: .background) }
-    try await Wait.until({ scheduler.pendingIdentifiers.isEmpty }) {
-      "Initial demand reconciliation did not finish"
-    }
+    try await Wait.until(
+      { scheduler.pendingIdentifiers.isEmpty },
+      { "Initial demand reconciliation did not finish" }
+    )
     let (_, episodes) = try await RecommendationHelpers.createPodcastWithEpisodes(count: 15)
     processor.workBecameAvailable()
     let identifier = try #require(scheduler.pendingIdentifiers.first)
@@ -50,9 +52,10 @@ struct EmbeddingProcessorLifecycleTests {
     } else {
       task.expire()
     }
-    try await Wait.until({ repo.isEmbeddingUpsertGateSuspended }) {
-      "Cancelled owner did not reach its flush"
-    }
+    try await Wait.until(
+      { repo.isEmbeddingUpsertGateSuspended },
+      { "Cancelled owner did not reach its flush" }
+    )
     try await LogCapture.withSink { sink in
       processor.handleScenePhaseChange(to: .active)
       try await RecommendationHelpers.untilAdvancing({
@@ -68,9 +71,10 @@ struct EmbeddingProcessorLifecycleTests {
     #expect(task.completionResults.isEmpty)
 
     repo.releaseEmbeddingUpsertGate()
-    try await RecommendationHelpers.untilAdvancing({ !workDemand.hasWork }) {
-      "Cancelled owner lost the foreground retry; pending work needs another trigger"
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      { !workDemand.hasWork },
+      { "Cancelled owner lost the foreground retry; pending work needs another trigger" }
+    )
     let pending = try await Container.shared.recommendationRepo()
       .episodesNeedingEmbeddings(
         revision: embedding.revision
@@ -105,24 +109,24 @@ struct EmbeddingProcessorLifecycleTests {
 
     processor.handleScenePhaseChange(to: .active)
     defer { processor.handleScenePhaseChange(to: .background) }
-    try await RecommendationHelpers.untilAdvancing({
-      try await repo.embedding(for: initialEpisode.id) != nil && !workDemand.hasWork
-    }) {
-      "Initial foreground work did not complete"
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      {
+        try await repo.embedding(for: initialEpisode.id) != nil && !workDemand.hasWork
+      },
+      { "Initial foreground work did not complete" }
+    )
 
     let recovered = ThreadSafe(false)
-    try await LogCapture.withSink(
-      onCapture: { event in
-        guard event.message == "Suspending embedding work for thermal pressure=serious" else {
-          return
-        }
-        if cycleScene { processor.handleScenePhaseChange(to: .background) }
-        processor.handleThermalPressureChange(to: .nominal)
-        if cycleScene { processor.handleScenePhaseChange(to: .active) }
-        recovered(true)
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { event in
+      guard event.message == "Suspending embedding work for thermal pressure=serious" else {
+        return
       }
-    ) { _ in
+      if cycleScene { processor.handleScenePhaseChange(to: .background) }
+      processor.handleThermalPressureChange(to: .nominal)
+      if cycleScene { processor.handleScenePhaseChange(to: .active) }
+      recovered(true)
+    }
+    try await LogCapture.withSink(onCapture: onCapture) { _ in
       processor.handleThermalPressureChange(to: .serious)
       #expect(recovered())
 
@@ -175,18 +179,20 @@ struct EmbeddingProcessorLifecycleTests {
 
     processor.handleScenePhaseChange(to: .active)
     defer { processor.handleScenePhaseChange(to: .background) }
-    try await RecommendationHelpers.untilAdvancing({ !workDemand.hasWork }) {
-      "Initial observer did not reconcile demand"
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      { !workDemand.hasWork },
+      { "Initial observer did not reconcile demand" }
+    )
 
     if thermal {
       processor.handleThermalPressureChange(to: .critical)
     } else {
       processor.handleScenePhaseChange(to: .background)
     }
-    try await Wait.until({ cancellations() == 1 }) {
-      "Suspension left its foreground observer subscribed"
-    }
+    try await Wait.until(
+      { cancellations() == 1 },
+      { "Suspension left its foreground observer subscribed" }
+    )
 
     let (_, episodes) = try await RecommendationHelpers.createPodcastWithEpisodes(count: 1)
     let episode = try #require(episodes.first)
@@ -198,16 +204,18 @@ struct EmbeddingProcessorLifecycleTests {
     if thermal { processor.handleThermalPressureChange(to: .nominal) }
     processor.handleScenePhaseChange(to: .active)
     processor.handleScenePhaseChange(to: .active)
-    try await RecommendationHelpers.untilAdvancing({
-      try await repo.embedding(for: episode.id) != nil && !workDemand.hasWork
-    }) {
-      "Retained demand did not complete on the first resumption"
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      {
+        try await repo.embedding(for: episode.id) != nil && !workDemand.hasWork
+      },
+      { "Retained demand did not complete on the first resumption" }
+    )
     _ = try fakeObservatory.expectCalls(methodName: "embeddingWorkSignal", count: 2)
     #expect(cancellations() == 1)
     processor.handleScenePhaseChange(to: .background)
-    try await Wait.until({ cancellations() == 2 }) {
-      "Final backgrounding left an observer subscribed"
-    }
+    try await Wait.until(
+      { cancellations() == 2 },
+      { "Final backgrounding left an observer subscribed" }
+    )
   }
 }

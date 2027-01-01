@@ -17,7 +17,7 @@ class V32MigrationTests {
   }
 
   private var defaults: FakeKeyValueStore {
-    Container.shared.standardDefaults() as! FakeKeyValueStore
+    Container.shared.fakeStandardDefaults()
   }
 
   // MARK: - Helpers

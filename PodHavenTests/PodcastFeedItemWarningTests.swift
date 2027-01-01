@@ -2,6 +2,7 @@
 
 import Foundation
 import Logging
+import Tagged
 import Testing
 
 @testable import PodHaven

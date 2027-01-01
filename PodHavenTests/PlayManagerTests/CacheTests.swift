@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -49,10 +50,10 @@ import Testing
   @DynamicInjected(\.stateManager) private var stateManager
 
   private var avPlayer: FakeAVPlayer {
-    Container.shared.avPlayer() as! FakeAVPlayer
+    Container.shared.fakeAVPlayer()
   }
   private var fileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
 
   init() async throws {

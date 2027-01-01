@@ -2,8 +2,11 @@
 
 import FactoryKit
 import Foundation
+import Nuke
 import Semaphore
+import Tagged
 import Testing
+import UIKit
 
 @testable import PodHaven
 
@@ -53,19 +56,10 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 @MainActor final class LifecycleTests {
   @DynamicInjected(\.fakeDataLoader) private var fakeDataLoader
   @DynamicInjected(\.observatory) private var observatory
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.repo) private var repo
-
-  private var feedSession: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
-
-  private var fakeObservatory: FakeObservatory {
-    observatory as! FakeObservatory
-  }
-
-  private var fakeRecommendationRepo: FakeRecommendationRepo {
-    recommendationRepo as! FakeRecommendationRepo
-  }
+  @DynamicInjected(\.fakePodcastFeedSession) private var feedSession
+  @DynamicInjected(\.fakeObservatory) private var fakeObservatory
+  @DynamicInjected(\.fakeRecommendationRepo) private var fakeRecommendationRepo
 
   @Test("init for a saved displayed podcast does not start an observation task")
   func initForSavedDisplayedPodcastDoesNotStartObservation() async throws {
@@ -103,7 +97,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let imageURL = try #require(URL(string: "https://example.com/storm-artwork.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
     let imageData = try #require(FakeDataLoader.createSolidColor(.purple).pngData())
     let initLoadCount = ThreadSafe(0)
@@ -218,7 +212,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let imageURL = try #require(URL(string: "https://example.com/appear-observation-image.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
     fakeDataLoader.respond(
       to: imageURL,
@@ -327,7 +321,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let imageURL = try #require(URL(string: "https://example.com/disappear-observation-image.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
     fakeDataLoader.respond(
       to: imageURL,
@@ -374,7 +368,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let imageURL = try #require(URL(string: "https://example.com/disappear-artwork-image.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
     let fetchStarted = AsyncSemaphore(value: 0)
     let fetchHang = AsyncSemaphore(value: 0)
@@ -418,7 +412,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let imageURL = try #require(URL(string: "https://example.com/appear-artwork-image.png"))
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
     let imageData = try #require(FakeDataLoader.createSolidColor(.red).pngData())
     let loadCount = ThreadSafe(0)
@@ -465,7 +459,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     )
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
     let fetchStarted = AsyncSemaphore(value: 0)
     let fetchHang = AsyncSemaphore(value: 0)
@@ -546,7 +540,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let feedURL = FeedURL(URL.valid("https://example.com/no-auto-refresh.rss"))
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
 
     let savedSeries = try await repo.insertSeries(
@@ -572,7 +566,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
 
   @Test("saved refresh reads its podcast by ID")
   func savedRefreshReadsPodcastByID() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let feed = try await PodcastFeed.parse(
       data,
       from: FeedURL(URL.valid("https://example.com/lazy-manual-refresh.rss"))
@@ -583,7 +577,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(savedSeries.podcast))
     try await PodcastDetailTestHelpers.appear(viewModel)
 
-    let fakeRepo = repo as! FakeRepo
+    let fakeRepo = Container.shared.fakeRepo()
     fakeRepo.clearAllCalls()
 
     await viewModel.refreshSeries()
@@ -631,7 +625,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let feedURL = FeedURL(URL.valid("https://example.com/deletion-offscreen.rss"))
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
 
     let savedSeries = try await repo.insertSeries(
@@ -660,7 +654,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let feedURL = FeedURL(URL.valid("https://example.com/reappear-after-delete.rss"))
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
 
     let savedSeries = try await repo.insertSeries(
@@ -738,7 +732,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
   @Test("overlapping appear does not double feed parse")
   func overlappingAppearDoesNotDoubleFeedParse() async throws {
     let feedURL = FeedURL(URL.valid("https://example.com/overlap-appear.rss"))
-    let feedData = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let parseStarted = AsyncSemaphore(value: 0)
     let parseFinish = AsyncSemaphore(value: 0)
     await feedSession.respond(to: feedURL.rawValue) { _ in
@@ -781,7 +775,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
   @Test("stale on-screen deletion feed parse does not apply after reappear")
   func staleDeletionFeedParseDoesNotApplyAfterReappear() async throws {
     let feedURL = FeedURL(URL.valid("https://example.com/stale-deletion-parse.rss"))
-    let feedData = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let parseStarted = AsyncSemaphore(value: 0)
     let parseFinish = AsyncSemaphore(value: 0)
     await feedSession.respond(to: feedURL.rawValue) { _ in

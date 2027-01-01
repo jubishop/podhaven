@@ -3,22 +3,19 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @Suite("of publisher transcript tests", .container)
 struct PublisherTranscriptTests {
-  @DynamicInjected(\.publisherTranscriptSession) private var publisherTranscriptSession
   @DynamicInjected(\.publisherTranscriptImporter) private var importer
-
-  private var session: FakeDataFetchable {
-    publisherTranscriptSession as! FakeDataFetchable
-  }
+  @DynamicInjected(\.fakePublisherTranscriptSession) private var session
 
   @Test("real Stuff You Should Know snapshot discovers every transcript reference")
   func realFeedDiscoversTranscriptReferences() async throws {
-    let data = TestBundle.loadAsset(named: "stuff_you_should_know", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "stuff_you_should_know", in: .feedRSS)
     let podcast = try await PodcastRSS.parse(data)
     let episode = try #require(
       podcast.episodes.first { $0.guid == GUID("6bd9546f-c485-4718-a348-b49501390740") }
@@ -127,7 +124,7 @@ struct PublisherTranscriptTests {
   func realWebVTTParsesTimedVisibleText() throws {
     let data = TestBundle.loadAsset(
       named: "stuff_you_should_know_transcript",
-      in: .FeedRSS
+      in: .feedRSS
     )
 
     let segments = try PublisherTranscriptParser.parse(data, as: .webVTT)

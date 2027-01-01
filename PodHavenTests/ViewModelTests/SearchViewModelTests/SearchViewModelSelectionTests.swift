@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import IdentifiedCollections
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -12,7 +13,7 @@ import Testing
   @DynamicInjected(\.repo) private var repo
 
   private var feedSession: FakeDataFetchable {
-    Container.shared.podcastFeedSession() as! FakeDataFetchable
+    Container.shared.fakePodcastFeedSession()
   }
 
   @Test(
@@ -27,13 +28,12 @@ import Testing
     viewModel.podcastList.selectAllEntries()
 
     let summarized = AsyncLatch<Void>()
-    let captured = try await LogCapture.withSink(
-      onCapture: { entry in
-        if entry.message.contains("subscribed \(podcastCount) of \(podcastCount)") {
-          summarized.open()
-        }
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { entry in
+      if entry.message.contains("subscribed \(podcastCount) of \(podcastCount)") {
+        summarized.open()
       }
-    ) { sink in
+    }
+    let captured = try await LogCapture.withSink(onCapture: onCapture) { sink in
       viewModel.subscribeSelectedPodcasts()
       try await summarized.wait()
       return sink.captured()
@@ -63,13 +63,12 @@ import Testing
     viewModel.podcastList.selectAllEntries()
 
     let summarized = AsyncLatch<Void>()
-    try await LogCapture.withSink(
-      onCapture: { entry in
-        if entry.message.contains("subscribed \(podcastCount - 1) of \(podcastCount)") {
-          summarized.open()
-        }
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { entry in
+      if entry.message.contains("subscribed \(podcastCount - 1) of \(podcastCount)") {
+        summarized.open()
       }
-    ) { _ in
+    }
+    try await LogCapture.withSink(onCapture: onCapture) { _ in
       viewModel.subscribeSelectedPodcasts()
       try await summarized.wait()
     }

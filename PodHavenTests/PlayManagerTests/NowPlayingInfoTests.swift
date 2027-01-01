@@ -17,7 +17,7 @@ import Testing
   @DynamicInjected(\.stateManager) private var stateManager
 
   private var avPlayer: FakeAVPlayer {
-    Container.shared.avPlayer() as! FakeAVPlayer
+    Container.shared.fakeAVPlayer()
   }
 
   init() async throws {

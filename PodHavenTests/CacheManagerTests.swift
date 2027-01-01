@@ -5,7 +5,10 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import GRDB
+import IdentifiedCollections
+import Logging
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -22,10 +25,10 @@ import Testing
   @DynamicInjected(\.uiApplication) private var uiApplication
 
   private var fileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
   private var session: FakeDataFetchable {
-    Container.shared.cacheManagerSession() as! FakeDataFetchable
+    Container.shared.fakeCacheManagerSession()
   }
   private var sharedState: SharedState {
     Container.shared.sharedState()

@@ -17,11 +17,11 @@ class V33MigrationTests {
   }
 
   private var standardDefaults: FakeKeyValueStore {
-    Container.shared.standardDefaults() as! FakeKeyValueStore
+    Container.shared.fakeStandardDefaults()
   }
 
   private var sharedDefaults: FakeKeyValueStore {
-    Container.shared.sharedDefaults() as! FakeKeyValueStore
+    Container.shared.fakeSharedDefaults()
   }
 
   // MARK: - Helpers

@@ -3,6 +3,8 @@
 import AVFoundation
 import FactoryKit
 import Foundation
+import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -12,16 +14,15 @@ import Testing
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
-  @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.stateManager) private var stateManager
 
-  private var avPlayer: FakeAVPlayer { Container.shared.avPlayer() as! FakeAVPlayer }
-  private var fakeObservatory: FakeObservatory { observatory as! FakeObservatory }
-  private var fakeQueue: FakeQueue { queue as! FakeQueue }
+  private var avPlayer: FakeAVPlayer { Container.shared.fakeAVPlayer() }
+  @DynamicInjected(\.fakeObservatory) private var fakeObservatory
+  @DynamicInjected(\.fakeQueue) private var fakeQueue
 
   @Test("a shared start time seeks and plays only on the first appear", .timeLimit(.minutes(5)))
   func sharedStartTimeSeeksAndPlaysOnlyOnFirstAppear() async throws {

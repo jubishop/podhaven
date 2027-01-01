@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
+import Logging
 import SwiftUI
 import Testing
 
@@ -57,19 +58,20 @@ struct DiscretionaryWorkThermalTests {
     let repo = Container.shared.recommendationRepo()
     let revision = Container.shared.contextualEmbedding().revision
     for _ in 0..<20 {
-      await (Container.shared.sleeper() as! FakeSleeper).advanceTime(by: .seconds(10))
+      await Container.shared.fakeSleeper().advanceTime(by: .seconds(10))
       await Task.yield()
     }
     let pending = try await repo.episodesNeedingEmbeddings(revision: revision)
     #expect(Set(pending).isSuperset(of: episodes.map(\.id)))
 
     processor.handleThermalPressureChange(to: .nominal)
-    try await RecommendationHelpers.untilAdvancing({
-      let remaining = try await repo.episodesNeedingEmbeddings(revision: revision)
-      return Set(remaining).isDisjoint(with: episodes.map(\.id))
-    }) {
-      "Embedding work did not resume after thermal recovery"
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      {
+        let remaining = try await repo.episodesNeedingEmbeddings(revision: revision)
+        return Set(remaining).isDisjoint(with: episodes.map(\.id))
+      },
+      { "Embedding work did not resume after thermal recovery" }
+    )
     processor.handleScenePhaseChange(to: .background)
   }
 
@@ -91,7 +93,7 @@ struct DiscretionaryWorkThermalTests {
     engine.handleThermalPressureChange(to: .critical)
     engine.start()
     for _ in 0..<20 {
-      await (Container.shared.sleeper() as! FakeSleeper).advanceTime(by: .seconds(10))
+      await Container.shared.fakeSleeper().advanceTime(by: .seconds(10))
       await Task.yield()
     }
     #expect(engine.scoringRevision == 0)

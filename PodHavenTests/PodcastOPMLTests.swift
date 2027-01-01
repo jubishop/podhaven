@@ -3,6 +3,7 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -13,7 +14,7 @@ struct PodcastOPMLTests {
 
   @Test("parsing large OPML file")
   func parseLargeOPMLFile() async throws {
-    let data = TestBundle.loadAsset(named: "large", in: .OPML)
+    let data = TestBundle.loadAsset(named: "large", in: .opml)
     let opml = try await PodcastOPML.parse(data)
     #expect(opml.title == "Superphonic Podcast Subscriptions")
     #expect(opml.rssFeeds.feeds.count == 48)
@@ -27,7 +28,7 @@ struct PodcastOPMLTests {
 
   @Test("parsing overcast exported OPML file")
   func parseOvercastExportedOPMLFile() async throws {
-    let data = TestBundle.loadAsset(named: "overcast", in: .OPML)
+    let data = TestBundle.loadAsset(named: "overcast", in: .opml)
     let opml = try await PodcastOPML.parse(data)
     #expect(opml.title == "Overcast Podcast Subscriptions")
     #expect(opml.rssFeeds.feeds.count == 43)
@@ -42,9 +43,9 @@ struct PodcastOPMLTests {
   @Test("parsing a remote URL is refused without reading it")
   func parseRemoteURLIsRefused() async throws {
     let url = URL.valid("https://example.com/subscriptions.opml")
-    let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
+    let fakeFileManager = Container.shared.fakeFileManager()
     try await fakeFileManager.writeData(
-      TestBundle.loadAsset(named: "techdirt", in: .OPML),
+      TestBundle.loadAsset(named: "techdirt", in: .opml),
       to: url
     )
 
@@ -55,7 +56,7 @@ struct PodcastOPMLTests {
 
   @Test("parsing invalid OPML file")
   func parseInvalidOPMLFile() async throws {
-    let data = TestBundle.loadAsset(named: "invalid", in: .OPML)
+    let data = TestBundle.loadAsset(named: "invalid", in: .opml)
     await #expect(throws: (any Error).self) {
       try await PodcastOPML.parse(data)
     }
@@ -174,7 +175,7 @@ struct PodcastOPMLTests {
 
   @Test("parsing empty OPML file")
   func parseEmptyOPMLFile() async throws {
-    let data = TestBundle.loadAsset(named: "empty", in: .OPML)
+    let data = TestBundle.loadAsset(named: "empty", in: .opml)
     let opml = try await PodcastOPML.parse(data)
     #expect(opml.rssFeeds.feeds.isEmpty)
   }

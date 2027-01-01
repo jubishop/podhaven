@@ -1,9 +1,16 @@
 // Copyright Justin Bishop, 2026
 
+import FactoryKit
 import Foundation
 import UIKit
 
 @testable import PodHaven
+
+extension Container {
+  var fakeApplication: Factory<FakeApplication> {
+    Factory(self) { FakeApplication() }.scope(.cached)
+  }
+}
 
 final class FakeApplication: ApplicationProviding, FakeCallable {
   nonisolated let callOrder = ThreadSafe<Int>(0)

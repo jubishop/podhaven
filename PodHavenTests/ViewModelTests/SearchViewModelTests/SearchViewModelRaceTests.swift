@@ -9,11 +9,8 @@ import Testing
 
 @Suite("of SearchViewModel race tests", .container, .timeLimit(.minutes(5)))
 @MainActor final class SearchViewModelRaceTests {
-  @DynamicInjected(\.iTunesServiceSession) private var iTunesServiceSession
-  @DynamicInjected(\.sleeper) private var sleeper
-
-  private var session: FakeDataFetchable { iTunesServiceSession as! FakeDataFetchable }
-  private var fakeSleeper: FakeSleeper { sleeper as! FakeSleeper }
+  @DynamicInjected(\.fakeITunesServiceSession) private var session
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
 
   // Regression: the failure path lacked the success path's check that its term
   // is still the searched text, so a search that failed after the query was
@@ -111,13 +108,12 @@ import Testing
       return (url.dataRepresentation, URL.response(url))
     }
 
-    try await LogCapture.withSink(
-      onCapture: { entry in
-        if entry.message.contains("executeTrendingSectionFetch: failed") {
-          initialFetchFailed.open()
-        }
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { entry in
+      if entry.message.contains("executeTrendingSectionFetch: failed") {
+        initialFetchFailed.open()
       }
-    ) { _ in
+    }
+    try await LogCapture.withSink(onCapture: onCapture) { _ in
       let viewModel = SearchViewModel()
       viewModel.appear()
       try await initialFetchStarted.wait()

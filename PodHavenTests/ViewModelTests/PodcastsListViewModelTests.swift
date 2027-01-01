@@ -4,7 +4,9 @@ import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
+import Logging
 import Observation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -13,11 +15,9 @@ import Testing
 @MainActor final class PodcastsListViewModelTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.observatory) private var observatory
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
-
-  private var session: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
 
   @Test("selectedPodcastsTagIntersection collapses to common tags across selection")
   func selectedPodcastsTagIntersectionAcrossSelection() async throws {

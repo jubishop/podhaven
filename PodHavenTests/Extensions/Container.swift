@@ -1,7 +1,8 @@
 // Copyright Justin Bishop, 2025
 
-import FactoryKit
+public import FactoryKit
 import Foundation
+import Intents
 import Nuke
 import Testing
 import UIKit
@@ -21,7 +22,7 @@ extension Container: @retroactive AutoRegistering {
     LogCapture.installOnce()
     // Production's scope governs, so tests see whether the logger is read again after start.
     sentryLogger.context(.test) { [unowned self] in self.fakeSentrySDK().logger }
-    appHangTracking.context(.test) { FakeAppHangTracking() }.scope(.cached)
+    appHangTracking.context(.test) { [unowned self] in self.fakeAppHangTracking() }.scope(.cached)
     siriDiagnosticCapture.context(.test) { { _ in } }
     metricKitCrashCapture.context(.test) { { _, _ in } }
     metricKitExitCapture.context(.test) { { _ in } }
@@ -35,7 +36,7 @@ extension Container: @retroactive AutoRegistering {
       )
     }
     .scope(.cached)
-    carPlayNowPlaying.context(.test) { MainActor.assumeIsolated { FakeCarPlayNowPlaying() } }
+    carPlayNowPlaying.context(.test) { [unowned self] in self.fakeCarPlayNowPlaying() }
       .scope(.cached)
     carPlaySession.context(.test) {
       { delegate in
@@ -47,28 +48,21 @@ extension Container: @retroactive AutoRegistering {
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
 
     appDB.context(.test) { TestDatabase.make() }.scope(.cached)
-    repo.context(.test) { [unowned self] in FakeRepo(self.makeRepo()) }.scope(.cached)
-    recommendationRepo.context(.test) { [unowned self] in
-      FakeRecommendationRepo(self.makeRecommendationRepo())
-    }
-    .scope(.cached)
-    queue.context(.test) { [unowned self] in FakeQueue(self.makeQueue()) }.scope(.cached)
-    observatory.context(.test) { [unowned self] in FakeObservatory(self.makeObservatory()) }
+    repo.context(.test) { [unowned self] in self.fakeRepo() }.scope(.cached)
+    recommendationRepo.context(.test) { [unowned self] in self.fakeRecommendationRepo() }
+      .scope(.cached)
+    queue.context(.test) { [unowned self] in self.fakeQueue() }.scope(.cached)
+    observatory.context(.test) { [unowned self] in self.fakeObservatory() }
       .scope(.cached)
 
-    // A request that no test configured fails the test instead of quietly succeeding.
-    let unconfiguredRequest: FakeDataFetchable.DataHandler = { url in
-      Issue.record("Request to unconfigured URL \(url)")
-      throw TestError.unconfiguredRequest(url)
-    }
-    cacheManagerSession.context(.test) { FakeDataFetchable(defaultHandler: unconfiguredRequest) }
+    cacheManagerSession.context(.test) { [unowned self] in self.fakeCacheManagerSession() }
       .scope(.cached)
-    iTunesServiceSession.context(.test) { FakeDataFetchable(defaultHandler: unconfiguredRequest) }
+    iTunesServiceSession.context(.test) { [unowned self] in self.fakeITunesServiceSession() }
       .scope(.cached)
-    podcastFeedSession.context(.test) { FakeDataFetchable(defaultHandler: unconfiguredRequest) }
+    podcastFeedSession.context(.test) { [unowned self] in self.fakePodcastFeedSession() }
       .scope(.cached)
-    publisherTranscriptSession.context(.test) {
-      FakeDataFetchable(defaultHandler: unconfiguredRequest)
+    publisherTranscriptSession.context(.test) { [unowned self] in
+      self.fakePublisherTranscriptSession()
     }
     .scope(.cached)
 
@@ -78,7 +72,8 @@ extension Container: @retroactive AutoRegistering {
     }
     notificationObserver.context(.test) { [unowned self] in self.notifier() }.scope(.cached)
 
-    mpRemoteCommandCenter.context(.test) { FakeMPRemoteCommandCenter() }.scope(.cached)
+    mpRemoteCommandCenter.context(.test) { [unowned self] in self.fakeMPRemoteCommandCenter() }
+      .scope(.cached)
     mpNowPlayingInfoCenter.context(.test) { FakeMPNowPlayingInfoCenter() }.scope(.cached)
     // `avPlayer` is `@MainActor` in the production extension, so reading it
     // requires Main isolation. `autoRegister()` is a non-isolated protocol
@@ -102,7 +97,7 @@ extension Container: @retroactive AutoRegistering {
 
     nlContextualEmbedding.context(.test) { FakeEmbeddable() }.scope(.cached)
 
-    sleeper.context(.test) { FakeSleeper() }.scope(.cached)
+    sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
 
     continuousClockNow.context(.test) { [unowned self] in
       let clock = self.fakeContinuousClock()
@@ -116,9 +111,10 @@ extension Container: @retroactive AutoRegistering {
 
     dateProvider.context(.test) { [unowned self] in self.fakeDate() }.scope(.cached)
 
-    userNotificationCenter.context(.test) { FakeUserNotificationCenter() }.scope(.cached)
+    userNotificationCenter.context(.test) { [unowned self] in self.fakeUserNotificationCenter() }
+      .scope(.cached)
 
-    fileManager.context(.test) { FakeFileManager() }.scope(.cached)
+    fileManager.context(.test) { [unowned self] in self.fakeFileManager() }.scope(.cached)
     databaseExportDirectory.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
     // A test never writes to the real host Desktop, even when run in the Simulator.
     simulatorHostDesktop.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
@@ -130,12 +126,12 @@ extension Container: @retroactive AutoRegistering {
     }
     .scope(.cached)
 
-    controlCenter.context(.test) { FakeControlCenter() }.scope(.cached)
+    controlCenter.context(.test) { [unowned self] in self.fakeControlCenter() }.scope(.cached)
 
-    widgetCenter.context(.test) { FakeWidgetCenter() }.scope(.cached)
+    widgetCenter.context(.test) { [unowned self] in self.fakeWidgetCenter() }.scope(.cached)
 
-    standardDefaults.context(.test) { FakeKeyValueStore() }.scope(.cached)
-    sharedDefaults.context(.test) { FakeKeyValueStore() }.scope(.cached)
+    standardDefaults.context(.test) { [unowned self] in self.fakeStandardDefaults() }.scope(.cached)
+    sharedDefaults.context(.test) { [unowned self] in self.fakeSharedDefaults() }.scope(.cached)
 
     // Same reasoning as `avPlayer` above: `uiApplication` is `@MainActor` in
     // production. Match its `#function` key directly to register the `.test`
@@ -145,12 +141,13 @@ extension Container: @retroactive AutoRegistering {
         "uiApplication default closure resolved in tests — .test override should always win"
       )
     }
-    .context(.test) { FakeApplication() }
+    .context(.test) { [unowned self] in self.fakeApplication() }
     .scope(.cached)
 
-    bgTaskScheduler.context(.test) { FakeBGTaskScheduler() }.scope(.cached)
+    bgTaskScheduler.context(.test) { [unowned self] in self.fakeBGTaskScheduler() }.scope(.cached)
 
-    networkPathMonitor.context(.test) { FakeNetworkPathMonitor() }.scope(.cached)
+    networkPathMonitor.context(.test) { [unowned self] in self.fakeNetworkPathMonitor() }
+      .scope(.cached)
 
     audioFileProvider.context(.test) { [unowned self] in self.fakeAudioFileProvider() }
       .scope(.cached)

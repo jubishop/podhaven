@@ -5,6 +5,7 @@ import FactoryTesting
 import Foundation
 import GRDB
 import SQLite3
+import SwiftUI
 import Testing
 import UIKit
 
@@ -19,11 +20,7 @@ import UIKit
 
   @DynamicInjected(\.appDB) private var appDB
   @DynamicInjected(\.databaseMaintainer) private var databaseMaintainer
-  @DynamicInjected(\.uiApplication) private var uiApplication
-
-  private var fakeApplication: FakeApplication {
-    uiApplication as! FakeApplication
-  }
+  @DynamicInjected(\.fakeApplication) private var fakeApplication
 
   init() {
     Container.shared.appDB.context(.test) { AppDB.onDisk(at: TestFiles.uniqueURL()) }
@@ -74,11 +71,10 @@ import UIKit
     let filled = try await fillConnections()
     let released = AsyncLatch<Void>()
 
-    try await LogCapture.withSink(
-      onCapture: { event in
-        if event.message == "releaseMemory: released connection memory" { released.open() }
-      }
-    ) { _ in
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { event in
+      if event.message == "releaseMemory: released connection memory" { released.open() }
+    }
+    try await LogCapture.withSink(onCapture: onCapture) { _ in
       Container.shared.memoryWarningMonitor().start()
       Container.shared.notifier()
         .continuation(for: UIApplication.didReceiveMemoryWarningNotification)

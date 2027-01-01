@@ -3,6 +3,7 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -11,15 +12,10 @@ import Testing
 actor RefreshManagerBackoffTests {
   @DynamicInjected(\.connectionState) private var connectionState
   @DynamicInjected(\.fakeDate) private var fakeDate
-  @DynamicInjected(\.networkPathMonitor) private var networkPathMonitor
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
-
-  private var fakeNetworkPathMonitor: FakeNetworkPathMonitor {
-    networkPathMonitor as! FakeNetworkPathMonitor
-  }
-  private var session: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
+  @DynamicInjected(\.fakeNetworkPathMonitor) private var fakeNetworkPathMonitor
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
 
   private let start = Date(
     timeIntervalSinceReferenceDate: Date().timeIntervalSinceReferenceDate.rounded(.down)

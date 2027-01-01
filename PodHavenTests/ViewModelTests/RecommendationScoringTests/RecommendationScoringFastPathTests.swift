@@ -9,11 +9,7 @@ import Testing
 // Regression tests for the recommendation-score fan-out OOM.
 @Suite("of recommendation scoring retained-score fast-path tests", .container)
 @MainActor final class RecommendationScoringFastPathTests {
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
-
-  private var fakeRecommendationRepo: FakeRecommendationRepo {
-    recommendationRepo as! FakeRecommendationRepo
-  }
+  @DynamicInjected(\.fakeRecommendationRepo) private var fakeRecommendationRepo
 
   @Test(
     "re-selecting the rec sort with an unchanged candidate set reuses the retained score without recomputing"

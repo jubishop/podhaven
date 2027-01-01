@@ -3,21 +3,20 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Logging
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @Suite("of ShareService tests", .container)
 @MainActor class ShareServiceTests {
-  @DynamicInjected(\.iTunesServiceSession) private var iTunesServiceSession
   @DynamicInjected(\.navigation) private var navigation
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.opmlViewModel) private var opmlViewModel
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.shareService) private var shareService
-
-  var itunesSession: FakeDataFetchable { iTunesServiceSession as! FakeDataFetchable }
-  var feedSession: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
+  @DynamicInjected(\.fakeITunesServiceSession) var itunesSession
+  @DynamicInjected(\.fakePodcastFeedSession) var feedSession
 
   private func lookupURL(for itunesID: String) throws -> URL {
     let podcastID = ITunesPodcastID(try #require(Int(itunesID)))
@@ -43,7 +42,7 @@ import Testing
       data: itunesData
     )
 
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
     await feedSession.respond(to: feedURL, data: feedData)
 
@@ -74,7 +73,7 @@ import Testing
     )
     await feedSession.respond(
       to: URL.valid("https://api.substack.com/feed/podcast/10845.rss"),
-      data: TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "lenny", in: .feedRSS)
     )
     let lookalikeURL = URL.valid("\(origin)/us/podcast/lenny/id\(itunesID)")
     await feedSession.respond(to: lookalikeURL, data: Data("<html></html>".utf8))
@@ -93,7 +92,7 @@ import Testing
   )
   func existingApplePodcastURLShowsSuccessfully(subscribed: Bool) async throws {
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
 
     // Pre-populate the database with the podcast and episodes
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
@@ -254,7 +253,7 @@ import Testing
       data: itunesData
     )
 
-    let feedData = TestBundle.loadAsset(named: "dell", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "dell", in: .feedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
     try await shareService.handleIncomingURL(
@@ -284,13 +283,13 @@ import Testing
     let feedURL = URL.valid(
       "https://feeds.soundcloud.com/users/soundcloud:users:122508048/sounds.rss"
     )
-    let feedData = TestBundle.loadAsset(named: "techdirt", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "techdirt", in: .feedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
-    let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
+    let fakeFileManager = Container.shared.fakeFileManager()
     let opmlURL = try sharedContainerURL()
       .appendingPathComponent(ShareExtensionContract.sharedFileName(pathExtension: fileExtension))
-    let opmlData = TestBundle.loadAsset(named: "techdirt", in: .OPML)
+    let opmlData = TestBundle.loadAsset(named: "techdirt", in: .opml)
     try await fakeFileManager.writeData(opmlData, to: opmlURL)
     #expect(opmlViewModel.opmlFile == nil)
 
@@ -326,7 +325,7 @@ import Testing
 
     var data: Data {
       switch self {
-      case .rssFeed: TestBundle.loadAsset(named: "techdirt", in: .FeedRSS)
+      case .rssFeed: TestBundle.loadAsset(named: "techdirt", in: .feedRSS)
       case .audio: Data([0xFF, 0xFB, 0x90, 0x64, 0x00, 0x00, 0x00, 0x00])
       }
     }
@@ -337,7 +336,7 @@ import Testing
     arguments: SharedNonOPMLFile.allCases
   )
   func sharedNonOPMLFileIsDeleted(file: SharedNonOPMLFile) async throws {
-    let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
+    let fakeFileManager = Container.shared.fakeFileManager()
     let fileURL = try sharedContainerURL()
       .appendingPathComponent(
         ShareExtensionContract.sharedFileName(pathExtension: file.fileExtension)
@@ -372,10 +371,10 @@ import Testing
       )
       .podcast
     let newFeedURL = URL.valid("https://feeds.simplecast.com/l2i9YnTd")
-    let newFeedData = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let newFeedData = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     await feedSession.respond(to: newFeedURL, data: newFeedData)
     let opmlURL = URL.valid("https://attacker.example/list.opml")
-    let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
+    let fakeFileManager = Container.shared.fakeFileManager()
     try await fakeFileManager.writeData(
       Data(
         """
@@ -435,9 +434,9 @@ import Testing
     arguments: ForeignOPMLPath.allCases
   )
   func foreignOPMLFileIsRejected(path: ForeignOPMLPath) async throws {
-    let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
+    let fakeFileManager = Container.shared.fakeFileManager()
     let fileURL = path.url(in: try sharedContainerURL())
-    let opmlData = TestBundle.loadAsset(named: "techdirt", in: .OPML)
+    let opmlData = TestBundle.loadAsset(named: "techdirt", in: .opml)
     try await fakeFileManager.writeData(opmlData, to: fileURL)
 
     await #expect(throws: URLError.self) {
@@ -462,7 +461,7 @@ import Testing
     ]
   )
   func invalidFeedURLIsRejected(value: String) async throws {
-    let feedData = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "changelog", in: .feedRSS)
     for feedURL in ["file:///var/mobile/feed.xml", "ftp://example.com/feed.xml"] {
       await feedSession.respond(to: URL.valid(feedURL), data: feedData)
     }
@@ -485,7 +484,7 @@ import Testing
   func httpFeedURLIsFetchedOverHTTPS(wrapped: Bool) async throws {
     Container.shared.fakeDate().freeze()
     let feedURL = URL.valid("https://changelog.com/podcast/feed")
-    let feedData = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "changelog", in: .feedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
     let httpFeedURL = "http://changelog.com/podcast/feed"
     let sharedURL =
@@ -510,7 +509,7 @@ import Testing
   )
   func httpFeedURLOpensSavedPodcast(sharedFeedURL: String, wrapped: Bool) async throws {
     let feedURL = URL.valid("https://changelog.com/podcast/feed")
-    let feedData = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "changelog", in: .feedRSS)
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
     let podcastSeries = try await repo.insertSeries(podcastFeed.toUnsavedSeries())
     let sharedURL =
@@ -534,7 +533,7 @@ import Testing
     let feedURL = URL.valid(
       "https://changelog.com/podcast/feed"
     )
-    let feedData = TestBundle.loadAsset(named: "changelog", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "changelog", in: .feedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
     try await shareService.handleIncomingURL(ShareHelpers.shareURL(with: feedURL))
@@ -556,7 +555,7 @@ import Testing
     #expect(try await repo.allPodcasts(AppDB.noOp).isEmpty)
 
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
     let episodeGUID = "substack:post:167681269"
@@ -597,7 +596,7 @@ import Testing
   @Test("that an existing episode URL with feedURL and guid navigates to specific episode")
   func existingEpisodeURLWithGUIDNavigatesToEpisode() async throws {
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
 
     // Pre-populate the database with the podcast
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
@@ -633,7 +632,7 @@ import Testing
   func episodeURLWithInvalidGUIDFallsBackToPodcast() async throws {
     Container.shared.fakeDate().freeze()
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
     let invalidGUID = "nonexistent-guid-12345"
@@ -658,7 +657,7 @@ import Testing
   @Test("that an episode URL with startTime passes startTime through to navigation")
   func episodeURLWithStartTimePassesThrough() async throws {
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
 
     // Pre-populate the database with the podcast
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
@@ -686,7 +685,7 @@ import Testing
   @Test("that an episode URL with negative startTime ignores startTime")
   func episodeURLWithNegativeStartTimeIgnoresIt() async throws {
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
 
     let podcastFeed = try await PodcastFeed.parse(feedData, from: FeedURL(feedURL))
     try await repo.insertSeries(podcastFeed.toUnsavedSeries())
@@ -719,7 +718,7 @@ import Testing
   func podcastURLWithoutGUIDNavigatesToPodcast() async throws {
     Container.shared.fakeDate().freeze()
     let feedURL = URL.valid("https://api.substack.com/feed/podcast/10845.rss")
-    let feedData = TestBundle.loadAsset(named: "lenny", in: .FeedRSS)
+    let feedData = TestBundle.loadAsset(named: "lenny", in: .feedRSS)
     await feedSession.respond(to: feedURL, data: feedData)
 
     let podcastURL = try ShareHelpers.podcastURL(feedURL: feedURL.absoluteString)
@@ -742,7 +741,7 @@ import Testing
   @Test("that the sweep removes stale shared copies and keeps fresh copies and other files")
   func staleSharedCopiesAreRemoved() async throws {
     Container.shared.fakeDate().freeze()
-    let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
+    let fakeFileManager = Container.shared.fakeFileManager()
     let container = try sharedContainerURL()
     let staleCopies = [
       container.appendingPathComponent(
@@ -789,7 +788,7 @@ import Testing
   )
   func staleSharedCopyRemovalFailureIsContained(failure: StaleCopyRemovalFailure) async throws {
     Container.shared.fakeDate().freeze()
-    let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
+    let fakeFileManager = Container.shared.fakeFileManager()
     let container = try sharedContainerURL()
     let failingCopy = container.appendingPathComponent(
       ShareExtensionContract.sharedFileName(pathExtension: "opml")
@@ -822,7 +821,7 @@ import Testing
   // MARK: - Helpers
 
   private func writeSharedFile(at url: URL, age: Duration) async throws {
-    let fakeFileManager = Container.shared.fileManager() as! FakeFileManager
+    let fakeFileManager = Container.shared.fakeFileManager()
     try await fakeFileManager.writeData(Data("copy".utf8), to: url)
     fakeFileManager.setAddedToDirectoryDate(
       Container.shared.fakeDate().now.addingTimeInterval(-age.asTimeInterval),

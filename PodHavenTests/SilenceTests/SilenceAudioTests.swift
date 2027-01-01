@@ -20,7 +20,7 @@ struct SilenceAudioTests {
     try await CacheHelpers.simulateBackgroundFinish(task)
     let url = try await CacheHelpers.waitForCached(episode.id)
     Container.shared.userSettings().$silenceMode.new(.balanced)
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     Container.shared.silenceProcessor().register()
     try await Wait.until(maxAttempts: 200) {
       scheduler.pendingIdentifiers.contains("\(AppInfo.bundleIdentifier).silenceAnalysis")

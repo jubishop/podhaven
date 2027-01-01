@@ -7,8 +7,4 @@ BUNDLE_LOADER = $(TEST_HOST)
 // Where the libswiftRegexBuilder that the target links is.
 LIBRARY_SEARCH_PATHS = $(inherited) $(SDKROOT)/usr/lib/swift
 
-// The tests don't meet these rules of the app's yet.
-SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = NO
-SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = NO
-SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = NO
 SWIFT_EMIT_LOC_STRINGS = NO

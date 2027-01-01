@@ -9,12 +9,8 @@ import Testing
 // Regression tests for the recommendation-score fan-out OOM.
 @Suite("of recommendation scoring bootstrap tests", .container, .timeLimit(.minutes(5)))
 @MainActor final class RecommendationScoringBootstrapTests {
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.repo) private var repo
-
-  private var fakeRecommendationRepo: FakeRecommendationRepo {
-    recommendationRepo as! FakeRecommendationRepo
-  }
+  @DynamicInjected(\.fakeRecommendationRepo) private var fakeRecommendationRepo
 
   @Test("a non-rec sort never starts recommendation scoring work")
   func recommendationWorkDoesNotRunOnNonRecSort() async throws {

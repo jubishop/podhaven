@@ -10,7 +10,7 @@ import Testing
 struct BackgroundTaskExpirationContextTests {
   @Test("expiration context belongs to the grant and precedes cancellation")
   func expiration() async throws {
-    let os = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let os = Container.shared.fakeBGTaskScheduler()
     let scheduler = BackgroundTaskScheduler(
       identifier: "context",
       cadence: .minutes(1),
@@ -66,7 +66,7 @@ struct BackgroundTaskExpirationContextTests {
 
   @Test("app cancellation does not falsely report iOS expiration")
   func cancellation() async throws {
-    let os = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let os = Container.shared.fakeBGTaskScheduler()
     let scheduler = BackgroundTaskScheduler(
       identifier: "cancel",
       cadence: .minutes(1),

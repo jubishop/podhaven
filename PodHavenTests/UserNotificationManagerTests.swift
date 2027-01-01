@@ -4,6 +4,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import SwiftUI
+import Tagged
 import Testing
 import UIKit
 import UserNotifications
@@ -12,13 +13,9 @@ import UserNotifications
 
 @Suite("of UserNotificationManager tests", .container, .timeLimit(.minutes(5)))
 actor UserNotificationManagerTests {
-  @DynamicInjected(\.userNotificationCenter) private var userNotificationCenter
   @DynamicInjected(\.userNotificationManager) private var userNotificationManager
   @DynamicInjected(\.repo) private var repo
-
-  var fakeCenter: FakeUserNotificationCenter {
-    userNotificationCenter as! FakeUserNotificationCenter
-  }
+  @DynamicInjected(\.fakeUserNotificationCenter) var fakeCenter
 
   // MARK: - Initialize
 

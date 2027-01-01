@@ -192,7 +192,7 @@ import UIKit
       Create.unsavedEpisode(title: "First"), Create.unsavedEpisode(title: "Second"),
     ])
     await Container.shared.appLauncher().prepareForPlayback()
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let responses = ThreadSafe<[Int]>([])
     Container.shared.siriPlayback().handler
@@ -267,7 +267,7 @@ import UIKit
   func remoteCancellation() async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "Pending")])
     await Container.shared.appLauncher().prepareForPlayback()
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let responses = ThreadSafe<[Int]>([])
     Container.shared.siriPlayback().handler
@@ -292,7 +292,7 @@ import UIKit
   func timeout() async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "Slow")])
     await Container.shared.appLauncher().prepareForPlayback()
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let responses = ThreadSafe<[Int]>([])
     Container.shared.siriPlayback().handler
@@ -300,7 +300,7 @@ import UIKit
         responses { $0.append(response.code.rawValue) }
       }
     try await repo.podcastEpisodeFetchHold.awaitParked()
-    let sleeper = Container.shared.sleeper() as! FakeSleeper
+    let sleeper = Container.shared.fakeSleeper()
     try await sleeper.waitForSleepRequests(for: .seconds(30))
     await sleeper.advanceTime(by: .seconds(30))
     try await Wait.until({ responses().count == 1 }, { "Deadline did not complete the callback" })
@@ -331,7 +331,7 @@ import UIKit
   func staleDeletion() async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "Deleted while resolving")])
     await Container.shared.appLauncher().prepareForPlayback()
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     repo.podcastEpisodeFetchHold.holdNext()
     let responses = ThreadSafe<[Int]>([])
     Container.shared.siriPlayback().handler

@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -12,10 +13,7 @@ import Testing
   @DynamicInjected(\.appDB) private var appDB
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.repo) private var repo
-
-  private var fakeObservatory: FakeObservatory {
-    observatory as! FakeObservatory
-  }
+  @DynamicInjected(\.fakeObservatory) private var fakeObservatory
 
   @Test("tag observation rebinds after saved episode is deleted and re-saved")
   func tagObservationRebindsAfterDeleteAndResave() async throws {

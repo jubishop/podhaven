@@ -14,11 +14,7 @@ import Testing
 )
 @MainActor final class RecommendationScoringDisappearTests {
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
-
-  private var fakeRecommendationRepo: FakeRecommendationRepo {
-    recommendationRepo as! FakeRecommendationRepo
-  }
+  @DynamicInjected(\.fakeRecommendationRepo) private var fakeRecommendationRepo
 
   @Test(
     "disappear cancels the in-flight scoring pass so it never publishes after teardown"

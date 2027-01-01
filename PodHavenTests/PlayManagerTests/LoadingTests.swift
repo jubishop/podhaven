@@ -4,9 +4,11 @@ import AVFoundation
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Logging
 import MediaPlayer
 import Nuke
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -27,7 +29,7 @@ import Testing
   @DynamicInjected(\.userSettings) private var userSettings
 
   private var avPlayer: FakeAVPlayer {
-    Container.shared.avPlayer() as! FakeAVPlayer
+    Container.shared.fakeAVPlayer()
   }
 
   init() async throws {
@@ -181,7 +183,7 @@ import Testing
     try await PlayHelpers.waitForAudioActive(true)
 
     try await PlayHelpers.waitForCurrentItem(podcastEpisode.episode.mediaURL)
-    let failedItem = avPlayer.current as! FakeAVPlayerItem
+    let failedItem = try #require(avPlayer.current as? FakeAVPlayerItem)
     failedItem.setStatus(.failed)
     let recoveredItem: FakeAVPlayerItem = try await Wait.forValue { @MainActor in
       guard let item = avPlayer.current as? FakeAVPlayerItem, item !== failedItem,

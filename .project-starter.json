@@ -113,7 +113,9 @@
         "PodHaven",
         "PodHavenIntents",
         "PodHavenMacros/Sources",
+        "PodHavenMacros/Tests",
         "PodHavenShare",
+        "PodHavenTests",
         "PodHavenUITests",
         "PodHavenWidget"
       ],

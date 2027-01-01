@@ -21,7 +21,7 @@ import Testing
   @DynamicInjected(\.userSettings) private var userSettings
 
   private var avPlayer: FakeAVPlayer {
-    Container.shared.avPlayer() as! FakeAVPlayer
+    Container.shared.fakeAVPlayer()
   }
 
   init() async throws {

@@ -13,18 +13,10 @@ import Testing
 @Suite("RecommendationEngine rebuild debounce tests", .container)
 class RebuildDebounceTests {
   @DynamicInjected(\.recommendationEngine) private var engine
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.sharedState) private var sharedState
-  @DynamicInjected(\.sleeper) private var sleeper
   @DynamicInjected(\.userSettings) private var userSettings
-
-  private var fakeSleeper: FakeSleeper {
-    sleeper as! FakeSleeper
-  }
-
-  private var fakeRecommendationRepo: FakeRecommendationRepo {
-    recommendationRepo as! FakeRecommendationRepo
-  }
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
+  @DynamicInjected(\.fakeRecommendationRepo) private var fakeRecommendationRepo
 
   @Test("a cache-rebuild trigger during a running rebuild lets it publish, then reruns once")
   func cacheRebuildTriggerDuringRunningRebuildReruns() async throws {

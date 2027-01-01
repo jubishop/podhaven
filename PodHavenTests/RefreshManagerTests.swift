@@ -6,29 +6,22 @@ import FactoryTesting
 import Foundation
 import GRDB
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @Suite("of RefreshManager tests", .container, .timeLimit(.minutes(5)))
 actor RefreshManagerTests {
-  @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
   @DynamicInjected(\.embeddingProcessor) private var embeddingProcessor
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.observatory) private var observatory
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.refreshManager) private var refreshManager
-  @DynamicInjected(\.userNotificationCenter) private var userNotificationCenter
-
-  var session: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
-  var fakeBGTaskScheduler: FakeBGTaskScheduler {
-    bgTaskScheduler as! FakeBGTaskScheduler
-  }
-  var fakeRepo: FakeRepo { repo as! FakeRepo }
-  var fakeUserNotificationCenter: FakeUserNotificationCenter {
-    userNotificationCenter as! FakeUserNotificationCenter
-  }
+  @DynamicInjected(\.fakePodcastFeedSession) var session
+  @DynamicInjected(\.fakeBGTaskScheduler) var fakeBGTaskScheduler
+  @DynamicInjected(\.fakeRepo) var fakeRepo
+  @DynamicInjected(\.fakeUserNotificationCenter) var fakeUserNotificationCenter
 
   @Test("performRefresh schedules embedding processing when a feed creates work")
   func performRefreshSchedulesEmbeddingWork() async throws {
@@ -39,7 +32,7 @@ actor RefreshManagerTests {
       { "Initial embedding-demand reconciliation did not finish" }
     )
 
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let feedURL = FeedURL(URL.valid("https://example.com/embedding-work.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: feedURL)
     let series = try await repo.insertSeries(
@@ -51,7 +44,7 @@ actor RefreshManagerTests {
     try await repo.updateLastUpdates([(series.podcast.id, 2.hoursAgo, nil)])
     let updatedData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     await session.respond(to: series.podcast.feedURL.rawValue, data: updatedData)
 
@@ -79,7 +72,7 @@ actor RefreshManagerTests {
       { "Initial embedding-demand reconciliation did not finish" }
     )
 
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let feedURL = FeedURL(URL.valid("https://example.com/no-embedding-work.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: feedURL)
     let series = try await repo.insertSeries(
@@ -100,7 +93,7 @@ actor RefreshManagerTests {
 
   @Test("that refreshSeries works")
   func testRefreshSeriesWorks() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
@@ -122,7 +115,7 @@ actor RefreshManagerTests {
 
     let updatedData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: updatedData)
     let refreshStart = Self.flooredToMillisecond(Date.now)
@@ -149,7 +142,7 @@ actor RefreshManagerTests {
 
   @Test("that refreshSeries still updates lastUpdate even when everything else is the same")
   func testRefreshSeriesWorksAlwaysUpdatesLastUpdate() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
@@ -160,7 +153,7 @@ actor RefreshManagerTests {
       )
     )
 
-    let updatedData = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let updatedData = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: updatedData)
     let refreshStart = Self.flooredToMillisecond(Date.now)
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
@@ -184,7 +177,7 @@ actor RefreshManagerTests {
 
   @Test("that selective updates only update changed content")
   func testSelectiveUpdates() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
@@ -199,7 +192,7 @@ actor RefreshManagerTests {
 
     let updatedData = TestBundle.loadAsset(
       named: "hardfork_short_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: updatedData)
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
@@ -227,7 +220,7 @@ actor RefreshManagerTests {
 
   @Test("that new episodes with duplicate MediaURLs are deduped")
   func testDedupingNewMediaURLs() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
@@ -240,7 +233,7 @@ actor RefreshManagerTests {
 
     let updatedData = TestBundle.loadAsset(
       named: "hardfork_short_updated_dupe_mediaURL",
-      in: .FeedRSS
+      in: .feedRSS
     )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: updatedData)
 
@@ -256,7 +249,7 @@ actor RefreshManagerTests {
 
   @Test("that new episodes with duplicate GUIDs are deduped")
   func testDedupingNewGUIDs() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
@@ -269,7 +262,7 @@ actor RefreshManagerTests {
 
     let updatedData = TestBundle.loadAsset(
       named: "hardfork_short_updated_dupe_guid",
-      in: .FeedRSS
+      in: .feedRSS
     )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: updatedData)
 
@@ -282,7 +275,7 @@ actor RefreshManagerTests {
 
   @Test("that unchanged content skips updateSeriesFromFeed but still flushes lastUpdate")
   func testUnchangedContentSkipsSeriesWriteButFlushesLastUpdate() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
@@ -310,7 +303,7 @@ actor RefreshManagerTests {
   // This is invalid behavior by a feed but sadly dumb dumbs still do it.
   @Test("that a feed can update when the guid changes with the same media")
   func testFeedUpdatesWhenGuidChangesButMediaRemainsSame() async throws {
-    let data = TestBundle.loadAsset(named: "thisamericanlife", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "thisamericanlife", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let unsavedPodcast = try podcastFeed.toUnsavedPodcast()
@@ -339,7 +332,7 @@ actor RefreshManagerTests {
 
     let updatedData = TestBundle.loadAsset(
       named: "thisamericanlife_updated",
-      in: .FeedRSS
+      in: .feedRSS
     )
     await session.respond(to: podcastSeries.podcast.feedURL.rawValue, data: updatedData)
     try await refreshManager.refreshSeries(podcast: podcastSeries.podcast)
@@ -558,7 +551,7 @@ actor RefreshManagerTests {
 
   @Test("refreshSeries skips writes for plain text response")
   func testRefreshSeriesPlainTextResponse() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
@@ -582,7 +575,7 @@ actor RefreshManagerTests {
 
   @Test("refreshSeries skips writes for HTML response")
   func testRefreshSeriesHTMLResponse() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
@@ -606,7 +599,7 @@ actor RefreshManagerTests {
 
   @Test("refreshSeries skips writes for valid XML that is not RSS")
   func testRefreshSeriesValidXMLNotRSS() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
@@ -636,7 +629,7 @@ actor RefreshManagerTests {
 
   @Test("refreshSeries skips writes for download error")
   func testRefreshSeriesDownloadError() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
@@ -704,7 +697,7 @@ actor RefreshManagerTests {
     var podcastIDs: [Podcast.ID] = []
 
     for fixture in fixtures {
-      let data = TestBundle.loadAsset(named: fixture, in: .FeedRSS)
+      let data = TestBundle.loadAsset(named: fixture, in: .feedRSS)
       let parsedFeed = try await PodcastFeed.parse(
         data,
         from: FeedURL(URL.valid("https://example.com/\(fixture).rss"))
@@ -742,7 +735,7 @@ actor RefreshManagerTests {
 
   @Test("performRefresh loads only feed-matching episodes after download")
   func testPerformRefreshDefersAndNarrowsEpisodeReads() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let parsedFeed = try await PodcastFeed.parse(
       data,
       from: FeedURL(URL.valid("https://example.com/large-library.rss"))
@@ -786,7 +779,7 @@ actor RefreshManagerTests {
 
   @Test("refreshSeries called concurrently for the same series only fetches once")
   func testRefreshSeriesInFlightDedupAcrossConcurrentCallers() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(
@@ -796,7 +789,7 @@ actor RefreshManagerTests {
       )
     )
 
-    let updatedData = TestBundle.loadAsset(named: "hardfork_short_updated", in: .FeedRSS)
+    let updatedData = TestBundle.loadAsset(named: "hardfork_short_updated", in: .feedRSS)
     let (startedSemaphore, finishSemaphore) = await session.releaseWaitRespond(
       to: podcastSeries.podcast.feedURL.rawValue,
       data: updatedData
@@ -822,7 +815,7 @@ actor RefreshManagerTests {
     "second refresh arriving during the batched flush window is deduped"
   )
   func testRefreshDuringBatchFlushWindowIsDeduped() async throws {
-    let data = TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+    let data = TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     let fakeURL = FeedURL(URL.valid("https://example.com/feed.rss"))
     let podcastFeed = try await PodcastFeed.parse(data, from: fakeURL)
     let podcastSeries = try await repo.insertSeries(

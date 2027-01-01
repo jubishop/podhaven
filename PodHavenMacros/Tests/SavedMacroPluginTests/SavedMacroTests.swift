@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2025
 
+import SwiftSyntax
 import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacrosGenericTestSupport
 import Testing
@@ -69,7 +70,7 @@ struct SavedMacroTests {
     _ source: String,
     expandedSource: String,
     diagnostics: [DiagnosticSpec] = [],
-    sourceLocation: SourceLocation = #_sourceLocation
+    sourceLocation: Testing.SourceLocation = #_sourceLocation
   ) {
     assertMacroExpansion(
       source,

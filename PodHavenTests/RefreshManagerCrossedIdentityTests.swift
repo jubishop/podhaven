@@ -2,19 +2,16 @@
 
 import FactoryKit
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @Suite("of RefreshManager crossed GUID and media URL tests", .container)
 actor RefreshManagerCrossedIdentityTests {
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
-
-  private var session: FakeDataFetchable {
-    podcastFeedSession as! FakeDataFetchable
-  }
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
 
   private static let feedURL = FeedURL(URL.valid("https://example.com/crossed.rss"))
 

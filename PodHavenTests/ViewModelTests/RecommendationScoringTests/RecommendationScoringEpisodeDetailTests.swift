@@ -14,12 +14,8 @@ import Testing
 )
 @MainActor final class RecommendationScoringEpisodeDetailTests {
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.repo) private var repo
-
-  private var fakeRecommendationRepo: FakeRecommendationRepo {
-    recommendationRepo as! FakeRecommendationRepo
-  }
+  @DynamicInjected(\.fakeRecommendationRepo) private var fakeRecommendationRepo
 
   @Test(
     "EpisodeDetailViewModel observes the first scoringRevision emitted immediately after recommendation observation starts"

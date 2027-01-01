@@ -11,10 +11,8 @@ import Testing
 @Suite("of OPML import diagnostics", .container)
 @MainActor struct OPMLImportDiagnosticsTests {
   @DynamicInjected(\.alert) private var alert
-  @DynamicInjected(\.fileManager) private var fileManager
   @DynamicInjected(\.opmlViewModel) private var opmlViewModel
-
-  private var fakeFileManager: FakeFileManager { fileManager as! FakeFileManager }
+  @DynamicInjected(\.fakeFileManager) private var fakeFileManager
 
   @Test("a failed parse sends one event with the OPML file and decoding context")
   func failedParseSendsOneEvent() async throws {
@@ -50,7 +48,7 @@ import Testing
     let captured = captureDiagnostics()
     let url = URL.valid("file:///empty.opml")
     try await fakeFileManager.writeData(
-      TestBundle.loadAsset(named: "empty", in: .OPML),
+      TestBundle.loadAsset(named: "empty", in: .opml),
       to: url
     )
 

@@ -108,7 +108,8 @@ import Testing
       ids: [setup.ep4.id, setup.ep3.id, setup.ep2.id, setup.ep1.id]
     )
 
-    let podcastEpisodes = try await viewModel.resolvedPodcastEpisodes(for: viewModel.selectedEpisodes)
+    let podcastEpisodes =
+      try await viewModel.resolvedPodcastEpisodes(for: viewModel.selectedEpisodes)
       .map(\.podcastEpisode)
     #expect(
       podcastEpisodes.map(\.id) == [setup.ep4.id, setup.ep3.id, setup.ep2.id, setup.ep1.id]
