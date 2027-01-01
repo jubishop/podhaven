@@ -4,9 +4,11 @@ take precedence over this block and the foundation pages wherever they differ.
 
 - Keep durable guidance and non-derivable context in [memory](memory/README.md),
   and designs, decisions, and research in [docs](docs/README.md). Before
-  non-trivial work or writing memory, search with `bin/knowledge search "term"`
-  or `bin/knowledge query "question" --no-rerank`, then read results with
-  `bin/knowledge get <path> -l 80`. Markdown sources are authoritative.
+  non-trivial work or writing memory, look up its topic with
+  `bin/knowledge query "question" --no-rerank`, or an exact name with
+  `bin/knowledge search "name"`, which finds only pages that hold every word.
+  Then read results with `bin/knowledge get <path> -l 80`. Markdown sources are
+  authoritative.
 - If configured QMD fails, follow `~/AGENTS.md` for a failed knowledge search,
   repairing it as
   [search failures](docs/foundation/knowledge-search.md#search-failures)

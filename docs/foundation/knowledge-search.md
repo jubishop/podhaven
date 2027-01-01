@@ -15,16 +15,19 @@ Use `bin/knowledge`, or `git knowledge` from any subdirectory; setup adds that
 alias when the name is free.
 
 ```sh
-git knowledge search "worktree" -c docs
 git knowledge query "how should decisions be recorded" --no-rerank
+git knowledge search "post-checkout" -c foundation
 git knowledge get qmd://docs/development-workflow.md -l 80
 git knowledge context list
 ```
 
-Use keyword `search` for names and known terms and `query` for broader
-questions, then read the focused source page; Markdown files are
-authoritative. Reading known files, and broadening a successful search that
-found nothing, are normal work.
+Use `query` for a topic or question, and keyword `search` only for an exact
+name, such as a command or setting: `search` finds only pages that hold every
+word, while `query` can leave out the one page that has the name. When a
+`search` for several words finds nothing, the command names, on stderr, the
+`query` to run instead. Read the focused source page that a result gives;
+Markdown files are authoritative. Reading known files, and broadening a
+successful search that found nothing, are normal work.
 
 The command passes QMD its configuration, cache, and database paths without
 changing the shell environment, and it refuses named indexes. To select an
@@ -58,7 +61,8 @@ attempt a focused repair. Confirm recovery by repeating the failed lookup
 successfully; never report success from a command that failed, timed out, or
 discarded results.
 
-A successful search with no matches is not a failure.
+A successful search with no matches is not a failure, nor does one for several
+words show that nothing is recorded; run the `query` it names.
 
 ## Refresh and recovery
 
