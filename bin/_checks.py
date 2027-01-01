@@ -202,7 +202,7 @@ def destination(raw):
         if not pieces:
             return ""
         target, tail = pieces[0], pieces[1] if len(pieces) == 2 else ""
-    if tail and not ((tail[0], tail[-1]) in {( '"', '"'), ("'", "'"), ("(", ")")}):
+    if tail and (tail[0], tail[-1]) not in {( '"', '"'), ("'", "'"), ("(", ")")}:
         raise ValueError("unsupported link destination; put paths with spaces in <angle brackets>")
     return re.sub(r"\\([\\()\[\] ])", r"\1", target)
 
