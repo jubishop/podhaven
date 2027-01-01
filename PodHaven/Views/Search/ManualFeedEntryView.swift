@@ -16,7 +16,7 @@ struct ManualFeedEntryView: View {
           .font(.headline)
         Text("Paste the RSS feed URL of a podcast to subscribe to it directly.")
           .font(.subheadline)
-          .foregroundColor(.secondary)
+          .foregroundStyle(.muted)
       }
       .padding(.top)
 
@@ -78,7 +78,7 @@ struct ManualFeedEntryView: View {
           ProgressView()
           Text("Loading preview...")
             .font(.subheadline)
-            .foregroundColor(.secondary)
+            .foregroundStyle(.muted)
         }
         .padding(.vertical, 8)
 
@@ -105,12 +105,12 @@ struct ManualFeedEntryView: View {
               if let mostRecentDate = preview.mostRecentPostDate {
                 Text("Latest: \(mostRecentDate.formatted(date: .abbreviated, time: .omitted))")
                   .font(.caption)
-                  .foregroundColor(.secondary)
+                  .foregroundStyle(.muted)
               }
 
               Text("\(preview.episodeCount) episode\(preview.episodeCount == 1 ? "" : "s")")
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.muted)
             }
 
             Spacer()

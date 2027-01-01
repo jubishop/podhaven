@@ -113,7 +113,7 @@ struct EpisodesListView: View {
   private func loadingView(message: String) -> some View {
     VStack {
       ProgressView(message)
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .padding()
       Spacer()
     }
@@ -122,7 +122,7 @@ struct EpisodesListView: View {
   private var emptyEpisodesMessage: some View {
     VStack {
       Text(emptyEpisodesMessageText)
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .padding()
       Spacer()
     }
@@ -140,7 +140,7 @@ struct EpisodesListView: View {
   private var failureMessage: some View {
     VStack {
       Text("Couldn't load episodes.")
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .padding()
       Spacer()
     }

@@ -166,7 +166,7 @@ struct PodcastsListView: View {
   private var loadingView: some View {
     VStack {
       ProgressView("Loading podcasts...")
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .padding()
       Spacer()
     }
@@ -175,7 +175,7 @@ struct PodcastsListView: View {
   private var noPodcastsMessage: some View {
     VStack {
       Text("No podcasts match the filters.")
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .padding()
       Spacer()
     }
@@ -184,7 +184,7 @@ struct PodcastsListView: View {
   private var failureMessage: some View {
     VStack {
       Text("Couldn't load podcasts.")
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .padding()
       Spacer()
     }

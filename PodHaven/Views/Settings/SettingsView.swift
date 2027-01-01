@@ -67,14 +67,14 @@ struct SettingsView: View {
   var body: some View {
     NavStack(manager: navigation.settings) {
       Form {
-        Section("Importing / Exporting") {
+        TitledSection("Importing / Exporting") {
           NavigationLink(
             value: Navigation.Destination.settingsSection(.opml),
             label: { Text("OPML") }
           )
         }
 
-        Section("Organization") {
+        TitledSection("Organization") {
           NavigationLink(
             value: Navigation.Destination.settingsSection(.tags),
             label: { Text("Tags") }
@@ -82,7 +82,7 @@ struct SettingsView: View {
         }
 
         if transcriptionAvailability.isAvailable {
-          Section("Transcription") {
+          TitledSection("Transcription") {
             NavigationLink(
               value: Navigation.Destination.settingsSection(.transcriptionQueue),
               label: { Text("Transcription Queue") }
@@ -98,7 +98,7 @@ struct SettingsView: View {
               ) {
                 LabeledContent("Max Queue Length") {
                   Text(formattedMaxTranscriptionQueueLength)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                 }
               }
 
@@ -120,14 +120,14 @@ struct SettingsView: View {
           }
         }
 
-        Section("Gestures") {
+        TitledSection("Gestures") {
           NavigationLink(
             value: Navigation.Destination.settingsSection(.swipeActions),
             label: { Text("Swipe Left Actions") }
           )
         }
 
-        Section("Playback") {
+        TitledSection("Playback") {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(infoText: SilenceSettingsHelp.text) {
               Text("Shorten Silence")
@@ -166,7 +166,7 @@ struct SettingsView: View {
             ) {
               LabeledContent("Default Playback Rate") {
                 Text(formattedPlaybackRate)
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(.muted)
               }
             }
 
@@ -298,7 +298,7 @@ struct SettingsView: View {
           }
         }
 
-        Section("Appearance") {
+        TitledSection("Appearance") {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(
               infoText: """
@@ -344,7 +344,7 @@ struct SettingsView: View {
           }
         }
 
-        Section("Recommendations") {
+        TitledSection("Recommendations") {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(
               infoText: """
@@ -381,7 +381,7 @@ struct SettingsView: View {
             ) {
               LabeledContent("Podcast Affinity") {
                 Text(formattedPodcastAffinityWeight)
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(.muted)
               }
             }
             Slider(
@@ -392,7 +392,7 @@ struct SettingsView: View {
           }
         }
 
-        Section("Up Next") {
+        TitledSection("Up Next") {
           SettingsRow(
             infoText: """
               When enabled, \
@@ -413,7 +413,7 @@ struct SettingsView: View {
               VStack(alignment: .leading, spacing: 2) {
                 Text("Always Show Podcast Art")
                 Text("in Queue")
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(.muted)
               }
             }
             .toggleStyle(.stacked)
@@ -432,7 +432,7 @@ struct SettingsView: View {
               VStack(alignment: .leading, spacing: 2) {
                 Text("Always Show Podcast Art")
                 Text("for Recommendations")
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(.muted)
               }
             }
             .toggleStyle(.stacked)
@@ -450,7 +450,7 @@ struct SettingsView: View {
               VStack(alignment: .leading, spacing: 2) {
                 Text("Always Show Podcast Art")
                 Text("for Now Playing")
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(.muted)
               }
             }
             .toggleStyle(.stacked)
@@ -468,7 +468,7 @@ struct SettingsView: View {
             ) {
               LabeledContent("Max Queue Length") {
                 Text(formattedMaxQueueLength)
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(.muted)
               }
             }
             Slider(
@@ -494,7 +494,7 @@ struct SettingsView: View {
             ) {
               LabeledContent("Recommended Episodes") {
                 Text(formattedMaxRecommendedEpisodes)
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(.muted)
               }
             }
             Slider(
@@ -526,7 +526,7 @@ struct SettingsView: View {
           }
         }
 
-        Section("Storage") {
+        TitledSection("Storage") {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(
               infoText: """
@@ -539,7 +539,7 @@ struct SettingsView: View {
             ) {
               LabeledContent("Cache Size Limit") {
                 Text(formattedCacheSize)
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(.muted)
               }
             }
             Slider(
@@ -550,7 +550,7 @@ struct SettingsView: View {
           }
         }
 
-        Section("Privacy") {
+        TitledSection("Privacy") {
           SettingsRow(
             infoText: """
               When enabled, PodHaven automatically reports its crashes, hangs, slowdowns, \
@@ -569,11 +569,12 @@ struct SettingsView: View {
 
           if let url = Self.privacyPolicyURL {
             Link("Privacy Policy", destination: url)
+              .foregroundStyle(.accentText)
           }
         }
 
         if AppInfo.environment.isRelease {
-          Section("Feedback") {
+          TitledSection("Feedback") {
             NavigationLink(
               value: Navigation.Destination.settingsSection(.feedback),
               label: { Text("Send Feedback") }

@@ -93,7 +93,7 @@ enum HTMLContent {
 
       guard attributed[linkRange].link == nil else { continue }
       attributed[linkRange].link = url
-      attributed[linkRange].foregroundColor = .accentColor
+      attributed[linkRange].foregroundColor = .accentText
     }
   }
 

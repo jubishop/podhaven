@@ -108,9 +108,10 @@ Simulator. On 2026-12-30, at 1-minute loads of 20–52 on 18 cores, `PodHaven`'s
 3,063 tests took 71 seconds so, and 149 with clones, their boot included
 (jubishop/podhaven#1402). `false` would run them one at a time.
 
-The UI tests don't set it either, since booting the clones costs more than six
-journeys save. On 2026-12-31, on the second Mac, all six took 87 seconds on two
-clones, their boot included, and about 61 one after another.
+The UI tests don't set it either. On 2026-12-31, on the second Mac, all six, with
+their [audits](writing-tests.md#audits), took 155 seconds on two clones, their boot
+included, and about 200 one after another, which saves too little for two more
+Simulators beside those that a check already runs.
 
 **At most 36 tests at once:** the first two plans set Swift Testing's
 experimental `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`. Without it, Swift

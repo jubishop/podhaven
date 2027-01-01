@@ -25,7 +25,7 @@ struct PodcastSettingsView: View {
         .background(.bar)
 
       Form {
-        Section("Playback") {
+        TitledSection("Playback") {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(infoText: SilenceSettingsHelp.text) {
               Text("Shorten Silence")
@@ -92,7 +92,7 @@ struct PodcastSettingsView: View {
             ) {
               LabeledContent {
                 Text(formattedPlaybackRate)
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(.muted)
               } label: {
                 if temp.defaultPlaybackRate != nil {
                   Text("Playback Rate")
@@ -127,7 +127,7 @@ struct PodcastSettingsView: View {
           }
         }
 
-        Section("Queue") {
+        TitledSection("Queue") {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(
               infoText: """
@@ -187,7 +187,7 @@ struct PodcastSettingsView: View {
           subscriptionNote
         }
 
-        Section("Storage") {
+        TitledSection("Storage") {
           VStack(alignment: .leading, spacing: 24) {
             SettingsRow(
               infoText: """
@@ -236,12 +236,14 @@ struct PodcastSettingsView: View {
             subscriptionNote
           } header: {
             Text("Transcription")
+              .foregroundStyle(.muted)
           } footer: {
             Text("Warning: Enabling this for many podcasts can overflow the transcription queue.")
+              .foregroundStyle(.muted)
           }
         }
 
-        Section("Recommendations") {
+        TitledSection("Recommendations") {
           VStack(alignment: .leading, spacing: 16) {
             SettingsRow(
               infoText: """
@@ -273,12 +275,12 @@ struct PodcastSettingsView: View {
             if temp.freshnessCadence == nil {
               Text("Resolved to \(viewModel.inferredFreshnessCadence.displayName)")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.muted)
             }
           }
         }
 
-        Section("Notifications") {
+        TitledSection("Notifications") {
           SettingsRow(
             infoText: """
               Receive a notification when new episodes are available for this podcast.  \
@@ -324,7 +326,7 @@ struct PodcastSettingsView: View {
     if !viewModel.podcast.subscribed {
       AppIcon.subscriptionRequired.label
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
     }
   }
 

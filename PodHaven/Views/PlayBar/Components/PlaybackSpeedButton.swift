@@ -14,6 +14,7 @@ struct PlaybackSpeedButton: View {
     } label: {
       Text("\(formatRate(rate))x")
         .fixedSize(horizontal: true, vertical: false)
+        .foregroundStyle(Color.primary)
     }
     .keyboardSafe($isShowingPopover) { button, isPresented in
       button.popover(
@@ -24,7 +25,7 @@ struct PlaybackSpeedButton: View {
         VStack(spacing: 8) {
           Text("Adjust Playback Speed")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
             .minimumScaleFactor(0.5)
 
           Slider(
@@ -36,13 +37,13 @@ struct PlaybackSpeedButton: View {
           } minimumValueLabel: {
             Text("0.8x")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(.muted)
               .lineLimit(1)
               .minimumScaleFactor(0.5)
           } maximumValueLabel: {
             Text("2.0x")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(.muted)
               .lineLimit(1)
               .minimumScaleFactor(0.5)
           }

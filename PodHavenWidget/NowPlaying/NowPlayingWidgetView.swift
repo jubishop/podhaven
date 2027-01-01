@@ -93,7 +93,7 @@ struct NowPlayingWidgetView: View {
 
             Text(entry.podcastTitle)
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(.muted)
               .lineLimit(1)
 
             Spacer(minLength: 0)
@@ -186,7 +186,7 @@ struct NowPlayingWidgetView: View {
         .foregroundStyle(.secondary)
       Text(episodeTitle.isEmpty ? "Loading…" : "Loading \(episodeTitle)")
         .font(isMedium ? .subheadline : .caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
         .lineLimit(2)
         .multilineTextAlignment(.center)
     }
@@ -200,7 +200,7 @@ struct NowPlayingWidgetView: View {
         .foregroundStyle(.secondary)
       Text("Stopped")
         .font(isMedium ? .subheadline : .caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }

@@ -32,7 +32,7 @@ struct UpNextView: View {
         .onMove(perform: viewModel.moveEpisode)
 
         if !viewModel.recommendedEpisodes.isEmpty {
-          Section("Recommended") {
+          TitledSection("Recommended") {
             ForEach(viewModel.recommendedEpisodes) { recommendedEpisode in
               upNextListView(
                 recommendedEpisode,
@@ -81,7 +81,7 @@ struct UpNextView: View {
       HStack(spacing: 4) {
         AppIcon.duration.image
         Text(viewModel.totalQueueTime.shortDescription)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
           .fixedSize()
       }
       .font(.caption)

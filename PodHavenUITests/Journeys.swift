@@ -2,6 +2,15 @@
 
 import XCTest
 
+// The titles of PodHaven Dev's made-up episodes and podcasts.
+enum SampleTitles {
+  static let episodes = [
+    "Planting Bulbs", "Watering Wisely", "Pruning Roses", "Finding Orion", "Counting Meteors",
+    "Mapping the Moon", "Baking Bread", "Sharpening Knives",
+  ]
+  static let podcasts = ["Garden Hour", "Night Sky", "Kitchen Table"]
+}
+
 // Steps the UI tests share, on PodHaven Dev's made-up data in the Simulator.
 extension XCUIApplication {
   // What PodHaven Dev starts with: nothing, or the podcasts Garden Hour and Night Sky, with
@@ -51,11 +60,8 @@ extension XCUIApplication {
   // The titles of the rows in Up Next, from the top.
   @MainActor
   var queue: [String] {
-    let titles = [
-      "Planting Bulbs", "Watering Wisely", "Pruning Roses", "Finding Orion", "Counting Meteors",
-      "Mapping the Moon",
-    ]
-    return collectionViews.staticTexts.matching(NSPredicate(format: "label IN %@", titles))
+    collectionViews.staticTexts
+      .matching(NSPredicate(format: "label IN %@", SampleTitles.episodes))
       .allElementsBoundByIndex
       .sorted { $0.frame.minY < $1.frame.minY }
       .map(\.label)

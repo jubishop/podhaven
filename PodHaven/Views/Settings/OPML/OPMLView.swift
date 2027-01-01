@@ -9,20 +9,21 @@ struct OPMLView: View {
 
   var body: some View {
     Form {
-      Section("Import") {
+      TitledSection("Import") {
         Button("Import OPML") {
           viewModel.opmlImporting = true
         }
+        .foregroundStyle(.accentText)
       }
 
-      Section("Export") {
+      TitledSection("Export") {
         ShareLink(
           item: PodcastOPML.ExportItem(),
           preview: SharePreview(
             "PodHaven Subscriptions",
             image: Image("AppIconImage")
           ),
-          label: { AppIcon.exportOPML.label }
+          label: { AppIcon.exportOPML.label.foregroundStyle(.accentText) }
         )
       }
     }

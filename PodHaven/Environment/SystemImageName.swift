@@ -43,6 +43,8 @@ struct SystemImageName:
   static let removeTag = SystemImageName("xmark.circle.fill")
   static let clear = SystemImageName("xmark.circle")
   static let clearSearch = SystemImageName("xmark")
+  static let cancel = SystemImageName("xmark")
+  static let save = SystemImageName("checkmark")
   static let delete = SystemImageName("trash")
   static let failed = SystemImageName("x.circle")
   static let removeFromQueue = SystemImageName("minus.circle.fill")

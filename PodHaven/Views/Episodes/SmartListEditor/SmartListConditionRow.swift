@@ -29,7 +29,7 @@ struct SmartListConditionRow: View {
       if let message = condition.validationMessage {
         Text(message)
           .font(.caption)
-          .foregroundStyle(.red)
+          .foregroundStyle(.danger)
       }
     }
   }
@@ -80,11 +80,11 @@ struct SmartListConditionRow: View {
         TextField("Min", text: $condition.minMinutesText)
           .keyboardType(.numberPad)
         Text("to")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
         TextField("Max", text: $condition.maxMinutesText)
           .keyboardType(.numberPad)
         Text("minutes")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
     case .publishDate:
       HStack {
@@ -99,7 +99,7 @@ struct SmartListConditionRow: View {
         TextField("Days", text: $condition.daysText)
           .keyboardType(.numberPad)
         Text("days")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
     }
   }

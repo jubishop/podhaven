@@ -103,7 +103,7 @@ struct SearchView: View {
             .font(.subheadline.weight(isSelected ? .bold : .regular))
         }
         .padding(6)
-        .foregroundColor(isSelected ? .accentColor : .primary)
+        .foregroundStyle(isSelected ? .accentText : .primary)
       }
     )
     .buttonStyle(.glass)
@@ -319,7 +319,7 @@ struct SearchView: View {
           .font(.headline)
         Text(message)
           .font(.subheadline)
-          .foregroundColor(.secondary)
+          .foregroundStyle(.muted)
           .multilineTextAlignment(.center)
           .padding(.horizontal)
       }

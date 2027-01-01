@@ -27,7 +27,7 @@ struct TranscriptionQueueView: View {
     case .loading:
       VStack {
         ProgressView("Loading Transcription Queue…")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
           .padding()
         Spacer()
       }
@@ -37,6 +37,7 @@ struct TranscriptionQueueView: View {
           AppIcon.transcribeEpisode.label("No Transcriptions")
         } description: {
           Text("Episodes you choose to transcribe will appear here.")
+            .foregroundStyle(.muted)
         }
       } else {
         queueList
@@ -46,10 +47,12 @@ struct TranscriptionQueueView: View {
         AppIcon.error.label("Couldn't Load Queue")
       } description: {
         Text("PodHaven couldn't load the episodes waiting for transcription.")
+          .foregroundStyle(.muted)
       } actions: {
         Button("Try Again") {
           viewModel.retry()
         }
+        .foregroundStyle(.accentText)
       }
     }
   }
@@ -234,7 +237,7 @@ private struct TranscriptionQueueRow: View {
 
           Text(entry.progressText)
             .font(.caption)
-            .foregroundStyle(entry.isActive ? Color.accentColor : Color.secondary)
+            .foregroundStyle(entry.isActive ? .accentText : .muted)
             .monospacedDigit()
             .fixedSize(horizontal: true, vertical: false)
         }

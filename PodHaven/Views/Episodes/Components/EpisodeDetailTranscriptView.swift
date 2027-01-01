@@ -11,13 +11,13 @@ struct TranscriptDecodeFailureView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text("Transcript couldn't be read")
-        .foregroundStyle(.red)
+        .foregroundStyle(.danger)
       Text(
         canTranscribeAgain
           ? "Transcribe again to replace the unreadable transcript."
           : "On-device transcription isn't available to replace it."
       )
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.muted)
       if canTranscribeAgain {
         AppIcon.transcribeEpisode
           .labelButton("Transcribe Again") {
@@ -43,7 +43,7 @@ struct EpisodeDetailTranscriptView: View {
       if let provenance = viewModel.transcriptProvenance {
         Text(provenance.label)
           .font(.subheadline)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
 
       statusView
@@ -99,7 +99,7 @@ struct EpisodeDetailTranscriptView: View {
     case .queued(let position, let total):
       VStack(alignment: .leading, spacing: 8) {
         Text("Queued for transcription — position \(position) of \(total)")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
         pauseTranscriptionButton
         if viewModel.canDiscardTranscriptionProgress {
           discardTranscriptionProgressButton
@@ -110,16 +110,16 @@ struct EpisodeDetailTranscriptView: View {
         if progress > 0 {
           ProgressView(value: progress) {
             Text("Transcribing…")
-              .foregroundStyle(.secondary)
+              .foregroundStyle(.muted)
           } currentValueLabel: {
             Text(progress, format: .percent.precision(.fractionLength(0)))
-              .foregroundStyle(.secondary)
+              .foregroundStyle(.muted)
           }
         } else {
           HStack(spacing: 8) {
             ProgressView()
             Text("Transcribing…")
-              .foregroundStyle(.secondary)
+              .foregroundStyle(.muted)
           }
         }
         pauseTranscriptionButton
@@ -129,10 +129,10 @@ struct EpisodeDetailTranscriptView: View {
       VStack(alignment: .leading, spacing: 8) {
         ProgressView(value: progress) {
           Text("Transcription paused")
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
         } currentValueLabel: {
           Text(progress, format: .percent.precision(.fractionLength(0)))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
         }
         if viewModel.isTranscriptionAvailable {
           resumeTranscriptionButton
@@ -145,13 +145,13 @@ struct EpisodeDetailTranscriptView: View {
       HStack(spacing: 8) {
         ProgressView()
         Text("Pausing transcription…")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
     case .discarding:
       HStack(spacing: 8) {
         ProgressView()
         Text("Discarding transcription progress…")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
     case .transcribed:
       VStack(alignment: .leading, spacing: 8) {
@@ -163,7 +163,7 @@ struct EpisodeDetailTranscriptView: View {
     case .failed:
       VStack(alignment: .leading, spacing: 8) {
         Text("Transcription failed")
-          .foregroundStyle(.red)
+          .foregroundStyle(.danger)
         if viewModel.isTranscriptionAvailable {
           AppIcon.transcribeEpisode
             .labelButton("Retry") {
@@ -205,13 +205,13 @@ struct EpisodeDetailTranscriptView: View {
       HStack(spacing: 8) {
         ProgressView()
         Text("Loading transcript…")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
     case .decodeFailed:
       transcriptDecodeFailureView
     case .empty:
       Text("No speech detected")
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
     case .text:
       canonicalTranscriptContent
     }
@@ -222,7 +222,7 @@ struct EpisodeDetailTranscriptView: View {
     switch viewModel.transcriptDisplay {
     case .empty:
       Text("No speech detected")
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
     case .text(let segments):
       LazyVStack(alignment: .leading, spacing: paragraphSpacing) {
         ForEach(segments.indices, id: \.self) { index in
@@ -294,7 +294,7 @@ struct EpisodeDetailTranscriptView: View {
 
   private var transcriptionUnavailableView: some View {
     Text("On-device transcription isn't available right now.")
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.muted)
   }
 
   private var transcriptDecodeFailureView: some View {

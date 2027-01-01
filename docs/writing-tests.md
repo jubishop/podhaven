@@ -91,12 +91,14 @@ found (jubishop/podhaven#1415).
 `PodHavenUITests` holds XCUITest journeys through the running Development app, on
 an iPhone Simulator. Add one for a gesture, a presentation, or navigation that
 unit and hosted tests can't reach. Keep the checks of rules, such as which
-episodes a Smart List matches, in unit tests: a journey takes about 10 seconds.
+episodes a Smart List matches, in unit tests: a journey takes about 10 seconds,
+and each screen it [audits](#audits) about 7 more.
 
 Group journeys in a class for each feature, marking test methods `@MainActor`,
 and put the steps they share in `Journeys.swift`. Each class needs an entry in
-[the map](#which-ui-tests-a-landing-runs), which also lists the sample data and
-`Journeys.swift`, since every journey uses them. Run one class, or one test, with:
+[the map](#which-ui-tests-a-landing-runs), which also lists the sample data,
+`Journeys.swift`, `Audit.swift`, and `TextColors.swift`, since every journey uses
+them. Run one class, or one test, with:
 
 ```sh
 bin/test-ios -only-testing:PodHavenUITests/OnDeckTests
@@ -135,6 +137,33 @@ UI test needs one.
 Swipe with an element's `swipeLeft()` or `swipeRight()`, never with a drag between
 coordinates, which [opens no swipe actions](simulator-checks.md#settings-and-the-iphone-duo-in-a-driver)
 on some devices.
+
+### Audits
+
+A journey calls `app.performPodHavenAudit()`, in `Audit.swift`, once each screen
+it covers has loaded. That checks the screen's hit regions, contrast, clipped
+text, and Dynamic Type. A failure names only the check, so the log's `Audit issue`
+line and the attachment of that name give the element. A journey needn't audit a
+screen that it only passes through and another audits.
+
+Fix what an audit finds:
+
+- **Contrast:** use the text colors in `TextColors.swift`, `.muted`, `.danger`, and
+  `.accentText`, and `TitledSection` for a section with a title.
+- **Hit regions:** iOS takes taps up to 44 points a side around a small button, but
+  the check sees only its frame. Give one that should stay small
+  `.contentShape(.accessibility, HitRegion())`, as `AppIcon`'s `imageButton` does.
+- **Toolbar buttons:** show an icon, since the check can't read text on glass.
+
+Exempt only an element that fails on purpose or that the audit misreads:
+
+- `AuditExemption` lists those on every screen, by name and with the reason, such
+  as the rows that [stop growing](../AGENTS.md#exceptions-to-the-shared-ios-rules)
+  at a large text size.
+- `onGlass` names text on glass. The contrast check compares two shades of the
+  glass there, so the helper measures that text from its pixels instead.
+- `pushedOff` names text that larger type pushes off the screen, which the Dynamic
+  Type check then can't find.
 
 ### Which UI tests a landing runs
 

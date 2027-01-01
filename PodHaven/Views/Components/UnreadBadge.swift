@@ -14,7 +14,7 @@ struct UnreadBadge: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 6)
         .frame(minWidth: diameter, minHeight: diameter)
-        .background(.red, in: Capsule())
+        .background(.unreadBadge, in: Capsule())
     }
   }
 }

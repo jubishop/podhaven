@@ -72,6 +72,21 @@ struct AppIconLabelButton: View {
   }
 }
 
+// The 44 points a side around a small button, where iOS takes its taps. An audit sees only the button's
+// own frame until this is its content shape for `.accessibility`, which moves nothing.
+struct HitRegion: Shape {
+  private static let minimumSide: CGFloat = 44
+
+  func path(in rect: CGRect) -> Path {
+    Path(
+      rect.insetBy(
+        dx: min(0, (rect.width - Self.minimumSide) / 2),
+        dy: min(0, (rect.height - Self.minimumSide) / 2)
+      )
+    )
+  }
+}
+
 // These buttons show no text, so UI tests find them by the identifier that names the icon.
 
 struct AppIconImageButton: View {
@@ -85,6 +100,7 @@ struct AppIconImageButton: View {
     Button(action: action) {
       AppIconImage(icon: icon)
     }
+    .contentShape(.accessibility, HitRegion())
     .tint(icon.color(for: colorScheme))
     .accessibilityIdentifier(icon.text)
     .opacity(isEnabled ? 1 : 0.4)

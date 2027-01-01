@@ -33,6 +33,7 @@ struct SmartListEditorView: View {
             Shows the number of newly added matching episodes since you last viewed this list.
             """
           )
+          .foregroundStyle(.muted)
         }
 
         Section {
@@ -44,9 +45,10 @@ struct SmartListEditorView: View {
             artwork instead of the episode-specific artwork.
             """
           )
+          .foregroundStyle(.muted)
         }
 
-        Section("Conditions") {
+        TitledSection("Conditions") {
           Picker("Match", selection: $viewModel.topGroup.combinator) {
             Text("All").tag(SmartListFilter.Combinator.all)
             Text("Any").tag(SmartListFilter.Combinator.any)
@@ -62,6 +64,7 @@ struct SmartListEditorView: View {
           // The top group's add button precedes the groups so it sits beside
           // the rows it appends to; the group views carry their own.
           Button("Add Condition") { viewModel.addTopCondition() }
+            .foregroundStyle(.accentText)
 
           ForEach(viewModel.groups) { group in
             SmartListGroupView(group: $viewModel.groups[matching: group]) {
@@ -70,23 +73,25 @@ struct SmartListEditorView: View {
           }
 
           Button("Add Group") { viewModel.addGroup() }
+            .foregroundStyle(.accentText)
         }
 
         if let message = viewModel.validationMessage {
           Section {
             Text(message)
-              .foregroundStyle(.red)
+              .foregroundStyle(.danger)
           }
         } else if viewModel.matchesAllEpisodes {
           Section {
             Text("This list will match every episode.")
-              .foregroundStyle(.secondary)
+              .foregroundStyle(.muted)
           }
         }
 
         if case .edit = viewModel.mode {
           Section {
             Button("Delete Smart List", role: .destructive) { viewModel.requestDelete() }
+              .foregroundStyle(.danger)
           }
         }
       }
@@ -100,10 +105,10 @@ struct SmartListEditorView: View {
       }
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { sheet.dismiss() }
+          AppIcon.cancel.labelButton { sheet.dismiss() }
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") { viewModel.save() }
+          AppIcon.save.labelButton { viewModel.save() }
             .disabled(!viewModel.canSave)
         }
       }

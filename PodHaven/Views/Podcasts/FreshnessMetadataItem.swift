@@ -28,7 +28,7 @@ struct FreshnessMetadataItem: View {
           .lineLimit(1)
           .minimumScaleFactor(0.5)
       }
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.muted)
     case .detailed:
       VStack(alignment: .leading, spacing: 4) {
         Label {
@@ -38,12 +38,13 @@ struct FreshnessMetadataItem: View {
         }
         Text(value)
       }
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.muted)
     }
   }
 
   private func icon(size: CGFloat) -> some View {
     LucideIconView(icon: cadence.icon)
       .frame(width: size, height: size)
+      .foregroundStyle(.secondary)
   }
 }

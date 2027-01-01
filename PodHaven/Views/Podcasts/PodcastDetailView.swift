@@ -102,7 +102,6 @@ struct PodcastDetailView: View {
             .labelButton {
               viewModel.showSettings()
             }
-            .buttonStyle(.plain)  // Necessary to keep button coloring after sheet is dismissed
         }
       }
     }
@@ -159,9 +158,10 @@ struct PodcastDetailView: View {
               Text(viewModel.displayingAboutSection ? "Show Episodes" : "Show Details")
             }
             .font(.subheadline)
-            .foregroundColor(.accentColor)
+            .foregroundStyle(.accentText)
           }
         )
+        .contentShape(.accessibility, HitRegion())
       }
       .frame(maxWidth: .infinity, minHeight: 128)
       .fixedSize(horizontal: false, vertical: true)
@@ -228,7 +228,7 @@ struct PodcastDetailView: View {
   private var noEpisodesMessage: some View {
     VStack {
       Text("No episodes match the filters.")
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .padding()
       Spacer()
     }
@@ -264,7 +264,7 @@ struct PodcastDetailView: View {
       VStack(spacing: 8) {
         content()
       }
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.muted)
       .multilineTextAlignment(.center)
       .frame(maxWidth: .infinity)
       .padding()
@@ -302,6 +302,7 @@ struct PodcastDetailView: View {
             Link(destination: link) {
               HStack(spacing: 16) {
                 AppIcon.website.label
+                  .foregroundStyle(.accentText)
                 AppIcon.externalLink.image
               }
             }
@@ -368,16 +369,17 @@ struct PodcastDetailView: View {
           VStack(spacing: 16) {
             AppIcon.noImage.image
               .font(.largeTitle)
-              .foregroundColor(.secondary)
+              .foregroundStyle(.muted)
 
             Text("Image unavailable")
               .font(.title)
-              .foregroundColor(.secondary)
+              .foregroundStyle(.muted)
 
             Text("Tap to close")
               .font(.headline)
-              .foregroundColor(.secondary)
+              .foregroundStyle(.muted)
           }
+          .environment(\.colorScheme, .dark)
         }
       }
     }

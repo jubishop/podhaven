@@ -34,6 +34,7 @@ struct TagEditorView: View {
             } label: {
               Text("Delete Tag")
                 .frame(maxWidth: .infinity, alignment: .center)
+                .foregroundStyle(.danger)
             }
           }
         }
@@ -47,10 +48,10 @@ struct TagEditorView: View {
       }
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { sheet.dismiss() }
+          AppIcon.cancel.labelButton { sheet.dismiss() }
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") { viewModel.save() }
+          AppIcon.save.labelButton { viewModel.save() }
             .disabled(!viewModel.canSave)
         }
       }

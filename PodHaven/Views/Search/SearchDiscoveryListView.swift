@@ -67,7 +67,7 @@ struct SearchDiscoveryListView: View {
       ProgressView()
       Text("Finding more top picks…")
         .font(.subheadline)
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .multilineTextAlignment(.center)
         .padding(.horizontal)
     }
@@ -82,7 +82,7 @@ struct SearchDiscoveryListView: View {
         .font(.headline)
       Text("You've worked through all the picks here.")
         .font(.subheadline)
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .multilineTextAlignment(.center)
         .padding(.horizontal)
     }

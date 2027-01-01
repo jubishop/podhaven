@@ -20,6 +20,7 @@ struct FeedbackFormView: View {
           .frame(minHeight: 120)
       } footer: {
         Text("Your app logs will be attached automatically.")
+          .foregroundStyle(.muted)
       }
 
       Section {
@@ -47,17 +48,21 @@ struct FeedbackFormView: View {
           .labelButton(hasSelectedPhotos ? "Edit Photos" : "Attach Photos") {
             isPickingPhotos = true
           }
+          .foregroundStyle(.accentText)
 
         if hasSelectedPhotos {
           Button("Remove All Photos", role: .destructive) {
             selectedPhotos = []
             viewModel.removePhotos()
           }
+          .foregroundStyle(.danger)
         }
       } header: {
         Text("Photos")
+          .foregroundStyle(.muted)
       } footer: {
         Text("You can attach up to \(FeedbackFormViewModel.maximumPhotoCount) photos.")
+          .foregroundStyle(.muted)
       }
 
       Section {
@@ -85,12 +90,13 @@ struct FeedbackFormView: View {
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
-        Button("Send") {
-          if viewModel.sendFeedback()?.dismissesForm == true {
-            dismiss()
+        AppIcon.sendFeedback
+          .labelButton("Send") {
+            if viewModel.sendFeedback()?.dismissesForm == true {
+              dismiss()
+            }
           }
-        }
-        .disabled(!viewModel.canSend)
+          .disabled(!viewModel.canSend)
       }
     }
   }

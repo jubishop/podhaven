@@ -267,7 +267,7 @@ struct EpisodeDetailView: View {
     }) {
       Text(viewModel.episode.podcastTitle)
         .font(.headline)
-        .foregroundColor(.accentColor)
+        .foregroundStyle(.accentText)
         .underline()
     }
     .buttonStyle(PlainButtonStyle())
@@ -303,7 +303,7 @@ struct EpisodeDetailView: View {
   private func scoreRow(_ icon: AppIcon, value: String) -> some View {
     let valueText = Text(value)
       .monospacedDigit()
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.muted)
 
     return ViewThatFits(in: .horizontal) {
       HStack(spacing: 8) {
@@ -422,16 +422,17 @@ struct EpisodeDetailView: View {
           VStack(spacing: 16) {
             AppIcon.noImage.image
               .font(.largeTitle)
-              .foregroundColor(.secondary)
+              .foregroundStyle(.muted)
 
             Text("Image unavailable")
               .font(.title)
-              .foregroundColor(.secondary)
+              .foregroundStyle(.muted)
 
             Text("Tap to close")
               .font(.headline)
-              .foregroundColor(.secondary)
+              .foregroundStyle(.muted)
           }
+          .environment(\.colorScheme, .dark)
         }
       }
     }

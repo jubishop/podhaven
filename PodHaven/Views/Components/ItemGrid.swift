@@ -24,7 +24,7 @@ struct ItemGrid<Data: RandomAccessCollection, ID: Hashable, Content: View>: View
   }
 
   var body: some View {
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: minimumGridSize))]) {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: minimumGridSize), alignment: .top)]) {
       ForEach(items, id: id) { item in
         content(item)
       }

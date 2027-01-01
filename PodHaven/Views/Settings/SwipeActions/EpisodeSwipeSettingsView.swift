@@ -3,6 +3,7 @@
 import SwiftUI
 
 struct EpisodeSwipeSettingsView: View {
+  @State private var editMode = EditMode.inactive
   @State private var viewModel = EpisodeSwipeSettingsViewModel()
 
   var body: some View {
@@ -22,15 +23,17 @@ struct EpisodeSwipeSettingsView: View {
           The right-swipe queue actions are fixed.
           """
         )
+        .foregroundStyle(.muted)
       }
 
       if !viewModel.addableActions.isEmpty {
-        Section("Add Action") {
+        TitledSection("Add Action") {
           ForEach(viewModel.addableActions) { action in
             Button {
               viewModel.add(action)
             } label: {
               Self.icon(for: action).label(action.title)
+                .foregroundStyle(.accentText)
             }
           }
         }
@@ -42,6 +45,7 @@ struct EpisodeSwipeSettingsView: View {
           .listRowInsets(EdgeInsets())
       } header: {
         Text("Preview")
+          .foregroundStyle(.muted)
       } footer: {
         Text(
           """
@@ -50,12 +54,19 @@ struct EpisodeSwipeSettingsView: View {
           where a full swipe triggers it.
           """
         )
+        .foregroundStyle(.muted)
       }
     }
+    .environment(\.editMode, $editMode)
+    .motionAnimation(.default, value: editMode)
     .navigationTitle("Swipe Left Actions")
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
-        EditButton()
+        if editMode == .active {
+          AppIcon.editFinished.labelButton { editMode = .inactive }
+        } else {
+          AppIcon.editItems.labelButton { editMode = .active }
+        }
       }
     }
   }
