@@ -6,22 +6,6 @@ public import SwiftUI
 public enum AppIconBackdrop: Sendable {
   // The expanded player's, which shows any artwork through it.
   case playerGlass
-}
-
-extension EnvironmentValues {
-  // Applies to the icons of images and image buttons, not to those of labels, which a menu shows.
-  @Entry public var appIconBackdrop: AppIconBackdrop?
-}
-
-extension AppIcon {
-  public func color(for colorScheme: ColorScheme, on backdrop: AppIconBackdrop?) -> Color {
-    switch backdrop {
-    case .playerGlass: playerColor(for: colorScheme)
-    case nil: color(for: colorScheme)
-    }
-  }
-
-  // MARK: - Player Glass
 
   // The glass's luminance over the artwork that leaves it nearest to the icons: black in light mode, and
   // pure green in dark mode.
@@ -30,24 +14,15 @@ extension AppIcon {
   // An icon needs 3:1. The rest allows for the screen's rounding.
   private static let contrast: Float = 3.1
 
-  // A rating and stop-after-episode also show by their color that they are on.
-  private var showsThatItIsOn: Bool {
-    switch self {
-    case .loveEpisode, .likeEpisode, .dislikeEpisode, .notInterestedEpisode, .stopAfterEpisodeOn:
-      true
-    default: false
-    }
-  }
-
   // Dark mode's icons are white, except one that is on. Each other icon has its own color, with only as
   // much black or white in it as its contrast needs.
-  private func playerColor(for colorScheme: ColorScheme) -> Color {
+  @MainActor public func color(of icon: AppIcon, for colorScheme: ColorScheme) -> Color {
     let isDark = colorScheme == .dark
-    if isDark, !showsThatItIsOn { return .white }
+    if isDark, !showsThatItIsOn(icon) { return .white }
 
     var environment = EnvironmentValues()
     environment.colorScheme = colorScheme
-    let own = color(for: colorScheme)
+    let own = icon.color(for: colorScheme)
     let resolved = own.resolve(in: environment)
     if isDark {
       let palest = Self.contrast * (Self.palestDarkGlass + 0.05) - 0.05
@@ -56,6 +31,20 @@ extension AppIcon {
     let darkest = (Self.darkestLightGlass + 0.05) / Self.contrast - 0.05
     return resolved.luminance > darkest ? resolved.mixed(with: 0, toLuminance: darkest) : own
   }
+
+  // A rating and stop-after-episode also show by their color that they are on.
+  @MainActor private func showsThatItIsOn(_ icon: AppIcon) -> Bool {
+    switch icon {
+    case .loveEpisode, .likeEpisode, .dislikeEpisode, .notInterestedEpisode, .stopAfterEpisodeOn:
+      true
+    default: false
+    }
+  }
+}
+
+extension EnvironmentValues {
+  // Applies to the icons of images and image buttons, not to those of labels, which a menu shows.
+  @Entry public var appIconBackdrop: AppIconBackdrop?
 }
 
 extension Color.Resolved {

@@ -90,7 +90,7 @@ import UIKit
     let traits = traits(style, .base)
     let behind = try RGB([glass], traits)
     for icon in on + others {
-      let color = icon.color(for: scheme, on: .playerGlass)
+      let color = AppIconBackdrop.playerGlass.color(of: icon, for: scheme)
       let ratio = try RGB([color], traits, over: behind).contrast(with: behind)
       #expect(ratio >= 3, "\(icon) is \(ratio)")
       if scheme == .dark { #expect((color == .white) == others.contains(icon), "\(icon)") }

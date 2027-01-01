@@ -11,7 +11,9 @@ public struct AppIconImage: View {
 
   public var body: some View {
     icon.rawImage
-      .foregroundStyle(icon.color(for: colorScheme, on: backdrop))
+      .foregroundStyle(
+        backdrop?.color(of: icon, for: colorScheme) ?? icon.color(for: colorScheme)
+      )
       .opacity(isEnabled ? 1 : 0.4)
   }
 }
