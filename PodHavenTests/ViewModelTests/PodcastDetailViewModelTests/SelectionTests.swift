@@ -2,6 +2,8 @@
 
 import FactoryKit
 import Foundation
+import IdentifiedCollections
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -133,7 +135,8 @@ import Testing
     // selectedEpisodes follows filteredEntries (visible) order, so the
     // returned PodcastEpisodes must match — anything else means the
     // `WHERE id IN (...)` row-order leaked into bulk queue actions.
-    let podcastEpisodes = try await viewModel.resolvedPodcastEpisodes(for: viewModel.selectedEpisodes)
+    let podcastEpisodes =
+      try await viewModel.resolvedPodcastEpisodes(for: viewModel.selectedEpisodes)
       .map(\.podcastEpisode)
     #expect(podcastEpisodes.map(\.id) == [oldest.id, middle.id, newest.id])
   }
@@ -176,7 +179,8 @@ import Testing
     let deleted = try await repo.deletePodcast(savedSeries.id)
     #expect(deleted)
 
-    let podcastEpisodes = try await viewModel.resolvedPodcastEpisodes(for: viewModel.selectedEpisodes)
+    let podcastEpisodes =
+      try await viewModel.resolvedPodcastEpisodes(for: viewModel.selectedEpisodes)
       .map(\.podcastEpisode)
     #expect(podcastEpisodes.isEmpty)
 

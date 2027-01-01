@@ -13,7 +13,7 @@ import Testing
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
 
-  private var sleeper: FakeSleeper { Container.shared.sleeper() as! FakeSleeper }
+  private var sleeper: FakeSleeper { Container.shared.fakeSleeper() }
 
   @Test("configuration succeeds on a later attempt after backing off", arguments: 1...5)
   func configurationSucceedsAfterBackoff(attempt: Int) async throws {

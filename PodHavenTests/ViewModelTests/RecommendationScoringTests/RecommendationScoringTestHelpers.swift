@@ -2,17 +2,18 @@
 
 import FactoryKit
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @MainActor enum RecommendationScoringTestHelpers {
   private static var fakeRecommendationRepo: FakeRecommendationRepo {
-    Container.shared.recommendationRepo() as! FakeRecommendationRepo
+    Container.shared.fakeRecommendationRepo()
   }
 
   private static var fakeSleeper: FakeSleeper {
-    Container.shared.sleeper() as! FakeSleeper
+    Container.shared.fakeSleeper()
   }
 
   static func scoringEmbeddable() -> ScriptedEmbeddable {

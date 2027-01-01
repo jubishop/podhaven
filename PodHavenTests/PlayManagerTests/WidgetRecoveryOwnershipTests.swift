@@ -15,8 +15,8 @@ import Testing
 
   private var manager: PlayManager { Container.shared.playManager() }
   private var player: PodAVPlayer { Container.shared.podAVPlayer() }
-  private var avPlayer: FakeAVPlayer { Container.shared.avPlayer() as! FakeAVPlayer }
-  private var sleeper: FakeSleeper { Container.shared.sleeper() as! FakeSleeper }
+  private var avPlayer: FakeAVPlayer { Container.shared.fakeAVPlayer() }
+  private var sleeper: FakeSleeper { Container.shared.fakeSleeper() }
   private var widget: WidgetState { Container.shared.widgetState() }
 
   @Test(
@@ -81,15 +81,14 @@ import Testing
     let manager = manager
     let newer = ThreadSafe<Task<Void, any Error>?>(nil)
     let trigger = timingOut ? "widgetRouteRecoveryTimeout" : "widgetRouteRecoveryAttempt"
-    try await LogCapture.withSink(
-      onCapture: { entry in
-        guard entry.message.contains("event=\(trigger) ") else { return }
-        let task = Task.immediate { @PlayActor in
-          try await Self.supersede(manager, command: command, replacement: replacement)
-        }
-        newer(task)
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { entry in
+      guard entry.message.contains("event=\(trigger) ") else { return }
+      let task = Task.immediate { @PlayActor in
+        try await Self.supersede(manager, command: command, replacement: replacement)
       }
-    ) { _ in
+      newer(task)
+    }
+    try await LogCapture.withSink(onCapture: onCapture) { _ in
       try await preparePlayback()
       avPlayer.waitingToPlay(waitingReason: .evaluatingBufferingRate)
       try await PlayHelpers.waitFor(.waiting)
@@ -151,7 +150,7 @@ import Testing
     let recoveryTask = try #require(await manager.widgetRouteRecoveryTask)
     let entered = AsyncSemaphore(value: 0)
     let release = AsyncSemaphore(value: 0)
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     await repo.beforeNextCurrentTimeUpdate {
       entered.signal()
       await release.wait()

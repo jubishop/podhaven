@@ -20,16 +20,16 @@ import Testing
   @DynamicInjected(\.stateManager) private var stateManager
 
   private var avPlayer: FakeAVPlayer {
-    Container.shared.avPlayer() as! FakeAVPlayer
+    Container.shared.fakeAVPlayer()
   }
   private var mpRemoteCommandCenter: FakeMPRemoteCommandCenter {
-    Container.shared.mpRemoteCommandCenter() as! FakeMPRemoteCommandCenter
+    Container.shared.fakeMPRemoteCommandCenter()
   }
   private var commandCenterContinuation: AsyncStream<CommandCenter.Command>.Continuation {
     Container.shared.commandCenterStream().continuation
   }
   private var sleeper: FakeSleeper {
-    Container.shared.sleeper() as! FakeSleeper
+    Container.shared.fakeSleeper()
   }
 
   init() async throws {

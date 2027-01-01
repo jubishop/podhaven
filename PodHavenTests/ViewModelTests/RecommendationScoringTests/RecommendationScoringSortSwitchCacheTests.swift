@@ -11,11 +11,7 @@ import Testing
 @Suite("of recommendation scoring sort-switch cache tests", .container)
 @MainActor final class RecommendationScoringSortSwitchCacheTests {
   @DynamicInjected(\.appDB) private var appDB
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
-
-  private var fakeRecommendationRepo: FakeRecommendationRepo {
-    recommendationRepo as! FakeRecommendationRepo
-  }
+  @DynamicInjected(\.fakeRecommendationRepo) private var fakeRecommendationRepo
 
   @Test(
     "re-selecting the rec sort after an episode's pubDate changed recomputes instead of reusing the stale retained score"

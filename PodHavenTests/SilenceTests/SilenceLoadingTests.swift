@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -32,7 +33,7 @@ import Testing
       Create.unsavedEpisode(cachedFilename: "cancelled-identity.mp3")
     )
     let url = try #require(episode.episode.cachedURL)
-    let fileManager = Container.shared.fileManager() as! FakeFileManager
+    let fileManager = Container.shared.fakeFileManager()
     try await fileManager.writeData(Data("cached audio".utf8), to: url.rawValue)
     let (started, continuation) = AsyncStream<Void>.makeStream()
     let release = AsyncSemaphore(value: 0)
@@ -49,7 +50,7 @@ import Testing
       }
     }
     let player = Container.shared.podAVPlayer()
-    let repo = Container.shared.repo() as! FakeRepo
+    let repo = Container.shared.fakeRepo()
     let task = Task { try await player.load(episode) }
     defer {
       task.cancel()

@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -73,10 +74,7 @@ enum EpisodeNonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
-
-  private var fakeObservatory: FakeObservatory {
-    observatory as! FakeObservatory
-  }
+  @DynamicInjected(\.fakeObservatory) private var fakeObservatory
 
   @Test("init for a saved displayed episode does not start an observation task")
   func initForSavedDisplayedEpisodeDoesNotStartObservation() async throws {

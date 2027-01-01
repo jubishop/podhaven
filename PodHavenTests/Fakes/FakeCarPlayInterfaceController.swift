@@ -1,8 +1,15 @@
 // Copyright Justin Bishop, 2026
 
 import CarPlay
+import FactoryKit
 
 @testable import PodHaven
+
+extension Container {
+  var fakeCarPlayNowPlaying: Factory<FakeCarPlayNowPlaying> {
+    Factory(self) { MainActor.assumeIsolated { FakeCarPlayNowPlaying() } }.scope(.cached)
+  }
+}
 
 @MainActor
 final class FakeCarPlayInterfaceController: CarPlayInterfaceControlling {

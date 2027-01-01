@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import Combine
 import FactoryKit
 import Foundation
 import SwiftUI

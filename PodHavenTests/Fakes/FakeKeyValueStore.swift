@@ -1,8 +1,19 @@
 // Copyright Justin Bishop, 2026
 
+import FactoryKit
 import Foundation
 
 @testable import PodHaven
+
+extension Container {
+  var fakeStandardDefaults: Factory<FakeKeyValueStore> {
+    Factory(self) { FakeKeyValueStore() }.scope(.cached)
+  }
+
+  var fakeSharedDefaults: Factory<FakeKeyValueStore> {
+    Factory(self) { FakeKeyValueStore() }.scope(.cached)
+  }
+}
 
 final class FakeKeyValueStore: KeyValueStore {
   private struct State {

@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -13,7 +14,7 @@ struct CacheManagerAwaitTests {
 
   private var fileManager: any FileManaging { Container.shared.fileManager() }
   private var session: FakeDataFetchable {
-    Container.shared.cacheManagerSession() as! FakeDataFetchable
+    Container.shared.fakeCacheManagerSession()
   }
 
   init() {

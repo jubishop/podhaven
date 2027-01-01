@@ -3,6 +3,7 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -13,7 +14,7 @@ import Testing
   @DynamicInjected(\.stateManager) private var stateManager
 
   private var fileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
 
   @Test("start excludes the cache directory and files already in it from backup")

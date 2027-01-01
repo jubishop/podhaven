@@ -4,6 +4,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import GRDB
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -11,12 +12,10 @@ import Testing
 @Suite("of RefreshManager conditional fetch tests", .container)
 actor RefreshManagerConditionalFetchTests {
   @DynamicInjected(\.appDB) private var appDB
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
-
-  private var session: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
-  private var fakeRepo: FakeRepo { repo as! FakeRepo }
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
+  @DynamicInjected(\.fakeRepo) private var fakeRepo
 
   private static let lastModified = "Wed, 21 Oct 2026 07:28:00 GMT"
 

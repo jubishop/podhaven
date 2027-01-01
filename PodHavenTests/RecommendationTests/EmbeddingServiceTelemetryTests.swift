@@ -3,6 +3,7 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Logging
 import NaturalLanguage
 import Testing
 

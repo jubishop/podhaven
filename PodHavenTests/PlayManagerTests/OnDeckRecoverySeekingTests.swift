@@ -21,10 +21,10 @@ import Testing
   private let savedTime = CMTime.seconds(100)
 
   private var avPlayer: FakeAVPlayer {
-    Container.shared.avPlayer() as! FakeAVPlayer
+    Container.shared.fakeAVPlayer()
   }
   private var mpRemoteCommandCenter: FakeMPRemoteCommandCenter {
-    Container.shared.mpRemoteCommandCenter() as! FakeMPRemoteCommandCenter
+    Container.shared.fakeMPRemoteCommandCenter()
   }
 
   init() async throws {

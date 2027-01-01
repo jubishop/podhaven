@@ -6,6 +6,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import MediaPlayer
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -83,7 +84,7 @@ import Testing
     let pause = try await PlayPauseIntent(playing: false).perform()
     withExtendedLifetime(pause) {}
     try await PlayHelpers.waitFor(.paused)
-    let remote = Container.shared.mpRemoteCommandCenter() as! FakeMPRemoteCommandCenter
+    let remote = Container.shared.fakeMPRemoteCommandCenter()
     #expect(remote.play.isEnabled)
     #expect(remote.changePlaybackPosition.isEnabled)
     remote.firePlay()
@@ -165,11 +166,11 @@ import Testing
     try await PlayHelpers.awaitStatus(.playing)
     let scene = try CarPlayPodcastScene()
     defer { scene.stop() }
-    let initialPlayer = Container.shared.avPlayer() as! FakeAVPlayer
+    let initialPlayer = Container.shared.fakeAVPlayer()
     Container.shared.notifier().continuation(for: AVAudioSession.mediaServicesWereResetNotification)
       .yield(Notification(name: AVAudioSession.mediaServicesWereResetNotification))
     try await Wait.until(
-      { @MainActor in Container.shared.avPlayer() as! FakeAVPlayer !== initialPlayer },
+      { @MainActor in Container.shared.fakeAVPlayer() !== initialPlayer },
       { "Media reset must replace the retired player" }
     )
     try await Wait.until(
@@ -190,7 +191,7 @@ import Testing
       { "CarPlay must reach transport controls after reset" }
     )
     #expect(Container.shared.sharedState().playbackStatus == .paused)
-    let remote = Container.shared.mpRemoteCommandCenter() as! FakeMPRemoteCommandCenter
+    let remote = Container.shared.fakeMPRemoteCommandCenter()
     #expect(remote.play.isEnabled)
     remote.firePlay()
     try await PlayHelpers.awaitStatus(.playing)
@@ -212,10 +213,10 @@ import Testing
     await Container.shared.appLauncher().prepareForPlayback()
     try await Container.shared.playManager().play(episode)
     try await PlayHelpers.waitFor(.playing)
-    let player = Container.shared.avPlayer() as! FakeAVPlayer
+    let player = Container.shared.fakeAVPlayer()
     let item = player.current
     let coordinator = Container.shared.carPlayCoordinator()
-    let nowPlaying = Container.shared.carPlayNowPlaying() as! FakeCarPlayNowPlaying
+    let nowPlaying = Container.shared.fakeCarPlayNowPlaying()
     for _ in 0..<3 {
       let controller = FakeCarPlayInterfaceController()
       coordinator.connect(controller)

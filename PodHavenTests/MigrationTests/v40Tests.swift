@@ -20,7 +20,7 @@ class V40MigrationTests {
   }
 
   private var defaults: FakeKeyValueStore {
-    Container.shared.standardDefaults() as! FakeKeyValueStore
+    Container.shared.fakeStandardDefaults()
   }
 
   // MARK: - Helpers

@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -14,12 +15,8 @@ import Testing
 )
 @MainActor final class RecommendationScoringStaleSnapshotTests {
   @DynamicInjected(\.recommendationEngine) private var recommendationEngine
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.repo) private var repo
-
-  private var fakeRecommendationRepo: FakeRecommendationRepo {
-    recommendationRepo as! FakeRecommendationRepo
-  }
+  @DynamicInjected(\.fakeRecommendationRepo) private var fakeRecommendationRepo
 
   private let newGUID = GUID("target-4")
 

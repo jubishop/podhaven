@@ -4,20 +4,17 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
 
 @Suite("of RefreshManager automatic transcription tests", .container, .timeLimit(.minutes(5)))
 actor RefreshManagerAutomaticTranscriptionTests {
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.transcriptionQueue) private var transcriptionQueue
-
-  private var session: FakeDataFetchable {
-    podcastFeedSession as! FakeDataFetchable
-  }
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
 
   @Test("refreshSeries queues newly fetched episodes for automatic transcription")
   func refreshSeriesQueuesAutomaticTranscription() async throws {

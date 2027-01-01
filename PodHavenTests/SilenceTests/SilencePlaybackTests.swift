@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -37,8 +38,8 @@ import Testing
     Container.shared.userSettings().$silenceMode.new(.gentle)
     let loaded = try #require(try await Container.shared.repo().podcastEpisode(episode.id))
     try await Container.shared.playManager().play(loaded)
-    let player = Container.shared.avPlayer() as! FakeAVPlayer
-    (player.current as! FakeAVPlayerItem).setStatus(.readyToPlay)
+    let player = Container.shared.fakeAVPlayer()
+    try #require(player.current as? FakeAVPlayerItem).setStatus(.readyToPlay)
     try await PlayHelpers.waitForPeriodicTimeObserver()
     player.advanceTime(to: .seconds(1.5))
     try await Wait.until(maxAttempts: 100) { @MainActor in
@@ -115,8 +116,8 @@ import Testing
     Container.shared.userSettings().$silenceMode.new(.gentle)
     let loaded = try #require(try await Container.shared.repo().podcastEpisode(episode.id))
     try await Container.shared.playManager().load(loaded)
-    let player = Container.shared.avPlayer() as! FakeAVPlayer
-    (player.current as! FakeAVPlayerItem).setStatus(.readyToPlay)
+    let player = Container.shared.fakeAVPlayer()
+    try #require(player.current as? FakeAVPlayerItem).setStatus(.readyToPlay)
     return (loaded, player)
   }
 
@@ -270,7 +271,7 @@ import Testing
       let episode = try await Create.podcastEpisode()
       try await Container.shared.playManager().play(episode)
       try await PlayHelpers.waitFor(.playing)
-      let player = Container.shared.avPlayer() as! FakeAVPlayer
+      let player = Container.shared.fakeAVPlayer()
       let download = try await CacheHelpers.waitForDownloadTask(episode.id)
       try await CacheHelpers.simulateBackgroundFinish(download)
       _ = try await CacheHelpers.waitForCached(episode.id)
@@ -305,20 +306,19 @@ import Testing
   )
   func unreadableDownloadKeepsStream() async throws {
     let keptStream = AsyncLatch<Bool>()
-    try await LogCapture.withSink(
-      onCapture: { entry in
-        if entry.message.hasPrefix(
-          "activateCachedSilence: keeping active stream because the cached asset is unavailable"
-        ) {
-          keptStream.open(true)
-        }
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { entry in
+      if entry.message.hasPrefix(
+        "activateCachedSilence: keeping active stream because the cached asset is unavailable"
+      ) {
+        keptStream.open(true)
       }
-    ) { sink in
+    }
+    try await LogCapture.withSink(onCapture: onCapture) { sink in
       let episode = try await Create.podcastEpisode()
       let manager = Container.shared.playManager()
       try await manager.play(episode)
       try await PlayHelpers.waitFor(.playing)
-      let player = Container.shared.avPlayer() as! FakeAVPlayer
+      let player = Container.shared.fakeAVPlayer()
       let originalItem = try #require(player.current)
       await manager.pause()
       let download = try await CacheHelpers.waitForDownloadTask(episode.id)
@@ -464,7 +464,7 @@ import Testing
     let manager = Container.shared.playManager()
     try await manager.play(episode)
     try await PlayHelpers.waitFor(.playing)
-    let player = Container.shared.avPlayer() as! FakeAVPlayer
+    let player = Container.shared.fakeAVPlayer()
     player.advanceTime(to: .seconds(2))
     await manager.setRate(1.5)
     let download = try await CacheHelpers.waitForDownloadTask(episode.id)
@@ -505,7 +505,7 @@ import Testing
     #expect(player.preciseSeekRequests.first?.0 == .seconds(2))
     #expect(Container.shared.sharedState().silenceOverride?.mode == .gentle)
     try await PlayHelpers.waitForPeriodicTimeObserver()
-    (player.current as! FakeAVPlayerItem).setStatus(.readyToPlay)
+    try #require(player.current as? FakeAVPlayerItem).setStatus(.readyToPlay)
     await manager.play()
     player.advanceTime(to: .seconds(2))
     try await Wait.until(maxAttempts: 200) { @MainActor in
@@ -531,7 +531,7 @@ import Testing
     Container.shared.notifier().continuation(for: AVAudioSession.mediaServicesWereResetNotification)
       .yield(Notification(name: AVAudioSession.mediaServicesWereResetNotification))
     try await Wait.until(maxAttempts: 200) { @MainActor in
-      (Container.shared.avPlayer() as! FakeAVPlayer) != player
+      Container.shared.fakeAVPlayer() != player
     } _: {
       "Media services did not rebuild the player"
     }
@@ -545,7 +545,7 @@ import Testing
     #expect(Container.shared.sharedState().currentEpisodeID == episode.id)
     #expect(viewModel.silenceMode == .aggressive)
     #expect(viewModel.quietAudioProtection == .medium)
-    #expect((Container.shared.avPlayer() as! FakeAVPlayer).rate == 1.8)
+    #expect(Container.shared.fakeAVPlayer().rate == 1.8)
     #expect(Container.shared.sharedState().stopAfterCurrentEpisode)
     #expect(Container.shared.sharedState().silenceOverride?.episodeID == episode.id)
   }

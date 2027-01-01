@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import Tagged
 
 @testable import PodHaven
 
@@ -9,7 +10,7 @@ import Foundation
 // inserts exactly one episode newer than every stored one.
 enum NewEpisodeFeed {
   static var data: Data {
-    TestBundle.loadAsset(named: "hardfork_short_updated", in: .FeedRSS)
+    TestBundle.loadAsset(named: "hardfork_short_updated", in: .feedRSS)
   }
 
   static func insertSeries(

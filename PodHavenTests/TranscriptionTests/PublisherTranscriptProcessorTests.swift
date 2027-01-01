@@ -2,6 +2,8 @@
 
 import FactoryKit
 import Foundation
+import GRDB
+import Semaphore
 import Testing
 
 @testable import PodHaven
@@ -51,7 +53,7 @@ struct PublisherTranscriptProcessorTests {
           in: db
         )
       }
-    let session = Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    let session = Container.shared.fakePublisherTranscriptSession()
     await session.respond(
       to: transcriptURL,
       data: Data(
@@ -125,7 +127,7 @@ struct PublisherTranscriptProcessorTests {
         )
         .insert(db)
       }
-    let session = Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    let session = Container.shared.fakePublisherTranscriptSession()
     let fetch = await session.releaseWaitRespond(
       to: oldURL,
       data: Data(
@@ -206,7 +208,7 @@ struct PublisherTranscriptProcessorTests {
         )
         .insert(db)
       }
-    let session = Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    let session = Container.shared.fakePublisherTranscriptSession()
     let fetch =
       switch failure {
       case .terminal:

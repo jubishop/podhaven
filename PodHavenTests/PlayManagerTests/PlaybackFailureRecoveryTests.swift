@@ -4,7 +4,9 @@ import AVFoundation
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Logging
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -23,9 +25,9 @@ import Testing
 
   private var playManager: PlayManager { Container.shared.playManager() }
   private var sharedState: SharedState { Container.shared.sharedState() }
-  private var repo: FakeRepo { Container.shared.repo() as! FakeRepo }
-  private var queue: FakeQueue { Container.shared.queue() as! FakeQueue }
-  private var avPlayer: FakeAVPlayer { Container.shared.avPlayer() as! FakeAVPlayer }
+  private var repo: FakeRepo { Container.shared.fakeRepo() }
+  private var queue: FakeQueue { Container.shared.fakeQueue() }
+  private var avPlayer: FakeAVPlayer { Container.shared.fakeAVPlayer() }
   private var assetLoader: FakeEpisodeAssetLoader { Container.shared.fakeEpisodeAssetLoader() }
   private var alert: Alert { Container.shared.alert() }
 

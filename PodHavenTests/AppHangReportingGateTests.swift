@@ -14,7 +14,7 @@ import Testing
   @DynamicInjected(\.sharedState) private var sharedState
 
   private var tracking: FakeAppHangTracking {
-    Container.shared.appHangTracking() as! FakeAppHangTracking
+    Container.shared.fakeAppHangTracking()
   }
 
   @Test("reporting starts paused and the default phone phase does not resume it")

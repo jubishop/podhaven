@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven

@@ -1,11 +1,18 @@
 // Copyright Justin Bishop, 2026
 
+import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
 import Tagged
 
 @testable import PodHaven
+
+extension Container {
+  var fakeRecommendationRepo: Factory<FakeRecommendationRepo> {
+    Factory(self) { FakeRecommendationRepo(self.makeRecommendationRepo()) }.scope(.cached)
+  }
+}
 
 struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
   let callOrder = ThreadSafe<Int>(0)

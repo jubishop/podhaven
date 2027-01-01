@@ -9,10 +9,10 @@ import Testing
 
 enum SearchRecommendationCollectorTestHelpers {
   static var session: FakeDataFetchable {
-    Container.shared.podcastFeedSession() as! FakeDataFetchable
+    Container.shared.fakePodcastFeedSession()
   }
   static var fakeSleeper: FakeSleeper {
-    Container.shared.sleeper() as! FakeSleeper
+    Container.shared.fakeSleeper()
   }
 
   static func makeUnsavedRow(

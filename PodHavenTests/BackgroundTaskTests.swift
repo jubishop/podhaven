@@ -11,8 +11,7 @@ import UIKit
 @Suite("of BackgroundTask tests", .container)
 @MainActor struct BackgroundTaskTests {
   @DynamicInjected(\.uiApplication) private var uiApplication
-
-  var fakeApplication: FakeApplication { uiApplication as! FakeApplication }
+  @DynamicInjected(\.fakeApplication) var fakeApplication
 
   // MARK: - Start Tests
 

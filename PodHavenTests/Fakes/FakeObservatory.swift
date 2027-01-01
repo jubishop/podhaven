@@ -9,6 +9,12 @@ import Tagged
 
 @testable import PodHaven
 
+extension Container {
+  var fakeObservatory: Factory<FakeObservatory> {
+    Factory(self) { FakeObservatory(self.makeObservatory()) }.scope(.cached)
+  }
+}
+
 struct FakeObservatory: Sendable, FakeCallable, Observing {
   let callOrder = ThreadSafe<Int>(0)
   let callsByType = ThreadSafe<[ObjectIdentifier: [any MethodCalling]]>([:])

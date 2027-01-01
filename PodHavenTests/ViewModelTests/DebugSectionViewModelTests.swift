@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import PodHaven

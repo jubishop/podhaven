@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import GRDB
+import Tagged
 import Testing
 
 @testable import PodHaven

@@ -73,10 +73,9 @@ struct WaitTests {
       maxAttempts: Self.attempts,
       delay: Self.delay,
       clock: clock,
-      askMainActor: { answer in answer() }
-    ) {
-      nil as String?
-    }
+      askMainActor: { answer in answer() },
+      { nil as String? }
+    )
     #expect(value == nil)
     #expect(clock.elapsed == Self.budget)
   }

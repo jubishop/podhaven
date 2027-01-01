@@ -3,6 +3,8 @@
 import FactoryKit
 import Foundation
 import GRDB
+import IdentifiedCollections
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -11,10 +13,8 @@ import Testing
 @MainActor final class ObservationTests {
   @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.appDB) private var appDB
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.repo) private var repo
-
-  private var feedSession: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
+  @DynamicInjected(\.fakePodcastFeedSession) private var feedSession
 
   @Test("deleting an observed saved series reparses the feed into unsaved detail")
   func observedDeletionReparsesFeed() async throws {
@@ -30,7 +30,7 @@ import Testing
     try await PodcastDetailTestHelpers.appear(viewModel)
     await feedSession.respond(
       to: feedURL.rawValue,
-      data: TestBundle.loadAsset(named: "hardfork_short", in: .FeedRSS)
+      data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
 
     _ = try await repo.deletePodcast(savedSeries.id)

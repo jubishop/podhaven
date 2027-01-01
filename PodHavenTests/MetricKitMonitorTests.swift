@@ -85,7 +85,10 @@ struct MetricKitMonitorTests {
     try await crashCaptured.wait()
   }
 
-  @Test("releasing the monitor or the long-lived tasks stops reading reports", arguments: [true, false])
+  @Test(
+    "releasing the monitor or the long-lived tasks stops reading reports",
+    arguments: [true, false]
+  )
   func releasingStopsReading(releasesMonitor: Bool) async throws {
     let reports = FakeMetricKitReports()
     Container.shared.metricKitReports.context(.test) { reports }

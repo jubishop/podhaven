@@ -16,7 +16,7 @@ import UIKit
 
   private var diagnostics: SiriRequestDiagnostics { Container.shared.siriRequestDiagnostics() }
   private var application: FakeApplication {
-    Container.shared.uiApplication() as! FakeApplication
+    Container.shared.fakeApplication()
   }
   private var reports: [[String: String]] {
     Container.shared.fakeSentrySDK().logger.records

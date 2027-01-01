@@ -6,6 +6,7 @@ import FactoryTesting
 import Foundation
 import Logging
 import SwiftUI
+import Tagged
 import Testing
 import UIKit
 
@@ -13,24 +14,18 @@ import UIKit
 
 @Suite("of CachePurger tests", .container)
 @MainActor class CachePurgerTests {
-  @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.cachePurger) private var cachePurger
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.sleeper) private var sleeper
   @DynamicInjected(\.stateManager) private var stateManager
   @DynamicInjected(\.transcriptionQueue) private var transcriptionQueue
-  @DynamicInjected(\.uiApplication) private var uiApplication
   @DynamicInjected(\.userSettings) private var userSettings
-
-  private var application: FakeApplication { uiApplication as! FakeApplication }
-  private var fakeBGTaskScheduler: FakeBGTaskScheduler {
-    bgTaskScheduler as! FakeBGTaskScheduler
-  }
-  private var fakeSleeper: FakeSleeper { sleeper as! FakeSleeper }
+  @DynamicInjected(\.fakeApplication) private var application
+  @DynamicInjected(\.fakeBGTaskScheduler) private var fakeBGTaskScheduler
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
   private var fileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
 
   private struct WeakContainer: Sendable {

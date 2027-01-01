@@ -19,7 +19,7 @@ class V63MigrationTests {
   }
 
   private var defaults: FakeKeyValueStore {
-    Container.shared.standardDefaults() as! FakeKeyValueStore
+    Container.shared.fakeStandardDefaults()
   }
 
   @Test("removes the orphaned search display-mode key")

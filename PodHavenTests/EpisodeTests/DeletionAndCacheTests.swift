@@ -4,6 +4,9 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import GRDB
+import IdentifiedCollections
+import Logging
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -16,10 +19,10 @@ class EpisodeDeletionAndCacheTests {
   @DynamicInjected(\.repo) private var repo
 
   private var fileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
   private var session: FakeDataFetchable {
-    Container.shared.cacheManagerSession() as! FakeDataFetchable
+    Container.shared.fakeCacheManagerSession()
   }
 
   // MARK: - Deletion Tests

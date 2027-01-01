@@ -3,6 +3,8 @@
 import FactoryKit
 import Foundation
 import GRDB
+import IdentifiedCollections
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -13,7 +15,7 @@ struct CacheDownloadOwnershipTests {
   @DynamicInjected(\.repo) private var repo
 
   private var session: FakeDataFetchable {
-    Container.shared.cacheManagerSession() as! FakeDataFetchable
+    Container.shared.fakeCacheManagerSession()
   }
 
   @Test("stale failure leaves an active replacement downloading")

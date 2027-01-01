@@ -3,6 +3,7 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Logging
 import MediaPlayer
 import Testing
 
@@ -11,7 +12,7 @@ import Testing
 @Suite("of unexpected remote command event tests", .container)
 @MainActor struct UnexpectedRemoteCommandEventTests {
   private var mpRemoteCommandCenter: FakeMPRemoteCommandCenter {
-    Container.shared.mpRemoteCommandCenter() as! FakeMPRemoteCommandCenter
+    Container.shared.fakeMPRemoteCommandCenter()
   }
 
   @Test(

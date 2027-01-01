@@ -5,6 +5,7 @@ import FactoryTesting
 import Foundation
 import GRDB
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -12,15 +13,15 @@ import Testing
 @Suite("of RefreshManager publisher transcript tests", .container, .timeLimit(.minutes(5)))
 struct RefreshManagerPublisherTranscriptTests {
   private var feedSession: FakeDataFetchable {
-    Container.shared.podcastFeedSession() as! FakeDataFetchable
+    Container.shared.fakePodcastFeedSession()
   }
 
   private var transcriptSession: FakeDataFetchable {
-    Container.shared.publisherTranscriptSession() as! FakeDataFetchable
+    Container.shared.fakePublisherTranscriptSession()
   }
 
   private var notificationCenter: FakeUserNotificationCenter {
-    Container.shared.userNotificationCenter() as! FakeUserNotificationCenter
+    Container.shared.fakeUserNotificationCenter()
   }
 
   @Test("new publisher transcript removes automatic on-device queue entry")

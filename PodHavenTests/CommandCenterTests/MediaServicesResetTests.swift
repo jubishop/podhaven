@@ -5,6 +5,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import GRDB
+import Logging
 import Semaphore
 import Testing
 
@@ -24,10 +25,10 @@ import Testing
   @DynamicInjected(\.stateManager) private var stateManager
 
   private var avPlayer: FakeAVPlayer {
-    Container.shared.avPlayer() as! FakeAVPlayer
+    Container.shared.fakeAVPlayer()
   }
   private var mpRemoteCommandCenter: FakeMPRemoteCommandCenter {
-    Container.shared.mpRemoteCommandCenter() as! FakeMPRemoteCommandCenter
+    Container.shared.fakeMPRemoteCommandCenter()
   }
 
   init() async throws {
@@ -877,7 +878,7 @@ import Testing
       let audioSession = Container.shared.fakeAudioSession()
       let episodeAssetLoader = Container.shared.fakeEpisodeAssetLoader()
       let alert = Container.shared.alert()
-      let initialAVPlayer = Container.shared.avPlayer() as! FakeAVPlayer
+      let initialAVPlayer = Container.shared.fakeAVPlayer()
       let initialConfigureCallCount = audioSession.configureCallCount
 
       PlayHelpers.setupCommandHandling()
@@ -892,7 +893,7 @@ import Testing
         callCount: initialConfigureCallCount + 1
       )
       try await Wait.until(
-        { @MainActor in Container.shared.avPlayer() as! FakeAVPlayer != initialAVPlayer },
+        { @MainActor in Container.shared.fakeAVPlayer() != initialAVPlayer },
         { "Expected new AVPlayer to be created" }
       )
       try await Wait.until(

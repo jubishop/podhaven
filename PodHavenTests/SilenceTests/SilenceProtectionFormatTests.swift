@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -37,7 +38,7 @@ struct SilenceProtectionFormatTests {
       Create.unsavedEpisode(cachedFilename: "legacy.mp3")
     )
     let url = try #require(episode.episode.cachedURL)
-    try await (Container.shared.fileManager() as! FakeFileManager)
+    try await Container.shared.fakeFileManager()
       .writeData(Data("audio".utf8), to: url.rawValue)
     let store = Container.shared.silenceStore()
     _ = try await store.content(for: url.lastPathComponent)
@@ -93,7 +94,7 @@ struct SilenceProtectionFormatTests {
       Create.unsavedEpisode(cachedFilename: "obsolete.mp3")
     )
     let url = try #require(episode.episode.cachedURL)
-    try await (Container.shared.fileManager() as! FakeFileManager)
+    try await Container.shared.fakeFileManager()
       .writeData(Data("audio".utf8), to: url.rawValue)
     let store = Container.shared.silenceStore()
     var old = try #require(try await store.content(for: url.lastPathComponent))

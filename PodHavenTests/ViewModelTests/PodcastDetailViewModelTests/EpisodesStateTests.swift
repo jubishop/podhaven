@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -9,10 +10,8 @@ import Testing
 @Suite("of PodcastDetailViewModel episodes state tests", .container)
 @MainActor final class EpisodesStateTests {
   @DynamicInjected(\.connectionState) private var connectionState
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.repo) private var repo
-
-  private var feedSession: FakeDataFetchable { podcastFeedSession as! FakeDataFetchable }
+  @DynamicInjected(\.fakePodcastFeedSession) private var feedSession
 
   @Test(
     "a first load whose feed fails while online ends in the failed state",

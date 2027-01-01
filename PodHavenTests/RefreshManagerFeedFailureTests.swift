@@ -4,6 +4,7 @@ import FactoryKit
 import FactoryTesting
 import Foundation
 import Logging
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -11,17 +12,10 @@ import Testing
 @Suite("of RefreshManager feed failure tests", .container)
 actor RefreshManagerFeedFailureTests {
   @DynamicInjected(\.connectionState) private var connectionState
-  @DynamicInjected(\.networkPathMonitor) private var networkPathMonitor
-  @DynamicInjected(\.podcastFeedSession) private var podcastFeedSession
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
-
-  private var fakeNetworkPathMonitor: FakeNetworkPathMonitor {
-    networkPathMonitor as! FakeNetworkPathMonitor
-  }
-  private var session: FakeDataFetchable {
-    podcastFeedSession as! FakeDataFetchable
-  }
+  @DynamicInjected(\.fakeNetworkPathMonitor) private var fakeNetworkPathMonitor
+  @DynamicInjected(\.fakePodcastFeedSession) private var session
 
   @Test("performRefresh warns once per process for each feed that fails to decode")
   func undecodableFeedsWarnOncePerFeed() async throws {

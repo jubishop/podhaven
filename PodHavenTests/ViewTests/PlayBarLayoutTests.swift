@@ -60,7 +60,8 @@ import UIKit
 
     let room = SheetRoom()
     let (opened, restored) = try await withPlaySheet(inWindowOfHeight: 1200, room: room) {
-      _, heights in
+      _,
+      heights in
       let opened = try await firstHeight(in: heights) { $0 > 0 }
       room.height = 150
       _ = try await firstHeight(in: heights) { $0 <= 150 }
@@ -77,7 +78,8 @@ import UIKit
     try await showEpisodeWithChapters()
 
     let (shortened, grown) = try await withPlaySheet(inWindowOfHeight: 1200, room: SheetRoom()) {
-      window, heights in
+      window,
+      heights in
       let opened = try await firstHeight(in: heights) { $0 > 0 }
       window.frame.size.height = 480
       let shortened = try await firstHeight(in: heights) { $0 < opened }

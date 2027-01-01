@@ -1,9 +1,16 @@
 // Copyright Justin Bishop, 2026
 
+import FactoryKit
 import Foundation
 import Testing
 
 @testable import PodHaven
+
+extension Container {
+  var fakeNetworkPathMonitor: Factory<FakeNetworkPathMonitor> {
+    Factory(self) { FakeNetworkPathMonitor() }.scope(.cached)
+  }
+}
 
 struct FakeNetworkPath: NetworkPathDescribing, CustomTestStringConvertible {
   var isSatisfied = true

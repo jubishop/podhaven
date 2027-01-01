@@ -5,6 +5,12 @@ import Foundation
 
 @testable import PodHaven
 
+extension Container {
+  var fakeWidgetCenter: Factory<FakeWidgetCenter> {
+    Factory(self) { FakeWidgetCenter() }.scope(.cached)
+  }
+}
+
 final class FakeWidgetCenter: WidgetReloading, Sendable {
   private struct ReloadAllCall: Sendable {
     let hadNowPlayingSnapshot: Bool

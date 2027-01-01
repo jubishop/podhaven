@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import Logging
+import SwiftUI
 import Testing
 
 @testable import PodHaven

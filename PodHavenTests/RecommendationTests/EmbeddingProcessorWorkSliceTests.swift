@@ -3,6 +3,7 @@
 import FactoryKit
 import FactoryTesting
 import Foundation
+import Logging
 import SwiftUI
 import Testing
 
@@ -10,14 +11,10 @@ import Testing
 
 @Suite("EmbeddingProcessor work slice tests", .container)
 class EmbeddingProcessorWorkSliceTests {
-  @DynamicInjected(\.bgTaskScheduler) private var bgTaskScheduler
   @DynamicInjected(\.contextualEmbedding) private var contextualEmbedding
   @DynamicInjected(\.embeddingWorkDemand) private var embeddingWorkDemand
   @DynamicInjected(\.recommendationRepo) private var recommendationRepo
-
-  private var fakeBGTaskScheduler: FakeBGTaskScheduler {
-    bgTaskScheduler as! FakeBGTaskScheduler
-  }
+  @DynamicInjected(\.fakeBGTaskScheduler) private var fakeBGTaskScheduler
 
   @Test("a background grant reports how fast it embedded")
   func backgroundGrantReportsSpeed() async throws {
@@ -267,11 +264,12 @@ class EmbeddingProcessorWorkSliceTests {
     let recommendationRepo = self.recommendationRepo
     let revision = contextualEmbedding.revision
     let episodeIDs = Set(episodes.map(\.id))
-    try await RecommendationHelpers.untilAdvancing({
-      let pending = try await recommendationRepo.episodesNeedingEmbeddings(revision: revision)
-      return Set(pending).intersection(episodeIDs).isEmpty
-    }) {
-      reason
-    }
+    try await RecommendationHelpers.untilAdvancing(
+      {
+        let pending = try await recommendationRepo.episodesNeedingEmbeddings(revision: revision)
+        return Set(pending).intersection(episodeIDs).isEmpty
+      },
+      { reason }
+    )
   }
 }

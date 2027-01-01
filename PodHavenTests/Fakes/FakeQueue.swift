@@ -1,11 +1,18 @@
 // Copyright Justin Bishop, 2025
 
 import AVFoundation
+import FactoryKit
 import Foundation
 import GRDB
 import Tagged
 
 @testable import PodHaven
+
+extension Container {
+  var fakeQueue: Factory<FakeQueue> {
+    Factory(self) { FakeQueue(self.makeQueue()) }.scope(.cached)
+  }
+}
 
 // TODO: Make this a struct to avoid Task {
 struct FakeQueue: Sendable, FakeCallable, Queueing {

@@ -1,11 +1,18 @@
 // Copyright Justin Bishop, 2026
 
 import BackgroundTasks
+import FactoryKit
 import Foundation
 import Semaphore
 import Testing
 
 @testable import PodHaven
+
+extension Container {
+  var fakeBGTaskScheduler: Factory<FakeBGTaskScheduler> {
+    Factory(self) { FakeBGTaskScheduler() }.scope(.cached)
+  }
+}
 
 struct RecordedBGTaskRegistration: Sendable {
   let identifier: String

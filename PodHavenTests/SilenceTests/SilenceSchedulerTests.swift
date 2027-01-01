@@ -3,6 +3,8 @@
 import FactoryKit
 import Foundation
 import GRDB
+import SwiftUI
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -48,7 +50,7 @@ struct SilenceSchedulerTests {
     let map = SilenceMap(duration: 1, high: [], medium: [], low: [])
     #expect(try await store.publish(map, for: content))
     Container.shared.userSettings().$silenceMode.new(.balanced)
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     let processor = Container.shared.silenceProcessor()
     processor.register()
     defer { processor.handleScenePhaseChange(to: .background) }
@@ -67,15 +69,14 @@ struct SilenceSchedulerTests {
       }
       .reset(.scope)
     let workerFinished = AsyncLatch<LogCapture.Captured>()
-    let completed = try await LogCapture.withSink(
-      onCapture: { entry in
-        if entry.message.contains("event=silenceRunFinished")
-          && entry.message.contains("mode=foreground")
-        {
-          workerFinished.open(entry)
-        }
+    let onCapture: @Sendable (LogCapture.Captured) -> Void = { entry in
+      if entry.message.contains("event=silenceRunFinished")
+        && entry.message.contains("mode=foreground")
+      {
+        workerFinished.open(entry)
       }
-    ) { _ in
+    }
+    let completed = try await LogCapture.withSink(onCapture: onCapture) { _ in
       processor.handleScenePhaseChange(to: .active)
       return try await workerFinished.wait()
     }
@@ -103,7 +104,7 @@ struct SilenceSchedulerTests {
     }
     Container.shared.sharedState().currentEpisodeID = current.id
     Container.shared.userSettings().$silenceMode.new(.balanced)
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     let captured = try await LogCapture.withSink { sink in
       Container.shared.silenceProcessor().register()
       try await Wait.until(maxAttempts: 200) {
@@ -131,7 +132,7 @@ struct SilenceSchedulerTests {
     let episode = try await Create.podcastEpisode()
     let url = try await cache(episode, playable: false)
     Container.shared.userSettings().$silenceMode.new(.balanced)
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     Container.shared.silenceProcessor().register()
     try await Wait.until(maxAttempts: 200) {
       scheduler.pendingIdentifiers.contains(identifier)
@@ -165,7 +166,7 @@ struct SilenceSchedulerTests {
       _ = try await cache(try await Create.podcastEpisode(), playable: false)
     }
     Container.shared.userSettings().$silenceMode.new(.balanced)
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     Container.shared.silenceProcessor().register()
     try await Wait.until(maxAttempts: 200) {
       scheduler.pendingIdentifiers.contains(identifier)
@@ -192,7 +193,7 @@ struct SilenceSchedulerTests {
     let episode = try await Create.podcastEpisode()
     let url = try await cache(episode, playable: true)
     Container.shared.userSettings().$silenceMode.new(.balanced)
-    let scheduler = Container.shared.bgTaskScheduler() as! FakeBGTaskScheduler
+    let scheduler = Container.shared.fakeBGTaskScheduler()
     Container.shared.silenceProcessor().register()
     try await Wait.until(maxAttempts: 200) {
       scheduler.pendingIdentifiers.contains(identifier)

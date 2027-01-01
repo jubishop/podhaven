@@ -1,9 +1,16 @@
 // Copyright Justin Bishop, 2025
 
+import FactoryKit
 import Foundation
 import MediaPlayer
 
 @testable import PodHaven
+
+extension Container {
+  var fakeMPRemoteCommandCenter: Factory<FakeMPRemoteCommandCenter> {
+    Factory(self) { FakeMPRemoteCommandCenter() }.scope(.cached)
+  }
+}
 
 // MARK: - Fake Commands
 

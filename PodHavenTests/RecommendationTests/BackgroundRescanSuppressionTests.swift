@@ -11,17 +11,9 @@ import Testing
 @Suite("RecommendationEngine background rescan suppression tests", .container)
 class BackgroundRescanSuppressionTests {
   @DynamicInjected(\.recommendationEngine) private var engine
-  @DynamicInjected(\.recommendationRepo) private var recommendationRepo
   @DynamicInjected(\.sharedState) private var sharedState
-  @DynamicInjected(\.sleeper) private var sleeper
-
-  private var fakeSleeper: FakeSleeper {
-    sleeper as! FakeSleeper
-  }
-
-  private var fakeRecommendationRepo: FakeRecommendationRepo {
-    recommendationRepo as! FakeRecommendationRepo
-  }
+  @DynamicInjected(\.fakeSleeper) private var fakeSleeper
+  @DynamicInjected(\.fakeRecommendationRepo) private var fakeRecommendationRepo
 
   // A backgrounded audio session has a tight CPU/memory budget, so a rescan
   // trigger that fires while backgrounded must not start a full-library scan.

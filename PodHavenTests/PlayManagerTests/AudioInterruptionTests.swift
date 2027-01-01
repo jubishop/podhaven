@@ -30,7 +30,7 @@ import Testing
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.stateManager) private var stateManager
 
-  private var avPlayer: FakeAVPlayer { Container.shared.avPlayer() as! FakeAVPlayer }
+  private var avPlayer: FakeAVPlayer { Container.shared.fakeAVPlayer() }
 
   init() async throws {
     stateManager.start()

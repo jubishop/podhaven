@@ -3,7 +3,9 @@
 import AVFoundation
 import FactoryKit
 import Foundation
+import IdentifiedCollections
 import Semaphore
+import Tagged
 import Testing
 
 @testable import PodHaven
@@ -17,10 +19,10 @@ struct CacheManagerReconcileTests {
   @DynamicInjected(\.sharedState) private var sharedState
 
   private var fileManager: FakeFileManager {
-    Container.shared.fileManager() as! FakeFileManager
+    Container.shared.fakeFileManager()
   }
   private var session: FakeDataFetchable {
-    Container.shared.cacheManagerSession() as! FakeDataFetchable
+    Container.shared.fakeCacheManagerSession()
   }
 
   @Test("start() clears a stranded downloading flag but keeps a live download")
