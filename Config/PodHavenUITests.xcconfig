@@ -1,0 +1,7 @@
+// The UI test target, which drives the Development app in the Simulator.
+PRODUCT_NAME = PodHavenUITests
+PRODUCT_BUNDLE_IDENTIFIER = com.artisanalsoftware.PodHavenUITests
+GENERATE_INFOPLIST_FILE = YES
+TEST_TARGET_NAME = PodHaven
+SWIFT_EMIT_LOC_STRINGS = NO
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @loader_path/Frameworks

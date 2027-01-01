@@ -41,6 +41,13 @@
         "identifier" : "8BD7F92F2CF2A49100CEDAA7",
         "name" : "PodHavenTests"
       }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:PodHaven.xcodeproj",
+        "identifier" : "A14010000000000000000001",
+        "name" : "PodHavenUITests"
+      }
     }
   ],
   "version" : 2

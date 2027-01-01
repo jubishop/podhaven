@@ -1,8 +1,9 @@
 """PodHaven's own Swift checks, which bin/check-application runs on a Mac with Xcode, after its tooling checks.
 
 check() first requires the macro package's pins to match the app's, then runs the ios-app bundle's bin/check-ios
---reuse, which checks the formatting, tests the macro package, builds the Release variant, and runs each test plan on
-an iPhone Simulator, here or on the second Mac.
+--landing --reuse, which checks the formatting, tests the macro package, builds the Release variant, and runs each test
+plan on an iPhone Simulator, here or on the second Mac, but for the UI tests that the change since the default branch
+can't affect. bin/check-release runs those too.
 
 It then runs, on this Mac, the checks that no test plan can hold: each Sentry smoke's probe build, and
 bin/check-embedding-model, since the bundled model needs Core AI, which the Simulator lacks.
@@ -86,8 +87,9 @@ PHASES_AT_START = phases_digest()
 
 
 def pass_check_ios():
-    """Require a bin/check-ios pass."""
-    with subprocess.Popen([str(ROOT / "bin/check-ios"), "--reuse"], cwd=ROOT, env=app.environment()) as process:
+    """Require a bin/check-ios pass, which may be a landing check's."""
+    with subprocess.Popen([str(ROOT / "bin/check-ios"), "--landing", "--reuse"], cwd=ROOT,
+                          env=app.environment()) as process:
         try:
             status = process.wait()
         except BaseException:

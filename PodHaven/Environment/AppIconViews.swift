@@ -72,6 +72,8 @@ struct AppIconLabelButton: View {
   }
 }
 
+// These buttons show no text, so UI tests find them by the identifier that names the icon.
+
 struct AppIconImageButton: View {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.isEnabled) private var isEnabled
@@ -84,6 +86,7 @@ struct AppIconImageButton: View {
       AppIconImage(icon: icon)
     }
     .tint(icon.color(for: colorScheme))
+    .accessibilityIdentifier(icon.text)
     .opacity(isEnabled ? 1 : 0.4)
   }
 }
@@ -101,5 +104,6 @@ struct AppIconSwipeButton: View {
       icon.rawImage
     }
     .tint(icon.color(for: colorScheme))
+    .accessibilityIdentifier(icon.text)
   }
 }

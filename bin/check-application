@@ -8,8 +8,8 @@ Mac, skips one. Those run while holding a validation slot, or the one held by th
 on each Swift file of SWIFT_LINE_LIMIT lines or more, counted as wc -l does, since AGENTS.md keeps every Swift file
 under that limit.
 
-Last, on a Mac with Xcode, _swift_phases.py runs bin/check-ios --reuse and PodHaven's own Swift phases. Every check
-runs even after one fails; see docs/development-workflow.md."""
+Last, on a Mac with Xcode, _swift_phases.py runs bin/check-ios --landing --reuse and PodHaven's own Swift phases. Every
+check runs even after one fails; see docs/development-workflow.md."""
 import argparse
 from concurrent import futures
 from contextlib import ExitStack

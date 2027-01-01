@@ -1,0 +1,68 @@
+{
+  "target": "PodHavenUITests",
+  "folder": "PodHavenUITests",
+  "smoke": [
+    "TabTests"
+  ],
+  "covers": {
+    "OnDeckTests": [
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/Episodes/EpisodeDetailView.swift",
+      "PodHaven/Views/Episodes/Models/EpisodeDetailViewModel.swift",
+      "PodHaven/Views/Episodes/ViewModifiers/EpisodeSwipeViewModifier.swift",
+      "PodHaven/Views/UpNext/Models/OnDeckViewModel.swift",
+      "PodHaven/Views/UpNext/UpNextView.swift",
+      "PodHavenUITests/Journeys.swift"
+    ],
+    "PlaybackTests": [
+      "PodHaven/Play/*",
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/PlayBar/*",
+      "PodHavenUITests/Journeys.swift"
+    ],
+    "SmartListTests": [
+      "PodHaven/Database/SmartList*",
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/Episodes/EpisodesListView.swift",
+      "PodHaven/Views/Episodes/Models/EpisodesListViewModel.swift",
+      "PodHaven/Views/Episodes/SmartListEditor/*",
+      "PodHavenUITests/Journeys.swift"
+    ],
+    "SubscribeTests": [
+      "PodHaven/Feed/Models/*",
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/Podcasts/Models/PodcastDetailViewModel*",
+      "PodHaven/Views/Podcasts/PodcastDetailView.swift",
+      "PodHaven/Views/Search/*",
+      "PodHaven/iTunes/*",
+      "PodHavenUITests/Journeys.swift"
+    ],
+    "TabTests": [
+      "PodHaven/ContentView.swift",
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/Episodes/EpisodesView.swift",
+      "PodHaven/Views/Podcasts/Podcasts*",
+      "PodHaven/Views/Settings/*",
+      "PodHavenUITests/Journeys.swift"
+    ],
+    "UpNextTests": [
+      "PodHaven/Database/Queue.swift",
+      "PodHaven/UITesting/*",
+      "PodHaven/Views/UpNext/Models/UpNextViewModel.swift",
+      "PodHaven/Views/UpNext/UpNextView.swift",
+      "PodHavenUITests/Journeys.swift"
+    ]
+  },
+  "none": [
+    "Config/Version.xcconfig",
+    "PodHavenDatabase.xctestplan",
+    "PodHavenIntents/*",
+    "PodHavenMacros/Tests/*",
+    "PodHavenShare/*",
+    "PodHavenTests/*",
+    "PodHavenTiming.xctestplan",
+    "PodHavenWidget/*",
+    "bin/fetch-embedding-model",
+    "ui-tests.json"
+  ]
+}

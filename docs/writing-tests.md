@@ -85,3 +85,60 @@ scroll edge effects, only the view's content, so `PlayBarSheetTests` compares
 only the transcript's text. On a Mac, its captures twice differed by 402 bytes,
 as many as the color bytes in one full-width row of the panel, for a cause never
 found (jubishop/podhaven#1415).
+
+## UI tests
+
+`PodHavenUITests` holds XCUITest journeys through the running Development app, on
+an iPhone Simulator. Add one for a gesture, a presentation, or navigation that
+unit and hosted tests can't reach. Keep the checks of rules, such as which
+episodes a Smart List matches, in unit tests: a journey takes about 10 seconds.
+
+Group journeys in a class for each feature, marking test methods `@MainActor`,
+and put the steps they share in `Journeys.swift`. Each class needs an entry in
+[the map](#which-ui-tests-a-landing-runs), which also lists the sample data and
+`Journeys.swift`, since every journey uses them. Run one class, or one test, with:
+
+```sh
+bin/test-ios -only-testing:PodHavenUITests/OnDeckTests
+```
+
+See a new journey fail with its feature broken, such as with the modifier it
+tests removed. Use a [Simulator check](simulator-checks.md) instead when the
+question needs answering only once.
+
+### Starting data
+
+`XCUIApplication.podHaven(_:settings:)` launches the app with
+`PODHAVEN_UI_TEST` in its environment, which only a debug build reads, in
+`PodHaven/UITesting/`. The app then:
+
+- erases its files and settings, so no journey sees what another left;
+- starts with an `empty` library, or with the `sample` podcasts and queue that
+  `SamplePodcast` and `SampleLibrary` make up;
+- answers every request in its own process, in `SampleNetwork`, from the same
+  sample podcasts: searches, charts, feeds, artwork, and audio. It fails any
+  other request and logs an error;
+- reads Siri permission as denied, so no prompt covers the app;
+- keeps UIKit's animations off.
+
+The `settings` argument names stored settings for that launch, as in
+`["showNowPlayingInUpNext": true]`.
+
+### Finding controls
+
+Find a control by the text it shows. A button that shows only an icon has its
+symbol's label, which Apple words and can change, so each `AppIcon`'s
+`imageButton` and `swipeButton` has its title as an accessibility identifier:
+`app.buttons["Queue at Bottom"]`. Give another control an identifier only when a
+UI test needs one.
+
+Swipe with an element's `swipeLeft()` or `swipeRight()`, never with a drag between
+coordinates, which [opens no swipe actions](simulator-checks.md#settings-and-the-iphone-duo-in-a-driver)
+on some devices.
+
+### Which UI tests a landing runs
+
+A [landing check](ios-app/README.md#landing-checks), which `bin/check --full`
+includes, runs only the UI tests that the change selects by
+[`ui-tests.json`](../ui-tests.json), or `TabTests`, the smoke set, for a file that
+the map doesn't place. Every release runs them all.

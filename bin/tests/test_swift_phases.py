@@ -212,7 +212,7 @@ class SwiftPhasesTests(unittest.TestCase):
         run, = (self.repo / ".build/xcode/podhaven").iterdir()
         self.assertEqual(calls, [
             # It may run in the second Mac's lane, so it takes a validation slot here only when it runs here.
-            {"name": "check-ios", "args": ["--reuse"], "slot": False},
+            {"name": "check-ios", "args": ["--landing", "--reuse"], "slot": False},
             {"name": "sentry-probe-smoke", "args": ["--build-only", "--evidence", str(run / "sentry-probe-smoke")],
              "slot": True},
             {"name": "check-embedding-model", "args": [], "slot": True}])
