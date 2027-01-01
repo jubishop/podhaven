@@ -62,6 +62,7 @@ struct TranscriptionQueueView: View {
     List {
       ForEach(viewModel.waitingEntries) { entry in
         queueRow(entry)
+          .listRow()
           .swipeActions(edge: .leading, allowsFullSwipe: false) {
             queueActions(for: entry.id)
           }
@@ -77,6 +78,7 @@ struct TranscriptionQueueView: View {
           value: Navigation.Destination.episode(DisplayedEpisode(activeEntry.episode))
         ) {
           TranscriptionQueueRow(entry: activeEntry)
+            .dynamicTypeSize(.small ... .xxxLarge)
             .padding()
             .glassEffect(in: RoundedRectangle(cornerRadius: 12))
             .listMargins()
@@ -135,6 +137,7 @@ struct TranscriptionQueueView: View {
         set: { viewModel.setSelected($0, episodeID: entry.id) }
       )
     )
+    .listRowSeparator()
 
     if viewModel.editMode.isEditing {
       row
