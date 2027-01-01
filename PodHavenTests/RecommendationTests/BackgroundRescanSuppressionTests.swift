@@ -395,10 +395,7 @@ class BackgroundRescanSuppressionTests {
     // Wait up to ~2s of real time for a publish to land. Under the bug the
     // resumed body completes its scoring math and publishes within a few ms;
     // under the fix the cancelled body returns through its catch and never
-    // touches `setRecommendedEpisodePool`, so this wait times out. Sleeping on a
-    // fixed delay would race the .utility body against the test's polling
-    // priority — Wait.until polls at .background, ceding execution to the
-    // body whenever it has work to do.
+    // touches `setRecommendedEpisodePool`, so this wait times out.
     let observedPublishWhileBackgrounded: Bool
     do {
       try await Wait.until(

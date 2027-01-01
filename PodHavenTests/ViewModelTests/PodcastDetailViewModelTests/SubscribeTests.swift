@@ -173,7 +173,6 @@ import Testing
     // episodeList from here is an off-screen `transition` that skips
     // `refreshEpisodeList`.
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in viewModel.saved },
       { @MainActor in "Expected subscribe() to land in saved state" }
     )

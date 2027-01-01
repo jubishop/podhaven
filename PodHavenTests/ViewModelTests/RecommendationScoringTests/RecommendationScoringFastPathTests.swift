@@ -51,7 +51,6 @@ import Testing
     let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(targetPodcast))
     try await PodcastDetailTestHelpers.appear(viewModel)
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.saved && viewModel.episodeList.allEntries.count == candidateEpisodes.count
       },
@@ -63,7 +62,6 @@ import Testing
     // First selection scores the candidates and applies the rec-score order.
     viewModel.currentSortMethod = .recommendationScore
     try await Wait.until(
-      priority: .userInitiated,
       { @MainActor in
         viewModel.episodeList.filteredEntries.count == candidateEpisodes.count
       },

@@ -33,7 +33,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           if case .failed = viewModel.loadingState { return true }
           return false
@@ -83,7 +82,6 @@ import Testing
     // First appear: the candidate observation throws and the failure UI surfaces.
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in viewModel.loadingState == .failed },
         { @MainActor in
           "Expected .failed after first failure; got \(viewModel.loadingState)."
@@ -95,7 +93,6 @@ import Testing
       try await reappeared.wait()
       #expect(callCount() == 2)
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in viewModel.loadingState == .failed },
         { @MainActor in
           """
@@ -130,7 +127,6 @@ import Testing
     try await withRunningObservationLoop(viewModel) {
       // The standard sort still settles on its own observation.
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in viewModel.loadingState == .loaded },
         { @MainActor in "Expected non-rec sort to settle, got \(viewModel.loadingState)." }
       )
@@ -142,7 +138,6 @@ import Testing
           maxAttempts: 50,
           countLatePolls: true,
           delay: .milliseconds(20),
-          priority: .userInitiated,
           { @MainActor in
             fakeObservatory.allCallsInOrder.contains {
               $0.methodName == "embeddedCandidateEpisodes"
@@ -229,7 +224,6 @@ import Testing
 
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           if case .failed = viewModel.loadingState { return true }
           return false
@@ -258,7 +252,6 @@ import Testing
           maxAttempts: 50,
           countLatePolls: true,
           delay: .milliseconds(20),
-          priority: .userInitiated,
           { embeddedCandidateCallCount() >= 2 },
           { "regression sentinel — see Issue.record below" }
         )
@@ -331,7 +324,6 @@ import Testing
     // ScoredInputsKey.
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == targetIDs
         },
@@ -360,7 +352,6 @@ import Testing
     ])
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in viewModel.loadingState == .failed },
         { @MainActor in
           """
@@ -379,7 +370,6 @@ import Testing
     // the unambiguous proof the reappear's refresh ran.
     try await withRunningObservationLoop(viewModel) {
       try await Wait.until(
-        priority: .userInitiated,
         { @MainActor in
           viewModel.loadingState == .loaded
             && Set(viewModel.episodeList.filteredEntries.compactMap(\.episodeID)) == targetIDs

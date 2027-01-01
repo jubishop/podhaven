@@ -170,13 +170,11 @@ enum RecommendationHelpers {
   // on a sleep that can't be told from another as long, such as SearchViewModel's
   // query debounce and its collector's.
   static func untilAdvancing(
-    priority: TaskPriority = .background,
     _ block: @Sendable @escaping () async throws -> Bool,
     _ errorMessage: @Sendable @escaping () async throws -> String
   ) async throws {
     let sleeper = Container.shared.sleeper() as! FakeSleeper
     try await Wait.until(
-      priority: priority,
       {
         await sleeper.advanceTime(by: .milliseconds(400))
         return try await block()
