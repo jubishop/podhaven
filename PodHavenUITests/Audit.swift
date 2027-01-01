@@ -280,10 +280,24 @@ struct AuditExemption {
 }
 
 extension XCUIElement {
+  // The contrast once two screenshots in a row agree on it, since glass darkens for a moment at a tap.
+  @MainActor
+  fileprivate func contrast() throws -> Double {
+    let deadline = Date(timeIntervalSinceNow: Self.patience)
+    var last = try shownContrast()
+    while Date.now < deadline {
+      let contrast = try shownContrast()
+      if contrast == last { return contrast }
+      last = contrast
+    }
+    XCTFail("\(self) never held still")
+    return last
+  }
+
   // The WCAG contrast ratio between a text or an icon and what is behind it, from the middle of its frame:
   // the commonest color there, and the color whose luminance is farthest from it.
   @MainActor
-  fileprivate func contrast() throws -> Double {
+  private func shownContrast() throws -> Double {
     let pixels = try Pixels(screenshot())
     var counts: [[UInt8]: Int] = [:]
     for y in pixels.height / 4..<pixels.height * 3 / 4 {
