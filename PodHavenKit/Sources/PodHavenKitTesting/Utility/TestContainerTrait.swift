@@ -11,9 +11,10 @@ extension Container {
   }
 }
 
-// Gives each test its own container, and fails a test whose container outlives it, since whatever holds the container, such as a task still running, keeps
-// it and everything it caches alive until the test process exits. Each test target declares its own
-// `.container` with this trait, as it registers its own fakes.
+// Gives each test its own container, and fails a test whose container outlives it, since whatever
+// holds the container, such as a task still running, keeps it and everything it caches alive until
+// the test process exits. Each test target declares its own `.container` with this trait, as it
+// registers its own fakes.
 public struct TestContainerTrait: SuiteTrait, TestTrait, TestScoping {
   private struct FinishedTest: Sendable {
     weak let container: Container?

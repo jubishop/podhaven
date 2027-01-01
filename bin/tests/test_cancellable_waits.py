@@ -5,9 +5,9 @@ host, failing every test running beside it. AsyncSemaphore.wait() ignores cancel
 Task's value or result waits for the task even after the awaiting test is cancelled, so tests and their
 helpers wait with waitUnlessCancelled() and valueUnlessCancelled(). This check flags a non-throwing
 `await <name>.wait()`, and an `await <name>.value` or `await <name>.result` on a task the same function
-starts and cancels at most in a defer, in a function body under PodHavenTests, including its control-flow
-blocks and the LogCapture.withSink closures that wrap test bodies. It skips other closures, such as
-#expect(throws:) bodies that check how a task fails, and PodHavenTests/Fakes, since those stand in for
+starts and cancels at most in a defer, in a function body under TESTS, including its control-flow blocks
+and the LogCapture.withSink closures that wrap test bodies. It skips other closures, such as
+#expect(throws:) bodies that check how a task fails, and a Fakes folder, since those stand in for
 production code, as a fake's handler does, and the test releases their waits itself."""
 
 from pathlib import Path
@@ -18,8 +18,7 @@ import service_guard
 
 
 ROOT = Path(__file__).resolve().parents[2]
-TESTS = ROOT / "PodHavenTests"
-FAKES = TESTS / "Fakes"
+TESTS = (ROOT / "PodHavenTests", ROOT / "PodHavenKit/Tests", ROOT / "PodHavenKit/Sources/PodHavenKitTesting")
 
 WORD = re.compile(r"[@#]?[A-Za-z_][A-Za-z_0-9]*")
 OPERATOR = re.compile(r"[-+*/%<>=!&|^~?.]+")
@@ -215,7 +214,8 @@ def unbounded_task_values(source):
 
 
 def application_test_files():
-    return [path for path in sorted(TESTS.rglob("*.swift")) if not path.is_relative_to(FAKES)]
+    return [path for folder in TESTS for path in sorted(folder.rglob("*.swift"))
+            if "Fakes" not in path.relative_to(folder).parts]
 
 
 class SemaphoreWaitTests(unittest.TestCase):

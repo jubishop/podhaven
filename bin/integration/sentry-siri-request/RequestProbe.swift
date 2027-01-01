@@ -1,7 +1,6 @@
 // Copyright Justin Bishop, 2026
 
 import AppIntents
-import PodHavenKit
 import AppTelemetry
 import AVFoundation
 import FactoryKit
@@ -10,6 +9,7 @@ import GRDB
 import Logging
 import MediaIntents
 import Nuke
+import PodHavenKit
 import Sentry
 import SwiftUI
 import Tagged

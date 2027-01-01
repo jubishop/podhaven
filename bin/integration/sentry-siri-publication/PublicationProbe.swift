@@ -1,11 +1,11 @@
 // Copyright Justin Bishop, 2026
 
 import AppTelemetry
-import PodHavenKit
 import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenKit
 import Sentry
 import SwiftUI
 import Tagged
