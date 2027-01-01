@@ -1,5 +1,6 @@
 """Run PodHaven's own Swift phases through bin/check-application in a disposable repository with fake Apple tools."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,8 @@ def held(path):
 call = {"name": name, "args": args, "slot": held("validation-slot-1.lock")}
 with (base / "calls").open("a") as stream:
     stream.write(json.dumps(call) + "\n")
+if fault == f"a check script changes during {name}":
+    pathlib.Path("bin/check-swift-results").write_text("changed\n")
 
 
 def stop_check():
@@ -212,7 +215,10 @@ class SwiftPhasesTests(unittest.TestCase):
         (self.base / "calls").write_text("")
         result = hang_guard.run([sys.executable, *command], cwd=repo or self.repo,
                                 env={**self.env, "PHASES_FAULT": fault}, text=True, capture_output=True)
-        return result, [json.loads(line) for line in (self.base / "calls").read_text().splitlines()]
+        return result, self.calls()
+
+    def calls(self):
+        return [json.loads(line) for line in (self.base / "calls").read_text().splitlines()]
 
     def assert_passed(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -278,6 +284,45 @@ class SwiftPhasesTests(unittest.TestCase):
                 result, calls = self.check()
                 self.assert_passed(result)
                 self.assertEqual(self.phases_run(calls), phases)
+
+    def test_a_run_that_waited_judges_the_later_files_and_fails_for_later_check_scripts(self):
+        # Each change follows the one before it, so no pass covers what the run that waits starts with.
+        for number, (name, fails) in enumerate((("bin/check-swift-results", True),
+                                                ("bin/integration/sentry-probe/Probe.swift", True),
+                                                ("PodHavenTests/OtherTests.swift", False))):
+            with self.subTest(changed=name):
+                other = self.base / f"worktree-{number}"
+                self.git("worktree", "add", "--quiet", "--detach", str(other))
+                with (self.repo / ".git/ios-app-check.lock").open("w") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    waits = hang_guard.start([sys.executable, "bin/check-application"], cwd=self.repo, env=self.env,
+                                             text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    self.addCleanup(hang_guard.stop, waits)
+                    while not (line := waits.stdout.readline()).startswith("Waiting for the other run"):
+                        self.assertTrue(line, "The run ended without waiting")
+                    # Stands in for the pass that the run it waits for records.
+                    self.assert_passed(self.check(repo=other)[0])
+                    (self.base / "calls").write_text("")
+                    (self.repo / name).write_text("struct Changed {}\n")
+                    self.commit(f"Change {name}")
+                output = hang_guard.finish(waits)
+                result, phases = subprocess.CompletedProcess(waits.args, waits.returncode, *output), self.calls()
+                if fails:
+                    self.assert_failed(result, "check scripts changed")
+                    self.assertEqual(self.phases_run(phases), [])
+                else:
+                    self.assert_passed(result)
+                    self.assertEqual(self.phases_run(phases), PHASES)
+                    self.assertEqual(self.phases_run(self.check()[1]), [])
+
+    def test_a_check_script_that_changes_during_a_run_leaves_no_pass_for_either_version(self):
+        for name in ("check-ios", PHASES[-1]):
+            with self.subTest(during=name):
+                self.assert_passed(self.check(f"a check script changes during {name}")[0])
+                # A failed phase records no pass of its own.
+                self.assertEqual(self.phases_run(self.check("probe")[1]), PHASES[:1])
+                (self.repo / "bin/check-swift-results").unlink()
+                self.assertEqual(self.phases_run(self.check("probe")[1]), PHASES[:1])
 
     def test_a_stop_waits_for_check_ios_to_clean_up_whatever_follows_it(self):
         # A command that a shell runs in the background ignores SIGINT, one under nohup SIGHUP, and so does what each

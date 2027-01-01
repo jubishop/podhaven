@@ -11,8 +11,10 @@ bin/check-embedding-model, since the bundled model needs Core AI, which the Simu
 A pass of these phases is recorded with bin/check-ios's, for the same covered files, toolchain, and 7 days, and for the
 content of the files PHASE_FILES names and this Mac's macOS, whose Core AI runs the model, so a later run in any
 worktree skips them. No phase here checks the format, so the pass leaves out .swift-format and bin/format-swift, and a
-change to only those keeps it. The phases' logs and result bundles are in .build/xcode/podhaven/, which keeps as many
-runs as .build/xcode/check/ does."""
+change to only those keeps it. A run that waited for another one in its checkout judges the files as they are by then,
+and fails if the check scripts, which it loaded as it started, have changed. It records no pass if a script changed
+since it started, or if the files or toolchain changed during the phases. The phases' logs and result bundles are in
+.build/xcode/podhaven/, which keeps as many runs as .build/xcode/check/ does."""
 
 import hashlib
 import json
@@ -71,16 +73,25 @@ def sentry_smokes():
     return smokes
 
 
-def phases_digest():
-    """Identify the content of PHASE_FILES in this checkout."""
+def scripts_digest():
+    """Identify the content, in this checkout, of PHASE_FILES and of the bundle's check scripts but its formatter."""
     digest = hashlib.sha256()
-    for path in sorted({path for pattern in PHASE_FILES for path in ROOT.glob(pattern) if path.is_file()}):
+    patterns = {*PHASE_FILES, *app.CHECK_SCRIPTS} - {app.FORMATTER}
+    for path in sorted({path for pattern in patterns for path in ROOT.glob(pattern) if path.is_file()}):
         digest.update(f"{path.relative_to(ROOT)}\0{hashlib.sha256(path.read_bytes()).hexdigest()}\n".encode())
     return digest.hexdigest()[:12]
 
 
 # As this process loaded them, since a run lasts long enough for an edit to change the files meanwhile.
-PHASES_AT_START = phases_digest()
+SCRIPTS_AT_START = scripts_digest()
+
+
+def covered():
+    """Return what a pass of these phases covers, as it is now: the covered files' key and the toolchain, each None when
+    no pass can cover it."""
+    tools, macos = app.toolchain(formatter=False), app.run_text("sw_vers", "-productVersion")
+    return (app.working_key(app.settings(*app.CHECKS), formatter=False),
+            tools and macos and f"{tools}; macOS {macos}; PodHaven phases {scripts_digest()}")
 
 
 def pass_check_ios():
@@ -142,15 +153,17 @@ def check():
     """Run every Swift check, or raise CheckFailure at the first that fails."""
     check_macro_pins()
     pass_check_ios()
-    found = app.settings(*app.CHECKS)
-    tools, macos = app.toolchain(formatter=False), app.run_text("sw_vers", "-productVersion")
-    tools = tools and macos and f"{tools}; macOS {macos}; PodHaven phases {PHASES_AT_START}"
-    key = app.working_key(found, formatter=False)
-    recorded = app.passed(key, tools)
-    # Two runs in one checkout would build in the same folders. One that this waited for may have recorded its pass.
+    covers = covered()
+    recorded = app.passed(*covers)
+    # Two runs in one checkout would build in the same folders.
     if not recorded and slots.hold_checkout(app.git("rev-parse", "--path-format=absolute", "--git-dir").strip(),
                                             str(app.XCODE_OUTPUT.relative_to(ROOT))):
-        recorded = app.passed(key, tools)
+        if scripts_digest() != SCRIPTS_AT_START:
+            raise CheckFailure("The check scripts changed while this run waited for the other one in this checkout; "
+                               "run it again.")
+        # The run it waited for may have recorded a pass, and the files may have changed meanwhile.
+        covers = covered()
+        recorded = app.passed(*covers)
     if recorded:
         print(f"PodHaven's own Swift phases already passed for these files at {recorded['passedAt']}; evidence: "
               f"{recorded['evidence']}.", flush=True)
@@ -159,5 +172,5 @@ def check():
     tests.prune_runs(output)
     run_phases(output)
     print(f"PodHaven's own Swift phases passed. Evidence: {output}", flush=True)
-    if key and tools and app.working_key(found, formatter=False) == key and phases_digest() == PHASES_AT_START:
-        app.record(key, tools, output)
+    if all(covers) and covered() == covers and scripts_digest() == SCRIPTS_AT_START:
+        app.record(*covers, output)
