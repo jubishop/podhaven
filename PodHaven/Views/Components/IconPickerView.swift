@@ -88,7 +88,17 @@ struct IconPickerView: View {
     .navigationBarTitleDisplayMode(.inline)
     .overlay {
       if filteredGroups.isEmpty {
-        ContentUnavailableView.search(text: search)
+        ContentUnavailableView {
+          // AppIcon's own label would read the search as Markdown.
+          Label {
+            Text(verbatim: "No Results for “\(search)”")
+          } icon: {
+            AppIcon.search.image
+          }
+        } description: {
+          Text("Check the spelling or try a new search.")
+            .foregroundStyle(.muted)
+        }
       }
     }
   }
