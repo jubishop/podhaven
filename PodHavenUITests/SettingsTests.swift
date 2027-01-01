@@ -55,7 +55,7 @@ final class SettingsTests: XCTestCase {
     // TabTests audits the first settings, and this audits the rest.
     let last = app.descendants(matching: .any)["Privacy Policy"].firstMatch
     for _ in 0..<10 where !(last.exists && last.isHittable) {
-      app.swipeUp(velocity: .slow)
+      app.scrollDown()
       let like = app.staticTexts["Like"]
       try app.performPodHavenAudit(.longForm, measuring: like.exists ? [like] : [])
     }

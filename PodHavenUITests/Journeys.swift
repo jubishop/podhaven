@@ -74,6 +74,20 @@ extension XCUIApplication {
     staticTexts[title].firstMatch.tapOnceItAppears(file: file, line: line)
   }
 
+  // Scrolls half a screen and stops dead, so that every run stops in the same places. A swipe coasts,
+  // and at some of the places where it can stop, an audit's contrast check never finishes. This drags
+  // beside the rows, where it can't move a slider.
+  @MainActor
+  func scrollDown() {
+    coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.75))
+      .press(
+        forDuration: 0.05,
+        thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.25)),
+        withVelocity: .default,
+        thenHoldForDuration: 0.2
+      )
+  }
+
   // MARK: - Up Next
 
   // The titles of the rows in Up Next, from the top.

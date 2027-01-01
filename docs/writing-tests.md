@@ -189,6 +189,11 @@ contrast alone. The clipped text and Dynamic Type checks enlarge the type, which
 moves rows off the screen, and they misread those. Look at a change to such a
 screen at the largest type in a [Simulator check](simulator-checks.md).
 
+Scroll to the middle of a screen that gets audited with `app.scrollDown()`, which
+always stops in the same places. A swipe coasts to a different place each time, and
+at some of them the contrast check
+[never finishes](ios-app/README.md#accessibility-audits).
+
 No journey audits Send Feedback, in Settings, which only release builds show,
 since UI tests run a debug build.
 
