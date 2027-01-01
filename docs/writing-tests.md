@@ -149,6 +149,9 @@ question needs answering only once.
 - reads Siri and notification permission as denied, so no prompt covers the app;
 - offers transcription, on every Simulator, with a speech model that never
   finishes downloading, so a transcription stays at its beginning;
+- runs the work it would start at a low priority, such as transcription, at the
+  priority of whatever starts it, since a busy Mac can leave low-priority work
+  waiting longer than a journey does (jubishop/podhaven#1475);
 - keeps UIKit's animations off.
 
 The `settings` argument names stored settings for that launch, as in

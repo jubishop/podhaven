@@ -48,6 +48,8 @@ import UIKit
 
   func prepare() {
     UIView.turnAnimationsOff()
+    // A busy Mac can leave low-priority work waiting longer than a UI test does.
+    Container.shared.taskPriority.register { { _ in nil } }
     Container.shared.siriAuthorizationStatus.register { { .denied } }
     Container.shared.userNotificationCenter.register { SampleNotificationCenter() }
     Container.shared.speechModelManager.register { SampleSpeechModels() }
