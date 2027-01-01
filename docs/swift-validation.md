@@ -36,10 +36,12 @@ Every test must pass with none skipped and no build warning or runtime
 diagnostic. A pass of steps 2 and 3 is recorded for the app's committed files,
 as the bundle's `checkedPaths` setting names them, the toolchain, and the
 check scripts, and step 3's for this Mac's macOS too, so later runs in any
-worktree of this clone skip them for 7 days. `bin/check` also reuses its whole
-pass on the same clean tree for 12 hours; `bin/check --full --no-reuse` runs the
-tooling checks again. A run over uncommitted app files checks them but records
-no pass.
+worktree of this clone skip them for 7 days. After a change to only
+`bin/format-swift` or `.swift-format`, step 2 runs
+[just its format step](ios-app/README.md#a-new-formatter), and step 3's pass
+still counts. `bin/check` also reuses its whole pass on the same clean tree for
+12 hours; `bin/check --full --no-reuse` runs the tooling checks again. A run over
+uncommitted app files checks them but records no pass.
 
 The bundle keeps its newest runs' logs and result bundles in
 `.build/xcode/check/`, and PodHaven's phases keep theirs in

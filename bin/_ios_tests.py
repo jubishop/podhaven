@@ -417,6 +417,12 @@ def require_first_launch():
                            "run it. Run: sudo xcodebuild -runFirstLaunch")
 
 
+def start_over():
+    """Replace this process with a new run of its whole command, which reads and loads everything afresh."""
+    sys.stdout.flush()
+    os.execv(sys.executable, sys.orig_argv)
+
+
 def command(main):
     """Run main as the whole command, exiting with 1 once it fails, with why, and with 130 once it is stopped."""
     # A terminated check, or one whose terminal closes, stops its running step and deletes its Simulator, as Control-C

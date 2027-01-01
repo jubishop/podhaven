@@ -10,8 +10,8 @@ Only a check's format step reads .swift-format and bin/format-swift, so a pass h
 which --reuse completes it for another formatter by running that step alone.
 A landing check's pass, which ran only some UI tests, has a record of its own that names them, so it never stands for
 a full check's.
-A check that failed on tests leaves a record too, for the same files and toolchain, so that a check that passes them
-can report those tests as flaky.
+A check that failed on tests leaves a record too, for the same files and toolchain without those two, which no test
+reads, so that a check that passes them can report those tests as flaky.
 """
 
 from datetime import datetime, timedelta, timezone

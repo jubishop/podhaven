@@ -1,5 +1,6 @@
 """Run PodHaven's own Swift phases through bin/check-application in a disposable repository with fake Apple tools."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,10 @@ def held(path):
 call = {"name": name, "args": args, "slot": held("validation-slot-1.lock")}
 with (base / "calls").open("a") as stream:
     stream.write(json.dumps(call) + "\n")
+if fault.endswith(f" changes during {name}"):
+    pathlib.Path(fault.split()[0]).write_text("struct Changed {}\n")
+if fault == f"commit during {name}":
+    subprocess.run(["git", "commit", "--quiet", "--all", "--message", "Commit"], check=True)
 
 
 def stop_check():
@@ -213,7 +218,10 @@ class SwiftPhasesTests(unittest.TestCase):
         (self.base / "calls").write_text("")
         result = hang_guard.run([sys.executable, *command], cwd=repo or self.repo,
                                 env={**self.env, "PHASES_FAULT": fault}, text=True, capture_output=True)
-        return result, [json.loads(line) for line in (self.base / "calls").read_text().splitlines()]
+        return result, self.calls()
+
+    def calls(self):
+        return [json.loads(line) for line in (self.base / "calls").read_text().splitlines()]
 
     def assert_passed(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -269,6 +277,73 @@ class SwiftPhasesTests(unittest.TestCase):
             result, calls = self.check()
             self.assert_passed(result)
             self.assertEqual(self.phases_run(calls), PHASES)
+
+    def test_a_committed_formatter_change_keeps_the_pass_and_another_check_scripts_does_not(self):
+        self.assert_passed(self.check()[0])
+        for name, phases in (("bin/format-swift", []), (".swift-format", []), ("bin/check-swift-results", PHASES)):
+            with self.subTest(changed=name):
+                (self.repo / name).write_text("{}\n")
+                self.commit(f"Change {name}")
+                result, calls = self.check()
+                self.assert_passed(result)
+                self.assertEqual(self.phases_run(calls), phases)
+
+    def test_a_run_that_waited_reuses_the_others_pass_unless_what_that_covers_changed(self):
+        # Each change follows the one before it, so no pass covers what the run that waits starts with.
+        for number, (name, message) in enumerate((
+                ("bin/check-swift-results", "check scripts changed during this run"),
+                ("bin/integration/sentry-probe/Probe.swift", "check scripts changed during this run"),
+                ("PodHavenTests/OtherTests.swift", "covered files or the toolchain changed during this run"),
+                (None, None))):
+            with self.subTest(changed=name):
+                other = self.base / f"worktree-{number}"
+                self.git("worktree", "add", "--quiet", "--detach", str(other))
+                with (self.repo / ".git/ios-app-check.lock").open("w") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    waits = hang_guard.start([sys.executable, "bin/check-application"], cwd=self.repo, env=self.env,
+                                             text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    self.addCleanup(hang_guard.stop, waits)
+                    while not (line := waits.stdout.readline()).startswith("Waiting for the other run"):
+                        self.assertTrue(line, "The run ended without waiting")
+                    # Stands in for the pass that the run it waits for records.
+                    self.assert_passed(self.check(repo=other)[0])
+                    (self.base / "calls").write_text("")
+                    if name:
+                        (self.repo / name).write_text("struct Changed {}\n")
+                        self.commit(f"Change {name}")
+                output = hang_guard.finish(waits)
+                result = subprocess.CompletedProcess(waits.args, waits.returncode, *output)
+                if name:
+                    self.assert_failed(result, message)
+                else:
+                    self.assert_passed(result)
+                self.assertEqual(self.phases_run(self.calls()), [])
+
+    def test_a_change_during_a_run_fails_it_and_leaves_no_pass_for_either_version(self):
+        # Only bin/check-ios, which checks the format, judges by .swift-format.
+        for name, during, phases in (("bin/check-swift-results", "check-ios", []),
+                                     (".swift-format", "check-ios", []),
+                                     ("PodHavenTests/OtherTests.swift", PHASES[-1], PHASES)):
+            with self.subTest(changed=name, during=during):
+                result, calls = self.check(f"{name} changes during {during}")
+                self.assert_failed(result, "changed during this run")
+                self.assertEqual(self.phases_run(calls), phases)
+                # A failed phase records no pass of its own.
+                self.assertEqual(self.phases_run(self.check("probe")[1]), PHASES[:1])
+                self.git("add", "--all")
+                self.git("reset", "--quiet", "--hard")
+                self.assertEqual(self.phases_run(self.check("probe")[1]), PHASES[:1])
+
+    def test_a_run_of_uncommitted_files_fails_when_they_change_but_not_when_they_are_committed(self):
+        name = "PodHavenTests/OtherTests.swift"
+        (self.repo / name).write_text("struct Uncommitted {}\n")
+        result, calls = self.check(f"{name} changes during check-ios")
+        self.assert_failed(result, "covered files or the toolchain changed during this run")
+        self.assertEqual(self.phases_run(calls), [])
+        result, calls = self.check("commit during check-ios")
+        self.assert_passed(result)
+        self.assertEqual(self.phases_run(calls), PHASES)
+        self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_a_stop_waits_for_check_ios_to_clean_up_whatever_follows_it(self):
         # A command that a shell runs in the background ignores SIGINT, one under nohup SIGHUP, and so does what each

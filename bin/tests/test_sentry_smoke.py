@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import shutil
 import subprocess
@@ -234,6 +235,13 @@ class SentrySmokeTests(unittest.TestCase):
                 project = (output / "HangProbe.xcodeproj/project.pbxproj").read_text()
                 self.assertIn(str(self.root / "bin/integration" / module.INTEGRATION), project)
                 self.assertIn(module.BUNDLE, project)
+                objects = plistlib.loads(project.encode())["objects"]
+                phases = [objects[key].get("shellScript", "") for value in objects.values()
+                          if value["isa"] == "PBXNativeTarget" and value["name"] == "PodHaven"
+                          for key in value["buildPhases"]]
+                # The app needs its model to build, but a formatter change must not affect a probe.
+                self.assertTrue(any("bin/fetch-embedding-model" in script for script in phases))
+                self.assertFalse(any("bin/format-swift" in script for script in phases))
                 self.assertEqual({Path(call[0]).name for call in self.calls},
                                  {"plutil", "git", "check-swift-results", "xcodebuild"})
                 self.assertEqual((output / "build/build.log").read_text(), self.build_log[0] + "\n")

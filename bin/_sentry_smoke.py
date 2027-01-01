@@ -90,8 +90,10 @@ def prepare(output, *, bundle, integration):
                             if value.get("isa") == "PBXNativeTarget" and value.get("name") == "PodHaven")
     root["targets"] = [target_id]
     target["dependencies"] = []
+    # A probe leaves out the app's lint phase, since bin/check-ios checks the format of the same files.
     target["buildPhases"] = [key for key in target["buildPhases"]
-                             if objects[key]["isa"] != "PBXCopyFilesBuildPhase"]
+                             if objects[key]["isa"] != "PBXCopyFilesBuildPhase"
+                             and app.FORMATTER not in objects[key].get("shellScript", "")]
     for value in objects.values():
         if value.get("isa") == "XCLocalSwiftPackageReference":
             value["relativePath"] = str(ROOT / value["relativePath"])

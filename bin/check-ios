@@ -40,8 +40,9 @@ Only the format check reads .swift-format and bin/format-swift, so the pass is a
 nothing else changed since, --reuse runs only the format check, here and at once, and records the earlier pass, with its
 date and evidence, for the changed ones too. --verify and bin/pre-push-ios accept it only then.
 When tests fail a check whose pass would count, and not from outside, they are recorded beside the passes, with their
-failure text. The next check of those files, scripts, and toolchain, in any worktree, that passes with these tests, or
-whose --reuse finds a pass that ran them, reports them once as flaky, and passes all the same.
+failure text, for the same files, scripts, and Xcode but .swift-format and bin/format-swift, which no test reads. The
+next check of those, in any worktree, that passes with these tests, or whose --reuse finds a pass that ran them,
+reports them once as flaky, and passes all the same.
 With --landing, the check runs everything but the testPlan setting's UI tests that the change since the default branch
 can't affect, which bin/_ios_ui_tests.py chooses by the uiTestMap setting's map. Its pass is recorded apart, with the UI
 tests it ran, and counts only for landings: for --landing with --reuse or --verify, and for bin/pre-push-ios. A release
@@ -53,7 +54,10 @@ exists. bin/pre-push-ios refuses a push that changes the covered files without o
 files, so a change to them alone needs no pass to push, though it makes --reuse run the check again, or for
 bin/format-swift alone, the format check.
 
-One check at a time runs in a checkout; another waits, as it does for a run of bin/test-ios here. Then, where the Git
+One check at a time runs in a checkout; another waits, as it does for a run of bin/test-ios here, and then starts over,
+since the files, the settings, and the CHECK_SCRIPTS it has loaded may have changed meanwhile. A check during which the
+covered files or the CHECK_SCRIPTS change records nothing, except that after a change to bin/format-swift alone, it
+records its failed tests, or its pass for all but the format check. Then, where the Git
 config key that testHostConfig names holds a second Mac's SSH destination, a check of a commit whose covered files and
 scripts match HEAD runs there whenever one of that Mac's lanes is free, and otherwise here once a validation slot and a
 build slot here are, waiting for whichever comes first; its output streams back, its evidence comes back into
@@ -220,27 +224,35 @@ def selection(found, args, key):
     return chosen, ui_tests.only_testing(found, targets, chosen)
 
 
-def record_failure(found, key, tools, failed, evidence, host=None):
-    """Record the tests that failed a check of these covered files, so that one that passes them can report them."""
+def unchanged(found, key, rest):
+    """Say whether the covered files match HEAD as they did when the check began, and Xcode and the check scripts but
+    the formatter are those it began with, as rest, the key and toolchain without the formatter, names them. A check
+    runs some of the scripts as its steps, so after a change, it was no one version's."""
+    return bool(key) and app.working_key(found) == key and app.toolchain(formatter=False) == rest[1]
+
+
+def record_failure(found, key, rest, failed, evidence, host=None):
+    """Record the tests that failed a check of these covered files, so that one that passes them can report them, under
+    rest, the key and toolchain without the formatter, which no test reads."""
     # The Mac that sent the check here records its failure, once it has this evidence.
-    if not failed or not key or lanes.host_side.LANE_NUMBER in os.environ or app.working_key(found) != key:
+    if not failed or lanes.host_side.LANE_NUMBER in os.environ or not unchanged(found, key, rest):
         return
     try:
-        app.record_failure(key, tools, failed, evidence, host)
+        app.record_failure(*rest, failed, evidence, host)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"This check's failed tests could not be recorded: {error}", flush=True)
 
 
-def report_flaky(found, key, tools, chosen):
-    """Report the tests that failed a check of these covered files with this toolchain, though a passing check, with
-    these UI tests chosen, ran them too. The pass stands whatever happens here."""
+def report_flaky(found, rest, chosen):
+    """Report the tests that failed a check of these covered files with this toolchain, both without the formatter,
+    though a passing check, with these UI tests chosen, ran them too. The pass stands whatever happens here."""
     try:
         # A landing check runs all of a package's tests and of a further plan's.
-        failed = app.take_failures(key, tools, lambda test: "destination" not in test or "plan" in test
+        failed = app.take_failures(*rest, lambda test: "destination" not in test or "plan" in test
                                    or ui_tests.ran(found, chosen, test["test"]))
         if failed:
-            print("These tests are flaky: each failed a check of these same covered files with this toolchain, and "
-                  "passed another. Fix each one's cause, or file an issue for it with its failure.")
+            print("These tests are flaky: each failed one check and passed another of the same covered files with the "
+                  "same toolchain, formatting aside. Fix each one's cause, or file an issue for it with its failure.")
         for check in failed:
             where = f"{check['checkout']}, on the second Mac, {check['host']}" if check["host"] else check["checkout"]
             gone = "" if Path(check["evidence"]).is_dir() else ", since deleted"
@@ -255,25 +267,28 @@ def report_flaky(found, key, tools, chosen):
         print(f"Whether these tests failed an earlier check could not be reported: {error}", flush=True)
 
 
-def record_pass(found, passes, command, *evidence, chosen=None, now=None):
-    """Record a check's pass under each of these keys and toolchains, the check's own first, and report the flaky tests,
-    unless the covered files changed during the check."""
-    key, tools = passes[0]
-    if not key or app.working_key(found) != key:
-        print("This pass is not recorded, since the covered files differ from HEAD or changed during the check.",
-              flush=True)
+def record_pass(found, key, tools, rest, command, *evidence, chosen=None, now=None):
+    """Record a check's pass, under rest too, the key and toolchain without the formatter, and report the flaky tests,
+    unless the covered files or the check scripts changed during the check. When only the formatter did, record it under
+    rest alone, since the format step may have run either one."""
+    if not unchanged(found, key, rest):
+        print("This pass is not recorded, since the covered files differ from HEAD, or they, the check scripts, or "
+              "Xcode changed during the check.", flush=True)
         return
+    whole = app.toolchain() == tools
     try:
-        for covered in passes:
+        for covered in ((key, tools), rest) if whole else (rest,):
             app.record(*covered, *evidence, ui_tests=chosen, now=now)
         print("Recorded this pass for these covered files, so bin/pre-push-ios accepts pushes of them and "
-              f"{command} --reuse skips them.", flush=True)
+              f"{command} --reuse skips them." if whole else
+              f"Recorded this pass for all but its format step, since {app.FORMATTER} changed during the check; "
+              f"{command} --reuse runs only that step.", flush=True)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"This pass could not be recorded: {error}", flush=True)
-    report_flaky(found, key, tools, chosen)
+    report_flaky(found, rest, chosen)
 
 
-def complete_pass(found, key, tools, earlier, command):
+def complete_pass(found, key, tools, rest, earlier, command):
     """Run only the format step, the one that an earlier pass of these files with another formatter or other rules says
     nothing of, and record that pass, with its own date and evidence, for these too."""
     output = tests.new_run(RUNS)
@@ -285,8 +300,8 @@ def complete_pass(found, key, tools, earlier, command):
     report = tests.new_report(key=key, toolchain=tools, uiTests=chosen)
     with tests.reported(report, output):
         check_format(output, report)
-    record_pass(found, [(key, tools)], command, earlier["evidence"], earlier["host"], earlier["reruns"], chosen=chosen,
-                now=datetime.fromisoformat(earlier["passedAt"]))
+    record_pass(found, key, tools, rest, command, earlier["evidence"], earlier["host"], earlier["reruns"],
+                chosen=chosen, now=datetime.fromisoformat(earlier["passedAt"]))
 
 
 def named(chosen):
@@ -305,13 +320,13 @@ def second_mac(found, args, key, xcode):
     return lanes.second_mac(host, found["testLane"], ROOT, app.environment(), "bin/check-ios", xcode)
 
 
-def run_there(found, args, lane, key, xcode, tools, chosen):
+def run_there(found, args, lane, key, xcode, tools, rest, chosen):
     """Return the check's run on the second Mac, which records the tests that fail there."""
     def judge(report, status, evidence):
         same = report.get("key") == key and report.get("toolchain") == tools
         if report.get("result") != "passed" or status:
             if same:
-                record_failure(found, key, tools, report.get("failedTests"), evidence, lane.host)
+                record_failure(found, key, rest, report.get("failedTests"), evidence, lane.host)
             raise CheckFailure(f"bin/check-ios failed on the second Mac, {lane.host}: {report.get('error')}; its "
                                f"evidence is in {evidence}")
         if not same or report.get("uiTests") != chosen:
@@ -372,26 +387,25 @@ def main():
                                f"recorded for these covered files; run {command} --reuse.")
     elif not found_pass and slots.hold_checkout(app.git("rev-parse", "--path-format=absolute", "--git-dir").strip(),
                                                 str(app.XCODE_OUTPUT.relative_to(ROOT))):
-        # The check it waited for may have recorded a pass, and the files may have changed meanwhile.
-        key = app.working_key(found)
-        chosen, only = selection(found, args, key)
-        found_pass = app.passed(key, tools, ui_tests=chosen) if args.reuse else None
+        # The check it waited for may have recorded a pass, and a commit, such as a sync, may have changed what this
+        # process has read or loaded: the files, the settings, or the check scripts.
+        tests.start_over()
+    # What a pass covers apart from its format step, and a test's failure too.
+    rest = app.working_key(found, formatter=False), rest_tools
     if found_pass:
         print(f"{command} already passed for these covered files with {tools} at {found_pass['passedAt']}"
               f"{tests.reran(found_pass.get('reruns'))}; evidence: {found_pass['evidence']}.", flush=True)
         if args.reuse:
-            report_flaky(found, key, tools, found_pass.get("uiTests"))
+            report_flaky(found, rest, found_pass.get("uiTests"))
         return
     tests.require_first_launch()
     if not key:
         print("This check's pass won't be recorded, since the covered files or .project-starter.json differ from HEAD "
               "or are missing there, so bin/pre-push-ios won't accept a push of them. Committing them before starting "
               "the check avoids a second run.", flush=True)
-    # What a pass covers apart from its format step.
-    rest = app.working_key(found, formatter=False), rest_tools
     earlier = app.passed(*rest, ui_tests=chosen) if args.reuse and key else None
     if earlier:
-        complete_pass(found, key, tools, earlier, command)
+        complete_pass(found, key, tools, rest, earlier, command)
         return
     report = tests.new_report(key=key, toolchain=tools, destinations=found["destinations"], uiTests=chosen)
     if chosen is not None:
@@ -401,7 +415,7 @@ def main():
     with ExitStack() as held:
         place = slots.Place(holder)
         held.callback(place.leave)
-        there = run_there(found, args, second_mac(found, args, key, xcode), key, xcode, tools, chosen)
+        there = run_there(found, args, second_mac(found, args, key, xcode), key, xcode, tools, rest, chosen)
         lanes.wait_for_lane_or_slot(there, place)
         output = there.output
         if not output:
@@ -416,7 +430,7 @@ def main():
                     check_here(found, args, output, report, place, there, only)
             finally:
                 if not there.output:
-                    record_failure(found, key, tools, report.get("failedTests"), output)
+                    record_failure(found, key, rest, report.get("failedTests"), output)
     host = there.lane.host if there.output else None
     where = f" on the second Mac, {host}," if host else ""
     # The second Mac's own report, for a run there.
@@ -426,7 +440,7 @@ def main():
     if lanes.host_side.LANE_NUMBER in os.environ:
         # The Mac that sent the check here records its pass, once it has this evidence.
         return
-    record_pass(found, [(key, tools), rest], command, output, host, reruns, chosen=chosen)
+    record_pass(found, key, tools, rest, command, output, host, reruns, chosen=chosen)
 
 
 if __name__ == "__main__":
