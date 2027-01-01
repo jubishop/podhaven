@@ -192,6 +192,8 @@ final class SentrySDKCapture: NSObject, URLSessionTaskDelegate, Sendable {
   private let uploads = ThreadSafe<[ObjectIdentifier: Bool]>([:])
   // Outlasts a start of the SDK, as it outlasts a launch.
   private let cache = TestFiles.uniqueURL()
+  // What the SDK last started with. It starts and closes on the main thread.
+  nonisolated(unsafe) private var startedOptions: Options?
 
   override init() {
     (requests, continuation) = AsyncStream.makeStream()
@@ -249,6 +251,7 @@ final class SentrySDKCapture: NSObject, URLSessionTaskDelegate, Sendable {
     let cachePath = cache.path
     hooks.configureOptions = { [self] options in
       configureOptions(options)
+      startedOptions = options
       let initialScope = options.initialScope
       options.initialScope = { [isOnline] scope in
         let scope = ObservedScope(scope: initialScope(scope))
@@ -270,8 +273,20 @@ final class SentrySDKCapture: NSObject, URLSessionTaskDelegate, Sendable {
     reports.start(configuration, hooks: hooks)
   }
 
-  func close() {
+  // Ends the SDK as the app's quitting would, once it has sent what it can.
+  func quit() async {
+    await retry()
+    closeSDK()
+  }
+
+  // Sentry closes on the main thread, where waiting for its background-QoS uploads inverts priority.
+  private func closeSDK() {
+    startedOptions?.shutdownTimeInterval = 0
     SentrySDK.close()
+  }
+
+  func close() {
+    closeSDK()
     CaptureProtocol.handlers[host] = nil
     continuation.finish()
   }
