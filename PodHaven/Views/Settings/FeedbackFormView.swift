@@ -28,6 +28,7 @@ struct FeedbackFormView: View {
 
         if viewModel.isPreparingPhotos {
           ProgressView("Preparing Photos")
+            .foregroundStyle(.muted)
         }
 
         if photoPreparationFailureCount > 0 {

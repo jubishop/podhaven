@@ -237,6 +237,7 @@ struct PodcastDetailView: View {
   private var loadingEpisodesMessage: some View {
     VStack {
       ProgressView("Loading episodes...")
+        .foregroundStyle(.muted)
         .padding()
       Spacer()
     }

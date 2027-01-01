@@ -311,6 +311,7 @@ struct SearchView: View {
   private func loadingView(text: String) -> some View {
     ScrollView {
       ProgressView(text)
+        .foregroundStyle(.muted)
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity, alignment: .center)
     }
