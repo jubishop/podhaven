@@ -12,10 +12,10 @@ bin/check-ios pass recorded for them with this Xcode and this checkout's check s
 ran the UI tests that the commit's change since the default branch selects, and otherwise refuses the push
 at once, saying how to record one. The check scripts, which bundle.json lists as checked files, aren't covered files: a
 push that changes only them changes none of those files or settings, so it passes, and the next bin/check-ios --reuse
-runs the check again. The gate never runs the check itself: Git connects to the remote before it runs the hook, and a
-host such as GitHub closes an idle SSH connection long before a full check finishes. Tag pushes, branch deletions, and
-hosts without xcodebuild, such as Linux and CI, pass. A push that names a URL counts as one to the configured remote
-whose push URL that is.
+runs the check again, or only its format step when just bin/format-swift changed. The gate never runs the check itself:
+Git connects to the remote before it runs the hook, and a host such as GitHub closes an idle SSH connection long before
+a full check finishes. Tag pushes, branch deletions, and hosts without xcodebuild, such as Linux and CI, pass. A push
+that names a URL counts as one to the configured remote whose push URL that is.
 """
 
 from pathlib import Path
@@ -129,7 +129,8 @@ def main():
             f"configured remote's name instead, such as git push origin. {ADVICE}")
         return 1
     # A landing check chooses its UI tests by origin's default branch, so only a full pass surely covers another remote.
-    command = "bin/check-ios --landing" if remote_name == "origin" else "bin/check-ios"
+    # Reusing a pass from before only the formatter or its rules changed runs just the format step.
+    command = "bin/check-ios --landing --reuse" if remote_name == "origin" else "bin/check-ios --reuse"
     if list(uncovered) == [app.working_key(found)]:
         steps = f"Run {command} in this checkout, which records its pass, then push again."
     else:

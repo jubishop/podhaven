@@ -49,8 +49,9 @@ def _strings(value):
 
 
 def _changed(found, base, commit):
-    """The covered files that differ between base and the commit, or the checkout when commit is None."""
-    paths = ["--", *app.pathspecs(found)]
+    """The covered files that differ between base and the commit, or the checkout when commit is None, without the
+    bundle's swift-format rules, which no UI test can depend on."""
+    paths = ["--", *app.pathspecs(found, formatter=False)]
     changed = _names(app.git("diff", "--name-only", "--no-renames", "-z", base, *([commit] if commit else []), *paths))
     if not commit:
         changed += _names(app.git("ls-files", "--others", "--exclude-standard", "-z", *paths))

@@ -6,6 +6,8 @@ and the bundle's own .swift-format and AppTelemetry package, with the commit's C
 which names the CHECK_SCRIPTS' content too, in the clone's Git directory, so every worktree shares the records,
 one for each toolchain.
 bin/check-ios --reuse and --verify and the pre-push gate read them.
+Only a check's format step reads .swift-format and bin/format-swift, so a pass has a second record without them, from
+which --reuse completes it for another formatter by running that step alone.
 A landing check's pass, which ran only some UI tests, has a record of its own that names them, so it never stands for
 a full check's.
 A check that failed on tests leaves a record too, for the same files and toolchain, so that a check that passes them
@@ -30,6 +32,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # Every command that runs xcodebuild or swift writes its output here, which the bundle's .build/ line ignores.
 XCODE_OUTPUT = ROOT / ".build/xcode"
 FORMAT_CONFIGURATION = ".swift-format"
+# The check script that only reads Swift files, so its content can change no build or test. An app's build phase may run
+# it, but as a check's format step does, with the same result.
+FORMATTER = "bin/format-swift"
 # The bundle's AppTelemetry package files that build into the app, its production files in bundle.json, so the app's
 # files include them whatever checkedPaths holds; the package's README doesn't build into it.
 PACKAGE_FILES = ("Packages/AppTelemetry/Package.swift", "Packages/AppTelemetry/Sources")
@@ -37,8 +42,8 @@ PACKAGE_FILES = ("Packages/AppTelemetry/Package.swift", "Packages/AppTelemetry/S
 # .swift-format. They aren't covered files: a pass depends on their content, as on the Xcode version, so a sync that
 # changes one makes the next check run again, while the push gate compares only files_key, which leaves them out, so
 # it lets that sync's commit through.
-CHECK_SCRIPTS = ("bin/check-ios", "bin/check-swift-results", "bin/format-swift", "bin/_ios_app.py",
-                 "bin/_ios_simulators.py", "bin/_ios_tests.py", "bin/_ios_ui_tests.py")
+CHECK_SCRIPTS = ("bin/check-ios", "bin/check-swift-results", FORMATTER, "bin/_ios_app.py", "bin/_ios_simulators.py",
+                 "bin/_ios_tests.py", "bin/_ios_ui_tests.py")
 MANIFEST = ".project-starter.json"
 # Each is a Simulator that the check creates and deletes.
 DESTINATIONS = ("iPhone", "iPad")
@@ -209,10 +214,10 @@ def run_text(*command):
     return " ".join(result.stdout.split()) or None if result.returncode == 0 else None
 
 
-def scripts_digest():
-    """Identify the content of this checkout's CHECK_SCRIPTS, the ones a check here runs, naming a missing one."""
+def scripts_digest(names=CHECK_SCRIPTS):
+    """Identify the content of these scripts in this checkout, the ones a check here runs, naming a missing one."""
     parts = []
-    for name in CHECK_SCRIPTS:
+    for name in names:
         try:
             parts.append(hashlib.sha256((ROOT / name).read_bytes()).hexdigest())
         except OSError:
@@ -220,11 +225,13 @@ def scripts_digest():
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:12]
 
 
-def toolchain():
+def toolchain(formatter=True):
     """Name what a pass depends on besides its files: the selected Xcode and the check scripts' content; or None when
-    Xcode's version can't be read."""
+    Xcode's version can't be read. Without the formatter, this is for a pass of steps that don't check the format."""
     xcode = run_text("xcodebuild", "-version")
-    return f"{xcode}; check scripts {scripts_digest()}" if xcode else None
+    scripts = (scripts_digest() if formatter else
+               f"{scripts_digest([name for name in CHECK_SCRIPTS if name != FORMATTER])} without {FORMATTER}")
+    return f"{xcode}; check scripts {scripts}" if xcode else None
 
 
 def app_pathspecs(found):
@@ -232,9 +239,10 @@ def app_pathspecs(found):
     return [*found["checkedPaths"], *PACKAGE_FILES]
 
 
-def pathspecs(found):
-    """The covered files, those a pass covers: the app's files and the bundle's swift-format rules."""
-    return [*app_pathspecs(found), FORMAT_CONFIGURATION]
+def pathspecs(found, formatter=True):
+    """The covered files, those a pass covers: the app's files and, unless the pass is of steps that don't check the
+    format, the bundle's swift-format rules."""
+    return [*app_pathspecs(found), *([FORMAT_CONFIGURATION] if formatter else [])]
 
 
 def _bundle_file(path):
@@ -251,9 +259,9 @@ def checked_settings(commit=None):
         return None
 
 
-def files_key(found, commit):
-    """Identify a commit's covered files and the settings a check reads, or None without settings or a file that
-    checkedPaths names, since the bundle's own files alone hold no app to check.
+def files_key(found, commit, formatter=True):
+    """Identify a commit's covered files, as pathspecs() names them, and the settings a check reads, or None without
+    settings or a file that checkedPaths names, since the bundle's own files alone hold no app to check.
 
     git ls-tree takes no pathspec magic, such as an exclude, so the commit's tree is read into a temporary index.
     """
@@ -261,7 +269,7 @@ def files_key(found, commit):
         env = {**environment(), "GIT_INDEX_FILE": os.path.join(folder, "index")}
         try:
             git("read-tree", commit, env=env)
-            listing = git("ls-files", "--stage", "-z", "--", *pathspecs(found), env=env)
+            listing = git("ls-files", "--stage", "-z", "--", *pathspecs(found, formatter), env=env)
         except (OSError, subprocess.CalledProcessError):
             return None
     named = checked_settings(commit)
@@ -270,14 +278,14 @@ def files_key(found, commit):
     return hashlib.sha256((json.dumps(named, sort_keys=True) + "\n" + listing).encode()).hexdigest()
 
 
-def working_key(found):
+def working_key(found, formatter=True):
     """Return HEAD's key when the checkout's covered files and settings match HEAD exactly, or None."""
     try:
-        if git("status", "--porcelain", "--untracked-files=all", "--", *pathspecs(found), MANIFEST):
+        if git("status", "--porcelain", "--untracked-files=all", "--", *pathspecs(found, formatter), MANIFEST):
             return None
     except (OSError, subprocess.CalledProcessError):
         return None
-    return files_key(found, "HEAD")
+    return files_key(found, "HEAD", formatter)
 
 
 def store():

@@ -52,7 +52,8 @@ Besides recording the [settings](#settings), an adopter:
    Git's standard input on, so a push that changes the covered files, or the
    settings the check reads, needs a pass. A sync that changes only the
    bundle's check scripts, which `bin/sync` lists under `checked`, needs none
-   to push, though the next check with `--reuse` runs again.
+   to push, though the next check with `--reuse` runs again, or
+   [only its format step](#a-new-formatter).
    With no other pre-push checks, that file is:
 
    ```sh
@@ -200,7 +201,8 @@ The map that `uiTestMap` names, kept among the covered files, chooses the tests:
 - `none` lists files that no UI test needs to run for, such as unit tests.
 - Any other changed file, such as a helper the UI tests share, selects the
   `smoke` classes, and so does a change to the check's settings. Keep them few
-  and quick, and map a file that keeps selecting them.
+  and quick, and map a file that keeps selecting them. `.swift-format` selects
+  nothing, so it needs no place in the map.
 
 Map a file to the few classes that test it most directly, not to every class
 that passes through it or asserts text it holds. Have a file that most changes
@@ -215,6 +217,15 @@ a bug, add the file that caused it to the entry of the class that caught it.
 A new UI test class needs its entry in `covers`: a landing check fails, before
 it builds, while the map leaves out a class or names one that is gone. An app
 without UI tests sets `uiTestMap` to `""`, and its landing check is a full one.
+
+#### A new formatter
+
+Only a check's format step reads `bin/format-swift` and `.swift-format`. So when
+nothing else that a pass covers has changed since it, `bin/check-ios --reuse`
+runs that step alone, in seconds, and builds and tests nothing. It waits for no
+lane or slot. Once the step passes, the earlier pass counts for the new formatter
+or rules too, for the rest of its 7 days. Until then, `--verify`, the push gate,
+and a release refuse it.
 
 #### The whole check before a merge
 
