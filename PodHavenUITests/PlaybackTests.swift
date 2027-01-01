@@ -5,8 +5,8 @@ import XCTest
 final class PlaybackTests: XCTestCase {
   // The luminance of each queued episode's artwork, in order.
   private enum Artwork {
-    static let green = 0.6...0.8
     static let black = 0.0...0.1
+    static let green = 0.6...0.8
     static let white = 0.9...1.0
   }
 
@@ -36,16 +36,16 @@ final class PlaybackTests: XCTestCase {
     expand.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.05)).tap()
     let finish = app.buttons["Finish Episode"]
     XCTAssertTrue(finish.appears())
-    try auditPlayer(of: app, over: Artwork.green, .full)
-    try measureIconsTurnedOn(in: app)
-    try auditSpeedPopover(of: app)
-
-    finish.tap()
-    app.expectQueue(["Watering Wisely"])
     try auditPlayer(of: app, over: Artwork.black, .contrast)
     try measureIconsTurnedOn(in: app)
     try auditSpeedPopover(of: app)
-    try auditTranscript(["Face south after dark.", "Then look for three stars."], of: app)
+    try auditTranscript(["Dig twice as deep as the bulb.", "Then point it up."], of: app)
+
+    finish.tap()
+    app.expectQueue(["Watering Wisely"])
+    try auditPlayer(of: app, over: Artwork.green, .full)
+    try measureIconsTurnedOn(in: app)
+    try auditSpeedPopover(of: app)
 
     finish.tap()
     app.expectQueue([])
