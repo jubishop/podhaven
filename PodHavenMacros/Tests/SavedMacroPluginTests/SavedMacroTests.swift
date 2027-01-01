@@ -1,13 +1,16 @@
 // Copyright Justin Bishop, 2025
 
-import SwiftSyntaxMacrosTestSupport
-import XCTest
+import SwiftSyntaxMacroExpansion
+import SwiftSyntaxMacrosGenericTestSupport
+import Testing
 
 @testable import SavedMacroPlugin
 
-final class SavedMacroTests: XCTestCase {
-  func testSavedMacroExpansion() {
-    assertMacroExpansion(
+@Suite("of Saved macro tests")
+struct SavedMacroTests {
+  @Test("the macro adds the ID, creation date, unsaved value, and initializer")
+  func expansion() {
+    expectExpansion(
       """
       import Tagged
 
@@ -38,14 +41,13 @@ final class SavedMacroTests: XCTestCase {
         }
 
         struct UnsavedTest {}
-        """,
-      macros: ["Saved": SavedMacro.self],
-      indentationWidth: .spaces(2)
+        """
     )
   }
 
-  func testSavedMacroWithoutGenericParameterReportsError() {
-    assertMacroExpansion(
+  @Test("the macro without a generic parameter reports an error")
+  func missingGenericParameter() {
+    expectExpansion(
       """
       @Saved
       struct Test {}
@@ -59,9 +61,25 @@ final class SavedMacroTests: XCTestCase {
           line: 1,
           column: 1
         )
-      ],
-      macros: ["Saved": SavedMacro.self],
-      indentationWidth: .spaces(2)
+      ]
+    )
+  }
+
+  private func expectExpansion(
+    _ source: String,
+    expandedSource: String,
+    diagnostics: [DiagnosticSpec] = [],
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) {
+    assertMacroExpansion(
+      source,
+      expandedSource: expandedSource,
+      diagnostics: diagnostics,
+      macroSpecs: ["Saved": MacroSpec(type: SavedMacro.self)],
+      indentationWidth: .spaces(2),
+      failureHandler: { failure in
+        Issue.record(Comment(rawValue: failure.message), sourceLocation: sourceLocation)
+      }
     )
   }
 }
