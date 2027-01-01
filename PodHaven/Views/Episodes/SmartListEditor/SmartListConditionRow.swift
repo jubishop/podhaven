@@ -21,6 +21,7 @@ struct SmartListConditionRow: View {
           }
         }
         .labelsHidden()
+        .tint(.muted)
         Spacer()
       }
 
@@ -29,7 +30,7 @@ struct SmartListConditionRow: View {
       if let message = condition.validationMessage {
         Text(message)
           .font(.caption)
-          .foregroundStyle(.red)
+          .foregroundStyle(.danger)
       }
     }
   }
@@ -46,6 +47,7 @@ struct SmartListConditionRow: View {
           }
         }
         .labelsHidden()
+        .tint(.muted)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
         TextField("Text", text: $condition.text)
@@ -57,6 +59,7 @@ struct SmartListConditionRow: View {
         }
       }
       .labelsHidden()
+      .tint(.muted)
     case .tag:
       HStack {
         Picker("Membership", selection: $condition.tagMembership) {
@@ -65,6 +68,7 @@ struct SmartListConditionRow: View {
           }
         }
         .labelsHidden()
+        .tint(.muted)
         if condition.tagMembership == .hasTag || condition.tagMembership == .doesNotHaveTag {
           Picker("Tag", selection: $condition.tagID) {
             Text("Select a tag").tag(Tag.ID?.none)
@@ -73,6 +77,7 @@ struct SmartListConditionRow: View {
             }
           }
           .labelsHidden()
+          .tint(.muted)
         }
       }
     case .duration:
@@ -80,11 +85,11 @@ struct SmartListConditionRow: View {
         TextField("Min", text: $condition.minMinutesText)
           .keyboardType(.numberPad)
         Text("to")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
         TextField("Max", text: $condition.maxMinutesText)
           .keyboardType(.numberPad)
         Text("minutes")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
     case .publishDate:
       HStack {
@@ -94,12 +99,13 @@ struct SmartListConditionRow: View {
           }
         }
         .labelsHidden()
+        .tint(.muted)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
         TextField("Days", text: $condition.daysText)
           .keyboardType(.numberPad)
         Text("days")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
     }
   }

@@ -44,7 +44,7 @@ private struct PlayBarTranscriptSegmentView: View {
 
   private var attributedText: AttributedString {
     var text = AttributedString(segment.text)
-    text.foregroundColor = isActive ? .primary : .secondary
+    text.foregroundColor = isActive ? .primary : .muted
     if isActive {
       text.backgroundColor = .accentColor.opacity(0.45)
     }

@@ -29,7 +29,7 @@ struct DebugSection: View {
   }
 
   var body: some View {
-    Section("Debugging") {
+    TitledSection("Debugging") {
       Text("Environment: \(AppInfo.environment.rawValue)")
 
       Text(pendingEmbeddingsLabel)
@@ -41,6 +41,7 @@ struct DebugSection: View {
       Button("Copy Device ID") {
         UIPasteboard.general.string = AppInfo.deviceIdentifier ?? "Unknown"
       }
+      .foregroundStyle(.accentText)
 
       SettingsRow(
         infoText: """
@@ -62,13 +63,14 @@ struct DebugSection: View {
       Text("Git: \(AppInfo.gitCommitHash)")
 
       Button("Show Pending Background Tasks", action: viewModel.showPendingBackgroundTasks)
+        .foregroundStyle(.accentText)
 
       LogFileExportButton(
         sourceURL: AppInfo.logFileURL,
         previewTitle: "PodHaven Logs",
         exportFilename: "log.ndjson",
         flushBeforeExport: true,
-        label: { AppIcon.shareLogs.label }
+        label: { AppIcon.shareLogs.label.foregroundStyle(.accentText) }
       )
 
       LogFileExportButton(
@@ -76,7 +78,10 @@ struct DebugSection: View {
         previewTitle: "Widget Logs",
         exportFilename: "widget-log.ndjson",
         flushBeforeExport: false,
-        label: { AppIcon.shareLogs.label("Share Widget Logs") }
+        label: {
+          AppIcon.shareLogs.label("Share Widget Logs")
+            .foregroundStyle(.accentText)
+        }
       )
 
       DatabaseExportButton()
@@ -169,6 +174,7 @@ private struct DatabaseExportButton: View {
       label: {
         HStack {
           AppIcon.shareDatabase.label
+            .foregroundStyle(.accentText)
           if viewModel.state == .preparing {
             Spacer()
             ProgressView()

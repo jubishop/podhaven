@@ -42,7 +42,7 @@ struct TagsView: View {
         AppIcon.removeTag.image
       }
     }
-    .tint(.accentColor)
+    .tint(.accentText)
     .tagCapsule(color: AppIcon.tag.color(for: colorScheme))
   }
 
@@ -69,6 +69,7 @@ struct TagsView: View {
       }
     } label: {
       AppIcon.addTag.label
+        .foregroundStyle(.accentText)
         .tagCapsule(color: AppIcon.addTag.color(for: colorScheme))
     }
   }

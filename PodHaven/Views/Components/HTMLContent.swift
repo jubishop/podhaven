@@ -93,7 +93,7 @@ enum HTMLContent {
 
       guard attributed[linkRange].link == nil else { continue }
       attributed[linkRange].link = url
-      attributed[linkRange].foregroundColor = .accentColor
+      attributed[linkRange].foregroundColor = .accentText
     }
   }
 
@@ -377,6 +377,7 @@ enum HTMLContent {
 
         guard result[linkRange].link == nil else { continue }
         result[linkRange].link = url
+        result[linkRange].foregroundColor = .accentText
       }
     }
 
@@ -413,6 +414,7 @@ enum HTMLContent {
 
     if let linkURL = format.linkURL {
       attributedString.link = linkURL
+      attributedString.foregroundColor = .accentText
     }
 
     if format.isUnderlined {

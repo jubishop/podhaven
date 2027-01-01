@@ -102,7 +102,7 @@ struct IconPickerView: View {
           .font(.caption2)
           .lineLimit(1)
           .minimumScaleFactor(0.7)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
       .frame(maxWidth: .infinity)
       .padding(.vertical, 8)

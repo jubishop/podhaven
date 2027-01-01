@@ -64,7 +64,7 @@ struct NowPlayingQueueWidgetView: View {
 
       Text(title)
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
         .lineLimit(2)
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -87,7 +87,10 @@ import SwiftUI
 
   // General Actions
   case attachPhotos
+  case cancel
   case exportOPML
+  case save
+  case send
   case sendFeedback
   case shareEpisode
   case shareEpisodeFromStart
@@ -409,8 +412,14 @@ import SwiftUI
     // General Actions
     case .attachPhotos:
       return Data(text: "Attach Photos", systemImageName: .attachPhotos)
+    case .cancel:
+      return Data(text: "Cancel", systemImageName: .cancel, color: .primary)
     case .exportOPML:
       return Data(text: "Export OPML", systemImageName: .share)
+    case .save:
+      return Data(text: "Save", systemImageName: .save)
+    case .send:
+      return Data(text: "Send", systemImageName: .send)
     case .sendFeedback:
       return Data(text: "Send Feedback", systemImageName: .sendFeedback)
     case .shareEpisode:

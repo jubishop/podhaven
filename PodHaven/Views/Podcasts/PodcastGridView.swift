@@ -4,6 +4,8 @@ import Foundation
 import SwiftUI
 
 struct PodcastGridView<Podcast: PodcastListable>: View {
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
   let podcast: Podcast
   private let isSelecting: Bool
   private let isSelected: Binding<Bool>
@@ -27,7 +29,9 @@ struct PodcastGridView<Podcast: PodcastListable>: View {
         )
       Text(podcast.title)
         .font(.caption)
-        .lineLimit(1)
+        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
   }
 }

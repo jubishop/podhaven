@@ -26,7 +26,7 @@ struct OPMLImportSheet: View {
         """
       )
       .font(.subheadline)
-      .foregroundStyle(.secondary)
+      .foregroundStyle(.muted)
       .multilineTextAlignment(.center)
       .padding([.horizontal])
     }

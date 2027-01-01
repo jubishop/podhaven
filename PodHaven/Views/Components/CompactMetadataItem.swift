@@ -12,7 +12,7 @@ struct CompactMetadataItem: View {
       appIcon.image
         .foregroundStyle(.secondary)
       Text(value)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
         .lineLimit(1)
         .minimumScaleFactor(0.5)
     }

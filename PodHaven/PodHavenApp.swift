@@ -54,6 +54,7 @@ struct PhoneSceneView: View {
           .customSheet($sheet.config, alert: $alert.config)
       } else {
         ProgressView("Loading...")
+          .foregroundStyle(.muted)
       }
     }
     .preferredColorScheme(userSettings.appearanceMode.colorScheme)

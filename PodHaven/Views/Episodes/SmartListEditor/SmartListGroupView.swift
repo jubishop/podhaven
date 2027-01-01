@@ -31,6 +31,7 @@ struct SmartListGroupView: View {
     Button("Add Condition") {
       group.conditions.append(EditableCondition())
     }
+    .foregroundStyle(.accentText)
     .padding(.leading)
   }
 }

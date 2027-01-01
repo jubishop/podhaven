@@ -118,7 +118,6 @@ exception, with its reason; those win.
 - **Errors:** `try?` may wrap `Task.checkCancellation()` and `sleeper.sleep()`, whose only error is cancellation, when silent failure is intentional. Use `Assert` rather than `fatalError()`, since it logs first.
 - **Warnings:** in PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). UI tests silence one [false runtime report](docs/swift-validation.md#a-false-priority-inversion). Linker and framework runtime warnings count too, but not the app's own warning and error logs from error-path tests. Keep diagnostic reporting and App Intents extraction enabled.
 - **Dynamic Type:** dense rows clamp it to `.small ... .xxxLarge` so they stay legible: list rows through `ListRowModifier`, the Up Next on-deck row, and the Podcast and Episode Detail header and metadata rows. Keep those clamps; scale fixed sizes inside them with `@ScaledMetric`. `PlayBar`, whose height the tab view fixes, stops growing at `.accessibility1`, the largest size that fits. Its expanded sheet has no limit.
-- **UI tests:** they run no audits, and there is no `TextColors.swift`, until jubishop/podhaven#1404.
 
 ## MCP Usage
 - Swift/SwiftUI/iOS: consult apple-docs MCP for current info.
@@ -144,6 +143,7 @@ exception, with its reason; those win.
 
 ## Accessibility
 - PodHaven does not support VoiceOver. Add no hints, values, traits, actions, announcements, or groupings that only change what assistive technology says, and no VoiceOver tests. Add an accessibility label or identifier only for a UI test to find a control.
+- UI tests [audit each screen they reach](docs/writing-tests.md#audits) with `performPodHavenAudit()`. Color gray, red, and link text `.muted`, `.danger`, and `.accentText`, title a section with `TitledSection`, and give a small control a `HitRegion`. Exempt only an element that fails on purpose or that the audit misreads, by name and with the reason.
 - Every UI change must support Reduce Motion: gate motion with `.motionAnimation(_:value:)` and `.motionTransition(_:)`.
 - Keep native control titles, such as `Label`, `Button`, and `AppIcon` titles, even on icon-only controls; menus, toolbar overflow, and layout use them.
 

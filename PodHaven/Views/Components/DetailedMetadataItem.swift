@@ -10,9 +10,9 @@ struct DetailedMetadataItem: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       appIcon.label
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
       Text(value)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
     }
   }
 }

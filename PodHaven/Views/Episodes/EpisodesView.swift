@@ -28,7 +28,7 @@ struct EpisodesView: View {
     case .loading:
       VStack {
         ProgressView("Loading Smart Lists…")
-          .foregroundColor(.secondary)
+          .foregroundStyle(.muted)
           .padding()
         Spacer()
       }
@@ -41,7 +41,7 @@ struct EpisodesView: View {
     case .failed:
       VStack {
         Text("Couldn't load Smart Lists.")
-          .foregroundColor(.secondary)
+          .foregroundStyle(.muted)
           .padding()
         Spacer()
       }
@@ -93,7 +93,7 @@ struct EpisodesView: View {
   private var emptyState: some View {
     VStack {
       Text("No Smart Lists. Tap + to create one.")
-        .foregroundColor(.secondary)
+        .foregroundStyle(.muted)
         .padding()
       Spacer()
     }

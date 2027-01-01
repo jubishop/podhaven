@@ -9,13 +9,14 @@ final class OnDeckTests: XCTestCase {
   }
 
   @MainActor
-  func testSwipingTheCardForItsActionsAndTappingIt() {
+  func testSwipingTheCardForItsActionsAndTappingIt() throws {
     let app = XCUIApplication.podHaven(.sample, settings: ["showNowPlayingInUpNext": true])
     app.playFromUpNext("Planting Bulbs")
     app.expectQueue(["Finding Orion", "Watering Wisely"])
     // The card comes before the list, which also shows the episode once it is queued.
     let card = app.staticTexts["Planting Bulbs"].firstMatch
     XCTAssertTrue(card.appears())
+    try app.performPodHavenAudit()
 
     card.swipeLeft()
     app.buttons["Rate Episode"].tapOnceItAppears()
@@ -28,5 +29,6 @@ final class OnDeckTests: XCTestCase {
 
     card.tap()
     XCTAssertTrue(app.buttons["Garden Hour"].appears())
+    try app.performPodHavenAudit()
   }
 }

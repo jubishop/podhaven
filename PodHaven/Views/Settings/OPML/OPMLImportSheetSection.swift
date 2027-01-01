@@ -63,6 +63,7 @@ struct OPMLImportSheetSection: View {
       } footer: {
         if hiddenCount > 0 {
           Text("\(hiddenCount) more")
+            .foregroundStyle(.muted)
         }
       }
     }

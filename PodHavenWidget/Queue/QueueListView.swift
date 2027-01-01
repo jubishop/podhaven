@@ -16,7 +16,7 @@ struct QueueListView: View {
           .foregroundStyle(.quaternary)
         Text("Add episodes to your queue")
           .font(.callout)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {

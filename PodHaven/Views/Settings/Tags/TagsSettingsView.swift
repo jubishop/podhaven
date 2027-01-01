@@ -15,7 +15,7 @@ struct TagsSettingsView: View {
     List {
       if viewModel.tags.isEmpty {
         Text("No tags yet. Tap + to create one.")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       } else {
         ForEach(viewModel.tags) { tag in
           Button {
@@ -70,7 +70,7 @@ struct TagsSettingsView: View {
           """
         )
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
       }
       Spacer()
     }

@@ -13,13 +13,13 @@ struct PodcastsView: View {
   var body: some View {
     NavStack(manager: navigation.podcasts) {
       Form {
-        Section("Standard") {
+        TitledSection("Standard") {
           row("Subscribed", counts?.subscribed ?? 0, .subscribed)
           row("Unsubscribed", counts?.unsubscribed ?? 0, .unsubscribed)
         }
 
         if !cadenceRows.isEmpty {
-          Section("Freshness") {
+          TitledSection("Freshness") {
             ForEach(cadenceRows, id: \.self) { cadence in
               row(
                 cadence.displayName,
@@ -31,7 +31,7 @@ struct PodcastsView: View {
         }
 
         if hasAutomaticActions {
-          Section("Automatic Actions") {
+          TitledSection("Automatic Actions") {
             if let count = counts?.queueOnTop, count > 0 {
               row("Queue On Top", count, .queueOnTop)
             }
@@ -51,7 +51,7 @@ struct PodcastsView: View {
         }
 
         if !sharedState.tags.isEmpty {
-          Section("Tags") {
+          TitledSection("Tags") {
             row("Untagged", counts?.untagged ?? 0, .untagged)
             ForEach(sharedState.tags) { tag in
               row(tag.name, counts?.byTag[tag.id] ?? 0, .tag(tag.id), icon: tag.icon)
@@ -86,7 +86,7 @@ struct PodcastsView: View {
     NavigationLink(value: Navigation.Destination.podcastsViewType(viewType)) {
       LabeledContent {
         Text("\(count)")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.muted)
       } label: {
         LucideLabel(icon: icon ?? viewType.icon, title: title)
       }
