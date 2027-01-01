@@ -6,7 +6,7 @@ final class PlaybackTests: XCTestCase {
   // The luminance of each queued episode's artwork, in order.
   private enum Artwork {
     static let green = 0.6...0.8
-    static let dark = 0.0...0.1
+    static let black = 0.0...0.1
     static let white = 0.9...1.0
   }
 
@@ -41,18 +41,14 @@ final class PlaybackTests: XCTestCase {
 
     finish.tap()
     app.expectQueue(["Watering Wisely"])
-    try auditPlayer(of: app, over: Artwork.dark, .contrast)
+    try auditPlayer(of: app, over: Artwork.black, .contrast)
+    try auditSpeedPopover(of: app)
+    try auditTranscript(["Face south after dark.", "Then look for three stars."], of: app)
 
     finish.tap()
     app.expectQueue([])
     try auditPlayer(of: app, over: Artwork.white, .contrast)
-
-    // The play bar behind the sheet has the same button, out of reach.
-    try XCTUnwrap(app.reachable("Expand")).tap()
-    let lines = ["Water the roots, not the leaves.", "Then let the soil dry."]
-      .map { app.staticTexts[$0] }
-    XCTAssertTrue(lines.allSatisfy { $0.appears() })
-    try app.performPodHavenAudit(.contrast, measuring: lines + texts(of: app))
+    try auditTranscript(["Water the roots, not the leaves.", "Then let the soil dry."], of: app)
   }
 
   @MainActor
@@ -77,6 +73,18 @@ final class PlaybackTests: XCTestCase {
     try app.performPodHavenAudit(.contrast, measuring: texts)
     app.otherElements["PopoverDismissRegion"].firstMatch.tap()
     XCTAssertTrue(texts[0].waitForNonExistence(timeout: XCUIElement.patience))
+  }
+
+  // Opens the transcript, whose first line is the one being played, and closes it again.
+  @MainActor
+  private func auditTranscript(_ transcript: [String], of app: XCUIApplication) throws {
+    // The play bar behind the sheet has the same button, out of reach.
+    try XCTUnwrap(app.reachable("Expand")).tap()
+    let lines = transcript.map { app.staticTexts[$0] }
+    XCTAssertTrue(lines.allSatisfy { $0.appears() })
+    try app.performPodHavenAudit(.contrast, measuring: lines + texts(of: app))
+    try XCTUnwrap(app.reachable("Expand")).tap()
+    XCTAssertTrue(lines[0].waitForNonExistence(timeout: XCUIElement.patience))
   }
 
   // The player's texts, all on glass.

@@ -19,7 +19,7 @@ final class TranscriptionTests: XCTestCase {
 
   @MainActor
   private func transcribe(in app: XCUIApplication) throws {
-    app.open("Finding Orion")
+    app.open("Planting Bulbs")
     app.buttons["Transcription"].firstMatch.tapOnceItAppears()
     // The toolbar has the same button.
     let transcribe = app.scrollViews.buttons["Transcribe"]
@@ -34,7 +34,7 @@ final class TranscriptionTests: XCTestCase {
 
     app.openTab("Settings")
     app.open("Transcription Queue")
-    XCTAssertTrue(app.staticTexts["Finding Orion"].appears())
+    XCTAssertTrue(app.staticTexts["Planting Bulbs"].appears())
     try app.performPodHavenAudit()
   }
 }

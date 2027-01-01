@@ -155,10 +155,11 @@ The `settings` argument names stored settings for that launch, as in
 `["showNowPlayingInUpNext": true]`. `dark: true` turns on the app's dark mode, and
 `largeType: true` the largest type.
 
-The queue's three episodes have pure green, dark, and white artwork in turn, for
-what the player shows over it. Of 152 colors measured in dark mode on iOS 27.3 on
-2027-01-01, text on the player's glass and in its speed popover had the least
-contrast over green, and text on the transcript panel over white.
+The queue's three episodes have pure green, black, and white artwork in turn, for
+what the player shows over it. Of 152 colors measured on iOS 27.3 on 2027-01-01,
+text had the least contrast in dark mode over green on the player's glass and in
+its speed popover, and over white on the transcript panel. In light mode, it had
+the least over black on all three.
 
 ### Finding controls
 
