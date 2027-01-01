@@ -185,20 +185,31 @@ distinct from compiler and framework diagnostics and remain available.
 ### A false priority inversion
 
 On iOS 27.3 on 2026-12-31, the Simulator's Thread Performance Checker reported a
-priority inversion in each of the six launches of a UI test run, at the
-semaphore in GRDB's `Pool.get()`. Nothing waits there. In a copy of that class
-with 60 permits and at most 7 in use, each of three runs made about 15,000 waits,
-none found the semaphore empty, and the checker still reported one. Raising the
-app's `maximumReaderCount` from 10 to 60 left the report too, while the app
-opened at most 4 readers.
+priority inversion in every launch of a UI test run, at the semaphore in GRDB's
+`Pool.get()`. Nothing waits there. With a count added to the pool, six launches
+that each drew the report used at most 5 of its 10 connections at once.
+
+The checker goes by how many reads came before, not by whether a connection is
+free. In a copy of GRDB's class, it reported a high-priority read exactly when as
+many lower-priority ones as the pool has connections had already finished. So no
+setting fixes it:
+
+- A `maximumReaderCount` of 60 only moves the report from the 11th read to the
+  61st, which a short launch never reaches but a longer one can.
+- A `qos` of `.userInteractive` leaves it, since a read from a background task
+  still ends at that task's priority.
+- GRDB 7.12.1, the newest release that day, has this class.
 
 So the UI tests pass the app
 `PodHavenUITests/PerformanceCheckerFalseReports.txt` as `PERFC_SUPPRESSION_FILE`,
 which Apple documents for
 [suppressing a class or method](https://developer.apple.com/documentation/xcode/diagnosing-performance-issues-early).
-It names that one closure of GRDB's by its mangled name, so every other inversion
-still fails the check. Add no entry without the same kind of proof. An update of
-GRDB that changes the closure brings the report back, under its new name.
+It names that one closure of GRDB's by its mangled name, the narrowest entry the
+file allows. That also hides a real inversion inside the closure: a read that
+waits because every connection is in use, or a wait while GRDB opens one. An
+inversion anywhere else, such as in a read's own block, still fails the check.
+Add no entry without the same kind of proof. An update of GRDB that changes the
+closure brings the report back, under its new name.
 
 ## Focused tests
 

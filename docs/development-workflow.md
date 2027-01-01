@@ -213,7 +213,8 @@ Choose validation by the changed files and the stage of the work:
 | Tooling edits during development | Focused tooling tests and `bin/check`. |
 | Initial setup; changes to foundation tools, hooks, configuration, tests, or CI | `bin/check --full` after the edits are complete. |
 | A tooling PR ready for review | `bin/check --full` once for the final changes. |
-| Pushing, merging, or releasing functionally material changes | `bin/check --full` for the final clean revision, including integration with the latest `main` before a PR merge. |
+| Pushing or merging functionally material changes | `bin/check --full` for the final clean revision, including integration with the latest `main` before a PR merge. |
+| Releasing | Nothing more: each release command runs the [release gate](releases.md#release-commands), which also needs every UI test. |
 | Focused checks leave material uncertainty | Full validation for the affected application or tooling. |
 | A journey through the running app, such as a gesture, that unit and hosted tests can't reach | A [UI test](writing-tests.md#ui-tests), or `bin/simulator-check <driver.swift>` for a [one-off check](simulator-checks.md). |
 

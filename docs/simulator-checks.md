@@ -7,9 +7,10 @@ status: current
 `bin/simulator-check <driver.swift>` is how a session, attended or not, answers a
 one-off question about the running app in the iOS Simulator, such as how a screen
 looks or what a new iOS release does. A behavior that should keep working gets a
-[UI test](writing-tests.md#ui-tests) instead, which every release runs. It needs no screen-control grant, which
-unattended runs can't request for computer use. The driver is one throwaway
-Swift file of XCTest UI tests. The command:
+[UI test](writing-tests.md#ui-tests) instead, which every release runs. The
+command needs no screen-control grant, which unattended runs can't request for
+computer use. The driver is one throwaway Swift file of XCTest UI tests. The
+command:
 
 - has `bin/new-simulator` make a
   [muted Simulator](ios-app/README.md#simulators-of-your-own) of its own, on the
