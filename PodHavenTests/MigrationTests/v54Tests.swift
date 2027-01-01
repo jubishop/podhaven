@@ -3,6 +3,8 @@
 import FactoryKit
 import Foundation
 import GRDB
+import PodHavenKit
+import PodHavenKitTesting
 import Testing
 
 @testable import PodHaven

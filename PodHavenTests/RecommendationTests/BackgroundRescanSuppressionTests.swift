@@ -1,8 +1,8 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
-import FactoryTesting
 import Foundation
+import PodHavenKitTesting
 import SwiftUI
 import Testing
 
@@ -72,7 +72,7 @@ class BackgroundRescanSuppressionTests {
         backgrounded audio session must defer rescans to the next foreground.
         """
       )
-    } catch TestError.waitUntilFailure {
+    } catch WaitError.conditionUnmet {
       // Expected timeout under the fix: the trigger was deferred.
     }
 
@@ -88,7 +88,7 @@ class BackgroundRescanSuppressionTests {
         },
         { "" }
       )
-    } catch TestError.waitUntilFailure {
+    } catch WaitError.conditionUnmet {
       Issue.record(
         """
         Expected the deferred trigger to run as one coalesced rescan on the \
@@ -166,7 +166,7 @@ class BackgroundRescanSuppressionTests {
         gate before running expensive work.
         """
       )
-    } catch TestError.waitUntilFailure {
+    } catch WaitError.conditionUnmet {
       // Expected timeout under the fix: the closure re-checked and returned.
     }
 
@@ -182,7 +182,7 @@ class BackgroundRescanSuppressionTests {
         },
         { "" }
       )
-    } catch TestError.waitUntilFailure {
+    } catch WaitError.conditionUnmet {
       Issue.record(
         """
         Expected the deferred rebuild to run as one coalesced rescan on the \
@@ -245,7 +245,7 @@ class BackgroundRescanSuppressionTests {
         },
         { "" }
       )
-    } catch TestError.waitUntilFailure {
+    } catch WaitError.conditionUnmet {
       Issue.record(
         """
         Expected a rescan trigger fired during .inactive to run normally \
@@ -398,7 +398,7 @@ class BackgroundRescanSuppressionTests {
         { "" }
       )
       observedPublishWhileBackgrounded = true
-    } catch TestError.waitUntilFailure {
+    } catch WaitError.conditionUnmet {
       observedPublishWhileBackgrounded = false
     }
 
@@ -486,7 +486,7 @@ class BackgroundRescanSuppressionTests {
         { "" }
       )
       observedRevisionBump = true
-    } catch TestError.waitUntilFailure {
+    } catch WaitError.conditionUnmet {
       observedRevisionBump = false
     }
 

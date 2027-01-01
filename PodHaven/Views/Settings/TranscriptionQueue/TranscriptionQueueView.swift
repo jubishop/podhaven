@@ -2,6 +2,7 @@
 
 import AVFoundation
 import FactoryKit
+import PodHavenKit
 import SwiftUI
 
 struct TranscriptionQueueView: View {

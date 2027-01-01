@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2025
 
 import Foundation
+import PodHavenKit
 import SwiftUI
 
 struct DetailedMetadataItem: View {

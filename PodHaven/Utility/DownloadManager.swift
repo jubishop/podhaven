@@ -3,6 +3,7 @@
 import Foundation
 import IdentifiedCollections
 import Logging
+import PodHavenKit
 
 typealias DownloadResult = Result<DownloadData, any Error>
 

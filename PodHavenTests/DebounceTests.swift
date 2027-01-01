@@ -1,8 +1,9 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
-import FactoryTesting
 import Foundation
+import PodHavenKit
+import PodHavenKitTesting
 import Semaphore
 import Testing
 
@@ -69,7 +70,7 @@ struct DebounceTests {
         { "" }
       )
       bRan = true
-    } catch TestError.waitUntilFailure {
+    } catch WaitError.conditionUnmet {
       bRan = false
     }
     #expect(bRan == false, "Inner action should not have run after cancel().")

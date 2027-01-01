@@ -2,6 +2,7 @@
 
 import Foundation
 import NaturalLanguage
+import PodHavenKit
 
 @testable import PodHaven
 

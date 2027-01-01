@@ -1,0 +1,42 @@
+{
+  "originHash": "",
+  "pins": [
+    {
+      "identity": "factory",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/hmlongco/Factory",
+      "state": {
+        "revision": "aea67902eade2baa8d1ece9b9be067893005dd69",
+        "version": "3.7.1"
+      }
+    },
+    {
+      "identity": "swift-collections",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/apple/swift-collections.git",
+      "state": {
+        "revision": "c423e344e9d88520855da70b8e51c38624895e8b",
+        "version": "1.7.8"
+      }
+    },
+    {
+      "identity": "swift-identified-collections",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/pointfreeco/swift-identified-collections",
+      "state": {
+        "branch": "main",
+        "revision": "3abaf5156efa9437192f8608fa94e6e4e7abf36a"
+      }
+    },
+    {
+      "identity": "swift-log",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/apple/swift-log.git",
+      "state": {
+        "revision": "a8e21d20ba39cdcbd148faf0ea78c7c28206449c",
+        "version": "1.18.0"
+      }
+    }
+  ],
+  "version": 3
+}

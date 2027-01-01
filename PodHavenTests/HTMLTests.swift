@@ -1,6 +1,8 @@
 // Copyright Justin Bishop, 2025
 
 import Foundation
+import PodHavenKit
+import PodHavenKitTesting
 import SwiftUI
 import Testing
 import UIKit
@@ -9,9 +11,8 @@ import UIKit
 
 @Suite("of HTML Regex tests")
 @MainActor class HTMLTests {
-  // Thin forwarder kept so tests read `Self.decode("&amp;")` instead of
-  // `"&amp;".decodingHTMLEntities()` on every line — much smaller diff and
-  // the intent is still obvious in a file this entity-heavy.
+  // Lets this entity-heavy file read `Self.decode("&amp;")` instead of
+  // `"&amp;".decodingHTMLEntities()` on every line.
   fileprivate static func decode(_ text: String) -> String {
     text.decodingHTMLEntities()
   }

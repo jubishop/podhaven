@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import MetricKit
+import PodHavenKit
 import Sentry
 
 extension Container {

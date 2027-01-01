@@ -2,6 +2,7 @@
 
 import Accelerate
 import Foundation
+import PodHavenKit
 
 enum VectorMath {
   // MARK: - Allocating helpers

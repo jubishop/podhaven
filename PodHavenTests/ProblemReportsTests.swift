@@ -4,6 +4,8 @@ import AppTelemetry
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenKit
+import PodHavenKitTesting
 import Testing
 
 @testable import PodHaven

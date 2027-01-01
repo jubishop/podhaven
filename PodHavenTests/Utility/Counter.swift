@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2025
 
 import Foundation
+import PodHavenKitTesting
 import Semaphore
 
 actor Counter: Sendable {

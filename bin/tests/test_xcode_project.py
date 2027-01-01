@@ -1,4 +1,5 @@
-"""Check that PodHaven's build settings live in Config/*.xcconfig, and that every target shares those it must."""
+"""Check that PodHaven's build settings live in Config/*.xcconfig, that every target shares those it must, and that the
+extensions get the app's code from PodHavenKit."""
 
 from pathlib import Path
 import re
@@ -10,6 +11,13 @@ import service_guard
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "PodHaven.xcodeproj/project.pbxproj"
 CONFIG = ROOT / "Config"
+# The files of the app that an extension compiles too, by the extension. Anything else they share is in PodHavenKit.
+SHARED_FILES = {
+    # App Intents reads an intent's metadata from each target that offers it, and these run the app's playback, which
+    # PodHavenKit doesn't hold.
+    "PodHavenWidget": {f"Widget/Intents/{name}Intent.swift"
+                       for name in ("FinishEpisode", "PlayEpisode", "PlayPause", "SkipBackward", "SkipForward")},
+}
 
 
 class XcodeProjectTests(unittest.TestCase):
@@ -19,6 +27,33 @@ class XcodeProjectTests(unittest.TestCase):
         self.assertTrue(blocks, "No build configurations found")
         self.assertEqual([block.strip() for block in blocks if block.strip()], [],
                          "Move these settings to a file in Config")
+
+    def test_extensions_compile_only_the_app_files_that_cannot_be_in_the_package(self):
+        project = PROJECT.read_text()
+        app = re.search(r"isa = PBXFileSystemSynchronizedRootGroup;\s*exceptions = \(([^)]*)\);\s*path = PodHaven;", project)
+        self.assertIsNotNone(app, "No synchronized PodHaven folder found")
+        shared = {}
+        for identifier in re.findall(r"\b[0-9A-F]{24}\b", app[1]):
+            files, target = re.search(rf"^\t\t{identifier} /\*.*?\*/ = \{{\n\t\t\tisa = \w+;\n\t\t\tmembershipExceptions = "
+                                      r"\((.*?)\);\n\t\t\ttarget = \w+ /\* (\w+) \*/;", project, re.M | re.S).groups()
+            if target != "PodHaven":
+                shared[target] = {name.strip().strip('"') for name in files.split(",") if name.strip()}
+        self.assertEqual(shared, SHARED_FILES, "Put code an extension shares with the app in PodHavenKit, or give the "
+                         "reason it can't be there in SHARED_FILES")
+
+    def test_no_test_bundle_gets_a_second_copy_of_factory(self):
+        # A second copy has containers of its own, without the registered fakes, so tests resolve production types.
+        # Xcode shares the FactoryKit product as a framework, but FactoryTesting brings in its target's objects too, and
+        # the app's test bundle gets the product through PodHavenKitTesting.
+        project = PROJECT.read_text()
+        self.assertNotIn("FactoryTesting", project)
+        self.assertNotIn("FactoryTesting", (ROOT / "PodHavenKit/Package.swift").read_text())
+        products = re.search(r"/\* PodHavenTests \*/ = \{\s*isa = PBXNativeTarget;.*?packageProductDependencies = \((.*?)\);",
+                             project, re.S)
+        self.assertIsNotNone(products, "No PodHavenTests target found")
+        names = set(re.findall(r"/\* (\w+) \*/", products[1]))
+        self.assertIn("PodHavenKitTesting", names)
+        self.assertFalse(names & {"FactoryKit", "PodHavenKit"}, names)
 
     def assert_every_target_shares(self, setting, value=".+"):
         """Require Base.xcconfig, which both variants include, to set setting to value, and no other file to set it."""

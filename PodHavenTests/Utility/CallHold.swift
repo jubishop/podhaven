@@ -1,6 +1,8 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenKit
+import PodHavenKitTesting
 
 @testable import PodHaven
 
@@ -92,7 +94,7 @@ final class CallHold: Sendable {
     for await parked in parkedCounts.stream() where parked >= count {
       return
     }
-    throw TestError.waitUntilFailure(
+    throw WaitError.conditionUnmet(
       "Expected at least \(count) parked calls, got \(parkedCount)"
     )
   }

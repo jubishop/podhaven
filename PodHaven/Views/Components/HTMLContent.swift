@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2025
 
+import PodHavenKit
 import SwiftUI
 
 // Parses a small HTML subset into an AttributedString with lossy preprocessing.

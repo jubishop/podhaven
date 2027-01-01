@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
+import PodHavenKit
 import Tagged
 
 @testable import PodHaven

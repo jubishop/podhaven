@@ -6,8 +6,6 @@ import Foundation
 
 enum TestError: Error {
   case assetLoadFailure(PodcastEpisode)
-  case waitForValueFailure(String)
-  case waitUntilFailure(String)
   case unexpectedCallCount(expected: Int, actual: Int, type: String)
   case unexpectedCall(type: String, calls: [String])
   case notificationAuthorizationFailed

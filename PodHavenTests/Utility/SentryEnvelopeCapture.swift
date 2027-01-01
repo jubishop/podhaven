@@ -2,6 +2,8 @@
 
 import AppTelemetry
 import Foundation
+import PodHavenKit
+import PodHavenKitTesting
 import Sentry
 import Testing
 

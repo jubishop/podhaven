@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFINITION = runpy.run_path(str(ROOT / ".agents/production_paths.py"))
 AGENT, LEFT_OUT = set(DEFINITION["CLEANUP_AGENT"]), set(DEFINITION["LEFT_OUT"])
 BUILD_PROGRAMS = set(DEFINITION.get("BUILD_PROGRAMS", ()))
+# A folder of tests, or of a package's helpers for them.
+TEST_CODE = re.compile(r"(?:Tests|KitTesting)/")
 
 
 class ProductionPathsTests(unittest.TestCase):
@@ -70,11 +72,11 @@ class ProductionPathsTests(unittest.TestCase):
         self.assertIn("PodHavenMacros", packages)
         folders = tuple(folder + "/" for folder in (targets - {"PodHavenTests", "PodHavenUITests"}) | packages)
         built = {path for path in self.files if path.endswith(".xcconfig")
-                 or path.startswith(folders) and path.endswith(".swift") and "/Tests/" not in path}
+                 or path.startswith(folders) and path.endswith(".swift") and not TEST_CODE.search(path)}
         self.assertEqual(built - self.production - set(self.manifest["production"]), set())
 
     def test_no_test_is_production_code(self):
-        self.assertEqual({path for path in self.production if "Tests/" in path}, set())
+        self.assertEqual({path for path in self.production if TEST_CODE.search(path)}, set())
 
 
 if __name__ == "__main__":

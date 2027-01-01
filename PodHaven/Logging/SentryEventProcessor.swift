@@ -4,6 +4,7 @@ import AppTelemetry
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenKit
 import Sentry
 
 extension Container {

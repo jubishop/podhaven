@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenKit
 
 @Observable @MainActor class PodcastsViewModel {
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory

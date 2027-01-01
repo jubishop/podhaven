@@ -2,6 +2,7 @@
 
 import Foundation
 import Logging
+import PodHavenKit
 
 extension PlayManager {
   enum AutoAdvancePhase: CustomStringConvertible, Sendable {

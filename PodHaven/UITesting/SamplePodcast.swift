@@ -3,6 +3,7 @@
 #if DEBUG
 import CoreMedia
 import Foundation
+import PodHavenKit
 import Tagged
 
 // A made-up podcast, which the sample library, its feed, and a search all describe alike.

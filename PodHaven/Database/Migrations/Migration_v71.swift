@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import PodHavenKit
 
 extension Schema {
   static func migrateV71(_: Database) throws {

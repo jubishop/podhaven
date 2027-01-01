@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenKit
 
 actor BackgroundEmbeddingPacer {
   private static let unpacedWorkAllowance: Duration = .seconds(30)

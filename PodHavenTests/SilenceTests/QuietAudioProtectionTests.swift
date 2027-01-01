@@ -3,6 +3,7 @@
 import AVFoundation
 import FactoryKit
 import Foundation
+import PodHavenKitTesting
 import Semaphore
 import Tagged
 import Testing

@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenKit
 import Testing
 
 @testable import PodHaven

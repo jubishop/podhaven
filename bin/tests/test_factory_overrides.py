@@ -1,10 +1,10 @@
 """Keep the application tests' Factory overrides from being shadowed by the test container.
 
 Factory resolves a factory's .test context before a .register override, and register() clears only the
-cached instance, so registering over a factory that PodHavenTests/Extensions/Container.swift gives a .test
-context changes nothing the code under test resolves, and a test that counts on it can't fail. This check
-flags such a .register call under PodHavenTests unless the same chain first clears the factory's contexts,
-as reset(), reset(.all), and reset(.context) do."""
+cached instance, so registering over a factory that one of CONTAINERS gives a .test context changes nothing
+the code under test resolves, and a test that counts on it can't fail. This check flags such a .register call
+under TESTS unless the same chain first clears the factory's contexts, as reset(), reset(.all), and
+reset(.context) do."""
 
 from pathlib import Path
 import re
@@ -14,8 +14,11 @@ import service_guard
 
 
 ROOT = Path(__file__).resolve().parents[2]
-TESTS = ROOT / "PodHavenTests"
-CONTAINER = TESTS / "Extensions" / "Container.swift"
+TESTS = (ROOT / "PodHavenTests", ROOT / "PodHavenKit/Tests")
+# The app tests' and the package tests' containers, and the fakes that both register.
+CONTAINERS = (ROOT / "PodHavenTests/Extensions/Container.swift",
+              ROOT / "PodHavenKit/Tests/PodHavenKitTests/Container.swift",
+              ROOT / "PodHavenKit/Sources/PodHavenKitTesting/Extensions/Container.swift")
 
 LITERAL = re.compile(r'(//[^\n]*|/\*[\s\S]*?\*/)|(#*"""[\s\S]*?"""#*|#*"(?:\\.|[^"\\\n])*"#*)')
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
@@ -107,9 +110,9 @@ def shadowed_registrations(source, factories):
 
 class FactoryOverrideTests(unittest.TestCase):
     def test_tests_do_not_register_over_test_contexts(self):
-        factories = test_context_factories(CONTAINER.read_text())
+        factories = set().union(*(test_context_factories(path.read_text()) for path in CONTAINERS))
         found = [f"{path.relative_to(ROOT)}:{line}: {name}.register"
-                 for path in sorted(TESTS.rglob("*.swift"))
+                 for folder in TESTS for path in sorted(folder.rglob("*.swift"))
                  for line, name in shadowed_registrations(path.read_text(), factories)]
         self.assertFalse(found, "Factory resolves a .test context before a .register override, so these "
                          "registrations change nothing. Override the context instead, as "
@@ -117,9 +120,11 @@ class FactoryOverrideTests(unittest.TestCase):
                          "Container.shared.<name>.reset(.scope) to drop a cached instance:\n" + "\n".join(found))
 
     def test_reads_the_test_containers_contexts(self):
-        factories = test_context_factories(CONTAINER.read_text())
-        self.assertLessEqual({"sleeper", "continuousClockNow", "avPlayer", "uiApplication"}, factories)
-        self.assertNotIn("uiDevice", factories)
+        app, package, shared = (test_context_factories(path.read_text()) for path in CONTAINERS)
+        self.assertLessEqual({"sleeper", "avPlayer", "uiApplication"}, app)
+        self.assertNotIn("uiDevice", app)
+        self.assertIn("mainBundle", package)
+        self.assertLessEqual({"continuousClockNow", "fileManager"}, shared)
 
     def test_finds_test_contexts_in_chains_and_keyed_factories(self):
         source = """\

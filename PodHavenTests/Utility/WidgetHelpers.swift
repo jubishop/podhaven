@@ -2,6 +2,8 @@
 
 import FactoryKit
 import Foundation
+import PodHavenKit
+import PodHavenKitTesting
 
 @testable import PodHaven
 

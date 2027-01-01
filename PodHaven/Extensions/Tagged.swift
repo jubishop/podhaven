@@ -2,7 +2,8 @@
 
 import Foundation
 public import GRDB
-import Tagged
+public import PodHavenKit
+public import Tagged
 
 extension Tagged: @retroactive SQLExpressible
 where RawValue: SQLExpressible {}
@@ -16,7 +17,7 @@ where RawValue: StatementColumnConvertible {}
 extension Tagged: @retroactive DatabaseValueConvertible
 where RawValue: DatabaseValueConvertible {}
 
-extension Tagged: DefaultsStorable where RawValue: Codable & Equatable {}
+extension Tagged: @retroactive DefaultsStorable where RawValue: Codable & Equatable {}
 
 extension Tagged: Stringable where RawValue: Stringable {
   var toString: String { rawValue.toString }

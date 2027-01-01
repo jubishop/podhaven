@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenKit
 
 extension Container {
   var audioSession: Factory<any AudioSessioning> {
@@ -74,6 +75,14 @@ extension PlayManager {
       }
     }
     return false
+  }
+
+  func endAudioInterruption(shouldResume: Bool) async {
+    let resuming = shouldResume && interruptedPlayback == .resumable
+    interruptedPlayback = .none
+    Self.log.info("event=audioInterruptionEnded shouldResume=\(shouldResume) resuming=\(resuming)")
+    guard resuming else { return }
+    await play()
   }
 }
 

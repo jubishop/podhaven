@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2025
 
 import NukeUI
+import PodHavenKit
 import SwiftUI
 
 struct ManualFeedEntryView: View {

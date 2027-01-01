@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import AppIntents
+import PodHavenKit
 import SwiftUI
 
 struct QueueRowView: View {

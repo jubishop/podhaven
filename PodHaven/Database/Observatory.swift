@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
+import PodHavenKit
 
 extension Container {
   internal func makeObservatory() -> Observatory { Observatory(self.appDB().reader) }

@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenKit
 
 extension Container {
   var siriCatalogFile: Factory<SiriCatalogFile> {

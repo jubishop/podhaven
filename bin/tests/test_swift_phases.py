@@ -181,7 +181,8 @@ class SwiftPhasesTests(unittest.TestCase):
             path.chmod(0o755)
         shutil.copy2(ROOT / ".project-starter.json", self.repo)
         for name, text in {
-            APP_PINS: json.dumps(PINS), "PodHavenMacros/Package.resolved": json.dumps(PINS), ".gitignore": ".build/\n",
+            APP_PINS: json.dumps(PINS), "PodHavenKit/Package.resolved": json.dumps(PINS),
+            "PodHavenMacros/Package.resolved": json.dumps(PINS), ".gitignore": ".build/\n",
             "PodHavenTests/OtherTests.swift": "struct OtherTests {}\n",
             "bin/integration/sentry-probe/Probe.swift": "struct Probe {}\n",
             "bin/tests/test_probe.py": "import unittest\n\n\nclass ProbeTests(unittest.TestCase):\n"
@@ -424,14 +425,17 @@ class SwiftPhasesTests(unittest.TestCase):
         self.assertTrue((run / "sentry-probe-smoke/build.xcresult").is_dir())
         self.assertIn("backtrace frame 60", (run / "sentry-probe-smoke-build.log").read_text())
 
-    def test_macro_pins_that_differ_from_the_apps_stop_before_check_ios(self):
-        path = self.repo / "PodHavenMacros/Package.resolved"
-        path.write_text(json.dumps({"pins": [{"identity": "swift-syntax", "state": {"version": "604.0.0"}}]}))
-        result, calls = self.check()
-        self.assert_failed(result, "swift-syntax (macros 604.0.0, app main aaaaaaaaaaaa)")
-        path.write_text("{")
-        self.assert_failed(self.check()[0], "Could not read package pins from PodHavenMacros/Package.resolved")
-        self.assertNotIn("check-ios", [call["name"] for call in calls])
+    def test_package_pins_that_differ_from_the_apps_stop_before_check_ios(self):
+        for package in ("PodHavenKit", "PodHavenMacros"):
+            with self.subTest(package):
+                path = self.repo / package / "Package.resolved"
+                path.write_text(json.dumps({"pins": [{"identity": "swift-syntax", "state": {"version": "604.0.0"}}]}))
+                result, calls = self.check()
+                self.assert_failed(result, f"swift-syntax ({package} 604.0.0, app main aaaaaaaaaaaa)")
+                path.write_text("{")
+                self.assert_failed(self.check()[0], f"Could not read package pins from {package}/Package.resolved")
+                self.assertNotIn("check-ios", [call["name"] for call in calls])
+                path.write_text(json.dumps(PINS))
 
 
 if __name__ == "__main__":

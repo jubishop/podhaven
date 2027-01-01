@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
+import PodHavenKit
 
 extension Container {
   var longLivedTasks: Factory<LongLivedTasks> {

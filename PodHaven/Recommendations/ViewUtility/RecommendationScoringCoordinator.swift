@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenKit
 
 // Shared scoring orchestration: revision observation, snapshot-keyed cache,
 // and cancel-and-restart tasks.

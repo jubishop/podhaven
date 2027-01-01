@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenKit
 
 // Observes the real database only in eligible environments with the live
 // enableWriteProbe setting on. Test databases are not registered.

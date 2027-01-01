@@ -2,6 +2,7 @@
 
 import Foundation
 import Logging
+import PodHavenKit
 import Tagged
 import XMLCoder
 

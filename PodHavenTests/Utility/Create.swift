@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import IdentifiedCollections
+import PodHavenKitTesting
 import Tagged
 
 @testable import PodHaven

@@ -1,8 +1,8 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
-import FactoryTesting
 import Foundation
+import PodHavenKitTesting
 import Testing
 
 @testable import PodHaven

@@ -1,8 +1,8 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
-import FactoryTesting
 import Foundation
+import PodHavenKitTesting
 import Testing
 
 @testable import PodHaven
@@ -49,7 +49,7 @@ class RebuildDebounceTests {
         { fakeSleeper.pendingCount() > pendingSleeps },
         { "" }
       )
-    } catch TestError.waitUntilFailure {}
+    } catch WaitError.conditionUnmet {}
 
     fakeRepo.clearAllCalls()
     fakeRepo.releaseScoringContextInputsGate()

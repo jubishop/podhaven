@@ -3,6 +3,7 @@
 import Foundation
 import Intents
 import Logging
+import PodHavenKit
 
 final class IntentHandler: INExtension {
   private static let logging: Void = LoggingSystem.bootstrap(OSLogHandler.init)

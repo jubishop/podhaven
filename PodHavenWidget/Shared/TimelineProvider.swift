@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Logging
+import PodHavenKit
 import WidgetKit
 
 extension TimelineProvider {

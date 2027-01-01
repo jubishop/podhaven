@@ -5,6 +5,7 @@ import Foundation
 import IdentifiedCollections
 import Logging
 import OrderedCollections
+import PodHavenKit
 
 @MainActor protocol SelectableEpisodeList: SelectableList, AnyObject where Item == EpisodeType {
   associatedtype EpisodeType: EpisodeListable & Searchable

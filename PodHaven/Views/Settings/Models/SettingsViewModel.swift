@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenKit
 
 @Observable @MainActor final class SettingsViewModel {
   @ObservationIgnored @DynamicInjected(\.alert) private var alert

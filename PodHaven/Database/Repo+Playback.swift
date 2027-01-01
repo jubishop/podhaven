@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import GRDB
 import Logging
+import PodHavenKit
 
 extension Repo {
   private static var playbackLog: Logger {

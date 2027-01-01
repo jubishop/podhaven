@@ -8,6 +8,7 @@ import GRDB
 import IdentifiedCollections
 import Logging
 import Nuke
+import PodHavenKit
 import SwiftUI
 import Tagged
 
@@ -820,14 +821,6 @@ final class PlayManager {
     interruptedPlayback = resumable ? .resumable : .none
     Self.log.info("event=audioInterruptionBegan resumable=\(resumable)")
     await pausePlayback()
-  }
-
-  func endAudioInterruption(shouldResume: Bool) async {
-    let resuming = shouldResume && interruptedPlayback == .resumable
-    interruptedPlayback = .none
-    Self.log.info("event=audioInterruptionEnded shouldResume=\(shouldResume) resuming=\(resuming)")
-    guard resuming else { return }
-    await play()
   }
 
   // A caller tracking its own playback request passes the ID that the next episode plays under.

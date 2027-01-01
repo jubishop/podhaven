@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import PodHavenKit
 
 extension Container {
   var transcriptionQueueStore: Factory<any TranscriptionQueueStoring> {

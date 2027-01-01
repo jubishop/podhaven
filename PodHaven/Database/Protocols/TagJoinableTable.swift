@@ -2,6 +2,7 @@
 
 import Foundation
 import GRDB
+import PodHavenKit
 
 // Conformers expose a correlated `tagIDs` subquery for `databaseSelection`
 // plus a matching row decoder. The subquery references the parent table by

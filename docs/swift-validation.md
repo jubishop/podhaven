@@ -22,10 +22,10 @@ bin/check --full
 After the foundation and tooling checks, `bin/check-application` runs the
 Swift checks on a Mac, stopping at the first that fails:
 
-1. It fails when a pin in the macro package's `Package.resolved` differs from
+1. It fails when a pin in a local package's `Package.resolved` differs from
    the app's; see [package dependencies](development-workflow.md#package-dependencies).
 2. The [ios-app bundle](ios-app/README.md)'s `bin/check-ios --landing --reuse`
-   checks the Swift formatting, tests the macro package, builds the app's Release
+   checks the Swift formatting, tests the local packages, builds the app's Release
    variant for the Simulator, and runs each [test plan](#test-plans) on an iPhone
    Simulator of its own, here or on the [second Mac](#second-mac). It leaves out
    the UI tests that the change doesn't
@@ -74,9 +74,9 @@ gate; GitHub does not run test CI.
 `bin/check-ios` runs three plans, which
 `bin/tests/test_test_plans.py` holds to the suites each is for:
 
-- **`PodHaven`** runs every suite but the timing ones, and the
-  [UI tests](writing-tests.md#ui-tests). Only this plan has them, since a landing
-  check chooses UI tests from no other.
+- **`PodHaven`** runs every suite but the timing ones, `PodHavenKit`'s on iOS
+  included, and the [UI tests](writing-tests.md#ui-tests). Only this plan has
+  them, since a landing check chooses UI tests from no other.
 - **`PodHavenDatabase`** runs the suites that use the database types directly
   again, on a file-backed `DatabasePool`, as production opens. App tests
   otherwise open an in-memory `DatabaseQueue`. The plan sets
@@ -218,10 +218,19 @@ closure brings the report back, under its new name.
 
 ## Focused tests
 
-Run part of the tests with `bin/test-ios`, as
-[focused runs](ios-app/README.md#focused-runs) describes:
+Test `PodHavenKit`'s code on the Mac, which needs no Simulator:
 
 ```sh
+swift test --package-path PodHavenKit
+swift test --package-path PodHavenKit --filter SomeSuite
+```
+
+That leaves out the tests of code that macOS lacks, such as Siri's media intents,
+which are in `#if os(iOS)`. Run those, and the app's tests, with `bin/test-ios`,
+as [focused runs](ios-app/README.md#focused-runs) describes:
+
+```sh
+bin/test-ios -only-testing:PodHavenKitTests/SomeSuite
 bin/test-ios -only-testing:PodHavenTests/SomeSuite
 bin/test-ios -only-testing:PodHavenUITests/SomeTests
 # On the file-backed pool that production opens.
@@ -257,7 +266,7 @@ Besides `bin/check-ios` and `bin/test-ios`, these take a slot:
 A run that waits for a build slot gives its validation slot back meanwhile, so
 another run can use it, and takes one again once it has the build slot.
 
-The fast `bin/check`, `bin/format-swift`, and the macro `swift test` take no
+The fast `bin/check`, `bin/format-swift`, and a package's `swift test` take no
 slot when run on their own, nor does Xcode's own test action. If a holder hangs,
 stop its run, including its `xcodebuild`, to release both.
 

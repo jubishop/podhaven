@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import PodHavenKit
 import SwiftUI
 
 struct TranscriptionToolbarButton: View {

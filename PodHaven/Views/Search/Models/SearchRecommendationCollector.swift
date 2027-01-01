@@ -6,6 +6,7 @@ import GRDB
 import IdentifiedCollections
 import Logging
 import OrderedCollections
+import PodHavenKit
 import Tagged
 
 // MARK: - SearchRecommendationCollector

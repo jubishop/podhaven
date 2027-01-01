@@ -4,6 +4,7 @@
 import CoreMedia
 import Foundation
 import Logging
+import PodHavenKit
 import UIKit
 
 // Answers the app's requests with the sample podcasts, and fails any other request, so a UI test

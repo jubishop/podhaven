@@ -2,6 +2,8 @@
 
 import FactoryKit
 import Foundation
+import PodHavenKit
+import PodHavenKitTesting
 
 @testable import PodHaven
 
@@ -124,7 +126,7 @@ actor FakeSleeper: Sleepable {
     for await _ in pendingRequests.stream() where pendingCount() >= count {
       return
     }
-    throw TestError.waitUntilFailure(
+    throw WaitError.conditionUnmet(
       "Expected \(count) sleep requests, but got \(pendingCount())"
     )
   }

@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenKit
 
 protocol VectorStorable {
   var vector: Data { get }
