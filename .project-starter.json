@@ -1,7 +1,7 @@
 {
-  "version": "4.69.1",
+  "version": "4.69.2",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.69.1",
+  "ref": "v4.69.2",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "9d6d4a9be11105d27ffa128533a1b070c3e47edc56ad11607dfe5ad70a30d978",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "fd762e6a3dc23eb004f805aadbdf9af3996c795367d24aee859e4ad197c98634",
@@ -37,7 +37,7 @@
     "bin/_ios_build_slot.py": "d02be4096d675689d750fa602f39ae566ca853ebc9ac6a526f09518d44685a0b",
     "bin/_ios_lane.py": "2572b2d6b0304c0471a94bf167c59e34796acdecefec874f892db5052be1c46b",
     "bin/_ios_lane_host.py": "50e080a5e85fdafdbec8b7f0f88ee79e0cbdffc9f795bc54bd8dd02fcdafaca5",
-    "bin/_ios_release.py": "9ed909bc118dd52f7dd48914debedaa8f944813d2e93fac5281b71facb954988",
+    "bin/_ios_release.py": "b034f205dd95b67f540134d8fe5531c58ec32647a94811fc4c7a7a1aabc26c77",
     "bin/_ios_release_issue.py": "e51f828a5259bca6d25d7a662a17571c3f00574e47c0f3b27f366ccb40fbc606",
     "bin/_ios_release_worktree.py": "f875baea652cf2a57299a3b87b501169f6d9a05b75bf741c4180f832a5e80d90",
     "bin/_ios_simulators.py": "91af2c86aeaa90e84831bfb9c3866f87dd25933a45254d5de053b16445fde244",

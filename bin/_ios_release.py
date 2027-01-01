@@ -49,6 +49,9 @@ STARTED_FROM = Path(os.environ.pop(STARTED_FROM_VARIABLE, ROOT))
 RELEASES = STARTED_FROM / app.XCODE_OUTPUT.relative_to(ROOT) / "releases"
 NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 RELEASES_KEPT = 3
+# The folders an export works in, how many it makes, and within how many seconds of its logs' folder it makes those its
+# logs don't name, which took at most 0.21 in 102 exports up to Xcode 27.3.
+EXPORT_FOLDERS, EXPORT_FOLDERS_MADE, EXPORT_FOLDERS_SECONDS = "XcodeDistPipeline.*", 2, 1
 LOCK = "ios-app-release.lock"
 UPLOAD_RECEIPT = "ios-app-upload.json"
 # The bundle that deploys an app's server, and the command that a repository deploying its server another way adds.
@@ -703,6 +706,36 @@ def export_options(folder, team):
     return path
 
 
+def export_folders(folder):
+    """Find the folders that this release's export worked in and left, and none of another release's. Xcode makes them
+    in the user's temporary folder, whatever TMPDIR says."""
+    logs = next(folder.glob("*.xcdistributionlogs"), None)
+    if not logs:
+        raise OSError(f"Xcode put no logs of its export in {folder}")
+    written = "".join(path.read_text(errors="replace") for path in logs.iterdir())
+    temporary = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True).stdout.strip()
+    found = list(Path(temporary).glob(EXPORT_FOLDERS)) if temporary else []
+    # The logs name the folder the app was packaged in, if that began. Only its time ties another to this export.
+    named = [path for path in found if path.name in written]
+    beside = [path for path in found if path not in named
+              and 0 <= path.stat().st_birthtime - logs.stat().st_birthtime <= EXPORT_FOLDERS_SECONDS]
+    # More than one export makes means that another began at the same moment, and any of these may be its.
+    return named + (beside if len(named + beside) <= EXPORT_FOLDERS_MADE else [])
+
+
+def clear_export(folder, succeeded):
+    """Remove the folders that the export worked in, or move a failed one's in with the release's output. A failure here
+    only leaves them behind."""
+    try:
+        for path in export_folders(folder):
+            if succeeded:
+                shutil.rmtree(path)
+            else:
+                shutil.move(path, folder)
+    except OSError as error:
+        log(f"Could not clear the temporary folders of the export: {error}")
+
+
 def upload_receipt():
     return common_dir() / UPLOAD_RECEIPT
 
@@ -751,12 +784,21 @@ def archive_and_upload(found, credentials, tag, commit, notes):
     # Apple's rsync starts its helper through PATH and needs Apple's, not a newer one from Homebrew.
     environment = app.environment()
     environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:" + environment.get("PATH", "")
-    xcodebuild("Uploading", folder / "upload.log", [
-        "-exportArchive", "-archivePath", str(archive), "-exportOptionsPlist", str(export_options(folder, team)),
-        "-exportPath", str(folder / "export"), *signing], secrets, environment)
-    with tempfile.NamedTemporaryFile("w", dir=upload_receipt().parent, delete=False) as stream:
-        json.dump({"tag": tag.name, "commit": commit, "notes": notes}, stream)
-    os.replace(stream.name, upload_receipt())
+    succeeded = False
+    with stops.held():
+        try:
+            with stops.released():
+                xcodebuild("Uploading", folder / "upload.log", [
+                    "-exportArchive", "-archivePath", str(archive), "-exportOptionsPlist",
+                    str(export_options(folder, team)), "-exportPath", str(folder / "export"),
+                    # Undocumented. Without it, Xcode puts the logs in the user's temporary folder.
+                    f"-IDEDistributionLogDirectory={folder}", *signing], secrets, environment)
+            succeeded = True
+            with tempfile.NamedTemporaryFile("w", dir=upload_receipt().parent, delete=False) as stream:
+                json.dump({"tag": tag.name, "commit": commit, "notes": notes}, stream)
+            os.replace(stream.name, upload_receipt())
+        finally:
+            clear_export(folder, succeeded)
     prune_releases(found)
 
 
