@@ -228,11 +228,13 @@ struct AuditExemption {
     // Episode Detail's metadata, along with its date and length.
     "Published", "Duration",
   ]
-  // The title of an episode's or podcast's row, of the On Deck card, and of Podcast Detail's header.
+  // The title of an episode's or podcast's row, of the cards above Up Next and the Transcription
+  // Queue, and of Podcast Detail's header.
   private static let titles = Set(SampleTitles.episodes + SampleTitles.podcasts)
-  // What those rows, that card, and a detail screen's metadata say below a title: a date, a length, or a
-  // count. So does Up Next's total time, in a navigation bar, whose text iOS stops enlarging.
-  private static let details = /\d+\/\d+\/\d+( \d+:\d+ [AP]M)?|(\d+h )?\d+m \d+s|\d+( Ep)?/
+  // What those rows, those cards, and a detail screen's metadata say below a title: a date, a length, a
+  // count, or a percentage. So does Up Next's total time, in a navigation bar, whose text iOS stops
+  // enlarging.
+  private static let details = /\d+\/\d+\/\d+( \d+:\d+ [AP]M)?|(\d+h )?\d+m \d+s|\d+( Ep|%)?/
 
   // The icons of a row, by symbol, since Apple words their labels.
   private static let rowIcons: Set<String> = [
