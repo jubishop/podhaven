@@ -10,11 +10,14 @@ streams back as it happens, and its evidence comes back as a tar archive once it
 heartbeat on the SSH session's input tells the host the connection is alive. When the connection fails, another can
 fetch the evidence of a check that had ended, since its lane keeps that.
 
-LaneRun is a command's run there, in the first lane that frees while the command waits for what it needs here.
+LaneRun is a command's run there, in the first lane that frees while the command waits for what it needs here. The lanes
+have no line, so whichever run tries first gets one, but while a run that the user put first waits for one, the others
+on this Mac don't try (_ios_slots.py).
 """
 
 import contextlib
 import json
+import math
 import os
 import re
 import shlex
@@ -51,6 +54,8 @@ USAGE = 64
 LOST = (host_side.UNFINISHED, host_side.STOPPED)
 # Each try for a lane opens SSH connections, so a waiting command tries less often than it looks for a slot here.
 REMOTE_POLL_SECONDS = float(os.environ.get("IOS_APP_CHECK_REMOTE_POLL_SECONDS", 30))
+# How often the run put first that is next for a lane tries, since a free one stands idle until it does.
+FIRST_POLL_SECONDS = REMOTE_POLL_SECONDS / 6
 LANE_POLL_SECONDS = 1
 # How often, REMOTE_POLL_SECONDS apart, a command asks the second Mac for its result after the connection failed.
 FETCH_TRIES = 10
@@ -261,17 +266,36 @@ class LaneRun:
         self.lane, self.revision, self.xcode, self.holder, self.arguments = lane, revision, xcode, holder, arguments
         self.runs, self.judge, self.kind, self.release = runs, judge, kind, release
         self.tried = self.output = None
+        # The command's place among the waiting runs, which wait_for_lane_or_slot() sets, and the record of the run put
+        # first that lanes are kept for, while one is.
+        self.place = self.ahead = None
         # Whether a run there was lost with its connection, so that the command started over.
         self.restarted = False
 
+    def due(self):
+        """Return whether to try for a lane now: not under REMOTE_POLL_SECONDS after the last try began, or
+        FIRST_POLL_SECONDS for a run that the user put first, nor while lanes are kept for a run that goes first."""
+        if self.tried is not None or self.ahead:
+            self.place.ask()
+        since = math.inf if self.tried is None else time.monotonic() - self.tried
+        # One put first joins their queue at once, before its next try.
+        if self.place.first is None and since < REMOTE_POLL_SECONDS:
+            return False
+        self.ahead = self.place.ahead_for_lane(self.lane.host)
+        return not self.ahead and since >= FIRST_POLL_SECONDS
+
+    def busy(self):
+        """Say why the last look found no lane for the run."""
+        return f"kept for {self.ahead}, which the user put first" if self.ahead else f"busy with {self.lane.holder}"
+
     def attempt(self, started, output=None):
-        """Try for a lane, unless the last try began under REMOTE_POLL_SECONDS ago, and run in one it gets, calling
-        started once it has it. Return whether the run there passed, and raise judge's failure when it failed.
+        """Try for a lane, when one is due, and run in one it gets, calling started once it has it. Return whether the
+        run there passed, and raise judge's failure when it failed.
 
         The evidence goes in the folder output, when given, or else in one of its own. When the connection is lost
         before the run there ends, try once more at once. When the second Mac can't take the run, or it ends there
         without a result, say so and leave it to this Mac."""
-        if not self.lane or self.tried is not None and time.monotonic() - self.tried < REMOTE_POLL_SECONDS:
+        if not self.lane or not self.due():
             return False
         self.tried = time.monotonic()
         failure = self.lane.push(self.revision)
@@ -282,6 +306,7 @@ class LaneRun:
 
         def begin():
             started()
+            self.place.leave_lanes()
             self.release()
 
         status = self.lane.attempt(self.revision, self.xcode, self.holder, self.arguments, evidence, begin)
@@ -319,10 +344,10 @@ class LaneRun:
         def attempt(leave):
             nonlocal shown
             passed = self.attempt(leave, output)
-            if self.lane and self.lane.holder and self.lane.holder != shown:
-                shown = self.lane.holder
-                print(f"Waiting for a build slot here or a lane on the second Mac, busy with {shown}, whichever frees "
-                      "first.", flush=True)
+            if not passed and self.lane and self.busy() != shown:
+                shown = self.busy()
+                print(f"Waiting for a build slot here or a lane on the second Mac, {shown}, whichever frees first.",
+                      flush=True)
             return passed
         return attempt
 
@@ -359,26 +384,26 @@ class LaneRun:
     def give_up(self, reason):
         print(f"Running on this Mac: {reason}.", flush=True)
         self.lane = None
+        self.place.leave_lanes()
 
 
 def wait_for_lane_or_slot(there, place, free=lambda: True):
     """Run in a lane on the second Mac, or have place take a validation slot here, whichever is free first. Return
     without either once the run can go only here. Look for a slot only while free says that this checkout is, too."""
-    shown = None
+    shown, there.place = None, place
     # A run there leaves the queue here once it holds a lane, so it holds up no run here.
     while not there.attempt(place.leave) and there.lane:
-        busy = there.lane.holder
+        busy = there.busy()
         if not free():
             if shown != busy:
-                print(f"Waiting for a lane on the second Mac, busy with {busy}, or for the other run in this checkout "
-                      "to finish.", flush=True)
+                print(f"Waiting for a lane on the second Mac, {busy}, or for the other run in this checkout to finish.",
+                      flush=True)
                 shown = busy
         elif place.poll():
-            print(f"Running on this Mac: the second Mac is busy with {busy}, and a validation slot here is free.",
-                  flush=True)
+            print(f"Running on this Mac: the second Mac is {busy}, and a validation slot here is free.", flush=True)
             return
         elif (busy, *place.holders) != shown and "" not in place.holders:
-            print(f"Waiting for a lane on the second Mac, busy with {busy}, or a validation slot here, held by: "
+            print(f"Waiting for a lane on the second Mac, {busy}, or a validation slot here, held by: "
                   + "; ".join(slots.held_by(held) for held in place.holders), flush=True)
             shown = (busy, *place.holders)
         time.sleep(LANE_POLL_SECONDS)

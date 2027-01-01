@@ -5,8 +5,8 @@ Swift jobs.
 On such a Mac, xcodebuild and swift on PATH link to a script named build-slots. A call that builds or tests takes a
 build slot, a file lock, and becomes the next xcodebuild or swift on PATH, which inherits the lock's descriptor, named
 in BUILD_SLOT_FD, and a call that inherits one so runs at once. When every slot is taken, a call may first wait for
-hours, saying so, or give up with an error status. part() asks build-slots what this run does for a ship-issues run,
-which the queue for validation slots goes by too.
+hours, saying so, or give up with an error status. part() asks build-slots what this run does for a ship-issues run and
+whether the user put it first, which the waits for validation slots and lanes go by too.
 
 held() runs the wrapper as xcodebuild with this file next on PATH under that name, by the link in LINKED. The wrapper
 takes a slot as for any such call and becomes this file, which hands the descriptor to the check over the socket CHANNEL
@@ -37,9 +37,10 @@ DESCRIPTOR = "BUILD_SLOT_FD"
 # fails when the two disagree, so change this name, or which process opens the socket, only along with
 # HANDOVER_VARIABLE there.
 CHANNEL = "IOS_APP_BUILD_SLOT_CHANNEL"
+CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The folder, in this file's checkout, whose TOOL is a link to this file. Every run shares it, so one that is killed
 # leaves nothing that only it used.
-LINKED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".build/xcode/build-slot")
+LINKED = os.path.join(CHECKOUT, ".build/xcode/build-slot")
 # A check lends its validation slot once it has waited this long. The wrapper gives a slot at once to a call it doesn't
 # limit, such as an interactive one, which only its validation slot holds back, so that check must keep it however
 # slowly a loaded Mac starts the wrapper. Tests shorten this.
@@ -60,16 +61,17 @@ def find_wrapper(environment):
 
 
 def part(environment):
-    """Return what the wrapper prints for `build-slots part`: what this run does for a ship-issues run, as lines of a
-    field and its value, `ship-issues-run` with that run's state file and, for a worker's run, `worker` with the worker.
-    It is empty for any other run, and where no wrapper limits builds, or one that can't tell."""
+    """Return what the wrapper prints for `build-slots part`, lines of a field and its value: `first` with when the user
+    put this run first, if they did, and for a ship-issues run's, `ship-issues-run` with that run's state file and, for
+    a worker's, `worker` with the worker. It is empty for any other run, and where no wrapper limits builds, or one that
+    can't tell. Asked in this checkout, since the user can put one first, and held() has the wrapper wait in it."""
     wrapper = find_wrapper(environment)
     if not wrapper:
         return ""
     try:
-        result = subprocess.run([os.path.realpath(wrapper), "part"], env=environment, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace",
-                                timeout=PART_SECONDS)
+        result = subprocess.run([os.path.realpath(wrapper), "part"], cwd=CHECKOUT, env=environment,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                errors="replace", timeout=PART_SECONDS)
     except (OSError, subprocess.SubprocessError):
         return ""
     return "" if result.returncode else result.stdout
@@ -117,7 +119,8 @@ def held(environment, root, place=None, elsewhere=None):
     wrapper limits builds, or where one said it couldn't take a slot and ran without. Raise NoBuildSlot when the wrapper
     gives up. A run whose caller passed it a build slot reuses that one.
 
-    With the run's place among the validation slots, a wait lends its validation slot. While it waits, it calls
+    With the run's place among the validation slots, a wait lends its validation slot, and as it ends with the run to go
+    on here, it lets other runs try for the lanes kept for one that the user put first. While it waits, it calls
     elsewhere, when given, about once a second. That may find the run another place to work, and then first calls its
     argument, which leaves the line, gives back a slot the wrapper handed over meanwhile, and lends the validation slot.
     When it returns true, the run is done, and held() yields None at once. Otherwise the run is back in line, at its end
@@ -159,6 +162,7 @@ def held(environment, root, place=None, elsewhere=None):
             # Unlike one that Python opens, a received descriptor outlasts this process's becoming another command.
             os.set_inheritable(descriptors[0], False)
         if place:
+            place.leave_lanes()
             place.retake()
         if not descriptors:
             yield None
