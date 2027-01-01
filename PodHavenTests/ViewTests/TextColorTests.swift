@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
+import PhotosUI
 import PodHavenKit
 import PodHavenKitTesting
 import SwiftUI
@@ -13,6 +14,8 @@ import UIKit
 // or not a UI test audits the screen.
 @Suite("Text colors", .container)
 @MainActor struct TextColorTests {
+  @DynamicInjected(\.iTunesServiceSession) private var iTunesServiceSession
+
   nonisolated private static let texts: [(name: String, color: Color)] = [
     ("muted", .muted), ("danger", .danger), ("accent", .accentText),
   ]
@@ -67,18 +70,7 @@ import UIKit
     arguments: [UIUserInterfaceStyle.light, .dark]
   )
   func menuPickersKeepTheirContrast(style: UIUserInterfaceStyle) async throws {
-    let conditions = EditableCondition.Kind.allCases.map { kind in
-      var condition = EditableCondition()
-      condition.kind = kind
-      condition.tagMembership = .hasTag
-      return condition
-    }
-    let editor = Form {
-      ForEach(conditions.indices, id: \.self) { index in
-        SmartListConditionRow(condition: .constant(conditions[index])) {}
-      }
-    }
-    try await checkMenuPickers(in: editor, style)
+    try await checkMenuPickers(in: smartListEditor(), style)
     try await checkMenuPickers(in: NavigationStack { SettingsView() }, style)
 
     let podcast = DisplayedPodcast(try await Create.podcast())
@@ -111,6 +103,74 @@ import UIKit
         #expect(ratio >= 4.5, "\(value) is \(ratio)")
       }
     }
+  }
+
+  // The UI tests' contrast check passes over these too, and the system's gray is lighter still.
+  @Test(
+    "a text field's placeholder keeps its contrast",
+    arguments: [UIUserInterfaceStyle.light, .dark]
+  )
+  func placeholdersKeepTheirContrast(style: UIUserInterfaceStyle) async throws {
+    let feedback = FeedbackFormView()
+    try await checkPlaceholders(["Name (optional)", "Email (optional)"], in: feedback, style)
+
+    let tag = TagEditorView(viewModel: TagEditorViewModel())
+    try await checkPlaceholders(["Name"], in: tag, style)
+
+    let conditions: Set = ["Title", "Text", "Min", "Max", "Days"]
+    try await checkPlaceholders(conditions, in: smartListEditor(), style)
+
+    let feedURL = ManualFeedEntryView(viewModel: ManualFeedEntryViewModel())
+    try await checkPlaceholders(["Paste entry here."], in: feedURL, style)
+
+    let filter = SearchBar(text: .constant(""), prompt: "Filter episodes", searchIcon: .search)
+    try await checkPlaceholders(["Filter episodes"], in: filter, style)
+
+    let session = try #require(iTunesServiceSession as? FakeDataFetchable)
+    await session.setDefaultHandler { _ in throw URLError(.notConnectedToInternet) }
+    let search = SearchView(viewModel: SearchViewModel())
+    try await checkPlaceholders(["Search podcasts"], in: search, style)
+
+    let icons = NavigationStack { IconPickerView(selection: .constant(.tag)) }
+    try await checkPlaceholders(["Search"], in: icons, style)
+  }
+
+  private func checkPlaceholders<Content: View>(
+    _ placeholders: Set<String>,
+    in content: Content,
+    _ style: UIUserInterfaceStyle
+  ) async throws {
+    let host = TestHostingController(rootView: content)
+    host.overrideUserInterfaceStyle = style
+    // Tall enough for a form to make every row.
+    try await withHostedTestWindow(host, size: CGSize(width: 390, height: 2800)) { _ in
+      // UIKit shows a placeholder in a label inside its field.
+      let labels = descendants(of: host.view)
+        .filter { $0 is UITextField || $0 is UITextView }
+        .flatMap(\.subviews)
+        .compactMap { $0 as? UILabel }
+      #expect(Set(labels.compactMap(\.text)) == placeholders)
+
+      let traits = traits(style, .base)
+      let row = try RGB([Color(uiColor: .secondarySystemGroupedBackground)], traits)
+      for label in labels {
+        let color = Color(uiColor: label.textColor)
+        let ratio = try RGB([color], traits, over: row).contrast(with: row)
+        #expect(ratio >= 4.5, "\(label.text ?? "") is \(ratio)")
+      }
+    }
+  }
+
+  // An editor whose conditions show every control.
+  private func smartListEditor() -> SmartListEditorView {
+    let viewModel = SmartListEditorViewModel()
+    viewModel.topGroup.conditions = EditableCondition.Kind.allCases.map { kind in
+      var condition = EditableCondition()
+      condition.kind = kind
+      condition.tagMembership = .hasTag
+      return condition
+    }
+    return SmartListEditorView(viewModel: viewModel)
   }
 
   private func descendants(of view: UIView) -> [UIView] {

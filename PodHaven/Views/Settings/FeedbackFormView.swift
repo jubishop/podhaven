@@ -68,9 +68,9 @@ struct FeedbackFormView: View {
       }
 
       Section {
-        TextField("Name (optional)", text: $viewModel.name)
+        TextField(placeholder: "Name (optional)", text: $viewModel.name)
           .textContentType(.name)
-        TextField("Email (optional)", text: $viewModel.email)
+        TextField(placeholder: "Email (optional)", text: $viewModel.email)
           .textContentType(.emailAddress)
           .keyboardType(.emailAddress)
           .textInputAutocapitalization(.never)

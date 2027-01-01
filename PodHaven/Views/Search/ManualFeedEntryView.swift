@@ -31,7 +31,7 @@ struct ManualFeedEntryView: View {
               .font(.subheadline)
               .fontWeight(.medium)
 
-            TextField("Paste entry here.", text: $viewModel.urlText, axis: .vertical)
+            TextField(placeholder: "Paste entry here.", text: $viewModel.urlText, axis: .vertical)
               .textFieldStyle(.roundedBorder)
               .lineLimit(3...6)
               .keyboardType(.URL)

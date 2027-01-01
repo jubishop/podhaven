@@ -20,7 +20,7 @@ struct SmartListEditorView: View {
     IconPickerStack(icon: $viewModel.icon) {
       Form {
         Section {
-          TextField("Title", text: $viewModel.title)
+          TextField(placeholder: "Title", text: $viewModel.title)
             .focused($titleFocused)
 
           IconPickerLink(icon: viewModel.icon)

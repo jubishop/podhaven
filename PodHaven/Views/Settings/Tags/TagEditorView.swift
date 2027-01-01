@@ -19,7 +19,7 @@ struct TagEditorView: View {
     IconPickerStack(icon: $viewModel.icon) {
       Form {
         Section {
-          TextField("Name", text: $viewModel.name)
+          TextField(placeholder: "Name", text: $viewModel.name)
             .textInputAutocapitalization(.words)
             .submitLabel(.done)
             .focused($nameFocused)
