@@ -2,10 +2,10 @@
 
 #if DEBUG
 import FactoryKit
-import PodHavenKit
 import Foundation
 import Intents
 import Nuke
+import PodHavenKit
 import UIKit
 
 // A launch by a UI test, which sets the environment variable below. The app then starts from
