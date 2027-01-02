@@ -1,6 +1,5 @@
 // Copyright Justin Bishop, 2026
 
-import AVFoundation
 public import FactoryKit
 import Foundation
 import Logging
@@ -59,9 +58,7 @@ public struct TranscriptionProcessor: Sendable {
   // MARK: - Background Task
 
   public func register() {
-    #if os(iOS)
     observeMediaServices()
-    #endif
     backgroundTaskScheduler.register { complete in
       let runID = UUID().uuidString
       let startedAt = continuousClockNow()
@@ -124,7 +121,6 @@ public struct TranscriptionProcessor: Sendable {
     }
   }
 
-  #if os(iOS)
   private func observeMediaServices() {
     let activeTranscription = activeTranscription
     let mediaServicesState = mediaServicesState
@@ -143,7 +139,7 @@ public struct TranscriptionProcessor: Sendable {
         }
 
     notificationObserver.observe(
-      AVAudioSession.mediaServicesWereLostNotification
+      AudioSession.mediaServicesWereLostNotification
     ) { _ in
       mediaServicesState { state in
         guard case .available = state else { return }
@@ -157,7 +153,7 @@ public struct TranscriptionProcessor: Sendable {
     }
 
     notificationObserver.observe(
-      AVAudioSession.mediaServicesWereResetNotification
+      AudioSession.mediaServicesWereResetNotification
     ) { _ in
       let resumeLatch = mediaServicesState { state -> AsyncLatch<Void>? in
         guard case .lost(let latch) = state else { return nil }
@@ -177,7 +173,6 @@ public struct TranscriptionProcessor: Sendable {
       reset.task.cancel()
     }
   }
-  #endif
 
   // MARK: - Scene Phase
 
