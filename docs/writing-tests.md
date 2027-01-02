@@ -46,8 +46,10 @@ plan, on iOS, in a process without the app. The package has two test products:
 
 `PodHavenData`'s tests, those of its migrations and repositories included, are in
 `PodHavenKitTests` too, since a process has room for one `autoRegister()`. Package
-tests don't use `@testable`, so give a declaration that only they call `package`
-access.
+tests don't use `@testable`, so give a declaration that a library uses itself, and
+that only they call from outside it, `package` access. A helper that only tests call
+never goes in `PodHavenKit` or `PodHavenData`: keep it with the tests that call it,
+or in `PodHavenKitTesting` when the app's tests share it.
 
 Each repository's fake, such as `FakeRepo`, wraps the real one, so a test can
 count, hold, or fail its calls. A test stays in `PodHavenTests` when it needs code

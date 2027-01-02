@@ -114,18 +114,15 @@ exception, with its reason; those win.
 <!-- project-starter:end -->
 
 ## Exceptions to the shared iOS rules
-- **Code placement:** The package's `PodHavenKit` library holds only what the extensions share. Its `PodHavenData` library, which no extension links, holds the database, its models, migrations, and repositories, feed parsing, downloads, recommendations, transcription, background task scheduling, and shared services such as `UserSettings` and `SharedState`. The rest of the app's logic stays in the app target, and its tests in `PodHavenTests`, until the stages of jubishop/podhaven#1407 move them there.
+- **Code placement:** the package's `PodHavenKit` library holds only what the extensions share with the app. Such code never goes in an extension's `membershipExceptions` in `project.pbxproj`, except the five `PodHaven/Widget/Intents` files: App Intents needs them in both targets, and they run the app's playback. The `PodHavenData` library, which no extension links, holds the database and all other logic moved out of the app target so far. The rest stays in the app target, and its tests in `PodHavenTests`, until the stages of jubishop/podhaven#1407 move them.
 - **Isolation:** every target defaults to `nonisolated`, since much of the app runs off the main actor, such as playback on `@PlayActor`.
-- **Icons:** use `AppIcon`, e.g. `AppIcon.playNow`, not `Image(systemName: "play.fill")`. It gives each action one title, symbol, and color everywhere it appears, except that the expanded player's glass, `AppIconBackdrop.playerGlass`, turns icons white in dark mode and shades those that fall short of 3:1. The user's tags and Smart Lists show `LucideIcon` images.
+- **Icons:** use `AppIcon`, e.g. `AppIcon.playNow`, not `Image(systemName: "play.fill")`. It gives each action one title, symbol, and color, which only `AppIconBackdrop` changes, for contrast on the expanded player's glass. The user's tags and Smart Lists show `LucideIcon` images.
 - **Errors:** `try?` may wrap `Task.checkCancellation()` and `sleeper.sleep()`, whose only error is cancellation, when silent failure is intentional. Use `Assert` rather than `fatalError()`, since it logs first.
 - **Warnings:** in PodHaven's own code, only the two functions in `PodHaven/Logging/AppHangReportingGate.swift` that pause and resume Sentry's App Hang tracking silence one, until [Sentry v10](docs/sentry-recovered-hang-diagnostics.md#app-hang-tracking-deprecation). UI tests and the `PodHavenDatabase` plan silence one [false runtime report](docs/swift-validation.md#a-false-priority-inversion). Linker and framework runtime warnings count too, but not the app's own warning and error logs from error-path tests. Keep diagnostic reporting and App Intents extraction enabled.
 - **Dynamic Type:** dense rows clamp it to `.small ... .xxxLarge` so they stay legible: list rows through `ListRowModifier`, the cards atop Up Next and the Transcription Queue, and the Podcast and Episode Detail header and metadata rows. Keep those clamps; scale fixed sizes inside them with `@ScaledMetric`. `PlayBar`, whose height the tab view fixes, stops growing at `.accessibility1`, the largest size that fits. Its expanded sheet has no limit.
 
 ## MCP Usage
 - Swift/SwiftUI/iOS: consult apple-docs MCP for current info.
-
-## Xcode Project
-- `PodHavenKit`, `PodHavenMacros`, and `Packages/AppTelemetry` are local SPM packages. Code that the app and an extension share goes in `PodHavenKit`, never in the extension's `membershipExceptions` in `project.pbxproj`. The one exception is the five `PodHaven/Widget/Intents` files: App Intents needs them in both targets, and they run the app's playback.
 
 ## Shared iOS Tooling
 - Project Starter's [ios-app bundle](docs/ios-app/README.md) provides the Swift checks, release commands, Sentry intake and triage, and Sentry start-up. PodHaven's own [Swift phases](docs/swift-validation.md#podhavens-own-swift-phases) and [Sentry facts](docs/sentry-triage.md) stay here.
@@ -145,7 +142,7 @@ exception, with its reason; those win.
 
 ## Accessibility
 - PodHaven does not support VoiceOver. Add no hints, values, traits, actions, announcements, or groupings that only change what assistive technology says, and no VoiceOver tests. Add an accessibility label or identifier only for a UI test to find a control.
-- UI tests [audit each screen they reach](docs/writing-tests.md#audits) with `performPodHavenAudit()`. Color gray, red, and link text `.muted`, `.danger`, and `.accentText`, title a section with `TitledSection`, and give a small control a `HitRegion`. Exempt only an element that fails on purpose or that the audit misreads, by name and with the reason.
+- Color gray, red, and link text `.muted`, `.danger`, and `.accentText`, title a section with `TitledSection`, and give a small control a `HitRegion`. [Audits](docs/writing-tests.md#audits) gives the other fixes for what a UI test's audit finds, and the only exemptions.
 - Every UI change must support Reduce Motion: gate motion with `.motionAnimation(_:value:)` and `.motionTransition(_:)`.
 - Keep native control titles, such as `Label`, `Button`, and `AppIcon` titles, even on icon-only controls; menus, toolbar overflow, and layout use them.
 
@@ -168,7 +165,7 @@ exception, with its reason; those win.
 
 ## Testing
 - Choose checks with the [validation table](docs/development-workflow.md#checks-and-project-extensions), and read [focused tests](docs/swift-validation.md#focused-tests) before a focused Swift run or the [current-revision workflow](docs/swift-validation.md#current-revision-swift-validation) before full validation.
-- Before pushing, merging, or releasing functionally material changes, run `bin/check --full` on the final clean revision; it must pass with zero skipped tests. Comments and formatting-only changes use relevant focused checks.
+- Before pushing or merging functionally material changes, run `bin/check --full` on the final clean revision; it must pass with zero skipped tests. Each release command runs its own gate. Comments and formatting-only changes use relevant focused checks.
 - Never substitute a historical revision or copy selected current files onto old source for acceptance. Label historical reproductions as diagnostic experiments.
 - Swift Testing: follow existing fixtures (`@Suite("...", .container)`, `#expect`, `AppDB.inMemory()`, `Create`, `URL.valid("…")`, `PodHavenTests/Fakes`, and `PodHavenKitTesting`, which both test targets share). `.container` isolates Factory state per test, so never use `.serialized`.
 - Cover a journey through the running app in `PodHavenUITests`, as [UI tests](docs/writing-tests.md#ui-tests) describes, and run one with `bin/test-ios -only-testing:PodHavenUITests/SomeTests`. Use a throwaway [Simulator check](docs/simulator-checks.md) only for what no lasting test should hold.
@@ -200,5 +197,5 @@ exception, with its reason; those win.
 - Never resume a continuation, yield to an `AsyncStream`, or cancel a task while holding a lock that a cancellation or `onTermination` handler also takes. The runtime runs those handlers under the cancelled task's lock, which resuming that task also needs, so the two deadlock.
 - Keep a needed comment very succinct. It may cite a stable external URL, but never a constant's value, which drifts: name the constant instead.
 - No one-call-site helper unless it earns the hop via early-exit/`guard` flow, recursion, or a clear named phase. Inline linear sequences.
-- Reserve conformance extensions for constrained methods, retroactive external conformance, or `where Self == X`. Splitting a type across files with a plain `extension Foo { … }` is justified only to keep a file under that 1000-line limit (as with `PlayManager`) or to avoid awkward dependency graphs (such as `Database/` depending on `Views/`).
+- Reserve conformance extensions for constrained methods, retroactive external conformance, or `where Self == X`. Splitting a type across files with a plain `extension Foo { … }` is justified only to keep a file under that 1000-line limit (as with `PlayManager`) or to avoid awkward dependency graphs (such as `PodHavenData` depending on the app's views).
 - Avoid `inout` or passing reference types only to be mutated and read back by the caller; return values instead.
