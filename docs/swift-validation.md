@@ -187,6 +187,32 @@ Hang tracking silence that warning in the source, as
 Intentional application warning and error logs from error-path tests are
 distinct from compiler and framework diagnostics and remain available.
 
+### A priority inversion's backtrace
+
+A UI test fails when the Simulator's Thread Performance Checker reports that a
+thread waited on one of lower priority. The result bundle can hold such a
+report's frames with every address 0, so `XCUIApplication.podHaven` has the
+checker print the backtrace too. The failed run names the file and line, in
+`StandardOutputAndStandardError-com.artisanalsoftware.PodHaven.dev.txt`, and the
+backtrace follows that line.
+
+One report has no known cause. On iOS 27.3 on 2027-01-01, the main thread waited
+on a thread of Default priority in `PlaybackTests`, about 0.6 seconds after a tap
+on Stop After This Episode, and its frames were lost. Another 60 launches of those
+tests drew no report, even with the checker told to report waits as short as 1 ms,
+not its usual 32 (jubishop/podhaven#1477). If a UI test fails on a priority
+inversion, file an issue with its backtrace.
+
+To see a known report print, leave the suppression file below out of
+`Journeys.swift` and run a UI test on the code from before UI tests ran background
+work [at a higher priority](writing-tests.md#starting-data), since a launch on
+later code didn't draw it:
+
+```sh
+bin/test-ios --at e9b9725c --with PodHavenUITests/Journeys.swift \
+  -only-testing:PodHavenUITests/TabTests/testEachTabOpensItsScreen
+```
+
 ### A false priority inversion
 
 On iOS 27.3 on 2026-12-31, the Simulator's Thread Performance Checker reported a

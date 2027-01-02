@@ -90,12 +90,7 @@ struct IconPickerView: View {
     .overlay {
       if filteredGroups.isEmpty {
         ContentUnavailableView {
-          // AppIcon's own label would read the search as Markdown.
-          Label {
-            Text(verbatim: "No Results for “\(search)”")
-          } icon: {
-            AppIcon.search.image
-          }
+          AppIcon.search.label("No Results for “\(search)”")
         } description: {
           Text("Check the spelling or try a new search.")
             .foregroundStyle(.muted)
