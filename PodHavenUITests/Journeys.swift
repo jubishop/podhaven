@@ -50,6 +50,9 @@ extension XCUIApplication {
     } else {
       XCTFail("The bundle lacks the performance checker's false reports")
     }
+    // A result bundle can lose a report's backtrace, so print it in the app's output too.
+    app.launchEnvironment["PERFC_LOG_REPORTS_TO_STDERR"] = "1"
+    app.launchEnvironment["PERFC_LOG_BACKTRACE_TO_STDERR"] = "1"
     app.launchArguments = settings.flatMap { ["-\($0)", stored("\($1)")] }
     if dark { app.launchArguments += [appearance, stored(#""Dark""#)] }
     if largeType { app.launchArguments += largestType }

@@ -19,7 +19,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 sys.path.append(str(SCRIPT_DIR.parents[3] / "bin/tests"))
 
 import log_summary as ls  # noqa: E402
-import service_guard  # noqa: E402
+import service_guard  # noqa: E402,F401
 
 LAUNCH = {"subsystem": "PodHaven", "category": "AppLauncher", "message": "launching"}
 SESSION_A = "AAAAAAAA-1111-1111-1111-111111111111"
