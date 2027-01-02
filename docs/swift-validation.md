@@ -262,7 +262,7 @@ bin/test-ios -only-testing:PodHavenKitTests/SomeSuite
 bin/test-ios -only-testing:PodHavenTests/SomeSuite
 bin/test-ios -only-testing:PodHavenUITests/SomeTests
 # On the file-backed pool that production opens.
-TEST_RUNNER_PODHAVEN_TEST_DATABASE=pool bin/test-ios -only-testing:PodHavenTests/SomeSuite
+TEST_RUNNER_PODHAVEN_TEST_DATABASE=pool bin/test-ios -only-testing:PodHavenKitTests/SomeSuite
 bin/test-ios --test-plan PodHavenTiming
 ```
 

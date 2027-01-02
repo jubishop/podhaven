@@ -192,7 +192,7 @@ random revision in the same transaction as every podcast or episode insert or
 delete and every update of a column the commit observer treats as relevant.
 Migration v85 moves episode finish dates to a separate random
 `finishRevision`, so finishing an episode leaves the revision unchanged.
-`SiriCatalogTests` holds the triggers to the observers' column sets, so a
+`SiriCatalogPublisherTests` holds the triggers to the observers' column sets, so a
 migration that rebuilds either table must recreate them. A random value rather
 than a counter keeps a restored or replaced database from matching a catalog
 published from a different history.
@@ -478,7 +478,7 @@ and finished state does while the catalog omits episodes, so an episode joins
 or leaves the catalog at the next relevant commit. Only when the podcasts alone exceed the limit do diagnostics
 report `oversized=true`, and readers then fail truthfully.
 
-`SiriCatalogTests` publishes a synthetic library through the database
+`SiriCatalogPublisherTests` publishes a synthetic library through the database
 observer: 3 podcasts and 16,800 episodes, 4,200 of them unfinished, with long
 titles that contain escaped quotes. Unbounded, it encoded as 68,443,858 bytes,
 about twice the limit, and the reader rejected it. Bounded, the publisher kept

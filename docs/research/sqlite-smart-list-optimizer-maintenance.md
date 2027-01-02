@@ -36,7 +36,7 @@ The risk is highest for Smart Lists because the hot path is read-heavy and obser
 1. `Container.makeObservatory()` builds `Observatory(self.appDB().reader)`.
 2. `Observatory.listablePodcastEpisodes(filter:order:limit:)` calls `reader.observe`.
 3. `AppDB.Reader.observe` wraps the query in `ValueObservation.tracking(...).values(in: appDB.db)`.
-4. In production, `AppDB._onDisk` uses `DatabasePool`, not `DatabaseQueue`.
+4. In production, `AppDB.launched` uses `DatabasePool`, not `DatabaseQueue`.
 5. GRDB documents `DatabasePool` as one writer SQLite connection plus a pool of read-only SQLite connections.
 
 So Smart List display reads normally run through reader connections, while `AppDB.optimize()` runs on the writer connection. Plain `PRAGMA optimize` partly keys off query-planner history accumulated by the same SQLite connection. That means a writer-side plain optimize can miss tables whose heavy read plans were exercised only by reader connections.
