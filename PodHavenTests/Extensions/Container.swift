@@ -43,8 +43,6 @@ extension Container: @retroactive AutoRegistering {
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
 
     repo.context(.test) { [unowned self] in self.fakeRepo() }.scope(.cached)
-    recommendationRepo.context(.test) { [unowned self] in self.fakeRecommendationRepo() }
-      .scope(.cached)
     queue.context(.test) { [unowned self] in self.fakeQueue() }.scope(.cached)
     observatory.context(.test) { [unowned self] in self.fakeObservatory() }
       .scope(.cached)
@@ -79,8 +77,6 @@ extension Container: @retroactive AutoRegistering {
     }
     audioSession.context(.test) { [unowned self] in self.fakeAudioSession() }
 
-    nlContextualEmbedding.context(.test) { FakeEmbeddable() }.scope(.cached)
-
     processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
 
     isLowPowerModeEnabled.context(.test) { { false } }
@@ -114,8 +110,6 @@ extension Container: @retroactive AutoRegistering {
     .context(.test) { [unowned self] in self.fakeApplication() }
     .scope(.cached)
 
-    bgTaskScheduler.context(.test) { [unowned self] in self.fakeBGTaskScheduler() }.scope(.cached)
-
     audioFileProvider.context(.test) { [unowned self] in self.fakeAudioFileProvider() }
       .scope(.cached)
 
@@ -128,14 +122,5 @@ extension Container: @retroactive AutoRegistering {
       return ImagePipeline(configuration: configuration)
     }
     .scope(.cached)
-  }
-
-  // Swaps the on-device model for `embeddable`, and the contextual embedding for one built around it.
-  @discardableResult
-  func useEmbeddable(_ embeddable: some Embeddable) -> ContextualEmbedding {
-    nlContextualEmbedding.context(.test) { embeddable }
-    nlContextualEmbedding.reset(.scope)
-    contextualEmbedding.reset(.scope)
-    return contextualEmbedding()
   }
 }

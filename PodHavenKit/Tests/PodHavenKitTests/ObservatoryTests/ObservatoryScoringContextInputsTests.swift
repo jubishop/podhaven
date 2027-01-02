@@ -72,7 +72,7 @@ actor ObservatoryScoringContextInputsTests {
     for episode: Episode,
     vector: [Float] = [1, 0, 0],
     revision: Int = embeddingRevision,
-    recipeVersion: Int = EmbeddingPipelineVersion.currentRecipe
+    recipeVersion: Int = EmbeddingService.recipeVersion
   ) async throws {
     let data = UnsavedEpisodeEmbedding.vectorData(from: vector)
     try await recommendationRepo.upsertEmbeddings([
@@ -440,12 +440,12 @@ actor ObservatoryScoringContextInputsTests {
     let olderSignal = try await upsertEpisode(podcast: podcast, title: "Loved", rating: .loved)
     try await upsertEmbedding(
       for: olderSignal,
-      recipeVersion: EmbeddingPipelineVersion.currentRecipe - 1
+      recipeVersion: EmbeddingService.recipeVersion - 1
     )
     let olderCandidate = try await upsertEpisode(podcast: podcast, title: "Older")
     try await upsertEmbedding(
       for: olderCandidate,
-      recipeVersion: EmbeddingPipelineVersion.currentRecipe - 1
+      recipeVersion: EmbeddingService.recipeVersion - 1
     )
 
     let olderOnly = try await scoringContextInputs().get()
@@ -491,7 +491,7 @@ actor ObservatoryScoringContextInputsTests {
     let candidate = try await upsertEpisode(podcast: podcast, title: "Candidate")
     try await upsertEmbedding(
       for: candidate,
-      recipeVersion: EmbeddingPipelineVersion.currentRecipe - 1
+      recipeVersion: EmbeddingService.recipeVersion - 1
     )
 
     let embeddingCount = Counter(initialValue: -1)

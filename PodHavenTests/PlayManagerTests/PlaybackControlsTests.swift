@@ -40,6 +40,20 @@ import Testing
     PlayHelpers.setupCommandHandling()
   }
 
+  // MARK: - Playback Status
+
+  @Test("a change of playback status reaches the queues' speed reports")
+  func statusReachesQueueSpeedDiagnostics() async {
+    let diagnostics = Container.shared.queueSpeedDiagnostics()
+    #expect(diagnostics.stateMark.appState == .background)
+
+    await playManager.setStatus(.playing)
+    #expect(diagnostics.stateMark.appState == .backgroundPlaying)
+
+    await playManager.setStatus(.paused)
+    #expect(diagnostics.stateMark.appState == .background)
+  }
+
   // MARK: - Playback Controls
 
   @Test("play and pause functions play and pause playback")

@@ -24,6 +24,7 @@ extension Container {
 struct AppLauncher: Sendable {
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.cachePurger) private var cachePurger
+  @DynamicInjected(\.embeddingModelMeasurement) private var embeddingModelMeasurement
   @DynamicInjected(\.embeddingProcessor) private var embeddingProcessor
   @DynamicInjected(\.publisherTranscriptProcessor) private var publisherTranscriptProcessor
   @DynamicInjected(\.transcriptionProcessor) private var transcriptionProcessor
@@ -111,7 +112,7 @@ struct AppLauncher: Sendable {
 
     refreshScheduler.register()
     cachePurger.register()
-    embeddingProcessor.register()
+    embeddingProcessor.register { await embeddingModelMeasurement.measure(pacer: $0) }
     Container.shared.silenceProcessor().register()
     publisherTranscriptProcessor.register()
     transcriptionProcessor.register()

@@ -130,7 +130,7 @@ PodHaven is built using modern Swift practices and a clean, modular architecture
 | Target | Description |
 |--------|-------------|
 | **PodHaven** | Main iOS app |
-| **PodHavenKit** | Swift package with its tests: the `PodHavenKit` library that the app and its extensions share, and, in `PodHavenData`, the app's database, models, repositories, feed parsing, downloads, and shared services |
+| **PodHavenKit** | Swift package with its tests: the `PodHavenKit` library that the app and its extensions share, and, in `PodHavenData`, the app's database, models, repositories, feed parsing, downloads, recommendations, background task scheduling, and shared services |
 | **PodhavenShare** | Share extension for adding podcasts from other apps |
 | **PodHavenWidget** | Home screen widget extension |
 | **PodHavenIntents** | Siri media intents extension |
@@ -151,7 +151,6 @@ PodHaven is built using modern Swift practices and a clean, modular architecture
 | [IdentifiedCollections](https://github.com/pointfreeco/swift-identified-collections) | Collection utilities |
 | [OrderedCollections](https://github.com/apple/swift-collections) | Ordered sets and dictionaries |
 | [Semaphore](https://github.com/groue/Semaphore) | Concurrency utilities |
-| [swift-concurrency-extras](https://github.com/pointfreeco/swift-concurrency-extras) | Sendable wrappers for system types |
 | [swift-log](https://github.com/apple/swift-log) | Structured logging |
 | [swift-navigation](https://github.com/pointfreeco/swift-navigation) | Navigation utilities |
 | [swift-algorithms](https://github.com/apple/swift-algorithms) | Algorithm utilities |

@@ -55,8 +55,7 @@ import UIKit
     #expect(fakeBGTaskScheduler.registrations.count == 1)
     #expect(fakeBGTaskScheduler.submissions.count == 1)
     #expect(registration.identifier == submission.identifier)
-    #expect(submission.isProcessing == true)
-    #expect(submission.requiresNetworkConnectivity == false)
+    #expect(submission.type == .processing(requiresNetworkConnectivity: false))
   }
 
   @Test("launching the registered background task runs a purge and completes successfully")
@@ -98,8 +97,7 @@ import UIKit
 
     let submission = try #require(fakeBGTaskScheduler.submissions.last)
     #expect(fakeBGTaskScheduler.submissions.count == initialSubmissionCount + 1)
-    #expect(submission.isProcessing == true)
-    #expect(submission.requiresNetworkConnectivity == false)
+    #expect(submission.type == .processing(requiresNetworkConnectivity: false))
   }
 
   @Test("active scene phase does not schedule a purge task")

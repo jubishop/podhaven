@@ -56,7 +56,7 @@ actor RefreshManagerTests {
 
     #expect(fakeBGTaskScheduler.pendingIdentifiers.count == 1)
     let request = try #require(fakeBGTaskScheduler.submissions.last)
-    #expect(request.isProcessing)
+    #expect(request.type == .processing(requiresNetworkConnectivity: false))
     if let earliestBeginDate = request.earliestBeginDate {
       #expect(earliestBeginDate >= before.addingTimeInterval(60))
       #expect(earliestBeginDate <= after.addingTimeInterval(60))

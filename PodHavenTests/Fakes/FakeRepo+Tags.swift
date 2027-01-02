@@ -2,6 +2,7 @@
 
 import Foundation
 import PodHavenData
+import PodHavenKitTesting
 
 @testable import PodHaven
 

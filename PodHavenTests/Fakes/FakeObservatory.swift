@@ -7,6 +7,7 @@ import GRDB
 import IdentifiedCollections
 import PodHavenData
 import PodHavenKit
+import PodHavenKitTesting
 import Tagged
 
 @testable import PodHaven

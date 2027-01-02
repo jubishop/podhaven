@@ -63,4 +63,16 @@ extension Recommending {
       limit: nil
     )
   }
+
+  public func episodesNeedingEmbeddings(
+    revision: Int,
+    verifiedBefore: Date? = nil,
+    limit: Int? = nil
+  ) async throws -> [Episode.ID] {
+    try await episodesNeedingEmbeddings(
+      pipelineVersion: EmbeddingPipelineVersion(embeddingRevision: revision),
+      verifiedBefore: verifiedBefore,
+      limit: limit
+    )
+  }
 }

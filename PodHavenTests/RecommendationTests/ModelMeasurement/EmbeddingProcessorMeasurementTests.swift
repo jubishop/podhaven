@@ -25,6 +25,10 @@ struct EmbeddingProcessorMeasurementTests {
     )
   }
 
+  private func register(_ processor: EmbeddingProcessor) {
+    processor.register { await Container.shared.embeddingModelMeasurement().measure(pacer: $0) }
+  }
+
   @Test("a background grant measures the models once its own work is done")
   func backgroundGrant() async throws {
     let (_, episodes) = try await RecommendationHelpers.createPodcastWithEpisodes(count: 2)
@@ -32,7 +36,7 @@ struct EmbeddingProcessorMeasurementTests {
     let processor = Container.shared.embeddingProcessor()
 
     try await LogCapture.withSink { sink in
-      processor.register()
+      register(processor)
       let task = try #require(
         scheduler.launchTask(
           withIdentifier: "\(AppInfo.bundleIdentifier).embeddingComputation"
@@ -59,6 +63,7 @@ struct EmbeddingProcessorMeasurementTests {
     let (_, episodes) = try await RecommendationHelpers.createPodcastWithEpisodes(count: 2)
     let processor = Container.shared.embeddingProcessor()
 
+    register(processor)
     processor.handleScenePhaseChange(to: .active)
     defer { processor.handleScenePhaseChange(to: .background) }
     try await RecommendationHelpers.untilAdvancing(

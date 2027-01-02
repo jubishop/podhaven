@@ -70,6 +70,41 @@ struct SilenceDiagnosticsTests {
     #expect(entries.filter { $0.label.contains("Silence") && $0.level >= .warning }.isEmpty)
   }
 
+  @Test("a run reports embedding work that overlapped it")
+  func embeddingOverlap() async throws {
+    let repo = Container.shared.fakeRecommendationRepo()
+    let scheduler = Container.shared.fakeBGTaskScheduler()
+    let (_, episodes) = try await RecommendationHelpers.createPodcastWithEpisodes(count: 1)
+    repo.armEmbeddingsGate(matching: Set(episodes.map(\.id)))
+    defer { repo.releaseEmbeddingsGate() }
+    Container.shared.embeddingProcessor().register()
+    let task = try #require(
+      scheduler.launchTask(withIdentifier: "\(AppInfo.bundleIdentifier).embeddingComputation")
+    )
+    try await Wait.until(
+      { repo.isEmbeddingsGateSuspended },
+      { "Embedding work did not start" }
+    )
+
+    let run = Container.shared.silenceDiagnostics().startRun(id: UUID(), background: true)
+    let active = LogCapture.withSink { sink in
+      run.beginAttempt(filename: "fixture", generation: "concurrent-embedding")
+      run.progress(processedSeconds: 1, totalSeconds: 1)
+      return sink.captured()
+    }
+    #expect(active.last?.message.contains("embeddingActive=true") == true)
+
+    repo.releaseEmbeddingsGate()
+    try await task.completed.wait()
+    let completed = LogCapture.withSink { sink in
+      run.finishAttempt(.published)
+      run.finish(expired: false)
+      return sink.captured()
+    }
+    #expect(completed.last?.message.contains("embeddingActive=false") == true)
+    #expect(completed.last?.message.contains("embeddingObserved=true") == true)
+  }
+
   @Test("a slow scan notes progress during decoding and once at completion without buffer spam")
   func slowScan() async throws {
     _ = try await prepare()
