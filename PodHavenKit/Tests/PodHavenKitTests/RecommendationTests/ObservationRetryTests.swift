@@ -8,8 +8,6 @@ import PodHavenKit
 import PodHavenKitTesting
 import Testing
 
-@testable import PodHaven
-
 @Suite("RecommendationEngine observation retry tests", .container)
 class ObservationRetryTests {
   @DynamicInjected(\.observatory) private var observatory

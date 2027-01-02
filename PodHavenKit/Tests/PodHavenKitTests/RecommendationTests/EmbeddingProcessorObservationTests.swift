@@ -10,8 +10,6 @@ import PodHavenKitTesting
 import SwiftUI
 import Testing
 
-@testable import PodHaven
-
 @Suite("EmbeddingProcessor foreground observation tests", .container)
 struct EmbeddingProcessorObservationTests {
   @DynamicInjected(\.observatory) private var observatory
