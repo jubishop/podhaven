@@ -275,10 +275,10 @@ import Testing
     let replacing = Task { try await playManager.play(replacement) }
     defer { releaseReplacement.signal() }
     try await replacementEntered.waitUnlessCancelled()
-    Container.shared.fakeAlert().dismiss()
+    Container.shared.alert().config = nil
     releaseRecovery.signal()
     try await recovering.valueUnlessCancelled()
-    #expect(Container.shared.fakeAlert().latest == nil)
+    #expect(Container.shared.alert().config == nil)
     releaseReplacement.signal()
     _ = try await replacing.valueUnlessCancelled()
 
@@ -379,7 +379,7 @@ import Testing
     #expect(await playManager.settledOnDeckID == nextEpisode.id)
     #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(try await repo.podcastEpisode(finishedEpisode.id)?.episode.finishDate != nil)
-    #expect(Container.shared.fakeAlert().latest?.isError != true)
+    #expect(Container.shared.alert().config?.title != "Error")
   }
 
   @Test(
@@ -410,7 +410,7 @@ import Testing
     try await Wait.until(
       { @MainActor in
         avPlayer != oldPlayer
-          && Container.shared.fakeAlert().latest?.title == "Audio Services Restarted"
+          && Container.shared.alert().config?.title == "Audio Services Restarted"
       },
       { "Expected media-services reset to finish" }
     )

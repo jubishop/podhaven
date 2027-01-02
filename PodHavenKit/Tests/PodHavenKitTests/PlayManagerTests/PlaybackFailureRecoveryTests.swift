@@ -29,7 +29,7 @@ import Testing
   private var queue: FakeQueue { Container.shared.fakeQueue() }
   private var avPlayer: FakeAVPlayer { Container.shared.fakeAVPlayer() }
   private var assetLoader: FakeEpisodeAssetLoader { Container.shared.fakeEpisodeAssetLoader() }
-  private var alert: FakeAlert { Container.shared.fakeAlert() }
+  private var alert: Alert { Container.shared.alert() }
 
   @Test(
     "recovery lookups preserve newer play, pause, and stop",
@@ -61,7 +61,7 @@ import Testing
     #expect(sharedState.onDeck?.id == onDeckID)
     #expect(avPlayer.playCallCount == playCount)
     #expect(try await QueueHelpers.queuedEpisodeIDs == queuedIDs)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   @Test("obsolete recovery lookup cannot consume pending playback", arguments: [false, true])
@@ -92,7 +92,7 @@ import Testing
     #expect(sharedState.onDeck?.id == replacement.id)
     #expect(avPlayer.timeControlStatus == .playing)
     #expect(avPlayer.playCallCount == 2)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   // The failed episode is on deck at both steps, so a finish can end it there.
@@ -131,7 +131,7 @@ import Testing
     }
     #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(try await repo.podcastEpisode(failed.id)?.episode.finishDate != nil)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   @Test("a pause during the recovery load prevents automatic resume")
@@ -158,7 +158,7 @@ import Testing
     #expect(sharedState.onDeck?.id == failed.id)
     #expect(avPlayer.timeControlStatus == .paused)
     #expect(avPlayer.playCallCount == 1)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   @Test("stale failed recovery cannot consume a newer pending play", arguments: [false, true])
@@ -191,7 +191,7 @@ import Testing
     failedRelease.signal()
     try await recovery.valueUnlessCancelled()
     #expect(playManager.playbackRequestRevision == revision)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
     newerRelease.signal()
     _ = try await playing.valueUnlessCancelled()
 
@@ -226,7 +226,7 @@ import Testing
     #expect(sharedState.onDeck?.id == replacement.id)
     #expect(avPlayer.timeControlStatus == .playing)
     #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   @Test("recovery succeeds once then debounces and returns the episode to Up Next")
@@ -241,14 +241,14 @@ import Testing
     #expect(avPlayer.current as? FakeAVPlayerItem !== originalItem)
     #expect(avPlayer.timeControlStatus == .playing)
     #expect(avPlayer.playCallCount == 2)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
 
     await playManager.handlePlaybackFailure()
     #expect(sharedState.onDeck == nil)
     #expect(avPlayer.current == nil)
     #expect(avPlayer.playCallCount == 2)
     #expect(try await QueueHelpers.queuedEpisodeIDs == [failed.id])
-    #expect(alert.latest != nil)
+    #expect(alert.config != nil)
   }
 
   @Test("a repeat failure recovers again once the debounce interval has passed")
@@ -270,7 +270,7 @@ import Testing
     #expect(avPlayer.timeControlStatus == .playing)
     #expect(avPlayer.playCallCount == 3)
     #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   @Test("superseded reload lookup does not consume the next recovery attempt")
@@ -290,7 +290,7 @@ import Testing
     #expect(avPlayer.timeControlStatus == .playing)
     #expect(avPlayer.playCallCount == 3)
     #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   @Test("item failure during playback recovers once, then returns the episode to Up Next")
@@ -310,10 +310,10 @@ import Testing
     )
     #expect(sharedState.onDeck?.id == failed.id)
     #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
 
     recoveredItem.setStatus(.failed)
-    try await Wait.until({ await alert.latest != nil }, { "Expected a playback failure alert" })
+    try await Wait.until({ await alert.config != nil }, { "Expected a playback failure alert" })
     #expect(sharedState.onDeck == nil)
     #expect(avPlayer.current == nil)
     #expect(avPlayer.playCallCount == 2)
@@ -336,10 +336,10 @@ import Testing
     #expect(avPlayer.timeControlStatus == .paused)
     #expect(avPlayer.playCallCount == playCount)
     #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
 
     recoveredItem.setStatus(.failed)
-    try await Wait.until({ await alert.latest != nil }, { "Expected a playback failure alert" })
+    try await Wait.until({ await alert.config != nil }, { "Expected a playback failure alert" })
     #expect(sharedState.onDeck == nil)
     #expect(avPlayer.current == nil)
     #expect(avPlayer.playCallCount == playCount)
@@ -419,7 +419,7 @@ import Testing
     #expect(sharedState.onDeck?.id == failed.id)
     #expect(avPlayer.timeControlStatus == .paused)
     #expect(avPlayer.playCallCount == playCount)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   @Test("an item failure during another episode's audio-session setup lets that episode play")
@@ -445,7 +445,7 @@ import Testing
       #expect(avPlayer.timeControlStatus == .playing)
       #expect(avPlayer.playCallCount == 2)
       #expect(await assetLoader.responseCount(for: failed.episode.mediaURL) == 1)
-      #expect(alert.latest == nil)
+      #expect(alert.config == nil)
     }
   }
 
@@ -495,7 +495,7 @@ import Testing
       #expect(sharedState.onDeck?.id == next.id)
       #expect((avPlayer.current?.asset as? AVURLAsset)?.url == next.episode.mediaURL.rawValue)
       #expect(avPlayer.playCallCount == 2)
-      #expect(alert.latest == nil)
+      #expect(alert.config == nil)
     }
   }
 
@@ -626,7 +626,7 @@ import Testing
     #expect(sharedState.effectiveQuietAudioProtection == .low)
 
     recoveredItem.setStatus(.failed)
-    try await Wait.until({ await alert.latest != nil }, { "Expected a playback failure alert" })
+    try await Wait.until({ await alert.config != nil }, { "Expected a playback failure alert" })
     #expect(try await QueueHelpers.queuedEpisodeIDs == [failed.id])
     #expect(sharedState.silenceOverride == nil)
     #expect(sharedState.quietAudioProtectionOverride == nil)
@@ -685,7 +685,7 @@ import Testing
     #expect(sharedState.onDeck?.id == failed.id)
     #expect(avPlayer.timeControlStatus == (command.shouldRecover ? .playing : .paused))
     #expect(avPlayer.playCallCount == playCount + (command.shouldRecover ? 1 : 0))
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   @Test("failure notification without an error still recovers playback")
@@ -715,7 +715,7 @@ import Testing
       #expect(playManager.playbackRequestRevision != revision)
       #expect(sharedState.onDeck?.id == failed.id)
       #expect(avPlayer.timeControlStatus == .playing)
-      #expect(alert.latest == nil)
+      #expect(alert.config == nil)
       #expect(
         sink.captured()
           .contains {

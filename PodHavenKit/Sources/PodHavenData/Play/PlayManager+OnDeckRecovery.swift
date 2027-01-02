@@ -155,7 +155,7 @@ extension PlayManager {
       guard playbackRequestRevision == requestID, onDeckRecoveryEpisodeID == episodeID
       else { return false }
       pendingPlaybackRequest = .none
-      await showAlert(nil, ErrorKit.message(for: error))
+      await alert(ErrorKit.message(for: error))
       return false
     }
   }

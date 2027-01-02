@@ -43,15 +43,8 @@ import Testing
     let first = try await insertPodcast(titled: "First")
     let second = try await insertPodcast(titled: "Second")
     let unselected = try await insertPodcast(titled: "Unselected")
-    let entries = try await observatory.listablePodcastsWithEpisodeMetadata().get()
     let viewModel = PodcastsListViewModel(title: "Test")
-    viewModel.podcastList.allEntries = IdentifiedArray(uniqueElements: entries)
-    try await Wait.until(
-      { @MainActor in viewModel.podcastList.filteredEntries.count == entries.count },
-      { @MainActor in
-        "Expected \(entries.count) entries; got \(viewModel.podcastList.filteredEntries.count)"
-      }
-    )
+    try await loadAllPodcasts(into: viewModel)
     viewModel.podcastList.isSelected[first] = true
     viewModel.podcastList.isSelected[second] = true
 
@@ -100,7 +93,48 @@ import Testing
     try await waitUntilDeleted([series.id])
   }
 
+  @Test("deleteSelectedPodcasts alerts when the confirmed delete fails")
+  func deleteSelectedAlertsOnFailure() async throws {
+    let podcastIDs = [
+      try await insertPodcast(titled: "First"), try await insertPodcast(titled: "Second"),
+    ]
+    let viewModel = PodcastsListViewModel(title: "Test")
+    try await loadAllPodcasts(into: viewModel)
+    viewModel.podcastList.selectAllEntries()
+    let fakeRepo = try #require(repo as? FakeRepo)
+    // Holds the failure until the confirmation closes, so its alert can't race the dismissal.
+    let confirmationClosed = AsyncLatch<Void>()
+    await fakeRepo.beforeNextBulkPodcastDelete {
+      try await confirmationClosed.wait()
+      throw TestError.simulatedFailure
+    }
+
+    viewModel.deleteSelectedPodcasts()
+    try await answerAlert("Delete")
+    confirmationClosed.open(())
+
+    let alert = Container.shared.alert()
+    try await Wait.until(
+      { @MainActor in alert.config?.title == "Error" },
+      { "deleteSelectedPodcasts never alerted on the failed delete" }
+    )
+    for podcastID in podcastIDs {
+      #expect(try await repo.podcast(podcastID) != nil)
+    }
+  }
+
   // MARK: - Helpers
+
+  private func loadAllPodcasts(into viewModel: PodcastsListViewModel) async throws {
+    let entries = try await observatory.listablePodcastsWithEpisodeMetadata().get()
+    viewModel.podcastList.allEntries = IdentifiedArray(uniqueElements: entries)
+    try await Wait.until(
+      { @MainActor in viewModel.podcastList.filteredEntries.count == entries.count },
+      { @MainActor in
+        "Expected \(entries.count) entries; got \(viewModel.podcastList.filteredEntries.count)"
+      }
+    )
+  }
 
   private func insertPodcast(titled title: String) async throws -> Podcast.ID {
     try await repo.insertSeries(

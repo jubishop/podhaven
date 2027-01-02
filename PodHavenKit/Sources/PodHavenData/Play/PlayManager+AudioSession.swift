@@ -35,8 +35,8 @@ extension PlayManager {
             "configureAudioSession: failed after \(maxAttempts) attempts",
             error
           )
-          await Container.shared.showAlert()(
-            "Couldn't start audio playback",
+          await Container.shared.alert()(
+            title: "Couldn't start audio playback",
             ErrorKit.message(for: error)
           )
           return false

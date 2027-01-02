@@ -13,7 +13,7 @@ import Testing
 
 @Suite("of Media services reset tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct MediaServicesResetTests {
-  @DynamicInjected(\.fakeAlert) private var alert
+  @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
@@ -79,7 +79,7 @@ import Testing
       )
       try await PlayHelpers.waitForOnDeck(podcastEpisode)
       try await Wait.until(
-        { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+        { @MainActor in alert.config?.title == "Audio Services Restarted" },
         { @MainActor in "Expected an audio-services reset explanation" }
       )
       #expect(sharedState.playbackStatus == .paused)
@@ -176,7 +176,7 @@ import Testing
     )
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
     try await Wait.until(
-      { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+      { @MainActor in alert.config?.title == "Audio Services Restarted" },
       { @MainActor in "Expected an audio-services reset explanation" }
     )
     #expect(sharedState.playbackStatus == .paused)
@@ -217,7 +217,7 @@ import Testing
     )
     try await PlayHelpers.waitForOnDeck(interruptedEpisode)
     try await Wait.until(
-      { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+      { @MainActor in alert.config?.title == "Audio Services Restarted" },
       { @MainActor in "Expected an audio-services reset explanation" }
     )
     #expect(sharedState.playbackStatus == .paused)
@@ -270,7 +270,7 @@ import Testing
     )
     try await PlayHelpers.waitForOnDeck(interruptedEpisode)
     try await Wait.until(
-      { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+      { @MainActor in alert.config?.title == "Audio Services Restarted" },
       { @MainActor in "Expected an audio-services reset explanation" }
     )
     #expect(sharedState.playbackStatus == .paused)
@@ -331,7 +331,7 @@ import Testing
     )
     try await PlayHelpers.waitForOnDeck(podcastEpisode)
     try await Wait.until(
-      { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+      { @MainActor in alert.config?.title == "Audio Services Restarted" },
       { @MainActor in "Expected an audio-services reset explanation" }
     )
     #expect(sharedState.playbackStatus == .paused)
@@ -353,7 +353,7 @@ import Testing
         == initialLoadCount + 1
     )
     try await Wait.until(
-      { @MainActor in alert.latest?.isError == true },
+      { @MainActor in alert.config?.title == "Error" },
       { @MainActor in "Expected an alert after the failed recovery load" }
     )
 
@@ -391,7 +391,7 @@ import Testing
       { "Expected new AVPlayer to be created" }
     )
     try await Wait.until(
-      { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+      { @MainActor in alert.config?.title == "Audio Services Restarted" },
       { @MainActor in "Expected an audio-services reset explanation" }
     )
     #expect(sharedState.playbackStatus == .paused)
@@ -427,7 +427,7 @@ import Testing
       )
       #expect(sharedState.onDeck == nil)
       #expect(sharedState.playbackStatus == .stopped)
-      #expect(alert.latest == nil)
+      #expect(alert.config == nil)
       try await Wait.until(
         {
           sink.captured()
@@ -470,7 +470,7 @@ import Testing
         { "Expected new AVPlayer to be created" }
       )
       try await Wait.until(
-        { @MainActor in alert.latest?.title == "Couldn't start audio playback" },
+        { @MainActor in alert.config?.title == "Couldn't start audio playback" },
         { @MainActor in "Expected alert after failed audio session reconfiguration" }
       )
       try await PlayHelpers.waitForOnDeck(podcastEpisode)
@@ -534,7 +534,7 @@ import Testing
 
       #expect(sharedState.onDeck == nil)
       #expect(sharedState.playbackStatus == .stopped)
-      #expect(alert.latest == nil)
+      #expect(alert.config == nil)
       #expect(
         await episodeAssetLoader.responseCount(for: podcastEpisode.episode.mediaURL)
           == initialLoadCount
@@ -561,13 +561,13 @@ import Testing
 
       currentItem.setStatus(.failed)
       try await Wait.until(
-        { await alert.latest != nil },
+        { await alert.config != nil },
         { "Expected a playback failure alert" }
       )
       try await PlayHelpers.waitForOnDeck(nil)
       try await PlayHelpers.waitFor(.stopped)
       try await PlayHelpers.waitForQueue([podcastEpisode])
-      alert.dismiss()
+      alert.config = nil
       let initialLoadCount = await episodeAssetLoader.responseCount(
         for: podcastEpisode.episode.mediaURL
       )
@@ -606,7 +606,7 @@ import Testing
       try await PlayHelpers.waitForQueue([podcastEpisode])
       #expect(sharedState.onDeck == nil)
       #expect(sharedState.playbackStatus == .stopped)
-      #expect(alert.latest == nil)
+      #expect(alert.config == nil)
       #expect(
         await episodeAssetLoader.responseCount(for: podcastEpisode.episode.mediaURL)
           == initialLoadCount
@@ -663,7 +663,7 @@ import Testing
       )
       try await PlayHelpers.waitForOnDeck(podcastEpisode)
       try await Wait.until(
-        { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+        { @MainActor in alert.config?.title == "Audio Services Restarted" },
         { @MainActor in "Expected an audio-services reset explanation" }
       )
       #expect(sharedState.playbackStatus == .paused)
@@ -750,7 +750,7 @@ import Testing
     try await PlayHelpers.waitForQueue([podcastEpisode])
     try await PlayHelpers.waitForNoCurrentItem()
     try await Wait.until(
-      { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+      { @MainActor in alert.config?.title == "Audio Services Restarted" },
       { @MainActor in "Expected an audio-services reset explanation" }
     )
   }
@@ -775,7 +775,7 @@ import Testing
         { "Expected new AVPlayer to be created" }
       )
       try await Wait.until(
-        { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+        { @MainActor in alert.config?.title == "Audio Services Restarted" },
         { @MainActor in "Expected an audio-services reset explanation" }
       )
       #expect(sharedState.playbackStatus == .paused)
@@ -846,7 +846,7 @@ import Testing
       { "Expected new AVPlayer to be created" }
     )
     try await Wait.until(
-      { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+      { @MainActor in alert.config?.title == "Audio Services Restarted" },
       { @MainActor in "Expected an audio-services reset explanation" }
     )
     #expect(initialAVPlayer.current == nil)
@@ -877,7 +877,7 @@ import Testing
       let queue = Container.shared.queue()
       let audioSession = Container.shared.fakeAudioSession()
       let episodeAssetLoader = Container.shared.fakeEpisodeAssetLoader()
-      let alert = Container.shared.fakeAlert()
+      let alert = Container.shared.alert()
       let initialAVPlayer = Container.shared.fakeAVPlayer()
       let initialConfigureCallCount = audioSession.configureCallCount
 
@@ -915,7 +915,7 @@ import Testing
       )
       #expect(audioSession.activeCalls.filter(\.self).isEmpty)
       try await Wait.until(
-        { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+        { @MainActor in alert.config?.title == "Audio Services Restarted" },
         { @MainActor in "Expected an audio-services reset explanation" }
       )
     }

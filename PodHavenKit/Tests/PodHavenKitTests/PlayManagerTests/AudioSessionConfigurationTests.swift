@@ -10,7 +10,7 @@ import Testing
 
 @Suite("of AudioSessionConfiguration tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct AudioSessionConfigurationTests {
-  @DynamicInjected(\.fakeAlert) private var alert
+  @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
 
   private var sleeper: FakeSleeper { Container.shared.fakeSleeper() }
@@ -31,7 +31,7 @@ import Testing
     #expect(audioSession.mode == .spokenAudio)
     #expect(audioSession.routeSharingPolicy == .longFormAudio)
     #expect(sleeper.pendingCount() == 0)
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   @Test("configuration alerts and fails after exhausting its attempts")
@@ -47,7 +47,7 @@ import Testing
     #expect(audioSession.category != .playback)
     #expect(sleeper.pendingCount() == 0)
     try await Wait.until(
-      { @MainActor in alert.latest?.title == "Couldn't start audio playback" },
+      { @MainActor in alert.config?.title == "Couldn't start audio playback" },
       { @MainActor in "Expected an alert after the final configuration attempt failed" }
     )
   }
@@ -65,7 +65,7 @@ import Testing
     #expect(audioSession.configureCallCount == 1)
     #expect(sleeper.pendingCount() == 0)
     try await yieldForSpuriousAsyncWork()
-    #expect(alert.latest == nil)
+    #expect(alert.config == nil)
   }
 
   private func advanceBackoff(steps: Int) async throws -> [Duration] {

@@ -24,10 +24,6 @@ extension Container: @retroactive AutoRegistering {
     }
     prepareForPlayback.context(.test) { {} }
     applicationStateName.context(.test) { { "active" } }
-    showAlert.context(.test) { [unowned self] in
-      let alert = self.fakeAlert()
-      return { title, message in alert.show(title: title, message: message) }
-    }
     #if canImport(UIKit)
     loadArtwork.context(.test) { [unowned self] in self.fakeArtworkLoader().load }
     #endif

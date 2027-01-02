@@ -323,8 +323,8 @@ extension PlayManager {
 
     guard case .awaitingUserAction = outcome, let resumeEpisode else { return }
 
-    await showAlert(
-      "Audio Services Restarted",
+    await alert(
+      title: "Audio Services Restarted",
       """
       Your device restarted its audio services. Play “\(resumeEpisode.title)” when you’re ready \
       to resume.

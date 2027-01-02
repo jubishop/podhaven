@@ -152,7 +152,7 @@ extension PlayManager {
       } else {
         "Playback failed unexpectedly. The episode could not be returned to your queue."
       }
-    Container.shared.showAlert()(nil, message)
+    Container.shared.alert()(message)
   }
 
   func activateAudioSessionForLoad() throws -> Bool {

@@ -16,7 +16,7 @@ import UIKit
 
 @Suite("of persisted episode restoration tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct PersistedEpisodeRestorationTests {
-  @DynamicInjected(\.fakeAlert) private var alert
+  @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
@@ -149,7 +149,7 @@ import UIKit
 
     try await PlayHelpers.waitForLoadResponse(for: podcastEpisode.episode.mediaURL, count: 2)
     try await Wait.until(
-      { @MainActor in alert.latest != nil },
+      { @MainActor in alert.config != nil },
       { @MainActor in "Expected an alert after the retried restore failed" }
     )
     try await PlayHelpers.waitForOnDeck(podcastEpisode)

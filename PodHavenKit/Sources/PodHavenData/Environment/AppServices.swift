@@ -42,10 +42,4 @@ extension Container {
   public var prepareForPlayback: Factory<@Sendable () async -> Void> {
     Factory(self) { Assert.fatal("The app has registered no way to prepare for playback") }
   }
-
-  // An alert without a title gets the app's own title for an error.
-  public var showAlert: Factory<@MainActor @Sendable (_ title: String?, _ message: String) -> Void>
-  {
-    Factory(self) { Assert.fatal("The app has registered no way to show an alert") }
-  }
 }
