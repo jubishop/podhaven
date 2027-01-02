@@ -18,33 +18,29 @@ public struct UserSettings: Sendable {
 
   @PersistedBroadcast("shrinkPlayBarOnScroll") public var shrinkPlayBarOnScroll: Bool = true
   @PersistedBroadcast("cacheSizeLimitGB") public var cacheSizeLimitGB: Double = 1.0
-  @PersistedBroadcast("quietAudioProtection") public var quietAudioProtection:
-    QuietAudioProtection = .high
+  @PersistedBroadcast("quietAudioProtection")
+  public var quietAudioProtection: QuietAudioProtection = .high
   @PersistedBroadcast("silenceMode") public var silenceMode: SilenceMode = .off
   @PersistedBroadcast("defaultPlaybackRate") public var defaultPlaybackRate: Double = 1.0
   @PersistedBroadcast("skipForwardInterval") public var skipForwardInterval: TimeInterval = 30
   @PersistedBroadcast("skipBackwardInterval") public var skipBackwardInterval: TimeInterval = 15
   @PersistedBroadcast("enableUndoSeek") public var enableUndoSeek: Bool = true
-  @PersistedBroadcast("commandCenterScrubbingEnabled") public var commandCenterScrubbingEnabled:
-    Bool =
-      true
+  @PersistedBroadcast("commandCenterScrubbingEnabled")
+  public var commandCenterScrubbingEnabled: Bool = true
   @PersistedBroadcast(Container.shared.maxQueueLength()) public var maxQueueLength: Int
-  @PersistedBroadcast("maxTranscriptionQueueLength") public var maxTranscriptionQueueLength: Int =
-    50
-  @PersistedBroadcast("maxRecommendedEpisodesInUpNext") public var maxRecommendedEpisodesInUpNext:
-    Int = 5
+  @PersistedBroadcast("maxTranscriptionQueueLength")
+  public var maxTranscriptionQueueLength: Int = 50
+  @PersistedBroadcast("maxRecommendedEpisodesInUpNext")
+  public var maxRecommendedEpisodesInUpNext: Int = 5
   @PersistedBroadcast("showNowPlayingInUpNext") public var showNowPlayingInUpNext: Bool = false
-  @PersistedBroadcast("alwaysShowPodcastImageInUpNext") public var alwaysShowPodcastImageInUpNext:
-    Bool =
-      true
+  @PersistedBroadcast("alwaysShowPodcastImageInUpNext")
+  public var alwaysShowPodcastImageInUpNext: Bool = true
   @PersistedBroadcast("alwaysShowPodcastImageForUpNextRecommendations")
   public var alwaysShowPodcastImageForUpNextRecommendations: Bool = true
-  @PersistedBroadcast("alwaysShowPodcastImageForOnDeck") public var alwaysShowPodcastImageForOnDeck:
-    Bool =
-      false
-  @PersistedBroadcast("showTimeRemainingInEpisodeLists") public var showTimeRemainingInEpisodeLists:
-    Bool =
-      false
+  @PersistedBroadcast("alwaysShowPodcastImageForOnDeck")
+  public var alwaysShowPodcastImageForOnDeck: Bool = false
+  @PersistedBroadcast("showTimeRemainingInEpisodeLists")
+  public var showTimeRemainingInEpisodeLists: Bool = false
   @PersistedBroadcast("autoPlayTopRecommendationWhenQueueEmpty")
   public var autoPlayTopRecommendationWhenQueueEmpty: Bool = true
 
@@ -76,8 +72,8 @@ public struct UserSettings: Sendable {
 
     public var id: String { rawValue }
   }
-  @PersistedBroadcast("nextTrackBehavior") public var nextTrackBehavior: NextTrackBehavior =
-    .skipInterval
+  @PersistedBroadcast("nextTrackBehavior")
+  public var nextTrackBehavior: NextTrackBehavior = .skipInterval
 
   public enum PodcastDisplayMode: String, Codable, DefaultsStorable {
     case grid

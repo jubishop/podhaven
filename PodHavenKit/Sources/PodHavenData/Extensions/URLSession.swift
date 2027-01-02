@@ -5,9 +5,9 @@ public import IdentifiedCollections
 public import Tagged
 
 extension URLSession: DataFetchable {
-  public func dataTaskEvents(for request: URLRequest) -> AsyncThrowingStream<
-    DataTaskEvent, any Error
-  > {
+  public func dataTaskEvents(for request: URLRequest)
+    -> AsyncThrowingStream<DataTaskEvent, any Error>
+  {
     let (events, continuation) = AsyncThrowingStream.makeStream(of: DataTaskEvent.self)
     let task = dataTask(with: request)
     task.delegate = DataTaskEventDelegate(continuation: continuation)
