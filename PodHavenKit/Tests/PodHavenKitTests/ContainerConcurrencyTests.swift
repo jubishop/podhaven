@@ -7,8 +7,6 @@ import PodHavenKit
 import PodHavenKitTesting
 import Testing
 
-@testable import PodHaven
-
 @Suite("of concurrent test containers", .container)
 struct ContainerConcurrencyTests {
   @Test("a dependency another test is still building does not block resolution in this test")

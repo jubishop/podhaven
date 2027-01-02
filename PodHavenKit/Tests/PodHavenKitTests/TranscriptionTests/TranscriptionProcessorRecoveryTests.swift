@@ -1,6 +1,5 @@
 // Copyright Justin Bishop, 2026
 
-#if os(iOS)
 import AVFoundation
 import FactoryKit
 import PodHavenData
@@ -121,10 +120,10 @@ struct TranscriptionProcessorRecoveryTests {
     try await firstConvertedInputConsumed.waitUnlessCancelled()
     switch trigger {
     case .reset:
-      notifier.post(AVAudioSession.mediaServicesWereResetNotification)
+      notifier.post(AudioSession.mediaServicesWereResetNotification)
       firstConvertedInputRelease.signal()
     case .lostThenReset:
-      notifier.post(AVAudioSession.mediaServicesWereLostNotification)
+      notifier.post(AudioSession.mediaServicesWereLostNotification)
       firstConvertedInputRelease.signal()
       for await progress in queue.$progress.stream()
       where progress[episode.id] == nil {
@@ -134,7 +133,7 @@ struct TranscriptionProcessorRecoveryTests {
       #expect(!queue.failed.contains(episode.id))
       #expect(analyzerCreations() == 1)
       #expect(analyzerCancellations() == 1)
-      notifier.post(AVAudioSession.mediaServicesWereResetNotification)
+      notifier.post(AudioSession.mediaServicesWereResetNotification)
     }
 
     for await episodeIDs in queue.$episodeIDs.stream()
@@ -206,14 +205,14 @@ struct TranscriptionProcessorRecoveryTests {
     }
 
     try await firstAnalysisStarted.waitUnlessCancelled()
-    notifier.post(AVAudioSession.mediaServicesWereLostNotification)
+    notifier.post(AudioSession.mediaServicesWereLostNotification)
     try await Wait.until(
       { queue.progress[firstEpisode.id] == nil },
       { "Lost media services did not release the active head" }
     )
     #expect(try await processor.reorder([secondEpisode.id, firstEpisode.id]))
 
-    notifier.post(AVAudioSession.mediaServicesWereResetNotification)
+    notifier.post(AudioSession.mediaServicesWereResetNotification)
     try await resumedAnalysisStarted.waitUnlessCancelled()
 
     #expect(queue.progress[secondEpisode.id] != nil)
@@ -227,4 +226,3 @@ struct TranscriptionProcessorRecoveryTests {
     #expect(try await repo.episode(secondEpisode.id)?.hasTranscript == true)
   }
 }
-#endif
