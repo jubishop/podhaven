@@ -17,7 +17,7 @@ actor ObservatoryPlaybackProgressTests {
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.currentEpisodeID) private var currentEpisodeID
+  @DynamicInjected(\.sharedState) private var sharedState
 
   private final class Emissions<Value: Sendable>: Sendable {
     private let values = ThreadSafe<[Value]>([])
@@ -213,7 +213,7 @@ actor ObservatoryPlaybackProgressTests {
   func currentEpisodeChangeRefreshesList() async throws {
     let outgoing = try await makePlayingEpisode()
     let incoming = try await makePlayingEpisode()
-    currentEpisodeID.new(outgoing.id)
+    sharedState.$currentEpisodeID.new(outgoing.id)
     let emissions = Emissions<[ListablePodcastEpisode]>()
     let task = record(
       observatory.listablePodcastEpisodes(filter: Episode.Columns.id == outgoing.id),
@@ -223,7 +223,7 @@ actor ObservatoryPlaybackProgressTests {
     try await waitForCount(emissions, 1)
 
     try await playTicks(outgoing.id, through: 30)
-    currentEpisodeID.new(incoming.id)
+    sharedState.$currentEpisodeID.new(incoming.id)
 
     try await Wait.until(
       { emissions.all.last?.first?.currentTime.seconds == 30 },

@@ -55,30 +55,23 @@ struct SiriCatalogPublisherTests {
   }
 
   @Test("a commit publication holds a background task until it finishes")
-  func backgroundTask() async throws {
-    let events = ThreadSafe<[String]>([])
+  @MainActor func backgroundTask() async throws {
+    let backgroundTasks = Container.shared.fakeBackgroundTasks()
     let storage = FakeSiriCatalogStorage()
     defer { storage.release() }
     let file = storage.catalogFile(at: Container.shared.siriCatalogFile().url)
     let database = Container.shared.appDB().unsafeTestDB
-    let publisher = SiriCatalogPublisher(
-      file: file,
-      reader: database,
-      startBackgroundTask: { name in
-        events { $0.append("began \(name)") }
-        return { events { $0.append("ended \(name)") } }
-      }
-    )
+    let publisher = SiriCatalogPublisher(file: file, reader: database)
     try await database.writeWithoutTransaction { publisher.observe($0) }
     try await database.write { db in try Create.unsavedPodcast(title: "Show").insert(db) }
     try await storage.catalogWriteHeld.wait()
-    #expect(events() == ["began siriCatalogPublication"])
+    #expect(backgroundTasks.heldTasks.map(\.name) == ["siriCatalogPublication"])
 
     storage.release()
     try await publisher.published()
 
     #expect(try await file.read().podcasts.map(\.title) == ["Show"])
-    #expect(events() == ["began siriCatalogPublication", "ended siriCatalogPublication"])
+    #expect(backgroundTasks.tasks(named: "siriCatalogPublication").map(\.endCount) == [1])
   }
 
   @Test("the library revisions change exactly when a statement can change the catalog")

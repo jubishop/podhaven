@@ -11,7 +11,6 @@ struct PodHavenApp: App {
   @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
   init() {
-    Container.shared.registerAppDB()
     Container.shared.registerAppServices()
   }
 

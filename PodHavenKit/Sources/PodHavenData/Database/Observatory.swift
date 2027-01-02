@@ -5,15 +5,9 @@ import Foundation
 import GRDB
 import IdentifiedCollections
 import PodHavenKit
-public import Tagged
+import Tagged
 
 extension Container {
-  // The episode on deck, which the app's shared state shows too.
-  public var currentEpisodeID: Factory<Broadcast<Episode.ID?>> {
-    Factory(self) { PersistedBroadcast(wrappedValue: nil, "currentEpisodeID").projectedValue }
-      .scope(.cached)
-  }
-
   public func makeObservatory() -> any Observing { Observatory(self.appDB().reader) }
 
   public var observatory: Factory<any Observing> {
@@ -414,7 +408,7 @@ struct Observatory: Observing {
     regions: [any DatabaseRegionConvertible],
     fetch: @escaping @Sendable (Database) throws -> Value
   ) -> SettledPlaybackObservation<Value> {
-    let currentEpisodeID = Container.shared.currentEpisodeID()
+    let currentEpisodeID = Container.shared.sharedState().$currentEpisodeID
     return reader.observe(
       regions: regions,
       refreshes: { currentEpisodeID.stream().dropFirst().map { _ in } },

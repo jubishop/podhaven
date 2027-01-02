@@ -18,8 +18,8 @@ public typealias StartBackgroundTask =
   ) -> any BackgroundTasking
 
 extension Container {
-  // Only an app has background tasks, so the app registers this as it starts, before it can start
-  // or finish a download.
+  // Only an app has background tasks, so the app registers this as it starts, before it can open
+  // its database, or start or finish a download.
   public var startBackgroundTask: Factory<StartBackgroundTask> {
     Factory(self) { Assert.fatal("The app has registered no way to start a background task") }
   }

@@ -26,7 +26,6 @@ struct MetricKitProbe: App {
   private static var heldTask: BackgroundTask?
 
   init() {
-    Container.shared.registerAppDB()
     Container.shared.registerAppServices()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {

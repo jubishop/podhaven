@@ -12,7 +12,7 @@ public typealias OpenOPMLImportSheet =
   @MainActor @Sendable (_ viewModel: OPMLViewModel, _ opmlFile: OPMLFile) -> Void
 
 // What the package asks of the app, besides a background task. The app registers each as it starts,
-// before it can refresh a feed or take a remote command.
+// before it can open its database, refresh a feed, or take a remote command.
 extension Container {
   // Only an iOS app can ask the system how it was distributed.
   public var appDistributor: Factory<@concurrent () async throws -> AppDistribution> {

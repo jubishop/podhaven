@@ -62,9 +62,6 @@ package test can only read `Container.shared.alert().config`.
 What only the app can do for the package, it registers or passes in, and each side
 has its tests:
 
-- **Database launch:** `AppDB.Hooks` holds what the app adds, such as launch
-  milestones. Package tests pass their own, and `AppDBLaunchTests` and
-  `LaunchMilestoneTests` check the app's.
 - **Background tasks:** the package starts one with `startBackgroundTask`. Its
   tests check what it asks for through `FakeBackgroundTasks`, and
   `BackgroundTaskTests` checks what the app answers.

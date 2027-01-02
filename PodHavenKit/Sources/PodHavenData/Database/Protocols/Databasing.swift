@@ -74,8 +74,8 @@ public protocol Databasing: Sendable {
 
   // MARK: - Podcast Writers
 
-  // Deletes only what the database holds. The app's `PodcastDeleter` also stops what uses the
-  // podcasts' episodes, and removes their files.
+  // Deletes only what the database holds. `PodcastDeleter` also stops what uses the podcasts'
+  // episodes, and removes their files.
   @discardableResult
   func deleteStoredPodcasts(_ podcastIDs: [Podcast.ID]) async throws -> PodcastDeletion
 

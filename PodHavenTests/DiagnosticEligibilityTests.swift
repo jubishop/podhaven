@@ -2,7 +2,6 @@
 
 import FactoryKit
 import Foundation
-import GRDB
 import Logging
 import PodHavenData
 import PodHavenKit
@@ -21,28 +20,6 @@ import UIKit
     }
     AppInfo.initializeEnvironment()
     AppInfo.environment = environment
-  }
-
-  private func probeDatabase() throws -> (DatabaseQueue, WriteProbe) {
-    let database = try DatabaseQueue()
-    try database.write { db in
-      try db.create(table: "probeTest") { $0.autoIncrementedPrimaryKey("id") }
-    }
-    let probe = WriteProbe(isEnabled: AppDB.Hooks.app().isWriteProbeEnabled)
-    database.add(transactionObserver: probe, extent: .databaseLifetime)
-    return (database, probe)
-  }
-
-  private func write(_ database: DatabaseQueue) throws -> [LogCapture.Captured] {
-    try database.writeWithoutTransaction { db in
-      try LogCapture.withSink { sink in
-        try db.inTransaction {
-          try db.execute(sql: "INSERT INTO probeTest DEFAULT VALUES")
-          return .commit
-        }
-        return sink.captured().filter { $0.label == "Database/WriteProbe" }
-      }
-    }
   }
 
   private func memoryWarning() async throws -> (shown: Bool, logged: Bool) {
@@ -71,72 +48,12 @@ import UIKit
     }
   }
 
-  @Test("saved TestFlight probe preference cannot enable App Store diagnostics")
-  func savedPreferenceInAppStore() throws {
-    configure(.testFlight)
-    let settings = Container.shared.userSettings()
-    settings.enableWriteProbe = true
-    Container.shared.userSettings.reset()
-    #expect(Container.shared.userSettings().enableWriteProbe)
-
-    configure(.appStore)
-    let (database, probe) = try probeDatabase()
-    #expect(!probe.observes(eventsOfKind: .insert(tableName: "probeTest")))
-    #expect(try write(database).isEmpty)
-  }
-
   @Test("personal memory warning remains logged without an App Store popup")
   func appStoreMemoryWarning() async throws {
     configure(.appStore)
     let result = try await memoryWarning()
     #expect(!result.shown)
     #expect(result.logged)
-  }
-
-  @Test("losing eligibility before commit discards collected diagnostics")
-  func distributionChangesDuringTransaction() throws {
-    configure(.testFlight)
-    Container.shared.userSettings().$enableWriteProbe.new(true)
-    let (database, _) = try probeDatabase()
-
-    let logs = try database.writeWithoutTransaction { db in
-      try LogCapture.withSink { sink in
-        try db.inTransaction {
-          try db.execute(sql: "INSERT INTO probeTest DEFAULT VALUES")
-          AppInfo.environment = .appStore
-          return .commit
-        }
-        return sink.captured().filter { $0.label == "Database/WriteProbe" }
-      }
-    }
-    #expect(logs.isEmpty)
-
-    AppInfo.environment = .testFlight
-    let nextWrite = try write(database)
-    #expect(nextWrite.contains { $0.message.contains("tables: probeTest, 1 row events") })
-    #expect(nextWrite.contains { $0.message.contains("DB commit backtrace") })
-  }
-
-  @Test(
-    "eligible environments retain live probe toggling",
-    arguments: [EnvironmentType.iPhoneDev, .macDev, .simulator, .testFlight]
-  )
-  func liveProbeToggle(_ environment: EnvironmentType) throws {
-    configure(environment)
-    let (database, probe) = try probeDatabase()
-    let settings = Container.shared.userSettings()
-    #expect(!probe.observes(eventsOfKind: .insert(tableName: "probeTest")))
-    #expect(try write(database).isEmpty)
-
-    settings.enableWriteProbe = true
-    #expect(probe.observes(eventsOfKind: .insert(tableName: "probeTest")))
-    let logs = try write(database)
-    #expect(logs.contains { $0.message.contains("tables: probeTest, 1 row events") })
-    #expect(logs.contains { $0.message.contains("DB commit backtrace (sampled)") })
-
-    settings.enableWriteProbe = false
-    #expect(!probe.observes(eventsOfKind: .insert(tableName: "probeTest")))
-    #expect(try write(database).isEmpty)
   }
 
   @Test(
@@ -151,12 +68,9 @@ import UIKit
     #expect(result.logged)
   }
 
-  @Test("delayed distribution detection keeps diagnostics off until TestFlight is confirmed")
+  @Test("delayed distribution detection keeps the popup off until TestFlight is confirmed")
   func delayedDetection() async throws {
     configure(.deployed)
-    let settings = Container.shared.userSettings()
-    settings.enableWriteProbe = true
-    let (database, probe) = try probeDatabase()
     let requested = AsyncLatch<Void>()
     let (results, continuation) = AsyncStream<AppDistribution>.makeStream()
     Container.shared.appDistributor.register {
@@ -174,8 +88,6 @@ import UIKit
     try await requested.wait()
 
     #expect(AppInfo.environment == .deployed)
-    #expect(!probe.observes(eventsOfKind: .insert(tableName: "probeTest")))
-    #expect(try write(database).isEmpty)
     let unresolvedWarning = try await memoryWarning()
     #expect(!unresolvedWarning.shown)
     #expect(unresolvedWarning.logged)
@@ -183,46 +95,21 @@ import UIKit
     continuation.yield(.testFlight)
     try await detection.valueUnlessCancelled()
     #expect(AppInfo.environment == .testFlight)
-    #expect(probe.observes(eventsOfKind: .insert(tableName: "probeTest")))
-    #expect(try write(database).contains { $0.message.contains("DB commit backtrace") })
     let confirmedWarning = try await memoryWarning()
     #expect(confirmedWarning.shown)
     #expect(confirmedWarning.logged)
   }
 
-  @Test("failed distribution lookup keeps both diagnostics disabled")
+  @Test("failed distribution lookup keeps the popup off")
   func failedDetection() async throws {
     configure(.deployed)
-    let settings = Container.shared.userSettings()
-    settings.enableWriteProbe = true
-    let (database, probe) = try probeDatabase()
     Container.shared.appDistributor.register { { throw CocoaError(.fileReadUnknown) } }
 
     await AppInfo.finalizeEnvironment()
 
     #expect(AppInfo.environment == .appStore)
-    #expect(!probe.observes(eventsOfKind: .insert(tableName: "probeTest")))
-    #expect(try write(database).isEmpty)
     let result = try await memoryWarning()
     #expect(!result.shown)
     #expect(result.logged)
-  }
-
-  @Test("disabled probes do not collect event timing")
-  func disabledProbeDoesNotCollectTiming() throws {
-    configure(.appStore)
-    Container.shared.userSettings().$enableWriteProbe.new(true)
-    let calls = ThreadSafe(0)
-    let now = ContinuousClock().now
-    Container.shared.continuousClockNow.context(.test) {
-      {
-        calls { $0 += 1 }
-        return now
-      }
-    }
-    Container.shared.continuousClockNow.reset(.scope)
-    let (database, _) = try probeDatabase()
-    #expect(try write(database).isEmpty)
-    #expect(calls() == 0)
   }
 }

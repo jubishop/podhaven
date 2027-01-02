@@ -121,7 +121,6 @@ struct HangProbe: App {
   private let layoutLoop = LayoutLoopHolder()
 
   init() {
-    Container.shared.registerAppDB()
     Container.shared.registerAppServices()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {

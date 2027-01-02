@@ -50,9 +50,7 @@ struct PodcastOPMLTests {
     )
 
     await #expect(throws: RemoteOPMLError.self) {
-      try await PodcastOPML.parse(url) { error, _ in
-        Issue.record("The file was read, and failed to parse: \(error)")
-      }
+      try await PodcastOPML.parse(url)
     }
   }
 

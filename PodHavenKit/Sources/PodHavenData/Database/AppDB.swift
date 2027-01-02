@@ -7,9 +7,16 @@ public import Logging
 public import PodHavenKit
 
 extension Container {
-  // The app registers its database as it starts, before anything can read one.
+  // Opens the on-disk database, which starts a background task, so the app calls
+  // `registerAppServices()` before anything reads this.
   public var appDB: Factory<AppDB> {
-    Factory(self) { Assert.fatal("The app has registered no database") }.scope(.cached)
+    Factory(self) { AppDB.launched }.scope(.cached)
+  }
+
+  @MainActor public func initializeAppDB() {
+    siriCatalogPublicationDiagnostics()
+      .launching(applicationState: applicationStateName()())
+    _ = appDB()
   }
 
   public func makeRepo() -> any Databasing {
@@ -29,33 +36,6 @@ extension Container {
 }
 
 public struct AppDB: Sendable {
-  // What the app does for its database, with services that the package doesn't hold.
-  public struct Hooks: Sendable {
-    public enum LaunchStep: Sendable {
-      case databaseMigrated
-      case siriCatalogPublicationStarted
-      case siriCatalogPublicationFinished
-    }
-
-    // Starts a background task with a name, and returns what ends it.
-    public typealias StartBackgroundTask =
-      @Sendable (_ name: String) async -> @Sendable () async -> Void
-
-    public let record: @Sendable (LaunchStep) -> Void
-    public let startBackgroundTask: StartBackgroundTask
-    public let isWriteProbeEnabled: @Sendable () -> Bool
-
-    public init(
-      record: @escaping @Sendable (LaunchStep) -> Void,
-      startBackgroundTask: @escaping StartBackgroundTask,
-      isWriteProbeEnabled: @escaping @Sendable () -> Bool
-    ) {
-      self.record = record
-      self.startBackgroundTask = startBackgroundTask
-      self.isWriteProbeEnabled = isWriteProbeEnabled
-    }
-  }
-
   private static let log = Log.as(LogSubsystem.Database.appDB)
 
   #if DEBUG
@@ -87,15 +67,22 @@ public struct AppDB: Sendable {
     AppInfo.documentsDirectory.appendingPathComponent("db.sqlite")
   }
 
+  fileprivate static let launched: AppDB = {
+    do {
+      return try launch(
+        path: onDiskURL.path,
+        siriCatalogFile: Container.shared.siriCatalogFile()
+      )
+    } catch {
+      Assert.fatal("Failed to initialize onDisk AppDB pool: \(ErrorKit.message(for: error))")
+    }
+  }()
+
   // Returns without waiting for the migrations after `Schema.lastSettingsMigration`, so a large
   // library's pending migrations never hold the main thread past a launch watchdog. They run on
   // the writer as a barrier, which holds every read until they finish; writes wait for `migrated`.
-  // `makeHooks` runs after the settings migrations, so it can read settings.
-  public static func launch(
-    path: String,
-    siriCatalogFile: SiriCatalogFile,
-    makeHooks: () -> Hooks
-  ) throws -> AppDB {
+  // Nothing here may read settings before the settings migrations finish.
+  package static func launch(path: String, siriCatalogFile: SiriCatalogFile) throws -> AppDB {
     Self.log.debug("creating onDisk AppDB")
     let openedAt = Container.shared.continuousClockNow()()
     let dbPool = try DatabasePool(path: path, configuration: makeConfiguration())
@@ -107,16 +94,16 @@ public struct AppDB: Sendable {
       try migrator.migrate(dbPool, upTo: Schema.lastSettingsMigration)
     }
     let appDB = AppDB(dbPool, migrating: true)
-    let hooks = makeHooks()
-    appDB.startSiriCatalog(siriCatalogFile, openedAt: openedAt, hooks: hooks)
-    let writeProbe = WriteProbe(isEnabled: hooks.isWriteProbeEnabled)
+    appDB.startSiriCatalog(siriCatalogFile, openedAt: openedAt)
+    let writeProbe = WriteProbe(enabled: Container.shared.userSettings().$enableWriteProbe)
+    let launchTimeline = Container.shared.launchTimeline()
     migrator
       .asyncMigrate(dbPool) { result in
         let db: Database
         do { db = try result.get() } catch {
           Assert.fatal("Schema migration failed: \(ErrorKit.message(for: error))")
         }
-        hooks.record(.databaseMigrated)
+        launchTimeline.record(.databaseMigrated)
         db.add(transactionObserver: writeProbe, extent: .databaseLifetime)
         // Queued from inside the barrier, the held jobs run before any write `migrated` releases.
         appDB.migration { state in
@@ -201,11 +188,7 @@ public struct AppDB: Sendable {
   // The catalog stays unreadable until the launch check, queued on the writer ahead of any
   // library write, keeps it or a publication off the writer replaces it, so a stale snapshot is
   // never readable.
-  public func startSiriCatalog(
-    _ file: SiriCatalogFile,
-    openedAt: ContinuousClock.Instant? = nil,
-    hooks: Hooks
-  ) {
+  public func startSiriCatalog(_ file: SiriCatalogFile, openedAt: ContinuousClock.Instant? = nil) {
     let published = AsyncLatch<Void>()
     siriCatalogPublication(published)
     do { try file.setAside() } catch {
@@ -214,19 +197,16 @@ public struct AppDB: Sendable {
         Self.log.caughtError("Could not invalidate Siri catalog before launch publication", error)
       }
     }
-    let publisher = SiriCatalogPublisher(
-      file: file,
-      reader: db,
-      startBackgroundTask: hooks.startBackgroundTask
-    )
+    let publisher = SiriCatalogPublisher(file: file, reader: db)
     siriCatalogPublisher(publisher)
+    let launchTimeline = Container.shared.launchTimeline()
     let now = Container.shared.continuousClockNow()
     let launchCheck: @Sendable (Database) -> Void = { db in
       publisher.observe(db)
-      hooks.record(.siriCatalogPublicationStarted)
+      launchTimeline.record(.siriCatalogPublicationStarted)
       let openDuration: Duration? = if let openedAt { now() - openedAt } else { nil }
       publisher.launch(db, openDuration: openDuration) {
-        hooks.record(.siriCatalogPublicationFinished)
+        launchTimeline.record(.siriCatalogPublicationFinished)
         published.open()
       }
     }

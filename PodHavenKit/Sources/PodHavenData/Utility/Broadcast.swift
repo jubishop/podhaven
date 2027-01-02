@@ -268,11 +268,6 @@ public struct PersistedBroadcast<T: DefaultsStorable>: Sendable {
     }
   }
 
-  // Shows a broadcast that another owner persists.
-  public init(_ broadcast: Broadcast<T>) {
-    self.broadcast = broadcast
-  }
-
   public var wrappedValue: T {
     get { broadcast.current }
     nonmutating set { broadcast.new(newValue) }
