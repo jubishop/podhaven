@@ -66,7 +66,7 @@ class EmbeddingRepoTests {
       vector: UnsavedEpisodeEmbedding.vectorData(from: [1.0, 0.0, 0.0]),
       sourceHash: "test-hash",
       embeddingRevision: revision,
-      recipeVersion: EmbeddingPipelineVersion.currentRecipe,
+      recipeVersion: EmbeddingService.recipeVersion,
       dimension: 3,
       verificationDate: Date()
     )
@@ -329,7 +329,7 @@ class EmbeddingRepoTests {
     try await insertEmbedding(for: pe.episode.id, revision: 1)
     let pipelineVersion = EmbeddingPipelineVersion(
       embeddingRevision: 1,
-      recipeVersion: EmbeddingPipelineVersion.currentRecipe + 1
+      recipeVersion: EmbeddingService.recipeVersion + 1
     )
 
     for attempt in 1...3 {
@@ -586,7 +586,7 @@ class EmbeddingRepoTests {
       vector: UnsavedEpisodeEmbedding.vectorData(from: [1.0, 0.0, 0.0]),
       sourceHash: "test-hash",
       embeddingRevision: 1,
-      recipeVersion: EmbeddingPipelineVersion.currentRecipe,
+      recipeVersion: EmbeddingService.recipeVersion,
       dimension: 3,
       verificationDate: Date()
     )
@@ -747,7 +747,7 @@ class EmbeddingRepoTests {
         vector: UnsavedEpisodeEmbedding.vectorData(from: [1.0, 0.0, 0.0]),
         sourceHash: "test-hash",
         embeddingRevision: 1,
-        recipeVersion: EmbeddingPipelineVersion.currentRecipe,
+        recipeVersion: EmbeddingService.recipeVersion,
         dimension: 3,
         verificationDate: verificationDate
       )

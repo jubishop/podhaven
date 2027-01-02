@@ -2,15 +2,15 @@
 
 public import FactoryKit
 import Foundation
-import PodHavenData
+public import PodHavenData
 import PodHavenKit
 
 extension Container {
-  // Registers a fake for each system service that PodHavenKit and PodHavenData declare, and a
-  // database and a Siri catalog file of the test's own. A test target's
-  // `autoRegister()` calls this first and then registers fakes for its own services. The container
-  // stores these registrations, so they capture it unowned: a strong capture would keep each test's
-  // container, and everything it caches, alive until the test process exits.
+  // Registers a fake for each system service that PodHavenKit and PodHavenData declare and for the
+  // recommendation repository, and a database and a Siri catalog file of the test's own. A test
+  // target's `autoRegister()` calls this first and then registers fakes for its own services. The
+  // container stores these registrations, so they capture it unowned: a strong capture would keep
+  // each test's container, and everything it caches, alive until the test process exits.
   public func registerKitFakes() {
     // Debug circular-dependency checks hold one process-wide lock across every resolution,
     // serializing concurrent tests behind each other's dependency construction.
@@ -35,6 +35,11 @@ extension Container {
     }
     .scope(.cached)
 
+    recommendationRepo.context(.test) { [unowned self] in self.fakeRecommendationRepo() }
+      .scope(.cached)
+    nlContextualEmbedding.context(.test) { FakeEmbeddable() }.scope(.cached)
+    bgTaskScheduler.context(.test) { [unowned self] in self.fakeBGTaskScheduler() }.scope(.cached)
+
     iTunesServiceSession.context(.test) { [unowned self] in self.fakeITunesServiceSession() }
       .scope(.cached)
     podcastFeedSession.context(.test) { [unowned self] in self.fakePodcastFeedSession() }
@@ -49,5 +54,14 @@ extension Container {
     sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
     // nil = inherit from parent, avoiding priority-based starvation in tests.
     taskPriority.context(.test) { { _ in nil } }
+  }
+
+  // Swaps the on-device model for `embeddable`, and the contextual embedding for one built around it.
+  @discardableResult
+  public func useEmbeddable(_ embeddable: some Embeddable) -> ContextualEmbedding {
+    nlContextualEmbedding.context(.test) { embeddable }
+    nlContextualEmbedding.reset(.scope)
+    contextualEmbedding.reset(.scope)
+    return contextualEmbedding()
   }
 }

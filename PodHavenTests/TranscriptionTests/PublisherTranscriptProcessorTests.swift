@@ -80,8 +80,7 @@ struct PublisherTranscriptProcessorTests {
     let request = try #require(
       scheduler.submissions.last { $0.identifier == identifier }
     )
-    #expect(request.isProcessing)
-    #expect(request.requiresNetworkConnectivity)
+    #expect(request.type == .processing(requiresNetworkConnectivity: true))
     let task = try #require(scheduler.launchTask(withIdentifier: identifier))
 
     try await Wait.until(

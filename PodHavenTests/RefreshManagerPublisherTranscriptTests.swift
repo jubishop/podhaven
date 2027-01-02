@@ -268,8 +268,7 @@ struct RefreshManagerPublisherTranscriptTests {
     let publisherRequest = try #require(
       scheduler.submissions.last { $0.identifier == publisherIdentifier }
     )
-    #expect(publisherRequest.isProcessing)
-    #expect(publisherRequest.requiresNetworkConnectivity)
+    #expect(publisherRequest.type == .processing(requiresNetworkConnectivity: true))
     let publisherTask = try #require(
       scheduler.launchTask(withIdentifier: publisherIdentifier)
     )

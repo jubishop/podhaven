@@ -29,8 +29,8 @@ Consequences:
   recomputed it each time (roughly halves the embed calls per feed). The
   saved-side path (`EmbeddingService.upsertEpisodeEmbeddings`) already de-dups
   within its batched embedding pass via `state.podcastVectors`
-  (`PodHaven/Recommendations/Embeddings/EmbeddingService.swift`), not a
-  separate `podcastVectorCache`.
+  (`PodHavenKit/Sources/PodHavenData/Recommendations/Embeddings/EmbeddingService.swift`),
+  not a separate `podcastVectorCache`.
 
 Measuring: `SearchPipelineRunner` emits a `perf:` debug line per feed (subsystem
 `SearchView.recommendations`) with fetch/parse/filter/embed/score durations and

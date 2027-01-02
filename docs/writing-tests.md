@@ -48,20 +48,22 @@ plan, on iOS, in a process without the app. The package has two test products:
 tests don't use `@testable`, so give a declaration that only they call `package`
 access.
 
-Package tests use the real repositories. Their fakes, such as `FakeRepo`, are in
-`PodHavenTests`, whose tests use them to count, hold, or fail calls. A test stays
-there too when it needs more of the app than the database, as those of
-`PodcastDeleter` do, which also stops a podcast's downloads and playback. What
-the app adds as it launches its database, such as launch milestones, is in
-`AppDB.Hooks`: package tests pass their own, and `AppDBLaunchTests` and
-`LaunchTimelineTests` check the app's.
+Package tests use the real repositories. The recommendation tests count, hold, or
+fail calls through `FakeRecommendationRepo`, which wraps the real one and is in
+`PodHavenKitTesting`. The other repositories' fakes, such as `FakeRepo`, are in
+`PodHavenTests`, whose tests use them the same way. A test stays there too when
+it needs more of the app than the database, as those of `PodcastDeleter` do,
+which also stops a podcast's downloads and playback. What the app adds as it
+launches its database, such as launch milestones, is in `AppDB.Hooks`: package
+tests pass their own, and `AppDBLaunchTests` and `LaunchMilestoneTests` check the
+app's.
 
 **Registering fakes:** `registerKitFakes()` in `PodHavenKitTesting` gives each of
 those services its `.test` context. Factory calls one `autoRegister()` in a
 process, so each test target declares its own, which calls that first and then
 registers fakes for services of its own, which in `PodHavenTests` include the
-repositories. `PodHavenKitTests` adds only a `FakeBundle`, since its process has
-no app bundle. Each target also declares its own `.container`, a
+other repositories. `PodHavenKitTests` adds only a `FakeBundle`, since its
+process has no app bundle. Each target also declares its own `.container`, a
 `TestContainerTrait` that ends the long-lived tasks and sleeps a test leaves
 running, and what the target's own services do. When a service moves into the
 package, move its fake to `PodHavenKitTesting` and its registration to

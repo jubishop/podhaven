@@ -6,6 +6,7 @@ import Foundation
 import GRDB
 import PodHavenData
 import PodHavenKit
+import PodHavenKitTesting
 import Tagged
 
 @testable import PodHaven

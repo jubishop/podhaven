@@ -19,7 +19,7 @@ class WhiteningRepoTests {
   private func seedEmbedding(
     _ vector: [Float],
     revision: Int = 1,
-    recipeVersion: Int = EmbeddingPipelineVersion.currentRecipe
+    recipeVersion: Int = EmbeddingService.recipeVersion
   ) async throws {
     let podcastEpisode = try #require(
       try await repo
@@ -144,8 +144,8 @@ class WhiteningRepoTests {
   @Test("embeddings from older recipes of the revision are included")
   func olderRecipesAreIncluded() async throws {
     try await seedEmbedding([1, 0, 0])
-    try await seedEmbedding([0, 1, 0], recipeVersion: EmbeddingPipelineVersion.currentRecipe - 1)
-    try await seedEmbedding([0, 0, 1], recipeVersion: EmbeddingPipelineVersion.currentRecipe - 1)
+    try await seedEmbedding([0, 1, 0], recipeVersion: EmbeddingService.recipeVersion - 1)
+    try await seedEmbedding([0, 0, 1], recipeVersion: EmbeddingService.recipeVersion - 1)
 
     let transform = try #require(
       await recommendationRepo.whiteningTransform(embeddingRevision: 1, principalComponentCount: 0)

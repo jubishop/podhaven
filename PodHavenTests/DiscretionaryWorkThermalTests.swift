@@ -109,6 +109,52 @@ struct DiscretionaryWorkThermalTests {
     #expect(!recommendations.isEmpty)
   }
 
+  @Test(
+    "hot startup retains embedding and transcription work until registration",
+    arguments: [ThermalPressure.serious, .critical]
+  )
+  func hotStartupWaitsForRegistration(pressure: ThermalPressure) async throws {
+    let fake = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
+    let (_, episodes) = try await RecommendationHelpers.createPodcastWithEpisodes(
+      count: 1,
+      podcastTitle: "Startup thermal work"
+    )
+    let episode = try #require(episodes.first)
+    let store = FakeTranscriptionQueueStore(episodeIDs: [episode.id])
+    Container.shared.transcriptionQueueStore.register { store }
+    Container.shared.currentThermalPressure.context(.test) { { pressure } }
+    let queue = Container.shared.transcriptionQueue()
+    await queue.waitUntilLoaded()
+    let demand = Container.shared.embeddingWorkDemand()
+    demand.ensureAvailable()
+
+    Container.shared.thermalPressureMonitor().start()
+
+    #expect(Container.shared.sharedState().thermalPressure == pressure)
+    #expect(demand.hasWork)
+    #expect(queue.episodeIDs == [episode.id])
+    #expect(fake.pendingTaskRequestsCallCount == 0)
+    #expect(fake.submissions.isEmpty)
+
+    Container.shared.embeddingProcessor().register()
+    Container.shared.transcriptionProcessor().register()
+
+    let identifiers = [
+      "\(AppInfo.bundleIdentifier).embeddingComputation",
+      "\(AppInfo.bundleIdentifier).transcription",
+    ]
+    #expect(fake.pendingIdentifiers == Set(identifiers))
+    for identifier in identifiers {
+      let task = try #require(fake.launchTask(withIdentifier: identifier))
+      try await Wait.until(
+        { task.completionResults == [true] },
+        { "Registered background work did not defer under thermal pressure" }
+      )
+    }
+    #expect(demand.hasWork)
+    #expect(queue.episodeIDs == [episode.id])
+  }
+
   @Test("on-device transcription waits through critical pressure and resumes")
   func transcriptionWaitsAndResumes() async throws {
     TranscriptionHelpers.stubSpeech(
