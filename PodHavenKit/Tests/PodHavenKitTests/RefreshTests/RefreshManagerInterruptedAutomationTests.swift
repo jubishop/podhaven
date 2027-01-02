@@ -78,6 +78,8 @@ import Testing
     let newEpisode = try await RefreshHelpers.insertedEpisode(in: series)
     #expect(notificationCenter.addedRequests.map(\.body) == [newEpisode.title])
 
+    // A notification still on screen would stop a repeat by itself.
+    notificationCenter.clearDelivered()
     RefreshHelpers.relaunch()
     try await RefreshHelpers.runBackgroundRefresh()
 
@@ -155,6 +157,7 @@ import Testing
     try await RefreshHelpers.refresh(series).value
     #expect(try await !RefreshHelpers.insertedEpisode(in: series).saveInCache)
 
+    notificationCenter.clearDelivered()
     RefreshHelpers.relaunch()
     try await RefreshHelpers.runBackgroundRefresh()
 

@@ -97,4 +97,9 @@ public struct FakeUserNotificationCenter: NotifyingCenter {
   public func setAddError(_ error: (any Error)?) {
     _addError { $0 = error }
   }
+
+  // As when the user clears Notification Center.
+  public func clearDelivered() {
+    _deliveredIdentifiers([])
+  }
 }
