@@ -6,8 +6,6 @@ import PodHavenKitTesting
 import SwiftUI
 import Testing
 
-@testable import PodHaven
-
 @Suite("of transcribing what the cache downloads", .container, .timeLimit(.minutes(5)))
 struct TranscriptionDownloadTests {
   @Test("an uncached episode is downloaded, awaited, then transcribed")

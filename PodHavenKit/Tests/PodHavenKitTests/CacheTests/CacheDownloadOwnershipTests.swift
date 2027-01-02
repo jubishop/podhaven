@@ -10,8 +10,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of cache download ownership", .container)
 struct CacheDownloadOwnershipTests {
   @DynamicInjected(\.cacheManager) private var cacheManager

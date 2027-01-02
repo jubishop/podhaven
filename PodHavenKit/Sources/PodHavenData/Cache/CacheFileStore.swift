@@ -1,15 +1,14 @@
 // Copyright Justin Bishop, 2026
 
-import AVFoundation
-import FactoryKit
+import CoreMedia
+public import FactoryKit
 import Foundation
 import GRDB
-import PodHavenData
 import PodHavenKit
-import Tagged
+public import Tagged
 
 extension Container {
-  var cacheFileStore: Factory<CacheFileStore> {
+  public var cacheFileStore: Factory<CacheFileStore> {
     Factory(self) {
       CacheFileStore(writer: self.appDB().writer)
     }
@@ -17,7 +16,7 @@ extension Container {
   }
 }
 
-enum CacheFileDisposition: Equatable, Sendable {
+public enum CacheFileDisposition: Equatable, Sendable {
   case retained(CachedURL)
   case removed(CachedURL)
   case alreadyMissing(CachedURL)
@@ -28,7 +27,7 @@ enum CacheFileStorage: Equatable, Sendable {
   case reused(CachedURL)
 }
 
-struct CacheFileStore: Sendable {
+public struct CacheFileStore: Sendable {
   private let writer: AppDB.Writer
 
   fileprivate init(writer: AppDB.Writer) {
@@ -67,7 +66,7 @@ struct CacheFileStore: Sendable {
     }
   }
 
-  func discardInvalidFile(
+  public func discardInvalidFile(
     for episodeID: Episode.ID,
     cachedFilename: String
   ) async throws {
@@ -91,7 +90,7 @@ struct CacheFileStore: Sendable {
     }
   }
 
-  func removeFileIfUnreferenced(
+  public func removeFileIfUnreferenced(
     _ cachedURL: CachedURL
   ) async throws -> CacheFileDisposition {
     let cachedFilename = cachedURL.lastPathComponent

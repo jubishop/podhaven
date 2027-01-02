@@ -6,11 +6,11 @@ public import PodHavenData
 import PodHavenKit
 
 extension Container {
-  // Registers a fake for each system service that PodHavenKit and PodHavenData declare and for the
-  // recommendation repository, and a database and a Siri catalog file of the test's own. A test
-  // target's `autoRegister()` calls this first and then registers fakes for its own services. The
-  // container stores these registrations, so they capture it unowned: a strong capture would keep
-  // each test's container, and everything it caches, alive until the test process exits.
+  // Registers a fake for each system service and repository that PodHavenKit and PodHavenData
+  // declare, and a database and a Siri catalog file of the test's own. A test target's
+  // `autoRegister()` calls this first and then registers fakes for its own services. The container
+  // stores these registrations, so they capture it unowned: a strong capture would keep each test's
+  // container, and everything it caches, alive until the test process exits.
   public func registerKitFakes() {
     // Debug circular-dependency checks hold one process-wide lock across every resolution,
     // serializing concurrent tests behind each other's dependency construction.
@@ -35,6 +35,9 @@ extension Container {
     }
     .scope(.cached)
 
+    repo.context(.test) { [unowned self] in self.fakeRepo() }.scope(.cached)
+    queue.context(.test) { [unowned self] in self.fakeQueue() }.scope(.cached)
+    observatory.context(.test) { [unowned self] in self.fakeObservatory() }.scope(.cached)
     recommendationRepo.context(.test) { [unowned self] in self.fakeRecommendationRepo() }
       .scope(.cached)
     nlContextualEmbedding.context(.test) { FakeEmbeddable() }.scope(.cached)
@@ -43,6 +46,9 @@ extension Container {
     audioFileHasher.context(.test) { FakeAudioFileHasher() }.scope(.cached)
     bgTaskScheduler.context(.test) { [unowned self] in self.fakeBGTaskScheduler() }.scope(.cached)
 
+    cacheManagerSession.context(.test) { [unowned self] in self.fakeCacheManagerSession() }
+      .scope(.cached)
+    loadDownloadedAudio.context(.test) { [unowned self] in self.fakeDownloadedAudioLoader().load }
     iTunesServiceSession.context(.test) { [unowned self] in self.fakeITunesServiceSession() }
       .scope(.cached)
     podcastFeedSession.context(.test) { [unowned self] in self.fakePodcastFeedSession() }

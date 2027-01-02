@@ -8,8 +8,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of CacheManager await-download API", .container, .timeLimit(.minutes(5)))
 struct CacheManagerAwaitTests {
   @DynamicInjected(\.cacheManager) private var cacheManager

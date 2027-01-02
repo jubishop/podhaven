@@ -20,8 +20,8 @@ struct TranscriptionProcessorTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
 
-    let ep1 = try await Create.podcastEpisode()
-    let ep2 = try await Create.podcastEpisode()
+    let ep1 = try await CacheHelpers.createCachedEpisode()
+    let ep2 = try await CacheHelpers.createCachedEpisode()
 
     for episodeID in [ep1.id, ep2.id] {
       try await queue.enqueue(episodeID)
@@ -83,8 +83,8 @@ struct TranscriptionProcessorTests {
     let repo = Container.shared.repo()
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
-    let firstEpisode = try await Create.podcastEpisode()
-    let secondEpisode = try await Create.podcastEpisode()
+    let firstEpisode = try await CacheHelpers.createCachedEpisode()
+    let secondEpisode = try await CacheHelpers.createCachedEpisode()
     let checkpoint = TranscriptionCheckpoint(
       segments: [TranscriptSegment(start: 0, end: 20, text: "partial")],
       audioTime: 30,
@@ -171,7 +171,7 @@ struct TranscriptionProcessorTests {
     let repo = Container.shared.repo()
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let checkpoint = TranscriptionCheckpoint(
       segments: [TranscriptSegment(start: 0, end: 20, text: "partial")],
       audioTime: 30,
@@ -251,8 +251,8 @@ struct TranscriptionProcessorTests {
     let repo = Container.shared.repo()
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
-    let firstEpisode = try await Create.podcastEpisode()
-    let secondEpisode = try await Create.podcastEpisode()
+    let firstEpisode = try await CacheHelpers.createCachedEpisode()
+    let secondEpisode = try await CacheHelpers.createCachedEpisode()
     let checkpoint = TranscriptionCheckpoint(
       segments: [TranscriptSegment(start: 0, end: 20, text: "partial")],
       audioTime: 30,
@@ -323,8 +323,8 @@ struct TranscriptionProcessorTests {
     let repo = Container.shared.repo()
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
-    let firstEpisode = try await Create.podcastEpisode()
-    let secondEpisode = try await Create.podcastEpisode()
+    let firstEpisode = try await CacheHelpers.createCachedEpisode()
+    let secondEpisode = try await CacheHelpers.createCachedEpisode()
     try await queue.enqueue(firstEpisode.id)
     try await queue.enqueue(secondEpisode.id)
     processor.handleScenePhaseChange(to: .active)
@@ -396,8 +396,8 @@ struct TranscriptionProcessorTests {
     }
 
     let repo = Container.shared.repo()
-    let firstEpisode = try await Create.podcastEpisode()
-    let secondEpisode = try await Create.podcastEpisode()
+    let firstEpisode = try await CacheHelpers.createCachedEpisode()
+    let secondEpisode = try await CacheHelpers.createCachedEpisode()
     let store = FakeTranscriptionQueueStore(
       episodeIDs: [firstEpisode.id, secondEpisode.id],
       beforeRemove: { episodeID in
@@ -467,21 +467,17 @@ struct TranscriptionProcessorTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let podcastEpisode = try await Create.podcastEpisode()
-    let audio = Container.shared.fakeEpisodeAudio()
-    audio.hold.hold()
 
     try await queue.enqueue(podcastEpisode.id)
     processor.handleScenePhaseChange(to: .active)
-    defer {
-      audio.hold.release()
-      processor.handleScenePhaseChange(to: .background)
-    }
+    defer { processor.handleScenePhaseChange(to: .background) }
 
-    try await audio.hold.awaitParked()
+    let taskID = try await CacheHelpers.waitForDownloadTask(podcastEpisode.id)
+    try await CacheHelpers.waitForResumed(taskID)
     #expect(queue.progress[podcastEpisode.id] == 0)
 
     processor.handleScenePhaseChange(to: .background)
-    audio.hold.release()
+    try await CacheHelpers.simulateBackgroundFinish(taskID)
 
     try await Wait.until(
       { queue.episodeIDs.isEmpty },
@@ -526,7 +522,7 @@ struct TranscriptionProcessorTests {
 
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     try await queue.enqueue(episode.id)
     processor.handleScenePhaseChange(to: .active)
     defer {
@@ -565,7 +561,7 @@ struct TranscriptionProcessorTests {
       { queue.failed.contains(podcastEpisode.id) },
       { "unsupported transcription did not fail: \(queue.episodeIDs)" }
     )
-    #expect(Container.shared.fakeEpisodeAudio().requestCount() == 0)
+    #expect(Container.shared.fakeCacheManagerSession().downloadTasks().isEmpty)
   }
 
   @Test("a failing transcription is marked failed and dequeued")
@@ -575,7 +571,7 @@ struct TranscriptionProcessorTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
 
-    let ep = try await Create.podcastEpisode()
+    let ep = try await CacheHelpers.createCachedEpisode()
 
     try await queue.enqueue(ep.id)
     processor.handleScenePhaseChange(to: .active)
@@ -598,7 +594,7 @@ struct TranscriptionProcessorTests {
       phrases: [FakeSpeechTranscriptionResult(phrase: "hello", startSeconds: 0, endSeconds: 60)]
     )
     let repo = Container.shared.repo()
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let removalAttempts = ThreadSafe(0)
     let laterRemovalRelease = AsyncSemaphore(value: 0)
     let store = FakeTranscriptionQueueStore(
@@ -645,7 +641,7 @@ struct TranscriptionProcessorTests {
     TranscriptionHelpers.stubSpeech(
       phrases: [FakeSpeechTranscriptionResult(phrase: "hello", startSeconds: 0, endSeconds: 60)]
     )
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let firstRemovalStarted = AsyncSemaphore(value: 0)
     let firstRemovalRelease = AsyncSemaphore(value: 0)
     let removalAttempts = ThreadSafe(0)
@@ -701,7 +697,7 @@ struct TranscriptionProcessorTests {
   func failedStateRemovalFailurePreservesWork() async throws {
     TranscriptionHelpers.stubSpeechFailure()
     let repo = Container.shared.repo()
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let removalAttempts = ThreadSafe(0)
     let laterRemovalRelease = AsyncSemaphore(value: 0)
     let store = FakeTranscriptionQueueStore(
@@ -750,7 +746,7 @@ struct TranscriptionProcessorTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
 
-    let ep = try await Create.podcastEpisode()
+    let ep = try await CacheHelpers.createCachedEpisode()
 
     try await queue.enqueue(ep.id)
     processor.handleScenePhaseChange(to: .active)

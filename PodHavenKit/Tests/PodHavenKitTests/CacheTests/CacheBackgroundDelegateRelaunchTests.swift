@@ -11,8 +11,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of CacheBackgroundDelegate relaunch handling", .container)
 @MainActor struct CacheBackgroundDelegateRelaunchTests {
   private var session: FakeDataFetchable {

@@ -20,7 +20,7 @@ extension Container: @retroactive AutoRegistering {
     // fakes it needs instead.
 
     registerKitFakes()
-    registerEpisodeAudio()
+    registerBackgroundTasks()
 
     // Production's scope governs, so tests see whether the logger is read again after start.
     sentryLogger.context(.test) { [unowned self] in self.fakeSentrySDK().logger }
@@ -42,14 +42,6 @@ extension Container: @retroactive AutoRegistering {
       }
     }
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
-
-    repo.context(.test) { [unowned self] in self.fakeRepo() }.scope(.cached)
-    queue.context(.test) { [unowned self] in self.fakeQueue() }.scope(.cached)
-    observatory.context(.test) { [unowned self] in self.fakeObservatory() }
-      .scope(.cached)
-
-    cacheManagerSession.context(.test) { [unowned self] in self.fakeCacheManagerSession() }
-      .scope(.cached)
 
     mpRemoteCommandCenter.context(.test) { [unowned self] in self.fakeMPRemoteCommandCenter() }
       .scope(.cached)

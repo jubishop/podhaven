@@ -1,22 +1,18 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
-import FactoryKit
-import Foundation
+public import FactoryKit
+public import Foundation
 import Logging
-import PodHavenData
 import PodHavenKit
-import Synchronization
-import Tagged
-import UIKit
+public import Tagged
 
 extension Container {
-  var cacheBackgroundDelegate: Factory<CacheBackgroundDelegate> {
+  public var cacheBackgroundDelegate: Factory<CacheBackgroundDelegate> {
     Factory(self) { CacheBackgroundDelegate() }.scope(.cached)
   }
 }
 
-final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
+public final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
   private struct FinalizationState: Sendable {
     var inFlightCount = 0
     var completionRequested = false
@@ -47,9 +43,10 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
   private var repo: any Databasing { Container.shared.repo() }
   private var sleeper: any Sleepable { Container.shared.sleeper() }
   private var fileManager: any FileManaging { Container.shared.fileManager() }
-  private var loadEpisodeAsset: @concurrent (_ url: URL) async throws -> EpisodeAsset {
-    Container.shared.loadEpisodeAsset()
+  private var loadDownloadedAudio: @concurrent (_ url: URL) async throws -> DownloadedAudio {
+    Container.shared.loadDownloadedAudio()
   }
+  private var startBackgroundTask: StartBackgroundTask { Container.shared.startBackgroundTask() }
 
   private static let log = Log.as(LogSubsystem.Cache.backgroundDelegate)
   private static let maxCacheFileExtensionBytes = 16
@@ -61,7 +58,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
 
   // MARK: - Completion Management
 
-  func store(id: URLSessionConfiguration.ID, completion: @escaping @MainActor () -> Void) {
+  public func store(id: URLSessionConfiguration.ID, completion: @escaping @MainActor () -> Void) {
     completions[id] = completion
   }
 
@@ -87,7 +84,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
 
   // MARK: - URLSessionDownloadDelegate
 
-  func urlSession(
+  public func urlSession(
     _ session: URLSession,
     downloadTask: URLSessionDownloadTask,
     didWriteData bytesWritten: Int64,
@@ -104,7 +101,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
       )
     }
   }
-  func urlSession(
+  package func urlSession(
     _ session: any DataFetchable,
     downloadTask: any DownloadingTask,
     didWriteData bytesWritten: Int64,
@@ -130,7 +127,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
     }
   }
 
-  func urlSession(
+  public func urlSession(
     _ session: URLSession,
     downloadTask: URLSessionDownloadTask,
     didFinishDownloadingTo location: URL
@@ -141,7 +138,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
   // URLSession deletes `location` once its callback returns, so this moves the
   // file before returning; the returned task finalizes it.
   @discardableResult
-  func finishDownload(
+  package func finishDownload(
     _ downloadTask: any DownloadingTask,
     in session: any DataFetchable,
     at location: URL
@@ -288,9 +285,9 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
     let fileName = generateCacheFilename(for: episode)
     let destURL = CachedURL(filename: fileName)
 
-    let episodeAsset: EpisodeAsset
+    let audio: DownloadedAudio
     do {
-      episodeAsset = try await loadEpisodeAsset(location)
+      audio = try await loadDownloadedAudio(location)
     } catch {
       Self.log.caughtError(
         "didFinishDownloadingTo: failed to load downloaded asset for \(episode.toString)",
@@ -312,7 +309,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
       return
     }
 
-    guard episodeAsset.isPlayable else {
+    guard audio.isPlayable else {
       Self.log.error(
         """
         MediaGUID Not Playable
@@ -338,7 +335,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
         at: location,
         for: CacheDownloadAttempt(episodeID: episode.id, taskID: downloadTask.taskID),
         cachedFilename: fileName,
-        duration: episodeAsset.duration
+        duration: audio.duration
       )
     } catch {
       Self.log.caughtError(
@@ -401,7 +398,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
     Self.log.debug("Cached episode \(episode.id) to \(fileName)")
   }
 
-  func urlSession(
+  public func urlSession(
     _ session: URLSession,
     task: URLSessionTask,
     didCompleteWithError error: (any Error)?
@@ -414,7 +411,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
   }
 
   @discardableResult
-  func failDownload(
+  package func failDownload(
     _ task: any DownloadingTask,
     in session: any DataFetchable,
     with downloadError: any Error
@@ -530,7 +527,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
     )
   }
 
-  func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+  public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
     guard let id = session.configuration.identifier else { return }
     complete(for: URLSessionConfiguration.ID(id))
   }
@@ -553,7 +550,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
     for id: URLSessionConfiguration.ID?,
     operation: () async -> Void
   ) async {
-    let backgroundTask = await BackgroundTask.start(withName: "cacheDownloadFinalization")
+    let backgroundTask = await startBackgroundTask("cacheDownloadFinalization", nil)
     await operation()
     await backgroundTask.end()
     finishFinalization(for: id)

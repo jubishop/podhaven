@@ -1,18 +1,15 @@
 // Copyright Justin Bishop, 2025
 
 import FactoryKit
-import Foundation
+public import Foundation
 import GRDB
 import IdentifiedCollections
-import PodHavenData
+public import PodHavenData
 import PodHavenKit
-import PodHavenKitTesting
-import Tagged
+public import Tagged
 import Testing
 
-@testable import PodHaven
-
-enum CacheHelpers {
+public enum CacheHelpers {
   private static var cacheManager: CacheManager { Container.shared.cacheManager() }
   private static var cacheBackgroundDelegate: CacheBackgroundDelegate {
     Container.shared.cacheBackgroundDelegate()
@@ -31,7 +28,9 @@ enum CacheHelpers {
   // MARK: - Queue Manipulation
 
   @discardableResult
-  static func unshiftToQueue(_ episodeID: Episode.ID) async throws -> URLSessionDownloadTask.ID {
+  public static func unshiftToQueue(_ episodeID: Episode.ID) async throws
+    -> URLSessionDownloadTask.ID
+  {
     try await queue.unshift(episodeID)
     try await waitForDownloading(episodeID)
     let taskID = try await waitForDownloadTask(episodeID)
@@ -42,7 +41,9 @@ enum CacheHelpers {
   // MARK: - CacheManager Functions
 
   @discardableResult
-  static func downloadToCache(_ episodeID: Episode.ID) async throws -> URLSessionDownloadTask.ID {
+  public static func downloadToCache(_ episodeID: Episode.ID) async throws
+    -> URLSessionDownloadTask.ID
+  {
     let taskID = try #require(try await cacheManager.downloadToCache(for: episodeID))
     try await waitForResumed(taskID)
     try await waitForDownloading(episodeID)
@@ -52,7 +53,7 @@ enum CacheHelpers {
   // MARK: - Episode Status
 
   @discardableResult
-  static func waitForCached(_ episodeID: Episode.ID) async throws -> CachedURL {
+  public static func waitForCached(_ episodeID: Episode.ID) async throws -> CachedURL {
     let cachedURLs = Container.shared.appDB().reader
       .observe { db in
         try Episode.fetchOne(db, key: episodeID)?.cachedURL
@@ -63,7 +64,7 @@ enum CacheHelpers {
     throw CancellationError()
   }
 
-  static func waitForNotCached(_ episodeID: Episode.ID) async throws {
+  public static func waitForNotCached(_ episodeID: Episode.ID) async throws {
     try await Wait.until(
       {
         let episode: Episode = try #require(try await repo.episode(episodeID))
@@ -73,7 +74,7 @@ enum CacheHelpers {
     )
   }
 
-  static func waitForDownloading(_ episodeID: Episode.ID) async throws {
+  public static func waitForDownloading(_ episodeID: Episode.ID) async throws {
     try await Wait.until(
       {
         let episode: Episode = try #require(try await repo.episode(episodeID))
@@ -83,7 +84,7 @@ enum CacheHelpers {
     )
   }
 
-  static func waitForNotDownloading(_ episodeID: Episode.ID) async throws {
+  public static func waitForNotDownloading(_ episodeID: Episode.ID) async throws {
     try await Wait.until(
       {
         let episode: Episode = try #require(try await repo.episode(episodeID))
@@ -95,7 +96,7 @@ enum CacheHelpers {
 
   // Nothing signals that a caller is waiting for a starting download, so give one that wrongly
   // clears the row time to do it.
-  static func allowTimeToClearDownloading(_ episodeID: Episode.ID) async throws {
+  public static func allowTimeToClearDownloading(_ episodeID: Episode.ID) async throws {
     do {
       try await Wait.until(
         maxAttempts: 50,
@@ -112,7 +113,7 @@ enum CacheHelpers {
   // The taskID is no longer persisted, so we look up the live download
   // task in the fake session by its taskDescription (the episode id).
   @discardableResult
-  static func waitForDownloadTask(_ episodeID: Episode.ID) async throws
+  public static func waitForDownloadTask(_ episodeID: Episode.ID) async throws
     -> URLSessionDownloadTask.ID
   {
     let description = String(episodeID.rawValue)
@@ -125,7 +126,7 @@ enum CacheHelpers {
 
   // MARK: - Task Status
 
-  static func waitForResumed(_ taskID: URLSessionDownloadTask.ID) async throws {
+  public static func waitForResumed(_ taskID: URLSessionDownloadTask.ID) async throws {
     try await Wait.until(
       {
         session.downloadTasks()[id: taskID]?.isResumed() == true
@@ -135,14 +136,14 @@ enum CacheHelpers {
   }
 
   // Awaits the cancellation instead of a poll budget, so callers need a time limit.
-  static func awaitCancelled(_ taskID: URLSessionDownloadTask.ID) async throws {
+  public static func awaitCancelled(_ taskID: URLSessionDownloadTask.ID) async throws {
     let task = try #require(session.downloadTasks()[id: taskID])
     try await task.cancelledLatch.wait()
   }
 
   // MARK: - Progress Status
 
-  static func waitForProgress(_ episodeID: Episode.ID, progress: Double?) async throws {
+  public static func waitForProgress(_ episodeID: Episode.ID, progress: Double?) async throws {
     try await Wait.until(
       { sharedState.downloadProgress[episodeID] == progress },
       { "Progress for Episode \(episodeID) never become \(String(describing: progress))" }
@@ -151,21 +152,21 @@ enum CacheHelpers {
 
   // MARK: - File Status
 
-  static func waitForCachedFile(_ cachedURL: CachedURL) async throws {
+  public static func waitForCachedFile(_ cachedURL: CachedURL) async throws {
     try await Wait.until(
       { fileManager.fileExists(at: cachedURL.rawValue) },
       { "Cached file: \(cachedURL) does not exist on disk" }
     )
   }
 
-  static func waitForCachedFileRemoved(_ cachedURL: CachedURL) async throws {
+  public static func waitForCachedFileRemoved(_ cachedURL: CachedURL) async throws {
     try await Wait.until(
       { !fileManager.fileExists(at: cachedURL.rawValue) },
       { "Cached file: \(cachedURL) still exists on disk" }
     )
   }
 
-  static func waitForFileRemoved(_ fileURL: URL) async throws {
+  public static func waitForFileRemoved(_ fileURL: URL) async throws {
     try await Wait.until(
       { !fileManager.fileExists(at: fileURL) },
       { "File: \(fileURL) still exists on disk" }
@@ -174,13 +175,13 @@ enum CacheHelpers {
 
   // MARK: - Data Generation
 
-  static func cachedFileData(for cachedURL: CachedURL) async throws -> Data {
+  public static func cachedFileData(for cachedURL: CachedURL) async throws -> Data {
     try await fileManager.readData(from: cachedURL.rawValue)
   }
 
-  static func createCachedEpisode(
-    title: String,
-    cachedFilename: String,
+  public static func createCachedEpisode(
+    title: String = String.random(),
+    cachedFilename: String = "\(UUID().uuidString).mp3",
     dataSize: Int = 1024 * 1024,  // 1 MB default
     finishDate: Date? = nil,
     pubDate: Date? = nil,
@@ -220,7 +221,7 @@ enum CacheHelpers {
 
   // Returns where the delegate staged the downloaded file.
   @discardableResult
-  static func simulateBackgroundFinish(
+  public static func simulateBackgroundFinish(
     _ taskID: URLSessionDownloadTask.ID,
     data: Data = Data.random()
   ) async throws -> URL {
@@ -235,7 +236,7 @@ enum CacheHelpers {
     return try #require(fileManager.destination(ofMovedItem: fileURL))
   }
 
-  static func simulateBackgroundFailure(
+  public static func simulateBackgroundFailure(
     _ taskID: URLSessionDownloadTask.ID,
     error: any Error = NSError(domain: "Test", code: -1)
   ) async throws {

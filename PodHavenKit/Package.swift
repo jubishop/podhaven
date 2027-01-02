@@ -18,9 +18,8 @@ let package = Package(
   platforms: [.iOS(.v27), .macOS(.v27)],
   products: [
     .library(name: "PodHavenKit", targets: ["PodHavenKit"]),
-    // The database with its models and repositories, feed parsing, recommendations, and the services
-    // that the app's logic shares. An extension links everything in a library it imports, so these
-    // are apart from what the extensions share.
+    // The database and all other logic moved out of the app target. An extension links everything in
+    // a library it imports, so this is apart from what the extensions share.
     .library(name: "PodHavenData", targets: ["PodHavenData"]),
     // The fakes and helpers that the package's tests share with the app's hosted ones.
     .library(name: "PodHavenKitTesting", targets: ["PodHavenKitTesting"]),

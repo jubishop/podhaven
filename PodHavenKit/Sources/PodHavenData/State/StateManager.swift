@@ -1,22 +1,25 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
-import FactoryKit
+public import CoreMedia
+public import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
 import Logging
-import PodHavenData
 import PodHavenKit
-import UIKit
+
+#if canImport(UIKit)
+public import Tagged
+public import UIKit
+#endif
 
 extension Container {
-  var stateManager: Factory<StateManager> {
+  public var stateManager: Factory<StateManager> {
     Factory(self) { StateManager() }.scope(.cached)
   }
 }
 
-struct StateManager: Sendable {
+public struct StateManager: Sendable {
   @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.sharedState) private var sharedState
@@ -31,7 +34,7 @@ struct StateManager: Sendable {
 
   fileprivate init() {}
 
-  func start() {
+  public func start() {
     startOnce.run {
       Self.log.debug("start: executing")
 
@@ -43,7 +46,7 @@ struct StateManager: Sendable {
 
   // MARK: - On Deck
 
-  func setOnDeck(_ podcastEpisode: PodcastEpisode) {
+  public func setOnDeck(_ podcastEpisode: PodcastEpisode) {
     guard sharedState.onDeck?.id != podcastEpisode.id else { return }
 
     onDeckObservationTask()?.cancel()
@@ -73,7 +76,9 @@ struct StateManager: Sendable {
                 // task can still run after the slot moved on.
                 sharedState.$onDeck.update { onDeck in
                   guard onDeck?.id == podcastEpisode.id else { return }
+                  #if canImport(UIKit)
                   observed.artwork = onDeck?.artwork
+                  #endif
                   observed.currentTime = onDeck?.currentTime ?? .zero
                   observed.maxPlaybackTime = onDeck?.maxPlaybackTime ?? .zero
                   onDeck = observed
@@ -98,24 +103,26 @@ struct StateManager: Sendable {
     )
   }
 
-  func clearOnDeck() {
+  public func clearOnDeck() {
     onDeckObservationTask()?.cancel()
     sharedState.currentEpisodeID = nil
     sharedState.$onDeck.new(nil)
   }
 
+  #if canImport(UIKit)
   // MARK: - Artwork
 
-  func setArtwork(_ artwork: UIImage, for episodeID: Episode.ID) {
+  public func setArtwork(_ artwork: UIImage, for episodeID: Episode.ID) {
     sharedState.$onDeck.update { onDeck in
       guard onDeck?.id == episodeID else { return }
       onDeck?.artwork = artwork
     }
   }
+  #endif
 
   // MARK: - Current Time
 
-  func setCurrentTime(_ currentTime: CMTime) {
+  public func setCurrentTime(_ currentTime: CMTime) {
     sharedState.$onDeck.update { onDeck in
       onDeck?.currentTime = currentTime
       // Keep the in-memory peak in lockstep with playback so the UI has a

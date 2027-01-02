@@ -4,46 +4,6 @@ import AVFoundation
 import Foundation
 import PodHavenData
 
-enum SilenceAnalysisError: Error {
-  case invalidAudio
-  case tooManyIntervals
-}
-
-struct SilenceMap: Codable, Equatable, Sendable {
-  static let detectorVersion = 2
-  static let maximumIntervals = 100_000
-  let duration: Double
-  let high: [QuietInterval]
-  let medium: [QuietInterval]
-  let low: [QuietInterval]
-
-  func intervals(for protection: QuietAudioProtection) -> [QuietInterval] {
-    switch protection {
-    case .high: high
-    case .medium: medium
-    case .low: low
-    }
-  }
-
-  var intervalCount: Int { high.count + medium.count + low.count }
-
-  var isValid: Bool {
-    guard duration.isFinite, duration > 0, intervalCount <= Self.maximumIntervals else {
-      return false
-    }
-    for protection in QuietAudioProtection.allCases {
-      var previousEnd = 0.0
-      for interval in intervals(for: protection) {
-        guard interval.start.isFinite, interval.end.isFinite,
-          interval.start >= previousEnd, interval.end > interval.start, interval.end <= duration
-        else { return false }
-        previousEnd = interval.end
-      }
-    }
-    return true
-  }
-}
-
 private struct QuietRun {
   private static let minimumLength = 0.04
   let threshold: Float

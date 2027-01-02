@@ -11,12 +11,10 @@ import Semaphore
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of CacheManager stale-download reconciliation", .container, .timeLimit(.minutes(5)))
 struct CacheManagerReconcileTests {
   @DynamicInjected(\.cacheBackgroundDelegate) private var cacheBackgroundDelegate
-  @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
+  @DynamicInjected(\.fakeDownloadedAudioLoader) private var audioLoader
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
@@ -87,7 +85,7 @@ struct CacheManagerReconcileTests {
   func preservesFinalizationAfterCompletedTaskDisappears() async throws {
     let assetStarted = AsyncSemaphore(value: 0)
     let assetRelease = AsyncSemaphore(value: 0)
-    await episodeAssetLoader.setDefaultHandler { _ in
+    await audioLoader.setHandler { _ in
       assetStarted.signal()
       try await assetRelease.waitUnlessCancelled()
       return (true, CMTime.seconds(30))
@@ -154,7 +152,7 @@ struct CacheManagerReconcileTests {
     )
     try await repo.updateDownloading(podcastEpisode.id, downloading: true)
     let stagedURL = ThreadSafe<URL?>(nil)
-    await episodeAssetLoader.setDefaultHandler { url in
+    await audioLoader.setHandler { url in
       stagedURL(url)
       return (true, CMTime.seconds(30))
     }

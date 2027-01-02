@@ -1,20 +1,14 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
-import Combine
-import FactoryKit
-import Foundation
-import GRDB
-import IdentifiedCollections
+import CoreMedia
+public import FactoryKit
+public import Foundation
 import Logging
-import Nuke
-import PodHavenData
 import PodHavenKit
-import Tagged
-import UIKit
+public import Tagged
 
 extension Container {
-  var cacheManagerSession: Factory<any DataFetchable> {
+  public var cacheManagerSession: Factory<any DataFetchable> {
     Factory(self) {
       let config = URLSessionConfiguration.background(
         withIdentifier: AppInfo.bundleIdentifier + ".cache.bg"
@@ -38,14 +32,8 @@ extension Container {
     .scope(.cached)
   }
 
-  var cacheManager: Factory<CacheManager> {
+  public var cacheManager: Factory<CacheManager> {
     Factory(self) { CacheManager() }.scope(.cached)
-  }
-
-  // Answers transcription's requests for audio. Resolves nothing, so the app calls this before any
-  // launch step can transcribe.
-  func registerEpisodeAudio() {
-    episodeAudio.register { [unowned self] in self.cacheManager().cachedURL(downloadingIfNeeded:) }
   }
 }
 
@@ -54,7 +42,7 @@ struct CacheDownloadAttempt: Hashable, Sendable {
   let taskID: URLSessionDownloadTask.ID
 }
 
-struct CacheManager {
+public struct CacheManager: Sendable {
   private struct DownloadRegistry {
     var activeAttempts: [Episode.ID: CacheDownloadAttempt] = [:]
     var invalidatedEpisodeIDs: Set<Episode.ID> = []
@@ -67,7 +55,6 @@ struct CacheManager {
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
 
-  private var alert: Alert { get async { await Container.shared.alert() } }
   private var cacheFileStore: CacheFileStore { Container.shared.cacheFileStore() }
   private var cachePurger: CachePurger { Container.shared.cachePurger() }
   private var fileManager: any FileManaging { Container.shared.fileManager() }
@@ -77,7 +64,7 @@ struct CacheManager {
 
   private static let log = Log.as(LogSubsystem.Cache.manager)
 
-  static let strandedDownloadAge: Duration = .hours(24)
+  package static let strandedDownloadAge: Duration = .hours(24)
 
   // MARK: - State Management
 
@@ -93,7 +80,7 @@ struct CacheManager {
 
   fileprivate init() {}
 
-  func start() {
+  public func start() {
     startOnce.run {
       Self.log.debug("start: executing")
 
@@ -182,7 +169,7 @@ struct CacheManager {
 
   // Until this returns, a download that an earlier launch claimed but never started still looks
   // like it is running.
-  func startAndReconcile() async throws {
+  public func startAndReconcile() async throws {
     start()
     try await observing.wait()
   }
@@ -190,7 +177,7 @@ struct CacheManager {
   // A background launch can suspend once its work finishes, before the queue
   // observation sees that work's queue changes. Runs even if the caller is
   // cancelled, since queue handling records IDs before their downloads start.
-  func handOffQueuedDownloads() async {
+  public func handOffQueuedDownloads() async {
     await Task {
       let queuedEpisodeIDs: [Episode.ID]
       do {
@@ -236,7 +223,9 @@ struct CacheManager {
   // MARK: - Public Methods
 
   @discardableResult
-  func downloadToCache(for episodeID: Episode.ID) async throws -> URLSessionDownloadTask.ID? {
+  public func downloadToCache(for episodeID: Episode.ID) async throws
+    -> URLSessionDownloadTask.ID?
+  {
     Self.log.trace("downloadToCache: \(episodeID)")
 
     let podcastEpisode = try await repo.podcastEpisode(episodeID)
@@ -249,7 +238,7 @@ struct CacheManager {
     return attempt.taskID
   }
 
-  func cachedURL(downloadingIfNeeded episodeID: Episode.ID) async throws -> CachedURL? {
+  public func cachedURL(downloadingIfNeeded episodeID: Episode.ID) async throws -> CachedURL? {
     guard let podcastEpisode = try await repo.podcastEpisode(episodeID) else {
       Self.log.warning("Episode \(episodeID) not found for cache operation")
       return nil
@@ -389,7 +378,7 @@ struct CacheManager {
     downloadRegistry().invalidatedEpisodeIDs.contains(attempt.episodeID)
   }
 
-  func cancelDownloads(for episodeIDs: Set<Episode.ID>) async {
+  public func cancelDownloads(for episodeIDs: Set<Episode.ID>) async {
     guard !episodeIDs.isEmpty else { return }
 
     downloadRegistry { registry in
@@ -429,7 +418,7 @@ struct CacheManager {
   }
 
   @discardableResult
-  func clearCache(for episodeID: Episode.ID) async throws -> CacheFileDisposition? {
+  public func clearCache(for episodeID: Episode.ID) async throws -> CacheFileDisposition? {
     Self.log.debug("clearCache: \(episodeID)")
 
     guard var episode = try await repo.episode(episodeID) else {
@@ -673,7 +662,7 @@ struct CacheManager {
   // MARK: - Static Helpers
 
   @MainActor
-  static func canClearCache(_ episode: any EpisodeFoundational) -> Bool {
+  public static func canClearCache(_ episode: any EpisodeFoundational) -> Bool {
     guard !episode.queued else { return false }
     if let episodeID = episode.episodeID,
       Container.shared.transcriptionQueue().progress[episodeID] != nil

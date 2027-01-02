@@ -8,9 +8,10 @@ import PodHavenData
 import PodHavenKitTesting
 import Tagged
 import Testing
-import UIKit
 
-@testable import PodHaven
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @Suite("of StateManager tests", .container)
 actor StateManagerTests {
@@ -82,12 +83,15 @@ actor StateManagerTests {
     let podcastEpisode = try await fetchPodcastEpisode("episode1")
     stateManager.setOnDeck(podcastEpisode)
 
-    let testImage = UIImage()
     let testTime = CMTime.seconds(42)
-    stateManager.setArtwork(testImage, for: podcastEpisode.id)
+    #if canImport(UIKit)
+    stateManager.setArtwork(UIImage(), for: podcastEpisode.id)
+    #endif
     stateManager.setCurrentTime(testTime)
 
+    #if canImport(UIKit)
     #expect(sharedState.onDeck?.artwork != nil)
+    #endif
     #expect(sharedState.onDeck?.currentTime == testTime)
 
     // Trigger a DB change that causes observatory to re-emit
@@ -100,7 +104,9 @@ actor StateManagerTests {
     )
 
     // Verify in-memory state survived the DB-triggered refresh
+    #if canImport(UIKit)
     #expect(sharedState.onDeck?.artwork != nil)
+    #endif
     #expect(sharedState.onDeck?.currentTime == testTime)
   }
 
@@ -285,17 +291,17 @@ actor StateManagerTests {
     let episode1 = try await fetchPodcastEpisode("episode1")
     try await queue.unshift(episode1.id)
 
-    try await PlayHelpers.waitForQueueCount(1)
+    try await waitForQueueCount(1)
 
     let episode2 = try await fetchPodcastEpisode("episode2")
     try await queue.unshift(episode2.id)
 
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
 
     let episode3 = try await fetchPodcastEpisode("episode3")
     try await queue.append(episode3.id)
 
-    try await PlayHelpers.waitForQueueCount(3)
+    try await waitForQueueCount(3)
   }
 
   @Test("queueCount updates when episodes are removed from queue")
@@ -305,13 +311,13 @@ actor StateManagerTests {
     let episode3 = try await fetchPodcastEpisode("episode3")
 
     try await queue.unshift([episode1.id, episode2.id, episode3.id])
-    try await PlayHelpers.waitForQueueCount(3)
+    try await waitForQueueCount(3)
 
     try await queue.dequeue(episode2.id)
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
 
     try await queue.dequeue([episode1.id, episode3.id])
-    try await PlayHelpers.waitForQueueCount(0)
+    try await waitForQueueCount(0)
   }
 
   @Test("queueCount updates when queue is cleared")
@@ -320,10 +326,10 @@ actor StateManagerTests {
     let episode2 = try await fetchPodcastEpisode("episode2")
 
     try await queue.unshift([episode1.id, episode2.id])
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
 
     try await queue.clear()
-    try await PlayHelpers.waitForQueueCount(0)
+    try await waitForQueueCount(0)
   }
 
   @Test("queueCount updates when queue is replaced")
@@ -333,16 +339,16 @@ actor StateManagerTests {
     let episode3 = try await fetchPodcastEpisode("episode3")
 
     try await queue.unshift(episode1.id)
-    try await PlayHelpers.waitForQueueCount(1)
+    try await waitForQueueCount(1)
 
     try await queue.replace([episode2.id, episode3.id])
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
 
     try await queue.replace([episode1.id])
-    try await PlayHelpers.waitForQueueCount(1)
+    try await waitForQueueCount(1)
 
     try await queue.replace([])
-    try await PlayHelpers.waitForQueueCount(0)
+    try await waitForQueueCount(0)
   }
 
   @Test("queueCount updates correctly with insert operations")
@@ -352,13 +358,13 @@ actor StateManagerTests {
     let episode3 = try await fetchPodcastEpisode("episode3")
 
     try await queue.insert(episode1.id, at: 0)
-    try await PlayHelpers.waitForQueueCount(1)
+    try await waitForQueueCount(1)
 
     try await queue.insert(episode2.id, at: 1)
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
 
     try await queue.insert(episode3.id, at: 1)
-    try await PlayHelpers.waitForQueueCount(3)
+    try await waitForQueueCount(3)
   }
 
   // MARK: - Queued Podcast Episodes Tests
@@ -392,10 +398,10 @@ actor StateManagerTests {
 
     try await queue.append(episode1.id)
     try await queue.append(episode2.id)
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
 
     try await queue.unshift(episode3.id)
-    try await PlayHelpers.waitForQueueCount(3)
+    try await waitForQueueCount(3)
 
     let queued = sharedState.queuedPodcastEpisodes
     #expect(queued[0].id == episode3.id)
@@ -412,7 +418,7 @@ actor StateManagerTests {
 
     try await queue.append(episode1.id)
     try await queue.append(episode2.id)
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
 
     let ids = sharedState.queuedEpisodeIDs
     #expect(ids == Set([episode1.id, episode2.id]))
@@ -425,12 +431,12 @@ actor StateManagerTests {
     let episode3 = try await fetchPodcastEpisode("episode3")
 
     try await queue.append([episode1.id, episode2.id, episode3.id])
-    try await PlayHelpers.waitForQueueCount(3)
+    try await waitForQueueCount(3)
 
     #expect(sharedState.queuedEpisodeIDs == Set([episode1.id, episode2.id, episode3.id]))
 
     try await queue.dequeue(episode2.id)
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
 
     #expect(sharedState.queuedEpisodeIDs == Set([episode1.id, episode3.id]))
   }
@@ -542,27 +548,37 @@ actor StateManagerTests {
     let episode3 = try await fetchPodcastEpisode("episode3")
 
     try await queue.append(episode1.id)
-    try await PlayHelpers.waitForQueueCount(1)
+    try await waitForQueueCount(1)
     #expect(sharedState.maxQueuePosition == 0)
 
     try await queue.append(episode2.id)
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
     #expect(sharedState.maxQueuePosition == 1)
 
     try await queue.append(episode3.id)
-    try await PlayHelpers.waitForQueueCount(3)
+    try await waitForQueueCount(3)
     #expect(sharedState.maxQueuePosition == 2)
 
     try await queue.dequeue(episode1.id)
-    try await PlayHelpers.waitForQueueCount(2)
+    try await waitForQueueCount(2)
     #expect(sharedState.maxQueuePosition == 1)
 
     try await queue.clear()
-    try await PlayHelpers.waitForQueueCount(0)
+    try await waitForQueueCount(0)
     #expect(sharedState.maxQueuePosition == nil)
   }
 
   // MARK: - Helpers
+
+  private func waitForQueueCount(_ expected: Int) async throws {
+    let sharedState = sharedState
+    try await Wait.until(
+      { @MainActor in sharedState.queueCount == expected },
+      { @MainActor in
+        "Expected queueCount to be \(expected), but got \(sharedState.queueCount)"
+      }
+    )
+  }
 
   private func fetchPodcastEpisode(_ guid: String) async throws -> PodcastEpisode {
     let episode = try #require(

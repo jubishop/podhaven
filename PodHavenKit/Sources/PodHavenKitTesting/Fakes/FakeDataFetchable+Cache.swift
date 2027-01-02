@@ -1,17 +1,14 @@
 // Copyright Justin Bishop, 2025
 
-import FactoryKit
-import Foundation
+public import FactoryKit
+public import Foundation
 import IdentifiedCollections
-import PodHavenData
+public import PodHavenData
 import PodHavenKit
-import PodHavenKitTesting
 import Testing
 
-@testable import PodHaven
-
 extension Container {
-  var fakeCacheManagerSession: Factory<FakeDataFetchable> {
+  public var fakeCacheManagerSession: Factory<FakeDataFetchable> {
     Factory(self) { .failingUnconfiguredRequests() }.scope(.cached)
   }
 }
@@ -20,9 +17,10 @@ extension Container {
 extension FakeDataFetchable {
   // Like a background URLSession, these list a terminal task until its delegate
   // callback has run, and not while the app's asynchronous finalization continues.
-  func finishDownload(taskID: URLSessionDownloadTask.ID, didFinishDownloadingTo location: URL)
-    async throws
-  {
+  public func finishDownload(
+    taskID: URLSessionDownloadTask.ID,
+    didFinishDownloadingTo location: URL
+  ) async throws {
     let task = try #require(downloadTasks[id: taskID])
     await task.assertResumed()
     let finalization = Container.shared.cacheBackgroundDelegate()
@@ -31,7 +29,7 @@ extension FakeDataFetchable {
     await finalization?.value
   }
 
-  func failDownload(taskID: URLSessionDownloadTask.ID, error: any Error) async throws {
+  public func failDownload(taskID: URLSessionDownloadTask.ID, error: any Error) async throws {
     let task = try #require(downloadTasks[id: taskID])
     await task.assertResumed()
     let finalization = Container.shared.cacheBackgroundDelegate()
@@ -40,7 +38,7 @@ extension FakeDataFetchable {
     await finalization.value
   }
 
-  func progressDownload(
+  public func progressDownload(
     taskID: URLSessionDownloadTask.ID,
     totalBytesWritten: Int64,
     totalBytesExpectedToWrite: Int64

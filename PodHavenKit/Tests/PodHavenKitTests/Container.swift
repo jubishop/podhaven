@@ -11,7 +11,10 @@ extension Container: @retroactive AutoRegistering {
     registerKitFakes()
     // A package's tests run outside the app, so they have no app bundle.
     mainBundle.context(.test) { FakeBundle() }
-    episodeAudio.context(.test) { [unowned self] in self.fakeEpisodeAudio().cachedURL(for:) }
+    startBackgroundTask.context(.test) { [unowned self] in
+      let backgroundTasks = self.fakeBackgroundTasks()
+      return { name, onExpiration in backgroundTasks.start(name, onExpiration: onExpiration) }
+    }
   }
 }
 

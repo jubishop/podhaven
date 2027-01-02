@@ -14,8 +14,8 @@ import Testing
 struct TranscriptionProcessorReplacementTests {
   @Test("queue reorder preserves forced replacement intent")
   func reorderPreservesReplacementIntent() async throws {
-    let replacementEpisode = try await Create.podcastEpisode()
-    let ordinaryEpisode = try await Create.podcastEpisode()
+    let replacementEpisode = try await CacheHelpers.createCachedEpisode()
+    let ordinaryEpisode = try await CacheHelpers.createCachedEpisode()
     try await TranscriptionHelpers.insertForcedReplacement(replacementEpisode.id)
     let queue = Container.shared.transcriptionQueue()
     await queue.waitUntilLoaded()
@@ -70,8 +70,7 @@ struct TranscriptionProcessorReplacementTests {
       mimeType: "text/vtt",
       language: "en-US"
     )
-    let episode = try await Create.podcastEpisode(
-      try Create.unsavedEpisode(publisherTranscriptReferences: [source])
+    let episode = try await CacheHelpers.createCachedEpisode(publisherTranscriptReferences: [source]
     )
     let originalTranscript = try await TranscriptionHelpers.storePublisherTranscript(
       for: episode.id,
@@ -109,8 +108,7 @@ struct TranscriptionProcessorReplacementTests {
       mimeType: "text/vtt",
       language: "en-US"
     )
-    let episode = try await Create.podcastEpisode(
-      try Create.unsavedEpisode(publisherTranscriptReferences: [source])
+    let episode = try await CacheHelpers.createCachedEpisode(publisherTranscriptReferences: [source]
     )
     let originalTranscript = try await TranscriptionHelpers.storePublisherTranscript(
       for: episode.id,
@@ -163,7 +161,7 @@ struct TranscriptionProcessorReplacementTests {
       mimeType: "text/vtt",
       language: "en-US"
     )
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let originalTranscript = try await TranscriptionHelpers.storePublisherTranscript(
       for: episode.id,
       source: source
@@ -260,8 +258,7 @@ struct TranscriptionProcessorReplacementTests {
       return (data, URL.response(url))
     }
 
-    let episode = try await Create.podcastEpisode(
-      try Create.unsavedEpisode(publisherTranscriptReferences: [source])
+    let episode = try await CacheHelpers.createCachedEpisode(publisherTranscriptReferences: [source]
     )
     try await TranscriptionHelpers.insertPublisherTranscriptJob(episode.id)
     let queue = Container.shared.transcriptionQueue()

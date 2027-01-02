@@ -128,7 +128,7 @@ struct TranscriptionBackgroundTaskTests {
       let processor = Container.shared.transcriptionProcessor()
       let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
 
-      let episode = try await Create.podcastEpisode()
+      let episode = try await CacheHelpers.createCachedEpisode()
       try await queue.enqueue(episode.id)
 
       processor.register()
@@ -193,7 +193,7 @@ struct TranscriptionBackgroundTaskTests {
     }
 
     let repo = Container.shared.repo()
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let removalAttempts = ThreadSafe(0)
     let store = FakeTranscriptionQueueStore(
       episodeIDs: [episode.id],
@@ -243,7 +243,7 @@ struct TranscriptionBackgroundTaskTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let identifier = "\(AppInfo.bundleIdentifier).transcription"
 
     try await queue.enqueue(episode.id)
@@ -296,7 +296,7 @@ struct TranscriptionBackgroundTaskTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
 
     try await queue.enqueue(episode.id)
     processor.register()
@@ -367,7 +367,7 @@ struct TranscriptionBackgroundTaskTests {
     let repo = Container.shared.repo()
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     try await queue.enqueue(episode.id)
 
     processor.handleScenePhaseChange(to: .active)
@@ -436,8 +436,8 @@ struct TranscriptionBackgroundTaskTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-    let firstEpisode = try await Create.podcastEpisode()
-    let secondEpisode = try await Create.podcastEpisode()
+    let firstEpisode = try await CacheHelpers.createCachedEpisode()
+    let secondEpisode = try await CacheHelpers.createCachedEpisode()
     try await queue.enqueue(firstEpisode.id)
     try await queue.enqueue(secondEpisode.id)
 
@@ -497,8 +497,8 @@ struct TranscriptionBackgroundTaskTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-    let firstEpisode = try await Create.podcastEpisode()
-    let secondEpisode = try await Create.podcastEpisode()
+    let firstEpisode = try await CacheHelpers.createCachedEpisode()
+    let secondEpisode = try await CacheHelpers.createCachedEpisode()
     try await queue.enqueue(firstEpisode.id)
     try await queue.enqueue(secondEpisode.id)
     processor.register()
@@ -570,7 +570,7 @@ struct TranscriptionBackgroundTaskTests {
       let queue = Container.shared.transcriptionQueue()
       let processor = Container.shared.transcriptionProcessor()
       let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-      let episode = try await Create.podcastEpisode()
+      let episode = try await CacheHelpers.createCachedEpisode()
       let identifier = "\(AppInfo.bundleIdentifier).transcription"
       try await queue.enqueue(episode.id)
 
@@ -677,7 +677,7 @@ struct TranscriptionBackgroundTaskTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     try await queue.enqueue(episode.id)
 
     processor.register()
@@ -742,7 +742,7 @@ struct TranscriptionBackgroundTaskTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     try await queue.enqueue(episode.id)
 
     processor.register()
@@ -846,7 +846,7 @@ struct TranscriptionBackgroundTaskTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let identifier = "\(AppInfo.bundleIdentifier).transcription"
     try await queue.enqueue(episode.id)
     processor.register()

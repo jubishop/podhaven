@@ -1,27 +1,25 @@
 // Copyright Justin Bishop, 2025
 
-import Algorithms
-import BackgroundTasks
-import FactoryKit
+public import FactoryKit
 import Foundation
 import Logging
-import PodHavenData
 import PodHavenKit
-import SwiftUI
+public import SwiftUI
 import Tagged
 
 extension Container {
-  var cachePurger: Factory<CachePurger> {
+  public var cachePurger: Factory<CachePurger> {
     Factory(self) { CachePurger() }.scope(.cached)
   }
 }
 
-struct CachePurger: Sendable {
+public struct CachePurger: Sendable {
   private var cacheFileStore: CacheFileStore { Container.shared.cacheFileStore() }
   private var cacheManager: CacheManager { Container.shared.cacheManager() }
   private var fileManager: any FileManaging { Container.shared.fileManager() }
   private var longLivedTasks: LongLivedTasks { Container.shared.longLivedTasks() }
   private var repo: any Databasing { Container.shared.repo() }
+  private var startBackgroundTask: StartBackgroundTask { Container.shared.startBackgroundTask() }
   private var taskPriority: @Sendable (TaskPriority?) -> TaskPriority? {
     Container.shared.taskPriority()
   }
@@ -34,17 +32,17 @@ struct CachePurger: Sendable {
 
   // MARK: - Configuration
 
-  var cacheSizeLimit: Int64 {
+  package var cacheSizeLimit: Int64 {
     Int64(userSettings.cacheSizeLimitGB * 1024 * 1024 * 1024)
   }
   private let cadence: Duration = .hours(12)
-  static let purgeDelay: Duration = .seconds(5)
+  package static let purgeDelay: Duration = .seconds(5)
 
   // MARK: - State Management
 
-  // Accessed only on the main actor, where `BackgroundTask` lives.
+  // Accessed only on the main actor, where background tasks live.
   private struct PurgeAssertion: Sendable {
-    var backgroundTask: BackgroundTask?
+    var backgroundTask: (any BackgroundTasking)?
     var latestSchedule = 0
   }
 
@@ -67,7 +65,7 @@ struct CachePurger: Sendable {
 
   // MARK: - Triggered Purge
 
-  func start() {
+  public func start() {
     startOnce.run {
       let cacheSizeLimits = userSettings.$cacheSizeLimitGB.stream()
       longLivedTasks.run(priority: taskPriority(.background)) {
@@ -81,16 +79,16 @@ struct CachePurger: Sendable {
   // Holds a background task from a burst's first schedule until its debounced
   // purge finishes or is cancelled, so iOS doesn't suspend a background launch
   // before it.
-  @MainActor func schedulePurge() {
+  @MainActor package func schedulePurge() {
     let (needsBackgroundTask, schedule) = purgeAssertion { assertion in
       assertion.latestSchedule += 1
       return (assertion.backgroundTask == nil, assertion.latestSchedule)
     }
     if needsBackgroundTask {
-      let backgroundTask = BackgroundTask.start(withName: "cachePurge") { [purgeAssertion] in
+      let backgroundTask = startBackgroundTask("cachePurge") { [purgeAssertion] in
         purgeAssertion { $0.backgroundTask = nil }
       }
-      if backgroundTask.id != .invalid {
+      if backgroundTask.isHeld {
         purgeAssertion { $0.backgroundTask = backgroundTask }
       }
     }
@@ -107,7 +105,7 @@ struct CachePurger: Sendable {
   }
 
   @MainActor private func endPurgeAssertion(after schedule: Int) {
-    let backgroundTask = purgeAssertion { assertion -> BackgroundTask? in
+    let backgroundTask = purgeAssertion { assertion -> (any BackgroundTasking)? in
       guard assertion.latestSchedule == schedule else { return nil }
       return assertion.backgroundTask.take()
     }
@@ -116,7 +114,7 @@ struct CachePurger: Sendable {
 
   // MARK: - Background Task
 
-  func register() {
+  public func register() {
     Self.log.debug("registering")
 
     backgroundTaskScheduler.register { complete in
@@ -138,7 +136,7 @@ struct CachePurger: Sendable {
 
   // MARK: - Purge Logic
 
-  func executePurge() async throws {
+  package func executePurge() async throws {
     if !purgeLock.claim() {
       Self.log.debug("failed to claim purge lock: already purging")
       return
@@ -348,15 +346,16 @@ struct CachePurger: Sendable {
       !$0.queued && !$0.saveInCache && $0.id != currentEpisodeID
         && !transcribingEpisodeIDs.contains($0.id)
     }
-    let (unfinishedEpisodes, finishedEpisodes) = unqueuedEpisodes.partitioned(by: \.finished)
-    let finishedInDeletionOrder = finishedEpisodes.sorted { lhs, rhs in
-      let lhsDate = lhs.finishDate ?? .distantPast
-      let rhsDate = rhs.finishDate ?? .distantPast
+    let finishedInDeletionOrder = unqueuedEpisodes.filter(\.finished)
+      .sorted { lhs, rhs in
+        let lhsDate = lhs.finishDate ?? .distantPast
+        let rhsDate = rhs.finishDate ?? .distantPast
 
-      return lhsDate < rhsDate
-    }
+        return lhsDate < rhsDate
+      }
     let unfinishedInDeletionOrder =
-      unfinishedEpisodes
+      unqueuedEpisodes
+      .filter { !$0.finished }
       .map { (episode: $0, downloadDate: downloadDate(of: $0)) }
       .sorted { $0.downloadDate < $1.downloadDate }
       .map(\.episode)
@@ -382,7 +381,7 @@ struct CachePurger: Sendable {
 
   // MARK: - Phase Changes
 
-  func handleScenePhaseChange(to scenePhase: ScenePhase) {
+  public func handleScenePhaseChange(to scenePhase: ScenePhase) {
     switch scenePhase {
     case .active:
       Self.log.debug("activated")

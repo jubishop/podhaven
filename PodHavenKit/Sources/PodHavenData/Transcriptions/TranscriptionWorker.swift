@@ -1,20 +1,14 @@
 // Copyright Justin Bishop, 2026
 
-public import FactoryKit
+import FactoryKit
 import Foundation
 import Logging
 import PodHavenKit
-public import Tagged
+import Tagged
 
 // MARK: - Container
 
 extension Container {
-  // Returns the file of an episode's audio, downloading it if need be, or nil when it can't. The app
-  // has its cache manager answer, and registers that as it starts, before anything can transcribe.
-  public var episodeAudio: Factory<@Sendable (Episode.ID) async throws -> CachedURL?> {
-    Factory(self) { Assert.fatal("The app has registered no source of episode audio") }
-  }
-
   var transcriptionWorker: Factory<TranscriptionWorker> {
     Factory(self) { TranscriptionWorker() }
   }
@@ -24,8 +18,8 @@ extension Container {
 
 // Transcribes one queued episode. `TranscriptionProcessor` decides when it runs and interrupts it.
 struct TranscriptionWorker: Sendable {
+  @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
-  @DynamicInjected(\.episodeAudio) private var episodeAudio
   @DynamicInjected(\.publisherTranscriptImporter) private var publisherTranscriptImporter
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.transcriber) private var transcriber
@@ -113,7 +107,7 @@ struct TranscriptionWorker: Sendable {
       """
     )
 
-    guard let cachedURL = try await episodeAudio(episodeID) else {
+    guard let cachedURL = try await cacheManager.cachedURL(downloadingIfNeeded: episodeID) else {
       throw TranscriptionError.audioUnavailable(episodeID)
     }
     Self.log.debug(
