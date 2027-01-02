@@ -2,9 +2,11 @@
 
 import Foundation
 import PodHavenData
+import PodHavenKit
 import SwiftUI
 
 struct ProgressBar: View {
+  @Environment(\.colorScheme) private var colorScheme
   @Binding var value: Double
   @Binding var isDragging: Bool
   let range: ClosedRange<Double>
@@ -42,12 +44,22 @@ struct ProgressBar: View {
         // Tick marks
         if let tickMarks {
           ForEach(tickMarks, id: \.self) { time in
-            marker(at: time, containerWidth: geometry.size.width, color: .primary)
+            marker(
+              at: time,
+              containerWidth: geometry.size.width,
+              color: .primary,
+              height: currentHeight + 4
+            )
           }
         }
 
         if let maxPlaybackTime {
-          marker(at: maxPlaybackTime, containerWidth: geometry.size.width, color: .accentColor)
+          marker(
+            at: maxPlaybackTime,
+            containerWidth: geometry.size.width,
+            color: AppIconBackdrop.progressBarGlass.shade(of: .accentColor, for: colorScheme),
+            height: currentHeight + 10
+          )
         }
       }
       .frame(maxHeight: .infinity, alignment: .center)
@@ -75,13 +87,18 @@ struct ProgressBar: View {
 
   // MARK: - Markers
 
-  private func marker(at time: Double, containerWidth: CGFloat, color: Color) -> some View {
+  private func marker(
+    at time: Double,
+    containerWidth: CGFloat,
+    color: Color,
+    height: CGFloat
+  ) -> some View {
     let markerWidth: CGFloat = 2
     let position = Self.fraction(of: time, in: range)
 
     return RoundedRectangle(cornerRadius: markerWidth / 2)
       .fill(color)
-      .frame(width: markerWidth, height: currentHeight + 4)
+      .frame(width: markerWidth, height: height)
       .position(x: CGFloat(position) * containerWidth, y: dragHeight / 2)
   }
 }
