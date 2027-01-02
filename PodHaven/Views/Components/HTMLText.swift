@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2025
 
+import PodHavenData
 import SwiftUI
 
 // Renders a small HTML subset to a SwiftUI Text via HTMLContent's parser.

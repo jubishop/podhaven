@@ -44,4 +44,11 @@ extension Color {
     )
   }
 }
+#else
+public import SwiftUI
+
+extension ShapeStyle where Self == Color {
+  // Lets a description's text build on a Mac, which only the tests do.
+  public static var accentText: Color { Color(red: 0, green: 0.4, blue: 0.8) }
+}
 #endif

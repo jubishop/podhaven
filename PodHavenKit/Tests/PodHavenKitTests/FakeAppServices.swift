@@ -11,11 +11,13 @@ extension Container {
   }
 }
 
-// Stands in for what the app does for a feed refresh, besides start its background tasks.
+// Stands in for what the app does for a feed refresh, besides start its background tasks, and for
+// its request for permission to notify.
 final class FakeAppServices: Sendable {
   let isApplicationActive = ThreadSafe(true)
   // Parks a request to notify before it is recorded.
   let notificationHold = CallHold()
+  let notificationAuthorizationRequests = ThreadSafe(0)
 
   private let requests = ThreadSafe<[(podcast: Podcast, episodes: [Episode])]>([])
 

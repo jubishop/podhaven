@@ -11,8 +11,8 @@ public import UIKit
 public typealias NotifyOfNewEpisodes =
   @Sendable (_ podcast: Podcast, _ episodes: [Episode]) async -> Void
 
-// What a feed refresh, playback, and navigation ask of the app, besides a background task. The app
-// registers each as it starts, before it can refresh a feed or take a remote command.
+// What the package asks of the app, besides a background task. The app registers each as it starts,
+// before it can refresh a feed or take a remote command.
 extension Container {
   // For logs, which tell apart more states than `isApplicationActive` does.
   public var applicationStateName: Factory<@MainActor @Sendable () -> String> {
@@ -46,5 +46,10 @@ extension Container {
   // Starts what playback needs in a launch that never reaches the foreground.
   public var prepareForPlayback: Factory<@Sendable () async -> Void> {
     Factory(self) { Assert.fatal("The app has registered no way to prepare for playback") }
+  }
+
+  // Asks for permission to notify, unless the user has already answered.
+  public var requestNotificationAuthorization: Factory<@Sendable () async -> Void> {
+    Factory(self) { Assert.fatal("The app has registered no way to ask to notify") }
   }
 }
