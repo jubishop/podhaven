@@ -174,9 +174,11 @@ can fail a journey that has done nothing wrong, after 60 seconds:
 Failed to terminate com.artisanalsoftware.PodHaven.dev:54234: Failed to terminate com.artisanalsoftware.PodHaven.dev:0
 ```
 
-The app had exited, and the Simulator said so too late. To check, run
-`xcrun xcresulttool export diagnostics --path <result bundle> --output-path <folder>`
-and read the runner's `Session-*.log`, which names the failure's process:
+The app had exited, and the Simulator said so too late. To check, read the runner's
+`Session-*.log`, which names the failure's process. `bin/test-ios` and `bin/check-ios`
+leave it under `diagnostics` in the `.validation` folder beside the result bundle. For
+a [Simulator check](simulator-checks.md), export it with
+`xcrun xcresulttool export diagnostics --path <result bundle> --output-path <folder>`:
 
 - **The Simulator was late** if "Automation session connection to pid 54234
   interrupted" comes right after "Waiting for termination", long before "Failed to
