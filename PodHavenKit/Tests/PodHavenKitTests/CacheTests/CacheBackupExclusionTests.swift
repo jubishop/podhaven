@@ -8,8 +8,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of cache backup exclusion tests", .container)
 @MainActor class CacheBackupExclusionTests {
   @DynamicInjected(\.cacheManager) private var cacheManager

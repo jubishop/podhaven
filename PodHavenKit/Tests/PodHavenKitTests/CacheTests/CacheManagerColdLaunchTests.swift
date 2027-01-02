@@ -7,8 +7,6 @@ import PodHavenKit
 import PodHavenKitTesting
 import Testing
 
-@testable import PodHaven
-
 // Separate suite because cold-launch simulation requires seeding defaults
 // before `sharedState` is resolved — incompatible with the auto-`start()` in
 // `CacheManagerTests.init`.

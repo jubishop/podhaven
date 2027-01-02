@@ -8,8 +8,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of CacheManager queued-download handoff tests", .container)
 @MainActor struct CacheManagerHandoffTests {
   @DynamicInjected(\.cacheManager) private var cacheManager

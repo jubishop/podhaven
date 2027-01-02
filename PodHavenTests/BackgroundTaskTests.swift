@@ -291,4 +291,32 @@ import UIKit
 
     backgroundTask.end()
   }
+
+  // MARK: - Tasks for the Package
+
+  @Test("that a task started for the package is held until it ends")
+  func testPackageTaskIsHeldUntilItEnds() async throws {
+    let backgroundTask = Container.shared.startBackgroundTask()("PackageTask", nil)
+    let taskID = try #require(fakeApplication.taskIdentifiers(named: "PackageTask").first)
+    #expect(backgroundTask.isHeld)
+    #expect(fakeApplication.hasActiveTask(identifier: taskID))
+
+    backgroundTask.end()
+
+    #expect(!backgroundTask.isHeld)
+    #expect(!fakeApplication.hasActiveTask(identifier: taskID))
+  }
+
+  @Test("that the package learns when its task expires, and that the next gets no time")
+  func testPackageLearnsOfExpiration() async throws {
+    let expirationCount = ThreadSafe(0)
+    let expired = Container.shared.startBackgroundTask()("Expired") { expirationCount { $0 += 1 } }
+    fakeApplication.backgroundTimeRemaining = 5
+
+    fakeApplication.expireAllTasks()
+    #expect(expirationCount() == 1)
+    #expect(!expired.isHeld)
+
+    #expect(!Container.shared.startBackgroundTask()("Late", nil).isHeld)
+  }
 }

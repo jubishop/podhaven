@@ -10,9 +10,6 @@ import PodHavenKitTesting
 import SwiftUI
 import Tagged
 import Testing
-import UIKit
-
-@testable import PodHaven
 
 @Suite("of CachePurger tests", .container)
 @MainActor class CachePurgerTests {
@@ -23,7 +20,7 @@ import UIKit
   @DynamicInjected(\.stateManager) private var stateManager
   @DynamicInjected(\.transcriptionQueue) private var transcriptionQueue
   @DynamicInjected(\.userSettings) private var userSettings
-  @DynamicInjected(\.fakeApplication) private var application
+  @DynamicInjected(\.fakeBackgroundTasks) private var backgroundTasks
   @DynamicInjected(\.fakeBGTaskScheduler) private var fakeBGTaskScheduler
   @DynamicInjected(\.fakeSleeper) private var fakeSleeper
   private var fileManager: FakeFileManager {
@@ -186,31 +183,27 @@ import UIKit
 
   @Test("a background download holds a background task until its purge finishes")
   func backgroundDownloadHoldsBackgroundTaskUntilPurgeFinishes() async throws {
-    let application = application
+    let backgroundTasks = backgroundTasks
     let fakeRepo = try #require(repo as? FakeRepo)
-    application.applicationState = .background
-    let heldDuringPurge = ThreadSafe<[UIBackgroundTaskIdentifier]?>(nil)
-    await fakeRepo.beforeNextCachedEpisodesFetch { @MainActor [application] in
+    let heldDuringPurge = ThreadSafe<[ObjectIdentifier]?>(nil)
+    await fakeRepo.beforeNextCachedEpisodesFetch { @MainActor [backgroundTasks] in
       heldDuringPurge(
-        application.taskIdentifiers(named: Self.purgeTaskName).filter(application.hasActiveTask)
+        backgroundTasks.tasks(named: Self.purgeTaskName).filter(\.isHeld)
+          .map { ObjectIdentifier($0) }
       )
     }
 
     let olderCachedURL = try await finishDownloadOverCacheLimit()
 
     let purgeTask = try purgeTask()
-    #expect(application.hasActiveTask(identifier: purgeTask))
+    #expect(purgeTask.isHeld)
     #expect(heldDuringPurge() == nil)
-    let finalizationTask = try #require(
-      application.taskIdentifiers(named: "cacheDownloadFinalization").first
-    )
+    let calls = backgroundTasks.calls(of: MethodCall<String>.self)
     let purgeTaskBegan = try #require(
-      application.calls(of: MethodCall<String?>.self)
-        .first { $0.parameters == Self.purgeTaskName }
+      calls.first { $0.methodName == "start" && $0.parameters == Self.purgeTaskName }
     )
     let finalizationTaskEnded = try #require(
-      application.calls(of: MethodCall<Int>.self)
-        .first { $0.parameters == finalizationTask.rawValue }
+      calls.first { $0.methodName == "end" && $0.parameters == "cacheDownloadFinalization" }
     )
     #expect(purgeTaskBegan.callOrder < finalizationTaskEnded.callOrder)
 
@@ -218,13 +211,12 @@ import UIKit
 
     try await CacheHelpers.waitForCachedFileRemoved(olderCachedURL)
     try await waitForEnd(of: purgeTask)
-    #expect(heldDuringPurge() == [purgeTask])
+    #expect(heldDuringPurge() == [ObjectIdentifier(purgeTask)])
   }
 
   @Test("a burst of downloads holds one background task and runs one purge")
   func downloadBurstHoldsOneBackgroundTaskAndRunsOnePurge() async throws {
     let fakeRepo = try #require(repo as? FakeRepo)
-    application.applicationState = .background
     let olderDownload = try await CacheHelpers.createCachedEpisode(
       title: "Older Download",
       cachedFilename: "older-download.mp3",
@@ -257,12 +249,11 @@ import UIKit
 
   @Test("an expired background task leaves its purge scheduled")
   func expiredBackgroundTaskLeavesPurgeScheduled() async throws {
-    application.applicationState = .background
     let olderCachedURL = try await finishDownloadOverCacheLimit()
     let expiredTask = try purgeTask()
 
-    application.expireAllTasks()
-    #expect(!application.hasActiveTask(identifier: expiredTask))
+    backgroundTasks.expireAll()
+    #expect(!expiredTask.isHeld)
     try await advancePastPurgeDelay()
 
     try await CacheHelpers.waitForCachedFileRemoved(olderCachedURL)
@@ -270,22 +261,19 @@ import UIKit
 
   @Test("a purge scheduled after its background task expires holds one only once time is renewed")
   func purgeScheduledAfterExpirationWaitsForRenewedTime() async throws {
-    application.applicationState = .background
     let olderCachedURL = try await finishDownloadOverCacheLimit()
     let expiredTask = try purgeTask()
-    application.backgroundTimeRemaining = 5
-    application.expireAllTasks()
+    backgroundTasks.grantsTime = false
+    backgroundTasks.expireAll()
 
     cachePurger.schedulePurge()
-    #expect(application.activeTaskCount == 0)
+    #expect(backgroundTasks.heldTasks.isEmpty)
 
-    application.backgroundTimeRemaining = 30
+    backgroundTasks.grantsTime = true
     cachePurger.schedulePurge()
-    let renewedTask = try #require(
-      application.taskIdentifiers(named: Self.purgeTaskName).last
-    )
-    #expect(renewedTask != expiredTask)
-    #expect(application.hasActiveTask(identifier: renewedTask))
+    let renewedTask = try #require(backgroundTasks.tasks(named: Self.purgeTaskName).last)
+    #expect(renewedTask !== expiredTask)
+    #expect(renewedTask.isHeld)
 
     try await advancePastPurgeDelay()
 
@@ -295,24 +283,23 @@ import UIKit
 
   @Test("a purge scheduled once its test's time has ended leaves no background task held")
   func purgeScheduledAfterTimeEndsHoldsNoBackgroundTask() async throws {
-    let finishedTest = ThreadSafe<(container: WeakContainer, application: FakeApplication)?>(nil)
+    let finishedTest = ThreadSafe<
+      (container: WeakContainer, backgroundTasks: FakeBackgroundTasks)?
+    >(nil)
     try await TestContainerTrait.withNewContainer { @MainActor @Sendable in
-      let application = try #require(Container.shared.uiApplication() as? FakeApplication)
-      finishedTest((WeakContainer(container: Container.shared), application))
+      let backgroundTasks = Container.shared.fakeBackgroundTasks()
+      finishedTest((WeakContainer(container: Container.shared), backgroundTasks))
       try #require(Container.shared.sleeper() as? FakeSleeper).end()
       Container.shared.cachePurger().schedulePurge()
     }
 
-    // The application's expiration handler keeps a held task alive, so it can't stop the process
-    // when the container is released.
-    let (released, application) = try #require(finishedTest())
-    defer { application.expireAllTasks() }
+    let (released, backgroundTasks) = try #require(finishedTest())
     try await Wait.until(
       { released.container == nil },
       { "Expected the finished test's container to be released" }
     )
-    #expect(application.taskIdentifiers(named: Self.purgeTaskName).count == 1)
-    #expect(application.activeTaskCount == 0)
+    #expect(backgroundTasks.tasks(named: Self.purgeTaskName).count == 1)
+    #expect(backgroundTasks.heldTasks.isEmpty)
   }
 
   // MARK: - Cache Size Calculation Tests
@@ -890,20 +877,17 @@ import UIKit
     await fakeSleeper.advanceTime(by: CachePurger.purgeDelay)
   }
 
-  private func purgeTask() throws -> UIBackgroundTaskIdentifier {
-    let identifiers = application.taskIdentifiers(named: Self.purgeTaskName)
-    try #require(
-      identifiers.count == 1,
-      "Expected one \(Self.purgeTaskName) task, got \(identifiers)"
-    )
-    return identifiers[0]
+  private func purgeTask() throws -> FakeBackgroundTasks.BackgroundTask {
+    let tasks = backgroundTasks.tasks(named: Self.purgeTaskName)
+    try #require(tasks.count == 1, "Expected one \(Self.purgeTaskName) task, got \(tasks.count)")
+    return tasks[0]
   }
 
-  private func waitForEnd(of identifier: UIBackgroundTaskIdentifier) async throws {
+  private func waitForEnd(of task: FakeBackgroundTasks.BackgroundTask) async throws {
     try await Wait.until(
-      { @MainActor in !self.application.hasActiveTask(identifier: identifier) },
-      { @MainActor in "Expected \(Self.purgeTaskName) background task \(identifier) to end" }
+      { @MainActor in !task.isHeld },
+      { @MainActor in "Expected \(Self.purgeTaskName) background task to end" }
     )
-    #expect(application.endCallCount(for: identifier) == 1)
+    #expect(task.endCount == 1)
   }
 }

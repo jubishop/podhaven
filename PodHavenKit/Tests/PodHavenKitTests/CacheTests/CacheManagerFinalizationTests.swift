@@ -11,13 +11,11 @@ import Semaphore
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of CacheManager finalization tests", .container, .timeLimit(.minutes(5)))
 @MainActor class CacheManagerFinalizationTests {
   @DynamicInjected(\.cacheBackgroundDelegate) private var cacheBackgroundDelegate
   @DynamicInjected(\.cacheManager) private var cacheManager
-  @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
+  @DynamicInjected(\.fakeDownloadedAudioLoader) private var audioLoader
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.stateManager) private var stateManager
 
@@ -80,7 +78,7 @@ import Testing
       try Create.unsavedEpisode(mediaURL: mediaURL)
     )
     try await repo.updateDownloading(podcastEpisode.id, downloading: true)
-    await episodeAssetLoader.setDefaultHandler { url in
+    await audioLoader.setHandler { url in
       guard url.pathExtension == "mp3" else { throw TestError.simulatedFailure }
       return (true, CMTime.seconds(30))
     }
@@ -175,7 +173,7 @@ import Testing
 
     let validationStarted = AsyncSemaphore(value: 0)
     let validationRelease = AsyncSemaphore(value: 0)
-    await episodeAssetLoader.setDefaultHandler { _ in
+    await audioLoader.setHandler { _ in
       validationStarted.signal()
       try await validationRelease.waitUnlessCancelled()
       throw ValidationFailure.failed
@@ -203,7 +201,7 @@ import Testing
     #expect(try await repo.episode(owner.id)?.cachedURL == sharedURL)
     #expect(try await fileManager.readData(from: sharedURL.rawValue) == originalData)
 
-    await episodeAssetLoader.setDefaultHandler { _ in
+    await audioLoader.setHandler { _ in
       (true, CMTime.seconds(30))
     }
     let replacementTempFile = try await CacheHelpers.simulateBackgroundFinish(
@@ -222,7 +220,7 @@ import Testing
     let podcastEpisode = try await Create.podcastEpisode()
     let validationStarted = AsyncSemaphore(value: 0)
     let validationRelease = AsyncSemaphore(value: 0)
-    await episodeAssetLoader.setDefaultHandler { _ in
+    await audioLoader.setHandler { _ in
       validationStarted.signal()
       try await validationRelease.waitUnlessCancelled()
       return (true, CMTime.seconds(30))
@@ -251,7 +249,7 @@ import Testing
     #expect(claimedReplacement.downloading)
     #expect(claimedReplacement.cachedURL == nil)
 
-    await episodeAssetLoader.setDefaultHandler { _ in
+    await audioLoader.setHandler { _ in
       (true, CMTime.seconds(30))
     }
     let replacementData = Data("replacement download".utf8)

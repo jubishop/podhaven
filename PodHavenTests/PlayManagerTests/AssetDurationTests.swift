@@ -97,22 +97,4 @@ import Testing
     #expect(duration == storedDuration)
     #expect(coverage == nil)
   }
-
-  @Test("caching an asset with an indefinite duration keeps the stored duration")
-  func cachingKeepsStoredDuration() async throws {
-    let storedDuration = CMTime.seconds(1800)
-    await episodeAssetLoader.setDefaultHandler { _ in (true, .indefinite) }
-    let podcastEpisode = try await Create.podcastEpisode(
-      Create.unsavedEpisode(duration: storedDuration)
-    )
-    let taskID = try await CacheHelpers.unshiftToQueue(podcastEpisode.id)
-
-    let fileURL = try await CacheHelpers.simulateBackgroundFinish(taskID)
-    try await CacheHelpers.waitForFileRemoved(fileURL)
-    let cachedURL = try await CacheHelpers.waitForCached(podcastEpisode.id)
-    try await CacheHelpers.waitForCachedFile(cachedURL)
-
-    let episode: Episode? = try await repo.episode(podcastEpisode.id)
-    #expect(episode?.duration == storedDuration)
-  }
 }

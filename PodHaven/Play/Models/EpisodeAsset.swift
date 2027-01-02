@@ -2,6 +2,7 @@
 
 import AVFoundation
 import Foundation
+import PodHavenData
 
 @MainActor struct EpisodeAsset {
   private let playerItemFactory: @MainActor () -> any AVPlayableItem
@@ -15,8 +16,7 @@ import Foundation
     playerItemFactory: @escaping @MainActor () -> any AVPlayableItem
   ) {
     self.isPlayable = isPlayable
-    let seconds = duration.seconds
-    self.duration = duration.isNumeric && seconds.isFinite && seconds > 0 ? duration : nil
+    self.duration = duration.ifKnown
     self.playerItemFactory = playerItemFactory
   }
 

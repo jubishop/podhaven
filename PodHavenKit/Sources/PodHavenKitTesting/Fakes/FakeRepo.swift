@@ -1,30 +1,27 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
-import FactoryKit
-import Foundation
-import GRDB
-import Logging
-import PodHavenData
-import PodHavenKit
-import PodHavenKitTesting
-import Tagged
-
-@testable import PodHaven
+public import CoreMedia
+public import FactoryKit
+public import Foundation
+public import GRDB
+public import Logging
+public import PodHavenData
+public import PodHavenKit
+public import Tagged
 
 extension Container {
-  var fakeRepo: Factory<FakeRepo> {
+  public var fakeRepo: Factory<FakeRepo> {
     Factory(self) { FakeRepo(self.makeRepo()) }.scope(.cached)
   }
 }
 
-actor FakeRepo: Databasing, Sendable, FakeCallable {
-  typealias AfterMarkFinished = @Sendable (Episode.ID) async -> Void
-  typealias BeforeBulkPodcastDelete = @Sendable () async throws -> Void
+public actor FakeRepo: Databasing, Sendable, FakeCallable {
+  public typealias AfterMarkFinished = @Sendable (Episode.ID) async -> Void
+  public typealias BeforeBulkPodcastDelete = @Sendable () async throws -> Void
 
-  let callOrder = ThreadSafe<Int>(0)
-  let callsByType = ThreadSafe<[ObjectIdentifier: [any MethodCalling]]>([:])
-  nonisolated let refreshEpisodeRowsRead = ThreadSafe<Int>(0)
+  public let callOrder = ThreadSafe<Int>(0)
+  public let callsByType = ThreadSafe<[ObjectIdentifier: [any MethodCalling]]>([:])
+  public nonisolated let refreshEpisodeRowsRead = ThreadSafe<Int>(0)
   private var afterMarkFinishedHandler: AfterMarkFinished?
   private var beforeBulkPodcastDeleteHandler: BeforeBulkPodcastDelete?
   private var beforeCurrentTimeUpdate: (@Sendable () async -> Void)?
@@ -32,52 +29,52 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
 
   // One-shot error to throw from `updateSaveInCache(_ episodeID:saveInCache:)`.
   // Cleared on use so subsequent calls reach the real repo.
-  nonisolated let updateSaveInCacheError = ThreadSafe<(any Error & Sendable)?>(nil)
+  public nonisolated let updateSaveInCacheError = ThreadSafe<(any Error & Sendable)?>(nil)
 
   // One-shot error to throw from `updateSaveInCache(_ episodeIDs:saveInCache:)`.
   // Cleared on use so subsequent calls reach the real repo.
-  nonisolated let updateSaveInCacheBulkError = ThreadSafe<(any Error & Sendable)?>(nil)
+  public nonisolated let updateSaveInCacheBulkError = ThreadSafe<(any Error & Sendable)?>(nil)
 
   // One-shot error to throw from `episode(_:Episode.ID)`. Cleared on use so
   // subsequent calls reach the real repo.
-  nonisolated let episodeFetchError = ThreadSafe<(any Error & Sendable)?>(nil)
+  public nonisolated let episodeFetchError = ThreadSafe<(any Error & Sendable)?>(nil)
 
   // One-shot error to throw from `podcastEpisode(_:Episode.ID)`. Cleared on use
   // so subsequent calls reach the real repo.
-  nonisolated let podcastEpisodeFetchError = ThreadSafe<(any Error & Sendable)?>(nil)
+  public nonisolated let podcastEpisodeFetchError = ThreadSafe<(any Error & Sendable)?>(nil)
 
   // One-shot error to throw from `podcastEpisodes(_ episodeIDs:)`. Cleared on
   // use so subsequent calls reach the real repo.
-  nonisolated let podcastEpisodesFetchError = ThreadSafe<(any Error & Sendable)?>(nil)
+  public nonisolated let podcastEpisodesFetchError = ThreadSafe<(any Error & Sendable)?>(nil)
 
   // One-shot error to throw from `markSubscribed(_ podcastIDs:level:)`.
   // Cleared on use so subsequent calls reach the real repo.
-  nonisolated let markSubscribedBulkError = ThreadSafe<(any Error & Sendable)?>(nil)
+  public nonisolated let markSubscribedBulkError = ThreadSafe<(any Error & Sendable)?>(nil)
 
   // Replaces the measured publisher transcript size when set, standing in for
   // a library too large to build in a test.
-  nonisolated let publisherTranscriptByteCountOverride = ThreadSafe<Int?>(nil)
+  public nonisolated let publisherTranscriptByteCountOverride = ThreadSafe<Int?>(nil)
 
   // `completedEpisodeFetchCount` counts episode fetches that returned, a parked
   // one only once released.
-  nonisolated let episodeFetchHold = CallHold()
-  nonisolated let completedEpisodeFetchCount = ThreadSafe<Int>(0)
-  nonisolated let podcastEpisodeFetchHold = CallHold()
-  nonisolated let cancelledPodcastEpisodeFetchCount = ThreadSafe<Int>(0)
-  nonisolated let podcastEpisodesFetchHold = CallHold()
-  nonisolated let markFinishedHold = CallHold()
-  nonisolated let downloadingFalseHold = CallHold()
-  nonisolated let downloadClaimHold = CallHold()
-  nonisolated let publisherReplacementHold = CallHold()
-  nonisolated let publisherReplacementAfterWriteHold = CallHold()
-  nonisolated let publisherTranscriptStoreAfterWriteHold = CallHold()
-  nonisolated let seriesFeedUpdateAfterWriteHold = CallHold()
-  nonisolated let updateLastUpdatesHold = CallHold()
+  public nonisolated let episodeFetchHold = CallHold()
+  public nonisolated let completedEpisodeFetchCount = ThreadSafe<Int>(0)
+  public nonisolated let podcastEpisodeFetchHold = CallHold()
+  public nonisolated let cancelledPodcastEpisodeFetchCount = ThreadSafe<Int>(0)
+  public nonisolated let podcastEpisodesFetchHold = CallHold()
+  public nonisolated let markFinishedHold = CallHold()
+  public nonisolated let downloadingFalseHold = CallHold()
+  public nonisolated let downloadClaimHold = CallHold()
+  public nonisolated let publisherReplacementHold = CallHold()
+  public nonisolated let publisherReplacementAfterWriteHold = CallHold()
+  public nonisolated let publisherTranscriptStoreAfterWriteHold = CallHold()
+  public nonisolated let seriesFeedUpdateAfterWriteHold = CallHold()
+  public nonisolated let updateLastUpdatesHold = CallHold()
 
   // Park `updateDuration`, `updateCurrentTime`, and `updatePlayback` calls before they write.
-  nonisolated let durationUpdateHold = CallHold()
-  nonisolated let currentTimeUpdateHold = CallHold()
-  nonisolated let playbackUpdateHold = CallHold()
+  public nonisolated let durationUpdateHold = CallHold()
+  public nonisolated let currentTimeUpdateHold = CallHold()
+  public nonisolated let playbackUpdateHold = CallHold()
 
   private var podcastEpisodeFetchBarrierRemaining = 0
   private var podcastEpisodeFetchBarrierContinuations: [CheckedContinuation<Void, Never>] = []
@@ -90,15 +87,15 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
 
   // MARK: - Databasing
 
-  nonisolated var db: any DatabaseReading { repo.db }
+  public nonisolated var db: any DatabaseReading { repo.db }
 
   // MARK: - Global Readers
 
-  func allPodcasts(_ filter: SQLExpression) async throws -> [Podcast] {
+  public func allPodcasts(_ filter: SQLExpression) async throws -> [Podcast] {
     try await repo.allPodcasts(filter)
   }
 
-  func allPodcasts(
+  public func allPodcasts(
     _ filter: SQLExpression,
     order: [SQLOrdering],
     limit: Int
@@ -112,22 +109,22 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
 
   // MARK: - Series Readers
 
-  func podcast(_ podcastID: Podcast.ID) async throws -> Podcast? {
+  public func podcast(_ podcastID: Podcast.ID) async throws -> Podcast? {
     recordCall(methodName: "podcast", parameters: podcastID)
     return try await repo.podcast(podcastID)
   }
 
-  func podcast(_ feedURL: FeedURL, iTunesID: ITunesPodcastID?) async throws -> Podcast? {
+  public func podcast(_ feedURL: FeedURL, iTunesID: ITunesPodcastID?) async throws -> Podcast? {
     recordCall(methodName: "podcast", parameters: (feedURL: feedURL, iTunesID: iTunesID))
     return try await repo.podcast(feedURL, iTunesID: iTunesID)
   }
 
-  func podcastSeriesDetail(_ podcastID: Podcast.ID) async throws -> PodcastSeriesDetail? {
+  public func podcastSeriesDetail(_ podcastID: Podcast.ID) async throws -> PodcastSeriesDetail? {
     recordCall(methodName: "podcastSeriesDetail", parameters: podcastID)
     return try await repo.podcastSeriesDetail(podcastID)
   }
 
-  func podcastSeriesDetail(_ feedURL: FeedURL, iTunesID: ITunesPodcastID?) async throws
+  public func podcastSeriesDetail(_ feedURL: FeedURL, iTunesID: ITunesPodcastID?) async throws
     -> PodcastSeriesDetail?
   {
     recordCall(
@@ -139,7 +136,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
 
   // MARK: - Episode Readers
 
-  func episode(_ episodeID: Episode.ID) async throws -> Episode? {
+  public func episode(_ episodeID: Episode.ID) async throws -> Episode? {
     recordCall(methodName: "episode", parameters: episodeID)
     if let injected = episodeFetchError({ error in
       let captured = error
@@ -154,20 +151,20 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return result
   }
 
-  func transcriptionCheckpoint(_ episodeID: Episode.ID) async throws
+  public func transcriptionCheckpoint(_ episodeID: Episode.ID) async throws
     -> TranscriptionCheckpoint?
   {
     recordCall(methodName: "transcriptionCheckpoint", parameters: episodeID)
     return try await repo.transcriptionCheckpoint(episodeID)
   }
 
-  func publisherTranscriptByteCount() async throws -> Int {
+  public func publisherTranscriptByteCount() async throws -> Int {
     recordCall(methodName: "publisherTranscriptByteCount")
     if let override = publisherTranscriptByteCountOverride() { return override }
     return try await repo.publisherTranscriptByteCount()
   }
 
-  nonisolated func waitForEpisodeFetchCompleted(count: Int) async throws {
+  public nonisolated func waitForEpisodeFetchCompleted(count: Int) async throws {
     try await Wait.until(
       { self.completedEpisodeFetchCount() >= count },
       {
@@ -179,7 +176,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     )
   }
 
-  func episodesMatching(
+  public func episodesMatching(
     podcastID: Podcast.ID,
     guids: [GUID],
     mediaURLs: [MediaURL]
@@ -191,7 +188,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.episodesMatching(podcastID: podcastID, guids: guids, mediaURLs: mediaURLs)
   }
 
-  func feedMergeEpisodes(
+  public func feedMergeEpisodes(
     podcastID: Podcast.ID,
     matching mediaGUIDs: [MediaGUID]
   ) async throws -> [FeedMergeEpisode] {
@@ -207,7 +204,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return episodes
   }
 
-  func podcastEpisode(_ episodeID: Episode.ID) async throws -> PodcastEpisode? {
+  public func podcastEpisode(_ episodeID: Episode.ID) async throws -> PodcastEpisode? {
     recordCall(methodName: "podcastEpisode", parameters: episodeID)
     if let injected = podcastEpisodeFetchError({ error in
       let captured = error
@@ -237,7 +234,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return result
   }
 
-  func barrierNextPodcastEpisodeFetches(count: Int) {
+  public func barrierNextPodcastEpisodeFetches(count: Int) {
     Assert.precondition(count > 1, "Podcast episode fetch barrier requires multiple callers")
     Assert.precondition(
       podcastEpisodeFetchBarrierRemaining == 0,
@@ -246,12 +243,12 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     podcastEpisodeFetchBarrierRemaining = count
   }
 
-  func podcastEpisodeDetail(_ episodeID: Episode.ID) async throws -> PodcastEpisodeDetail? {
+  public func podcastEpisodeDetail(_ episodeID: Episode.ID) async throws -> PodcastEpisodeDetail? {
     recordCall(methodName: "podcastEpisodeDetail", parameters: episodeID)
     return try await repo.podcastEpisodeDetail(episodeID)
   }
 
-  func podcastEpisodes(_ episodeIDs: [Episode.ID]) async throws -> [PodcastEpisode] {
+  public func podcastEpisodes(_ episodeIDs: [Episode.ID]) async throws -> [PodcastEpisode] {
     recordCall(methodName: "podcastEpisodes", parameters: episodeIDs)
     if let injected = podcastEpisodesFetchError({ error in
       let captured = error
@@ -265,7 +262,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return result
   }
 
-  func podcastEpisode(
+  public func podcastEpisode(
     _ mediaGUID: MediaGUID,
     feedURL: FeedURL
   ) async throws -> PodcastEpisode? {
@@ -273,12 +270,12 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.podcastEpisode(mediaGUID, feedURL: feedURL)
   }
 
-  func latestEpisode(for podcastID: Podcast.ID) async throws -> Episode? {
+  public func latestEpisode(for podcastID: Podcast.ID) async throws -> Episode? {
     recordCall(methodName: "latestEpisode", parameters: podcastID)
     return try await repo.latestEpisode(for: podcastID)
   }
 
-  func unfinishedEpisode(
+  public func unfinishedEpisode(
     for podcastID: Podcast.ID,
     preferring preferredEpisodeID: Episode.ID?
   ) async throws -> PodcastEpisode? {
@@ -286,7 +283,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.unfinishedEpisode(for: podcastID, preferring: preferredEpisodeID)
   }
 
-  func cachedEpisodes() async throws -> [CachedEpisode] {
+  public func cachedEpisodes() async throws -> [CachedEpisode] {
     recordCall(methodName: "cachedEpisodes")
     if let beforeCachedEpisodesFetch {
       self.beforeCachedEpisodesFetch = nil
@@ -295,21 +292,21 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.cachedEpisodes()
   }
 
-  func beforeNextCachedEpisodesFetch(_ handler: @escaping @Sendable () async -> Void) {
+  public func beforeNextCachedEpisodesFetch(_ handler: @escaping @Sendable () async -> Void) {
     beforeCachedEpisodesFetch = handler
   }
 
-  func downloadingEpisodeIDs() async throws -> [Episode.ID] {
+  public func downloadingEpisodeIDs() async throws -> [Episode.ID] {
     recordCall(methodName: "downloadingEpisodeIDs")
     return try await repo.downloadingEpisodeIDs()
   }
 
-  func queuedEpisodeIDs() async throws -> [Episode.ID] {
+  public func queuedEpisodeIDs() async throws -> [Episode.ID] {
     recordCall(methodName: "queuedEpisodeIDs")
     return try await repo.queuedEpisodeIDs()
   }
 
-  func episodeIDs(inPodcasts podcastIDs: [Podcast.ID]) async throws -> Set<Episode.ID> {
+  public func episodeIDs(inPodcasts podcastIDs: [Podcast.ID]) async throws -> Set<Episode.ID> {
     recordCall(methodName: "episodeIDs", parameters: podcastIDs)
     return try await repo.episodeIDs(inPodcasts: podcastIDs)
   }
@@ -317,7 +314,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   // MARK: - Series Writers
 
   @discardableResult
-  func insertSeries(_ unsavedPodcastSeries: UnsavedPodcastSeries, level: Logger.Level)
+  public func insertSeries(_ unsavedPodcastSeries: UnsavedPodcastSeries, level: Logger.Level)
     async throws -> PodcastSeries
   {
     recordCall(
@@ -327,7 +324,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.insertSeries(unsavedPodcastSeries, level: level)
   }
 
-  func updateSeriesFromFeed(
+  public func updateSeriesFromFeed(
     podcast: Podcast,
     updatedPodcast: Podcast?,
     unsavedEpisodes: [UnsavedEpisode],
@@ -355,7 +352,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   // MARK: - Podcast Writers
 
   @discardableResult
-  func deleteStoredPodcasts(_ podcastIDs: [Podcast.ID]) async throws -> PodcastDeletion {
+  public func deleteStoredPodcasts(_ podcastIDs: [Podcast.ID]) async throws -> PodcastDeletion {
     recordCall(methodName: "deleteStoredPodcasts", parameters: podcastIDs)
     let beforeDelete = beforeBulkPodcastDeleteHandler
     beforeBulkPodcastDeleteHandler = nil
@@ -367,14 +364,14 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
 
   // Runs `handler` once before the next bulk podcast delete reaches the real
   // repo; an error it throws fails that delete.
-  func beforeNextBulkPodcastDelete(_ handler: @escaping BeforeBulkPodcastDelete) {
+  public func beforeNextBulkPodcastDelete(_ handler: @escaping BeforeBulkPodcastDelete) {
     beforeBulkPodcastDeleteHandler = handler
   }
 
   // MARK: - Episode Writers
 
   @discardableResult
-  func upsertPodcastEpisodes(_ unsavedPodcastEpisodes: [UnsavedPodcastEpisode])
+  public func upsertPodcastEpisodes(_ unsavedPodcastEpisodes: [UnsavedPodcastEpisode])
     async throws -> [PodcastEpisode]
   {
     recordCall(methodName: "upsertPodcastEpisodes", parameters: unsavedPodcastEpisodes)
@@ -382,7 +379,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func upsertPodcastEpisode(_ unsavedPodcastEpisode: UnsavedPodcastEpisode) async throws
+  public func upsertPodcastEpisode(_ unsavedPodcastEpisode: UnsavedPodcastEpisode) async throws
     -> PodcastEpisode
   {
     recordCall(methodName: "upsertPodcastEpisode", parameters: unsavedPodcastEpisode)
@@ -392,14 +389,14 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   // MARK: - Episode Attribute Writers
 
   @discardableResult
-  func updateDuration(_ episodeID: Episode.ID, duration: CMTime) async throws -> Bool {
+  public func updateDuration(_ episodeID: Episode.ID, duration: CMTime) async throws -> Bool {
     recordCall(methodName: "updateDuration", parameters: (episodeID: episodeID, duration: duration))
     await durationUpdateHold.park()
     return try await repo.updateDuration(episodeID, duration: duration)
   }
 
   @discardableResult
-  func updateCurrentTime(_ episodeID: Episode.ID, currentTime: CMTime) async throws -> Bool {
+  public func updateCurrentTime(_ episodeID: Episode.ID, currentTime: CMTime) async throws -> Bool {
     recordCall(
       methodName: "updateCurrentTime",
       parameters: (episodeID: episodeID, currentTime: currentTime)
@@ -412,12 +409,12 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.updateCurrentTime(episodeID, currentTime: currentTime)
   }
 
-  func beforeNextCurrentTimeUpdate(_ handler: @escaping @Sendable () async -> Void) {
+  public func beforeNextCurrentTimeUpdate(_ handler: @escaping @Sendable () async -> Void) {
     beforeCurrentTimeUpdate = handler
   }
 
   @discardableResult
-  func updatePlayback(
+  public func updatePlayback(
     _ episodeID: Episode.ID,
     currentTime: CMTime,
     playedFrom: CMTime,
@@ -438,7 +435,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     )
   }
 
-  func claimForDownloadIfUncached(_ episodeID: Episode.ID) async throws -> Bool {
+  public func claimForDownloadIfUncached(_ episodeID: Episode.ID) async throws -> Bool {
     recordCall(methodName: "claimForDownloadIfUncached", parameters: episodeID)
     let result = try await repo.claimForDownloadIfUncached(episodeID)
     await downloadClaimHold.park()
@@ -446,7 +443,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func updateDownloading(_ episodeID: Episode.ID, downloading: Bool) async throws -> Bool {
+  public func updateDownloading(_ episodeID: Episode.ID, downloading: Bool) async throws -> Bool {
     recordCall(
       methodName: "updateDownloading",
       parameters: (episodeID: episodeID, downloading: downloading)
@@ -459,7 +456,9 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func updateCachedFilename(_ episodeID: Episode.ID, cachedFilename: String?) async throws -> Bool {
+  public func updateCachedFilename(_ episodeID: Episode.ID, cachedFilename: String?) async throws
+    -> Bool
+  {
     recordCall(
       methodName: "updateCachedFilename",
       parameters: (episodeID: episodeID, cachedFilename: cachedFilename)
@@ -468,7 +467,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func updateTranscript(_ episodeID: Episode.ID, transcript: String?) async throws -> Bool {
+  public func updateTranscript(_ episodeID: Episode.ID, transcript: String?) async throws -> Bool {
     recordCall(
       methodName: "updateTranscript",
       parameters: (episodeID: episodeID, transcript: transcript)
@@ -476,7 +475,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.updateTranscript(episodeID, transcript: transcript)
   }
 
-  func storeTranscriptIfAbsent(
+  public func storeTranscriptIfAbsent(
     _ episodeID: Episode.ID,
     transcript: Transcript,
     publisherSource: PublisherTranscriptReference?
@@ -500,7 +499,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return stored
   }
 
-  func replacePublisherTranscript(
+  public func replacePublisherTranscript(
     _ episodeID: Episode.ID,
     with transcript: Transcript
   ) async throws -> PublisherTranscriptReplacementResult {
@@ -519,7 +518,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return result
   }
 
-  func storePublisherTranscriptIfReferencesCurrent(
+  public func storePublisherTranscriptIfReferencesCurrent(
     _ episodeID: Episode.ID,
     imported: PublisherTranscriptImport,
     expectedReferences: [PublisherTranscriptReference]
@@ -543,7 +542,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return stored
   }
 
-  func storePublisherTranscriptIfDemandCurrent(
+  public func storePublisherTranscriptIfDemandCurrent(
     _ episodeID: Episode.ID,
     imported: PublisherTranscriptImport,
     expectedReferences: [PublisherTranscriptReference]
@@ -567,7 +566,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return stored
   }
 
-  func saveTranscriptionCheckpoint(
+  public func saveTranscriptionCheckpoint(
     _ checkpoint: TranscriptionCheckpoint,
     for episodeID: Episode.ID
   ) async throws {
@@ -578,13 +577,13 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     try await repo.saveTranscriptionCheckpoint(checkpoint, for: episodeID)
   }
 
-  func deleteTranscriptionCheckpoint(for episodeID: Episode.ID) async throws {
+  public func deleteTranscriptionCheckpoint(for episodeID: Episode.ID) async throws {
     recordCall(methodName: "deleteTranscriptionCheckpoint", parameters: episodeID)
     try await repo.deleteTranscriptionCheckpoint(for: episodeID)
   }
 
   @discardableResult
-  func updateSaveInCache(_ episodeID: Episode.ID, saveInCache: Bool) async throws -> Bool {
+  public func updateSaveInCache(_ episodeID: Episode.ID, saveInCache: Bool) async throws -> Bool {
     recordCall(
       methodName: "updateSaveInCache",
       parameters: (episodeID: episodeID, saveInCache: saveInCache)
@@ -600,7 +599,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func updateSaveInCache(_ episodeIDs: [Episode.ID], saveInCache: Bool) async throws -> Int {
+  public func updateSaveInCache(_ episodeIDs: [Episode.ID], saveInCache: Bool) async throws -> Int {
     recordCall(
       methodName: "updateSaveInCache",
       parameters: (episodeIDs: episodeIDs, saveInCache: saveInCache)
@@ -616,7 +615,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func updateRating(_ episodeIDs: [Episode.ID], rating: EpisodeRating?) async throws -> Int {
+  public func updateRating(_ episodeIDs: [Episode.ID], rating: EpisodeRating?) async throws -> Int {
     recordCall(
       methodName: "updateRating",
       parameters: (episodeIDs: episodeIDs, rating: rating)
@@ -625,7 +624,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func updateRating(_ episodeID: Episode.ID, rating: EpisodeRating?) async throws -> Bool {
+  public func updateRating(_ episodeID: Episode.ID, rating: EpisodeRating?) async throws -> Bool {
     recordCall(
       methodName: "updateRating",
       parameters: (episodeID: episodeID, rating: rating)
@@ -634,13 +633,17 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func markFinished(_ episodeIDs: [Episode.ID], finishDate: FinishDateUpdate) async throws -> Int {
+  public func markFinished(_ episodeIDs: [Episode.ID], finishDate: FinishDateUpdate) async throws
+    -> Int
+  {
     recordCall(methodName: "markFinished", parameters: episodeIDs)
     return try await repo.markFinished(episodeIDs, finishDate: finishDate)
   }
 
   @discardableResult
-  func markFinished(_ episodeID: Episode.ID, finishDate: FinishDateUpdate) async throws -> Bool {
+  public func markFinished(_ episodeID: Episode.ID, finishDate: FinishDateUpdate) async throws
+    -> Bool
+  {
     recordCall(methodName: "markFinished", parameters: episodeID)
     await markFinishedHold.park()
     let marked = try await markFinished([episodeID], finishDate: finishDate) > 0
@@ -652,12 +655,12 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return marked
   }
 
-  func afterNextMarkFinished(_ handler: @escaping AfterMarkFinished) {
+  public func afterNextMarkFinished(_ handler: @escaping AfterMarkFinished) {
     afterMarkFinishedHandler = handler
   }
 
   @discardableResult
-  func markSubscribed(_ podcastIDs: [Podcast.ID], level: Logger.Level) async throws -> Int {
+  public func markSubscribed(_ podcastIDs: [Podcast.ID], level: Logger.Level) async throws -> Int {
     recordCall(methodName: "markSubscribed", parameters: podcastIDs)
     if let injected = markSubscribedBulkError({ error in
       let captured = error
@@ -670,25 +673,27 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func markSubscribed(_ podcastID: Podcast.ID, level: Logger.Level) async throws -> Bool {
+  public func markSubscribed(_ podcastID: Podcast.ID, level: Logger.Level) async throws -> Bool {
     recordCall(methodName: "markSubscribed", parameters: podcastID)
     return try await repo.markSubscribed(podcastID, level: level)
   }
 
   @discardableResult
-  func markUnsubscribed(_ podcastIDs: [Podcast.ID]) async throws -> Int {
+  public func markUnsubscribed(_ podcastIDs: [Podcast.ID]) async throws -> Int {
     recordCall(methodName: "markUnsubscribed", parameters: podcastIDs)
     return try await repo.markUnsubscribed(podcastIDs)
   }
 
   @discardableResult
-  func markUnsubscribed(_ podcastID: Podcast.ID) async throws -> Bool {
+  public func markUnsubscribed(_ podcastID: Podcast.ID) async throws -> Bool {
     recordCall(methodName: "markUnsubscribed", parameters: podcastID)
     return try await repo.markUnsubscribed(podcastID)
   }
 
   @discardableResult
-  func updateITunesID(_ podcastID: Podcast.ID, iTunesID: ITunesPodcastID) async throws -> Bool {
+  public func updateITunesID(_ podcastID: Podcast.ID, iTunesID: ITunesPodcastID) async throws
+    -> Bool
+  {
     recordCall(
       methodName: "updateITunesID",
       parameters: (podcastID: podcastID, iTunesID: iTunesID)
@@ -696,7 +701,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.updateITunesID(podcastID, iTunesID: iTunesID)
   }
 
-  func updateLastUpdates(
+  public func updateLastUpdates(
     _ refreshes: [(id: Podcast.ID, lastUpdate: Date, feedValidators: HTTPValidators?)]
   ) async throws {
     recordCall(methodName: "updateLastUpdates", parameters: refreshes)
@@ -704,7 +709,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     try await repo.updateLastUpdates(refreshes)
   }
 
-  func recordRefreshFailures(
+  public func recordRefreshFailures(
     _ failures: [(id: Podcast.ID, failureCount: Int, backoffUntil: Date)]
   ) async throws {
     recordCall(methodName: "recordRefreshFailures", parameters: failures)
@@ -712,7 +717,8 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   }
 
   @discardableResult
-  func updatePodcastSettings(_ podcastID: Podcast.ID, _ settings: PodcastSettings) async throws
+  public func updatePodcastSettings(_ podcastID: Podcast.ID, _ settings: PodcastSettings)
+    async throws
     -> Bool
   {
     recordCall(

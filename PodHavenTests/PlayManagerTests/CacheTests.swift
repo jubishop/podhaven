@@ -47,6 +47,7 @@ import Testing
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
   @DynamicInjected(\.playManager) private var playManager
+  @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
   @DynamicInjected(\.stateManager) private var stateManager
@@ -290,5 +291,72 @@ import Testing
     // Waiting to play (buffering) should trigger swap to cached
     avPlayer.waitingToPlay()
     try await PlayHelpers.waitForCurrentItem(cachedURL)
+  }
+
+  // MARK: - On Deck
+
+  @Test("episode set as onDeck gets cached")
+  func episodeSetAsOnDeckGetsCached() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+
+    try await PlayHelpers.load(podcastEpisode)
+
+    try await CacheHelpers.waitForDownloading(podcastEpisode.id)
+    let taskID = try await CacheHelpers.waitForDownloadTask(podcastEpisode.id)
+    try await CacheHelpers.waitForResumed(taskID)
+
+    let data = Data.random()
+    let fileURL = try await CacheHelpers.simulateBackgroundFinish(taskID, data: data)
+    try await CacheHelpers.waitForFileRemoved(fileURL)
+
+    let cachedURL = try await CacheHelpers.waitForCached(podcastEpisode.id)
+    try await CacheHelpers.waitForCachedFile(cachedURL)
+
+    let actualData = try await CacheHelpers.cachedFileData(for: cachedURL)
+    #expect(actualData == data)
+  }
+
+  @Test("dequeue while onDeck does not clear cache")
+  func dequeueWhileOnDeckDoesNotClearCache() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    let taskID = try await CacheHelpers.unshiftToQueue(podcastEpisode.id)
+    try await CacheHelpers.simulateBackgroundFinish(taskID)
+    try await CacheHelpers.waitForCached(podcastEpisode.id)
+
+    try await PlayHelpers.load(podcastEpisode)
+    try await queue.dequeue(podcastEpisode.id)
+    try await PlayHelpers.waitForQueue([])
+
+    try await CacheHelpers.waitForCached(podcastEpisode.id)
+  }
+
+  @Test("clearCache does nothing if episode is currentEpisodeID")
+  func clearCacheDoesNothingIfEpisodeIsCurrentEpisodeID() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    let taskID = try await CacheHelpers.unshiftToQueue(podcastEpisode.id)
+    try await CacheHelpers.simulateBackgroundFinish(taskID)
+    try await CacheHelpers.waitForCached(podcastEpisode.id)
+
+    try await PlayHelpers.load(podcastEpisode)
+
+    #expect(try await cacheManager.clearCache(for: podcastEpisode.id) == nil)
+    try await CacheHelpers.waitForCached(podcastEpisode.id)
+  }
+
+  @Test("changing onDeck to a different episode caches the new episode")
+  func changingOnDeckToADifferentEpisodeCachesNewEpisode() async throws {
+    let (podcastEpisode1, podcastEpisode2) = try await Create.twoPodcastEpisodes()
+
+    try await PlayHelpers.load(podcastEpisode1)
+    try await CacheHelpers.waitForDownloading(podcastEpisode1.id)
+    let taskID1 = try await CacheHelpers.waitForDownloadTask(podcastEpisode1.id)
+    try await CacheHelpers.waitForResumed(taskID1)
+
+    try await PlayHelpers.load(podcastEpisode2)
+    try await CacheHelpers.waitForDownloading(podcastEpisode2.id)
+    let taskID2 = try await CacheHelpers.waitForDownloadTask(podcastEpisode2.id)
+    try await CacheHelpers.waitForResumed(taskID2)
+
+    #expect(taskID1 != taskID2)
   }
 }

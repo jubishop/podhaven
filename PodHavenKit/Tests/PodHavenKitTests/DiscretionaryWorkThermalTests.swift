@@ -158,7 +158,7 @@ struct DiscretionaryWorkThermalTests {
     TranscriptionHelpers.stubSpeech(
       phrases: [FakeSpeechTranscriptionResult(phrase: "hello", startSeconds: 0, endSeconds: 60)]
     )
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     try await queue.enqueue(episode.id)

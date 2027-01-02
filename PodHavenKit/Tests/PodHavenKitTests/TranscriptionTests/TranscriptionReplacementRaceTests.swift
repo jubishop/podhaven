@@ -10,8 +10,6 @@ import Semaphore
 import SwiftUI
 import Testing
 
-@testable import PodHaven
-
 @Suite("of races with a publisher replacement's writes", .container, .timeLimit(.minutes(5)))
 struct TranscriptionReplacementRaceTests {
   @Test("pause during final promotion preserves replacement progress")

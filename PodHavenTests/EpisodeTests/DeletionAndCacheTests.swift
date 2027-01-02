@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2025
 
+import CoreMedia
 import FactoryKit
 import Foundation
 import GRDB
@@ -8,6 +9,7 @@ import Logging
 import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
+import Semaphore
 import Tagged
 import Testing
 
@@ -16,6 +18,7 @@ import Testing
 @Suite("of Episode deletion and cache tests", .container, .timeLimit(.minutes(5)))
 class EpisodeDeletionAndCacheTests {
   @DynamicInjected(\.cacheManager) private var cacheManager
+  @DynamicInjected(\.fakeDownloadedAudioLoader) private var audioLoader
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
@@ -411,6 +414,146 @@ class EpisodeDeletionAndCacheTests {
       #expect(cleanupLogs.count == 1)
       #expect(cleanupLogs.first?.level == .debug)
     }
+  }
+
+  @Test("download finishing for a deleted episode is cleaned up")
+  func downloadFinishingForADeletedEpisodeIsCleanedUp() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
+
+    try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id)
+
+    let fileURL = try await CacheHelpers.simulateBackgroundFinish(taskID)
+    try await CacheHelpers.waitForFileRemoved(fileURL)
+  }
+
+  @Test("deletion invalidates a gated finalization while its file is staged")
+  func deletionInvalidatesGatedDownloadFinalization() async throws {
+    cacheManager.start()
+    let assetLoadStarted = AsyncSemaphore(value: 0)
+    let finishAssetLoad = AsyncSemaphore(value: 0)
+    let stagedFileURL = ThreadSafe<URL?>(nil)
+    await audioLoader.setHandler { url in
+      stagedFileURL(url)
+      assetLoadStarted.signal()
+      await finishAssetLoad.wait()
+      return (true, CMTime.seconds(30))
+    }
+    let podcastEpisode = try await Create.podcastEpisode()
+    let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
+
+    let finish = Task { try await CacheHelpers.simulateBackgroundFinish(taskID) }
+    defer {
+      finish.cancel()
+      finishAssetLoad.signal()
+    }
+    try await assetLoadStarted.waitUnlessCancelled()
+    let stagedURL = try #require(stagedFileURL())
+    #expect(fileManager.fileExists(at: stagedURL))
+    #expect(
+      try fileManager
+        .contentsOfDirectory(
+          at: CachedURL.directory,
+          includingPropertiesForKeys: nil,
+          options: []
+        )
+        .isEmpty
+    )
+
+    #expect(try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id))
+    finishAssetLoad.signal()
+    let temporaryURL = try await finish.valueUnlessCancelled()
+
+    #expect(
+      try fileManager.contentsOfDirectory(
+        at: CachedURL.directory,
+        includingPropertiesForKeys: nil,
+        options: []
+      )
+      .isEmpty
+    )
+    #expect(!fileManager.fileExists(at: stagedURL))
+    #expect(!fileManager.fileExists(at: temporaryURL))
+  }
+
+  @Test("deletion invalidation preserves a destination referenced by a surviving episode")
+  func deletionInvalidationPreservesSharedDestination() async throws {
+    let sharedMediaURL = MediaURL(
+      try #require(URL(string: "https://example.com/shared-finalization.mp3"))
+    )
+    let survivingSeries = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(),
+        unsavedEpisodes: [try Create.unsavedEpisode(mediaURL: sharedMediaURL)]
+      )
+    )
+    let survivingEpisode = try #require(survivingSeries.episodes.first)
+    let survivingTaskID = try await CacheHelpers.downloadToCache(survivingEpisode.id)
+    let originalData = Data("original shared finalization".utf8)
+    try await CacheHelpers.simulateBackgroundFinish(survivingTaskID, data: originalData)
+    let sharedCachedURL = try await CacheHelpers.waitForCached(survivingEpisode.id)
+
+    let targetSeries = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(),
+        unsavedEpisodes: [try Create.unsavedEpisode(mediaURL: sharedMediaURL)]
+      )
+    )
+    let targetEpisode = try #require(targetSeries.episodes.first)
+    let targetTaskID = try await CacheHelpers.downloadToCache(targetEpisode.id)
+    let assetLoadStarted = AsyncSemaphore(value: 0)
+    let finishAssetLoad = AsyncSemaphore(value: 0)
+    await audioLoader.setHandler { _ in
+      assetLoadStarted.signal()
+      await finishAssetLoad.wait()
+      return (true, CMTime.seconds(30))
+    }
+    let replacementData = Data.random()
+    let finish = Task {
+      try await CacheHelpers.simulateBackgroundFinish(targetTaskID, data: replacementData)
+    }
+    defer {
+      finish.cancel()
+      finishAssetLoad.signal()
+    }
+    try await assetLoadStarted.waitUnlessCancelled()
+    #expect(fileManager.fileExists(at: sharedCachedURL.rawValue))
+
+    #expect(try await Container.shared.podcastDeleter().delete(targetSeries.podcast.id))
+    finishAssetLoad.signal()
+    let temporaryURL = try await finish.valueUnlessCancelled()
+
+    #expect(try await repo.episode(targetEpisode.id) == nil)
+    #expect(try await repo.episode(survivingEpisode.id)?.cachedURL == sharedCachedURL)
+    let sharedFileExists = fileManager.fileExists(at: sharedCachedURL.rawValue)
+    #expect(sharedFileExists)
+    if sharedFileExists {
+      #expect(try await CacheHelpers.cachedFileData(for: sharedCachedURL) == originalData)
+    }
+    #expect(!fileManager.fileExists(at: temporaryURL))
+  }
+
+  @Test("deletion cancellation logs the expected missing episode at debug")
+  func deletionCancellationLogsAtDebug() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
+    let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
+
+    let captured = try await LogCapture.withSink { sink in
+      #expect(try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id))
+      try await CacheHelpers.simulateBackgroundFailure(
+        taskID,
+        error: URLError(.cancelled)
+      )
+      return sink.captured()
+    }
+
+    let missingEpisodeLogs = captured.filter {
+      $0.label == "Cache/backgroundDelegate"
+        && $0.message.contains("No episode for task")
+        && $0.message.contains(String(podcastEpisode.id.rawValue))
+    }
+    #expect(missingEpisodeLogs.count == 1)
+    #expect(missingEpisodeLogs.first?.level == .debug)
   }
 
   // MARK: - Cache Tests

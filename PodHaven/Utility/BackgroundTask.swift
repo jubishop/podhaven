@@ -7,7 +7,17 @@ import PodHavenData
 import PodHavenKit
 import UIKit
 
-@MainActor final class BackgroundTask {
+extension Container {
+  // Answers the package's requests for background tasks. Resolves nothing, so the app calls this
+  // before any launch step can download.
+  func registerBackgroundTasks() {
+    startBackgroundTask.register {
+      { name, onExpiration in BackgroundTask.start(withName: name, onExpiration: onExpiration) }
+    }
+  }
+}
+
+@MainActor final class BackgroundTask: BackgroundTasking {
   private static var application: any ApplicationProviding { Container.shared.uiApplication() }
   private static var launchTimeline: LaunchTimeline { Container.shared.launchTimeline() }
 
@@ -21,6 +31,7 @@ import UIKit
 
   let name: String
   var id: UIBackgroundTaskIdentifier = .invalid
+  var isHeld: Bool { id != .invalid }
 
   // MARK: - Start
 

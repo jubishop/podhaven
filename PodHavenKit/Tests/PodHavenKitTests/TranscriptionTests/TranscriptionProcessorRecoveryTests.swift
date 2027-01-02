@@ -95,7 +95,7 @@ struct TranscriptionProcessorRecoveryTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let notifier = Container.shared.notifier()
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     let checkpoint = TranscriptionCheckpoint(
       segments: [
         TranscriptSegment(
@@ -194,8 +194,8 @@ struct TranscriptionProcessorRecoveryTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let notifier = Container.shared.notifier()
-    let firstEpisode = try await Create.podcastEpisode()
-    let secondEpisode = try await Create.podcastEpisode()
+    let firstEpisode = try await CacheHelpers.createCachedEpisode()
+    let secondEpisode = try await CacheHelpers.createCachedEpisode()
     try await queue.enqueue([firstEpisode.id, secondEpisode.id])
     processor.register()
     processor.handleScenePhaseChange(to: .active)

@@ -64,9 +64,9 @@ struct TranscriptionProcessorPublisherImportTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let publisherProcessor = Container.shared.publisherTranscriptProcessor()
-    let episode = try await Create.podcastEpisode(
-      try Create.unsavedEpisode(publisherTranscriptReferences: [reference])
-    )
+    let episode = try await CacheHelpers.createCachedEpisode(publisherTranscriptReferences: [
+      reference
+    ])
     let checkpoint = TranscriptionCheckpoint(
       segments: [TranscriptSegment(start: 0, end: 1, text: "partial")],
       audioTime: 1,
@@ -125,11 +125,9 @@ struct TranscriptionProcessorPublisherImportTests {
     let repo = Container.shared.repo()
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
-    let episode =
-      try await Create.podcastEpisode(
-        try Create.unsavedEpisode(publisherTranscriptReferences: [reference])
-      )
-      .episode
+    let episode = try await CacheHelpers.createCachedEpisode(
+      publisherTranscriptReferences: [reference]
+    )
     try await queue.enqueue(episode.id)
     processor.handleScenePhaseChange(to: .active)
     defer {
@@ -199,9 +197,9 @@ struct TranscriptionProcessorPublisherImportTests {
 
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
-    let episode = try await Create.podcastEpisode(
-      try Create.unsavedEpisode(publisherTranscriptReferences: [reference])
-    )
+    let episode = try await CacheHelpers.createCachedEpisode(publisherTranscriptReferences: [
+      reference
+    ])
     try await queue.enqueue(episode.id)
     processor.handleScenePhaseChange(to: .active)
     defer {

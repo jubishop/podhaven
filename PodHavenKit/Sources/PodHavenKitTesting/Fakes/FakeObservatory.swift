@@ -1,26 +1,22 @@
 // Copyright Justin Bishop, 2026
 
-import AVFoundation
-import FactoryKit
-import Foundation
-import GRDB
-import IdentifiedCollections
-import PodHavenData
-import PodHavenKit
-import PodHavenKitTesting
-import Tagged
-
-@testable import PodHaven
+public import FactoryKit
+public import Foundation
+public import GRDB
+public import IdentifiedCollections
+public import PodHavenData
+public import PodHavenKit
+public import Tagged
 
 extension Container {
-  var fakeObservatory: Factory<FakeObservatory> {
+  public var fakeObservatory: Factory<FakeObservatory> {
     Factory(self) { FakeObservatory(self.makeObservatory()) }.scope(.cached)
   }
 }
 
-struct FakeObservatory: Sendable, FakeCallable, Observing {
-  let callOrder = ThreadSafe<Int>(0)
-  let callsByType = ThreadSafe<[ObjectIdentifier: [any MethodCalling]]>([:])
+public struct FakeObservatory: Sendable, FakeCallable, Observing {
+  public let callOrder = ThreadSafe<Int>(0)
+  public let callsByType = ThreadSafe<[ObjectIdentifier: [any MethodCalling]]>([:])
 
   // Optional override for
   // scoringContextInputsWithoutPartialSignals(pipelineVersion:). Each call
@@ -28,33 +24,33 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
   // fake falls through to the wrapped real observatory. Tests use
   // this to inject an observation that throws on iteration so the engine's
   // retry loop has something to recover from.
-  let scoringContextInputsScript = ThreadSafe<
+  public let scoringContextInputsScript = ThreadSafe<
     [@Sendable () -> AsyncValueObservation<ScoringContextInputs>]
   >([])
 
   // Same shape as `scoringContextInputsScript` but for podcastEpisodeDetail.
-  let podcastEpisodeDetailScript = ThreadSafe<
+  public let podcastEpisodeDetailScript = ThreadSafe<
     [@Sendable (Episode.ID) -> AsyncValueObservation<PodcastEpisodeDetailWithTags?>]
   >([])
 
-  let transcriptionCheckpointScript = ThreadSafe<
+  public let transcriptionCheckpointScript = ThreadSafe<
     [@Sendable (Episode.ID) -> AsyncValueObservation<TranscriptionCheckpoint?>]
   >([])
 
   // Same shape as `scoringContextInputsScript` but for podcastSeriesDetail.
-  let podcastSeriesDetailScript = ThreadSafe<
+  public let podcastSeriesDetailScript = ThreadSafe<
     [@Sendable (Podcast.ID) -> AsyncValueObservation<PodcastSeriesDetail?>]
   >([])
 
-  let embeddedCandidateEpisodesScript = ThreadSafe<
+  public let embeddedCandidateEpisodesScript = ThreadSafe<
     [@Sendable () -> AsyncValueObservation<[CandidateEpisode]>]
   >([])
 
-  let episodeIDsScript = ThreadSafe<
+  public let episodeIDsScript = ThreadSafe<
     [@Sendable () -> AsyncValueObservation<[Episode.ID]>]
   >([])
 
-  let embeddingWorkSignalScript = ThreadSafe<
+  public let embeddingWorkSignalScript = ThreadSafe<
     [@Sendable () -> AsyncValueObservation<
       (
         latestEpisodeContentUpdate: Date?,
@@ -121,12 +117,12 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
 
   // MARK: - Podcasts
 
-  func podcasts(_ filter: SQLExpression, limit: Int) -> AsyncValueObservation<[Podcast]> {
+  public func podcasts(_ filter: SQLExpression, limit: Int) -> AsyncValueObservation<[Podcast]> {
     recordCall(methodName: "podcasts(filter:limit:)", parameters: limit)
     return observatory.podcasts(filter, limit: limit)
   }
 
-  func podcasts(_ feedURLs: [FeedURL], limit: Int) -> AsyncValueObservation<[Podcast]> {
+  public func podcasts(_ feedURLs: [FeedURL], limit: Int) -> AsyncValueObservation<[Podcast]> {
     recordCall(
       methodName: "podcasts(feedURLs:limit:)",
       parameters: (feedURLs: feedURLs, limit: limit)
@@ -134,12 +130,12 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     return observatory.podcasts(feedURLs, limit: limit)
   }
 
-  func podcastCounts() -> AsyncValueObservation<PodcastCounts> {
+  public func podcastCounts() -> AsyncValueObservation<PodcastCounts> {
     recordCall(methodName: "podcastCounts", parameters: ())
     return observatory.podcastCounts()
   }
 
-  func podcastsWithEpisodeMetadata(
+  public func podcastsWithEpisodeMetadata(
     _ filter: @escaping PodcastFilter,
     limit: Int
   ) -> AsyncValueObservation<[PodcastWithEpisodeMetadata<Podcast>]> {
@@ -147,7 +143,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     return observatory.podcastsWithEpisodeMetadata(filter, limit: limit)
   }
 
-  func podcastsWithEpisodeMetadata(
+  public func podcastsWithEpisodeMetadata(
     _ feedURLs: [FeedURL],
     iTunesIDs: [ITunesPodcastID],
     limit: Int
@@ -161,7 +157,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
 
   // MARK: - Listable Podcasts
 
-  func listablePodcastsWithEpisodeMetadata(
+  public func listablePodcastsWithEpisodeMetadata(
     _ filter: @escaping PodcastFilter,
     limit: Int
   ) -> AsyncValueObservation<[PodcastWithEpisodeMetadata<ListablePodcast>]> {
@@ -172,7 +168,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     return observatory.listablePodcastsWithEpisodeMetadata(filter, limit: limit)
   }
 
-  func listablePodcastsWithEpisodeMetadata(
+  public func listablePodcastsWithEpisodeMetadata(
     _ feedURLs: [FeedURL],
     iTunesIDs: [ITunesPodcastID],
     limit: Int
@@ -190,7 +186,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
 
   // MARK: - Listable PodcastEpisodes
 
-  func listablePodcastEpisodes(
+  public func listablePodcastEpisodes(
     filter: SQLExpression,
     order: SQLOrdering?,
     limit: Int
@@ -202,11 +198,11 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     return observatory.listablePodcastEpisodes(filter: filter, order: order, limit: limit)
   }
 
-  func holdNextListablePodcastEpisodesDelivery() {
+  public func holdNextListablePodcastEpisodesDelivery() {
     heldListablePodcastEpisodes.holdNext()
   }
 
-  func releaseHeldListablePodcastEpisodesDelivery() {
+  public func releaseHeldListablePodcastEpisodesDelivery() {
     heldListablePodcastEpisodes.release()
   }
 
@@ -234,7 +230,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
 
   // MARK: - Episodes
 
-  func episodeIDs(filter: SQLExpression) -> AsyncValueObservation<[Episode.ID]> {
+  public func episodeIDs(filter: SQLExpression) -> AsyncValueObservation<[Episode.ID]> {
     recordCall(methodName: "episodeIDs", parameters: ())
     var script = episodeIDsScript()
     if let next = script.first {
@@ -247,7 +243,9 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
 
   // MARK: - Queue
 
-  func queuedPodcastEpisodes(limit: Int) -> SettledPlaybackObservation<[ListablePodcastEpisode]> {
+  public func queuedPodcastEpisodes(limit: Int) -> SettledPlaybackObservation<
+    [ListablePodcastEpisode]
+  > {
     recordCall(methodName: "queuedPodcastEpisodes", parameters: limit)
     if let queue = heldQueuedPodcastEpisodes.takeArmedQueue() {
       return listablePodcastEpisodes(
@@ -260,58 +258,58 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     return observatory.queuedPodcastEpisodes(limit: limit)
   }
 
-  func holdNextQueuedPodcastEpisodesDelivery() {
+  public func holdNextQueuedPodcastEpisodesDelivery() {
     heldQueuedPodcastEpisodes.holdNext()
   }
 
-  func releaseHeldQueuedPodcastEpisodesDelivery() {
+  public func releaseHeldQueuedPodcastEpisodesDelivery() {
     heldQueuedPodcastEpisodes.release()
   }
 
   // MARK: - Tags
 
-  func tags() -> AsyncValueObservation<IdentifiedArrayOf<Tag>> {
+  public func tags() -> AsyncValueObservation<IdentifiedArrayOf<Tag>> {
     recordCall(methodName: "tags", parameters: ())
     return observatory.tags()
   }
 
-  func podcastCountsByTag() -> AsyncValueObservation<[Tag.ID: Int]> {
+  public func podcastCountsByTag() -> AsyncValueObservation<[Tag.ID: Int]> {
     recordCall(methodName: "podcastCountsByTag", parameters: ())
     return observatory.podcastCountsByTag()
   }
 
-  func episodeCountsByTag() -> AsyncValueObservation<[Tag.ID: Int]> {
+  public func episodeCountsByTag() -> AsyncValueObservation<[Tag.ID: Int]> {
     recordCall(methodName: "episodeCountsByTag", parameters: ())
     return observatory.episodeCountsByTag()
   }
 
   // MARK: - Smart Lists
 
-  func smartLists() -> AsyncValueObservation<[SmartList]> {
+  public func smartLists() -> AsyncValueObservation<[SmartList]> {
     recordCall(methodName: "smartLists", parameters: ())
     return observatory.smartLists()
   }
 
-  func smartList(_ id: SmartList.ID) -> AsyncValueObservation<SmartList?> {
+  public func smartList(_ id: SmartList.ID) -> AsyncValueObservation<SmartList?> {
     recordCall(methodName: "smartList", parameters: id)
     return observatory.smartList(id)
   }
 
-  func smartListUnreadCounts() -> AsyncValueObservation<[SmartList.ID: Int]> {
+  public func smartListUnreadCounts() -> AsyncValueObservation<[SmartList.ID: Int]> {
     recordCall(methodName: "smartListUnreadCounts", parameters: ())
     return observatory.smartListUnreadCounts()
   }
 
   // MARK: - On Deck
 
-  func onDeck(_ episodeID: Episode.ID) -> AsyncValueObservation<OnDeck?> {
+  public func onDeck(_ episodeID: Episode.ID) -> AsyncValueObservation<OnDeck?> {
     recordCall(methodName: "onDeck", parameters: episodeID)
     return observatory.onDeck(episodeID)
   }
 
   // MARK: - Singular Observations
 
-  func podcastSeriesDetail(_ podcastID: Podcast.ID)
+  public func podcastSeriesDetail(_ podcastID: Podcast.ID)
     -> SettledPlaybackObservation<PodcastSeriesDetail?>
   {
     recordCall(methodName: "podcastSeriesDetail", parameters: podcastID)
@@ -324,7 +322,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     return observatory.podcastSeriesDetail(podcastID)
   }
 
-  func podcastEpisodeDetail(_ episodeID: Episode.ID)
+  public func podcastEpisodeDetail(_ episodeID: Episode.ID)
     -> SettledPlaybackObservation<PodcastEpisodeDetailWithTags?>
   {
     recordCall(methodName: "podcastEpisodeDetail", parameters: episodeID)
@@ -337,12 +335,12 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     return observatory.podcastEpisodeDetail(episodeID)
   }
 
-  func transcript(_ episodeID: Episode.ID) -> AsyncValueObservation<EpisodeTranscript?> {
+  public func transcript(_ episodeID: Episode.ID) -> AsyncValueObservation<EpisodeTranscript?> {
     recordCall(methodName: "transcript", parameters: episodeID)
     return observatory.transcript(episodeID)
   }
 
-  func transcriptionCheckpoint(_ episodeID: Episode.ID)
+  public func transcriptionCheckpoint(_ episodeID: Episode.ID)
     -> AsyncValueObservation<TranscriptionCheckpoint?>
   {
     recordCall(methodName: "transcriptionCheckpoint", parameters: episodeID)
@@ -357,8 +355,9 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
 
   // MARK: - Recommendations
 
-  func embeddedCandidateEpisodes(filter: SQLExpression) -> AsyncValueObservation<[CandidateEpisode]>
-  {
+  public func embeddedCandidateEpisodes(filter: SQLExpression) -> AsyncValueObservation<
+    [CandidateEpisode]
+  > {
     recordCall(methodName: "embeddedCandidateEpisodes", parameters: ())
     var script = embeddedCandidateEpisodesScript()
     if let next = script.first {
@@ -369,7 +368,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     return observatory.embeddedCandidateEpisodes(filter: filter)
   }
 
-  func scoringContextInputsWithoutPartialSignals(
+  public func scoringContextInputsWithoutPartialSignals(
     pipelineVersion: EmbeddingPipelineVersion
   ) -> AsyncValueObservation<ScoringContextInputs> {
     recordCall(
@@ -387,7 +386,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
     )
   }
 
-  func embeddingWorkSignal() -> AsyncValueObservation<
+  public func embeddingWorkSignal() -> AsyncValueObservation<
     (
       latestEpisodeContentUpdate: Date?,
       latestPodcastContentUpdate: Date?

@@ -14,25 +14,6 @@ extension Container {
   }
 }
 
-struct CachedAudioContent: Codable, FetchableRecord, PersistableRecord, Equatable, Sendable {
-  static let databaseTableName = "cachedAudioContent"
-  let filename: String
-  let generation: String
-  var detectorVersion: Int?
-  var analysis: Data?
-  var failureCount: Int = 0
-
-  var map: SilenceMap? {
-    get throws {
-      guard detectorVersion == SilenceMap.detectorVersion, let analysis else { return nil }
-      guard analysis.count <= 8_000_000 else { throw SilenceAnalysisError.invalidAudio }
-      let map = try JSONDecoder().decode(SilenceMap.self, from: analysis)
-      guard map.isValid else { throw SilenceAnalysisError.invalidAudio }
-      return map
-    }
-  }
-}
-
 struct SilenceCandidate: FetchableRecord, Equatable, Sendable {
   let episodeID: Episode.ID
   let filename: String

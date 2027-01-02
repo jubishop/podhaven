@@ -54,7 +54,7 @@ struct TranscriptionPriorityTests {
     let queue = Container.shared.transcriptionQueue()
     let processor = Container.shared.transcriptionProcessor()
     let scheduler = try #require(Container.shared.bgTaskScheduler() as? FakeBGTaskScheduler)
-    let episode = try await Create.podcastEpisode()
+    let episode = try await CacheHelpers.createCachedEpisode()
     try await queue.enqueue(episode.id)
     processor.register()
     defer { processor.handleScenePhaseChange(to: .background) }

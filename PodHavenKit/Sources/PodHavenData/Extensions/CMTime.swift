@@ -18,6 +18,12 @@ extension CMTime:
     return self
   }
 
+  // Nil for an asset's duration when it is zero, indefinite, or otherwise tells nothing.
+  public var ifKnown: CMTime? {
+    guard isNumeric, seconds.isFinite, seconds > 0 else { return nil }
+    return self
+  }
+
   // Floor of the second-count, returning 0 for any non-positive, indefinite,
   // or non-finite time and saturating at Int.max. Use when feeding
   // integer-second math (e.g. bitmap chunk indices) where negatives, NaN, or

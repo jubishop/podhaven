@@ -407,15 +407,6 @@ enum PlayHelpers {
     )
   }
 
-  static func waitForQueueCount(_ expected: Int) async throws {
-    try await Wait.until(
-      { @MainActor in sharedState.queueCount == expected },
-      { @MainActor in
-        "Expected queueCount to be \(expected), but got \(sharedState.queueCount)"
-      }
-    )
-  }
-
   static func waitForCurrentItem<T: RawRepresentable & Sendable>(_ assetURL: T) async throws
   where T.RawValue == URL {
     try await Wait.until(
