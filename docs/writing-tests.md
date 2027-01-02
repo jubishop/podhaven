@@ -82,12 +82,12 @@ those services its `.test` context. Factory calls one `autoRegister()` in a
 process, so each test target declares its own, which calls that first and then
 registers fakes for services of its own. `PodHavenKitTests` adds only what the
 app would supply: a `FakeBundle`, since its process has no app bundle,
-`FakeBackgroundTasks`, `FakeAppServices`, `FakeAlert`, and `FakeArtworkLoader`. Each target also declares its own
-`.container`, a `TestContainerTrait` that ends the long-lived tasks and sleeps a
-test leaves running, and what the target's own services do. When a service moves
-into the package, move its fake to `PodHavenKitTesting` and its registration to
-`registerKitFakes()`. Keep what a fake does with the app's own types in the app's
-tests.
+`FakeBackgroundTasks`, `FakeAppServices`, `FakeAlert`, and `FakeArtworkLoader`.
+Each target also declares its own `.container`, a `TestContainerTrait` that ends
+the long-lived tasks and sleeps a test leaves running, and what the target's own
+services do. When a service moves into the package, move its fake to
+`PodHavenKitTesting` and its registration to `registerKitFakes()`. Keep what a
+fake does with the app's own types in the app's tests.
 
 **One copy of FactoryKit:** a second copy has a container of its own, where no
 fake is registered. A test bundle that runs in the app links `PodHavenKitTesting`

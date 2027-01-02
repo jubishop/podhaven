@@ -20,9 +20,12 @@ boundaries. It does not prove CarPlay's renderer or physical audio behavior.
 
 ## Evidence matrix
 
-All suites below are in `PodHavenTests`. The linked PR records the final
-revision, full-suite result, signed artifacts, raw log paths, and result-bundle
-validation. A passing focused suite alone does not complete acceptance.
+The suites below are in `PodHavenTests`, except for these in `PodHavenKitTests`:
+`MediaServicesResetTests`, `NowPlayingInfoTests`, `PlaybackControlsTests`,
+`PlaybackIntentOwnershipTests`, and `RouteChangeRecoveryTests`. The linked PR
+records the final revision, full-suite result, signed artifacts, raw log paths,
+and result-bundle validation. A passing focused suite alone does not complete
+acceptance.
 
 | Area and cases | Automated evidence | Limits |
 | --- | --- | --- |

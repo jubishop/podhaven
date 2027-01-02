@@ -78,15 +78,6 @@ extension PlayHelpers {
   // MARK: - Artwork Helpers
 
   #if canImport(UIKit)
-  static func solidColorImage(_ color: UIColor) -> UIImage {
-    let size = CGSize(width: 100, height: 100)
-    return UIGraphicsImageRenderer(size: size)
-      .image { context in
-        color.setFill()
-        context.fill(CGRect(origin: .zero, size: size))
-      }
-  }
-
   static func waitForOnDeckArtwork() async throws {
     try await Wait.until(
       { @MainActor in
@@ -104,7 +95,7 @@ extension PlayHelpers {
 
   static func executeMidImageFetch(
     for imageURL: URL,
-    image: UIImage = solidColorImage(.white),
+    image: UIImage = .solidColor(.white),
     _ block: @escaping @Sendable () async throws -> Void
   ) {
     let fetchBegun = AsyncSemaphore(value: 0)

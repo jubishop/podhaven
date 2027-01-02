@@ -69,7 +69,7 @@ import UIKit
     )
     #if canImport(UIKit)
     Container.shared.fakeArtworkLoader()
-      .respond(to: podcastEpisode.image) { await PlayHelpers.solidColorImage(.white) }
+      .respond(to: podcastEpisode.image) { .solidColor(.white) }
     #endif
     try await queue.unshift(queuedEpisode.id)
     sharedState.currentEpisodeID = podcastEpisode.id

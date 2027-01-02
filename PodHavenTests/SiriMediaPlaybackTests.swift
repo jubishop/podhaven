@@ -368,7 +368,10 @@ import UIKit
     #expect(handler is any INPlayMediaIntentHandling, "Missing Siri media handler")
   }
 
-  @Test("an episode that ends with nothing to follow leaves a Siri request resolving")
+  @Test(
+    "an episode that ends with nothing to follow leaves a Siri request resolving",
+    .timeLimit(.minutes(5))
+  )
   func endWithNothingToFollowKeepsResolvingRequest() async throws {
     let (endingEpisode, requestedEpisode) = try await Create.twoPodcastEpisodes()
     let playManager = Container.shared.playManager()

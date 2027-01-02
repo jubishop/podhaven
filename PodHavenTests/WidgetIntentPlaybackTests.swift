@@ -12,7 +12,7 @@ import Testing
 
 @testable import PodHaven
 
-@Suite("of playback by widget intents", .container)
+@Suite("of playback by widget intents", .container, .timeLimit(.minutes(5)))
 @MainActor struct WidgetIntentPlaybackTests {
   @DynamicInjected(\.fakeAudioSession) private var audioSession
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader

@@ -75,16 +75,7 @@ struct FakeDataLoader: DataLoading {
   }
 
   static func create(_ url: URL) -> UIImage {
-    createSolidColor(expectedColor(for: url))
-  }
-
-  static func createSolidColor(_ color: UIColor) -> UIImage {
-    let size = CGSize(width: 100, height: 100)
-    return UIGraphicsImageRenderer(size: size)
-      .image { context in
-        color.setFill()
-        context.fill(CGRect(origin: .zero, size: size))
-      }
+    .solidColor(expectedColor(for: url))
   }
 
   static func expectedColor(for url: URL) -> UIColor {

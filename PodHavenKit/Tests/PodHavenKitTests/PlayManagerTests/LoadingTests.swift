@@ -48,7 +48,7 @@ import UIKit
     await playManager.start()
     let podcastEpisode = try await Create.podcastEpisode(Create.unsavedEpisode(image: URL.valid()))
     #if canImport(UIKit)
-    let image = PlayHelpers.solidColorImage(.white)
+    let image = UIImage.solidColor(.white)
     Container.shared.fakeArtworkLoader().respond(to: podcastEpisode.image) { image }
     #endif
 
@@ -283,7 +283,7 @@ import UIKit
   func loadingFetchesEpisodeImageIfItExists() async throws {
     await playManager.start()
     let podcastEpisode = try await Create.podcastEpisode(Create.unsavedEpisode(image: URL.valid()))
-    let image = PlayHelpers.solidColorImage(.white)
+    let image = UIImage.solidColor(.white)
     Container.shared.fakeArtworkLoader().respond(to: podcastEpisode.image) { image }
 
     _ = try await PlayHelpers.load(podcastEpisode)
@@ -398,7 +398,7 @@ import UIKit
       Create.unsavedEpisode(image: URL.valid())
     )
 
-    let incomingImage = PlayHelpers.solidColorImage(.black)
+    let incomingImage = UIImage.solidColor(.black)
     Container.shared.fakeArtworkLoader()
       .respond(to: incomingEpisode.image) { incomingImage }
 
