@@ -10,8 +10,6 @@ import Semaphore
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of OPMLViewModel tests", .container, .timeLimit(.minutes(5)))
 @MainActor class OPMLViewModelTests {
   @DynamicInjected(\.alert) private var alert
@@ -44,6 +42,7 @@ import Testing
 
     let opmlFile = try await reviewOPML(from: opmlURL)
 
+    #expect(Container.shared.fakeAppServices().openedOPMLImports() == [opmlFile.id])
     #expect(opmlFile.waiting.map(\.text) == ["Lenny's Podcast", "Hard Fork"])
     #expect(opmlFile.finished.isEmpty)
     #expect(await feedSession.requests.isEmpty)

@@ -69,6 +69,7 @@ let package = Package(
         .product(name: "GRDB", package: "GRDB.swift"),
         .product(name: "IdentifiedCollections", package: "swift-identified-collections"),
         .product(name: "Logging", package: "swift-log"),
+        .product(name: "OrderedCollections", package: "swift-collections"),
         .product(name: "Semaphore", package: "Semaphore"),
         .product(name: "Tagged", package: "swift-tagged"),
       ],

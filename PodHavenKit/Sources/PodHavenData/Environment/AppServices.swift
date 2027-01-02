@@ -1,15 +1,19 @@
 // Copyright Justin Bishop, 2027
 
 public import FactoryKit
+public import Foundation
 import PodHavenKit
 
 #if canImport(UIKit)
-public import Foundation
 public import UIKit
 #endif
 
 public typealias NotifyOfNewEpisodes =
   @Sendable (_ podcast: Podcast, _ episodes: [Episode]) async -> Void
+public typealias OpenOPMLImportSheet =
+  @MainActor @Sendable (_ viewModel: OPMLViewModel, _ opmlFile: OPMLFile) -> Void
+public typealias ReportOPMLParseFailure =
+  @Sendable (_ error: any Error, _ data: Data, _ fileName: String) -> Void
 
 // What the package asks of the app, besides a background task. The app registers each as it starts,
 // before it can refresh a feed or take a remote command.
@@ -38,6 +42,11 @@ extension Container {
     Factory(self) { Assert.fatal("The app has registered no way to notify of new episodes") }
   }
 
+  // Shows the feeds of a file that has just been read, for the user to import or cancel.
+  public var openOPMLImportSheet: Factory<OpenOPMLImportSheet> {
+    Factory(self) { Assert.fatal("The app has registered no way to open an OPML import") }
+  }
+
   // Starts what a refresh needs in a launch that never reaches the foreground.
   public var prepareForBackgroundRefresh: Factory<@Sendable () async -> Void> {
     Factory(self) { Assert.fatal("The app has registered no way to prepare for a refresh") }
@@ -46,6 +55,10 @@ extension Container {
   // Starts what playback needs in a launch that never reaches the foreground.
   public var prepareForPlayback: Factory<@Sendable () async -> Void> {
     Factory(self) { Assert.fatal("The app has registered no way to prepare for playback") }
+  }
+
+  public var reportOPMLParseFailure: Factory<ReportOPMLParseFailure> {
+    Factory(self) { Assert.fatal("The app has registered no way to report a failed OPML parse") }
   }
 
   // Asks for permission to notify, unless the user has already answered.

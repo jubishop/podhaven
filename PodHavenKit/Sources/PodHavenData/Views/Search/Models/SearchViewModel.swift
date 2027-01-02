@@ -3,16 +3,14 @@
 import FactoryKit
 import Foundation
 import GRDB
-import IdentifiedCollections
+public import IdentifiedCollections
 import Logging
-import PodHavenData
-import PodHavenKit
-import SwiftUI
-import Tagged
-import UIKit
+public import Observation
+public import PodHavenKit
+public import Tagged
 
 @Observable @MainActor
-class SearchViewModel:
+public class SearchViewModel:
   ManagingPodcasts,
   SelectablePodcastList,
   SortablePodcastList
@@ -21,33 +19,24 @@ class SearchViewModel:
   @ObservationIgnored @DynamicInjected(\.iTunesService) private var iTunesService
   @ObservationIgnored @DynamicInjected(\.longLivedTasks) private var longLivedTasks
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory
-  @ObservationIgnored @DynamicInjected(\.sheet) private var sheet
 
   nonisolated private static let log = Log.as(LogSubsystem.SearchView.main)
 
-  // MARK: - Manual Feed Entry
-
-  func showManualFeedEntry() {
-    sheet(id: "manual-feed-entry") {
-      ManualFeedEntryView(viewModel: ManualFeedEntryViewModel())
-    }
-  }
-
   // MARK: - Recommendation Collector
 
-  let recommendationCollector = SearchRecommendationCollector()
+  public let recommendationCollector = SearchRecommendationCollector()
 
   // MARK: - ManagingPodcasts
 
-  func getOrCreatePodcast(_ listedPodcast: ListedPodcast) async throws -> Podcast {
+  public func getOrCreatePodcast(_ listedPodcast: ListedPodcast) async throws -> Podcast {
     try await listedPodcast.getOrCreatePodcast()
   }
 
   // MARK: - SelectablePodcastList & SortablePodcastList
 
-  var podcastList = PowerList<PodcastWithEpisodeMetadata<ListedPodcast>>()
+  public var podcastList = PowerList<PodcastWithEpisodeMetadata<ListedPodcast>>()
 
-  func saveSelectedPodcasts() async -> [Podcast.ID] {
+  public func saveSelectedPodcasts() async -> [Podcast.ID] {
     await withTaskGroup(of: Result<Podcast.ID, any Error>.self) { group in
       for selectedPodcastWithMetadata in selectedPodcastsWithMetadata {
         group.addTask {
@@ -86,13 +75,13 @@ class SearchViewModel:
     }
   }
 
-  enum SortMethod: SortingMethod {
+  public enum SortMethod: SortingMethod {
     case byServerOrder
     case byTitle
     case byMostRecentEpisode
     case byEpisodeCount
 
-    var appIcon: AppIcon {
+    public var appIcon: AppIcon {
       switch self {
       case .byServerOrder:
         return .sortByServerOrder
@@ -105,7 +94,7 @@ class SearchViewModel:
       }
     }
 
-    var sortMethod:
+    public var sortMethod:
       (
         @Sendable (
           PodcastWithEpisodeMetadata<ListedPodcast>,
@@ -130,8 +119,8 @@ class SearchViewModel:
     }
   }
 
-  let allSortMethods = SortMethod.allCases
-  var currentSortMethod: SortMethod = .byServerOrder {
+  public let allSortMethods = SortMethod.allCases
+  public var currentSortMethod: SortMethod = .byServerOrder {
     didSet {
       podcastList.sortMethod = currentSortMethod.sortMethod
     }
@@ -139,7 +128,7 @@ class SearchViewModel:
 
   // MARK: - State Management
 
-  enum LoadingState: Equatable {
+  public enum LoadingState: Equatable {
     case idle
     case loading
     case loaded
@@ -148,13 +137,13 @@ class SearchViewModel:
 
   // MARK: - Trending State
 
-  @Observable @MainActor class TrendingSection: Hashable, @MainActor Identifiable {
+  @Observable @MainActor public class TrendingSection: Hashable, @MainActor Identifiable {
     weak var owner: SearchViewModel?
-    let genreID: Int?
-    let icon: AppIcon
+    package let genreID: Int?
+    public let icon: AppIcon
 
-    fileprivate(set) var state: LoadingState = .idle
-    fileprivate(set)
+    public fileprivate(set) var state: LoadingState = .idle
+    public fileprivate(set)
       var results = IdentifiedArrayOf<PodcastWithEpisodeMetadata<ListedPodcast>>(
         id: \.podcast.slotID
       )
@@ -171,31 +160,31 @@ class SearchViewModel:
       self.icon = icon
     }
 
-    var title: String { icon.text }
+    public var title: String { icon.text }
 
     // MARK: - Hashable / Identifiable
 
-    nonisolated var id: AppIcon { icon }
-    static func == (lhs: TrendingSection, rhs: TrendingSection) -> Bool {
+    nonisolated public var id: AppIcon { icon }
+    public static func == (lhs: TrendingSection, rhs: TrendingSection) -> Bool {
       lhs.genreID == rhs.genreID && lhs.icon == rhs.icon
     }
-    func hash(into hasher: inout Hasher) {
+    public func hash(into hasher: inout Hasher) {
       hasher.combine(genreID)
       hasher.combine(icon)
     }
   }
-  let trendingSections: [TrendingSection]
+  public let trendingSections: [TrendingSection]
 
-  private(set) var currentTrendingSection: TrendingSection
+  public private(set) var currentTrendingSection: TrendingSection
 
   // MARK: - Search State
 
   // Holds keystrokes before kicking the iTunes search. Independent of the
   // collector's `stableSourceDebounce`, which is a separate hold between an
   // iTunes result emit and RSS fan-out.
-  nonisolated static let searchQueryDebounce: Duration = .milliseconds(400)
+  nonisolated package static let searchQueryDebounce: Duration = .milliseconds(400)
 
-  var searchText: String {
+  public var searchText: String {
     get { searchDebouncer.currentValue }
     set { searchDebouncer.currentValue = newValue }
   }
@@ -213,26 +202,28 @@ class SearchViewModel:
     }
   }
 
-  var searchedText: String {
+  public var searchedText: String {
     searchDebouncer.debouncedValue.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  var searchState: LoadingState = .idle
-  var searchResults = IdentifiedArrayOf<PodcastWithEpisodeMetadata<ListedPodcast>>(
+  public private(set) var searchState: LoadingState = .idle
+  package private(set) var searchResults = IdentifiedArrayOf<
+    PodcastWithEpisodeMetadata<ListedPodcast>
+  >(
     id: \.podcast.slotID
   ) {
     didSet {
       syncPodcastListToSearchResults()
     }
   }
-  var isShowingSearchResults: Bool { !searchedText.isEmpty }
+  public var isShowingSearchResults: Bool { !searchedText.isEmpty }
 
   @ObservationIgnored private var currentResultsObservationTask: Task<Void, Never>?
   @ObservationIgnored private var searchTask: Task<Bool, Never>?
 
   // MARK: - Initialization
 
-  init() {
+  public init() {
     let topTrendingSection = TrendingSection(genreID: nil, icon: .trendingTop)
     currentTrendingSection = topTrendingSection
     trendingSections = [
@@ -259,7 +250,7 @@ class SearchViewModel:
     podcastList.sortMethod = currentSortMethod.sortMethod
   }
 
-  func appear() {
+  public func appear() {
     Self.log.debug("SearchViewModel: appearing")
 
     for section in trendingSections {
@@ -296,7 +287,7 @@ class SearchViewModel:
 
   // MARK: - Trending
 
-  func showTrendingSection(_ trendingSection: TrendingSection) {
+  public func showTrendingSection(_ trendingSection: TrendingSection) {
     currentTrendingSection = trendingSection
     syncPodcastListToTrendingResults(trendingSection)
     if !loadTrendingSection(trendingSection) {
@@ -306,7 +297,7 @@ class SearchViewModel:
     syncCollectorActiveSource()
   }
 
-  func refreshCurrentTrendingSection() async {
+  public func refreshCurrentTrendingSection() async {
     currentTrendingSection.task?.cancel()
     currentTrendingSection.task = nil
 
@@ -393,7 +384,7 @@ class SearchViewModel:
 
   // MARK: - Searching
 
-  func refreshSearch() async {
+  public func refreshSearch() async {
     if await executeSearch() {
       restartObservationForSearchResults()
     }

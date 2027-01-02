@@ -7,8 +7,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of SearchViewModel collector tests", .container)
 @MainActor final class SearchViewModelCollectorTests {
   private typealias H = SearchRecommendationCollectorTestHelpers

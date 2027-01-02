@@ -4,8 +4,6 @@ import FactoryKit
 import Foundation
 import PodHavenKitTesting
 
-@testable import PodHaven
-
 enum SearchViewModelTestHelpers {
   static var session: FakeDataFetchable {
     Container.shared.fakeITunesServiceSession()

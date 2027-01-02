@@ -1,21 +1,25 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
+public import CoreMedia
 import FactoryKit
 import Foundation
 import GRDB
 import Logging
-import PodHavenData
+public import Observation
 import PodHavenKit
-import SwiftUI
+public import SwiftUI
 import Tagged
 
-enum UndoSeekDirection {
+#if canImport(UIKit)
+public import UIKit
+#endif
+
+public enum UndoSeekDirection {
   case backward
   case forward
 }
 
-@Observable @MainActor class PlayBarViewModel {
+@Observable @MainActor public class PlayBarViewModel {
   @ObservationIgnored private let container = Container.shared
   @ObservationIgnored @DynamicInjected(\.alert) private var alert
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory
@@ -38,29 +42,33 @@ enum UndoSeekDirection {
 
   private static let sheetSettleDelay = Duration.milliseconds(250)
 
-  func withDependencies<Value>(_ operation: () -> Value) -> Value {
+  public init() {}
+
+  public func withDependencies<Value>(_ operation: () -> Value) -> Value {
     Container.$shared.withValue(container, operation: operation)
   }
 
   // MARK: - State Management
 
-  var isLoading: Bool { withDependencies { sharedState.playbackStatus.loading } }
+  public var isLoading: Bool { withDependencies { sharedState.playbackStatus.loading } }
   var isPlaying: Bool { withDependencies { sharedState.playbackStatus.playing } }
-  var isStopped: Bool { withDependencies { sharedState.playbackStatus.stopped } }
+  public var isStopped: Bool { withDependencies { sharedState.playbackStatus.stopped } }
 
-  var undoSeekDirection: UndoSeekDirection?
+  public private(set) var undoSeekDirection: UndoSeekDirection?
   @ObservationIgnored private var undoCandidate: (episodeID: Episode.ID, time: Double)?
   @ObservationIgnored private var hideUndoButtonTask: Task<Void, Never>?
   private var transcriptionCheckpoint: (episodeID: Episode.ID, progress: Double)?
   private var transcriptEpisodeID: Episode.ID?
   private var storedTranscript: Transcript?
 
-  var episodeImage: UIImage? { withDependencies { sharedState.onDeck?.artwork } }
-  var loadingEpisodeTitle: String {
+  #if canImport(UIKit)
+  public var episodeImage: UIImage? { withDependencies { sharedState.onDeck?.artwork } }
+  #endif
+  public var loadingEpisodeTitle: String {
     withDependencies { sharedState.playbackStatus.loadingTitle ?? "Unknown" }
   }
 
-  var playbackRate: Binding<Float> {
+  public var playbackRate: Binding<Float> {
     Binding(
       get: { self.withDependencies { self.sharedState.playRate } },
       set: { [self] newRate in
@@ -76,21 +84,21 @@ enum UndoSeekDirection {
     )
   }
 
-  var silenceMode: SilenceMode { withDependencies { sharedState.effectiveSilenceMode } }
+  public var silenceMode: SilenceMode { withDependencies { sharedState.effectiveSilenceMode } }
 
-  func selectSilenceMode(_ mode: SilenceMode) {
+  public func selectSilenceMode(_ mode: SilenceMode) {
     withDependencies { sharedState.selectSilenceMode(mode) }
   }
 
-  var quietAudioProtection: QuietAudioProtection {
+  public var quietAudioProtection: QuietAudioProtection {
     withDependencies { sharedState.effectiveQuietAudioProtection }
   }
 
-  func selectQuietAudioProtection(_ protection: QuietAudioProtection) {
+  public func selectQuietAudioProtection(_ protection: QuietAudioProtection) {
     withDependencies { sharedState.selectQuietAudioProtection(protection) }
   }
 
-  var duration: CMTime {
+  public var duration: CMTime {
     withDependencies {
       (sharedState.onDeck?.duration ?? .zero).safe
     }
@@ -100,15 +108,15 @@ enum UndoSeekDirection {
 
   var chapters: [CMTime]? { withDependencies { sharedState.onDeck?.chapters } }
 
-  var hasChapters: Bool { chapters != nil }
+  public var hasChapters: Bool { chapters != nil }
 
-  var chapterPositions: [Double]? { chapters?.map { $0.seconds } }
+  public var chapterPositions: [Double]? { chapters?.map { $0.seconds } }
 
   // MARK: - Max Playback Position
 
   // Live peak: fall back to the scrubber value in case the in-memory OnDeck
   // lags behind (e.g., a scrub just happened and the update is in-flight).
-  var maxPlaybackTime: Double {
+  public var maxPlaybackTime: Double {
     withDependencies {
       Swift.max(
         (sharedState.onDeck?.maxPlaybackTime ?? .zero).safe.seconds,
@@ -117,17 +125,17 @@ enum UndoSeekDirection {
     }
   }
 
-  var canJumpToMaxPlayback: Bool {
+  public var canJumpToMaxPlayback: Bool {
     (maxPlaybackTime - sliderValue) > Self.jumpToMaxMinDeltaSeconds
   }
 
-  var canGoToNextChapter: Bool {
+  public var canGoToNextChapter: Bool {
     guard let chapters, !chapters.isEmpty else { return false }
     let currentSeconds = sliderValue
     return chapters.contains { $0.seconds > currentSeconds }
   }
 
-  var isDragging = false {
+  public var isDragging = false {
     didSet {
       if isDragging, !oldValue {
         onSliderSeekStarted()
@@ -138,7 +146,7 @@ enum UndoSeekDirection {
   }
 
   private var _sliderValue: Double = 0
-  var sliderValue: Double {
+  public var sliderValue: Double {
     get {
       withDependencies {
         isDragging ? _sliderValue : (sharedState.onDeck?.currentTime ?? .zero).safe.seconds
@@ -157,7 +165,7 @@ enum UndoSeekDirection {
 
   // MARK: - Sheet
 
-  func waitForSheetToSettle() async {
+  public func waitForSheetToSettle() async {
     await Container.$shared.withValue(container) {
       try? await sleeper.sleep(for: Self.sheetSettleDelay)
     }
@@ -165,7 +173,7 @@ enum UndoSeekDirection {
 
   // MARK: - Actions
 
-  func playOrPause() {
+  public func playOrPause() {
     withDependencies {
       if isPlaying {
         _ = Task { [weak self] in
@@ -181,7 +189,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func seekBackward() {
+  public func seekBackward() {
     withDependencies {
       _ = Task { [weak self] in
         guard let self else { return }
@@ -191,7 +199,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func seekForward() {
+  public func seekForward() {
     withDependencies {
       _ = Task { [weak self] in
         guard let self else { return }
@@ -201,7 +209,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func goToPreviousChapter() {
+  public func goToPreviousChapter() {
     withDependencies {
       _ = Task { [weak self] in
         guard let self else { return }
@@ -211,7 +219,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func goToNextChapter() {
+  public func goToNextChapter() {
     withDependencies {
       _ = Task { [weak self] in
         guard let self else { return }
@@ -221,7 +229,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func jumpToMaxPlayback() {
+  public func jumpToMaxPlayback() {
     withDependencies {
       let target = maxPlaybackTime
       _ = Task { [weak self] in
@@ -232,7 +240,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func finishEpisode() {
+  public func finishEpisode() {
     withDependencies {
       _ = Task { [weak self] in
         guard let self else { return }
@@ -251,7 +259,7 @@ enum UndoSeekDirection {
 
   // MARK: - Stop After Episode
 
-  func toggleStopAfterCurrentEpisode() {
+  public func toggleStopAfterCurrentEpisode() {
     withDependencies {
       let enabled = !sharedState.stopAfterCurrentEpisode
       Self.log.debug("Toggling stopAfterCurrentEpisode to \(enabled)")
@@ -261,13 +269,13 @@ enum UndoSeekDirection {
 
   // MARK: - Transcription
 
-  var isTranscriptionAvailable: Bool {
+  public var isTranscriptionAvailable: Bool {
     withDependencies {
       transcriptionAvailability.isAvailable
     }
   }
 
-  var transcriptionStatus: TranscriptionStatus {
+  public var transcriptionStatus: TranscriptionStatus {
     withDependencies {
       guard let onDeck = sharedState.onDeck else { return .none }
       let checkpointProgress: Double?
@@ -286,18 +294,18 @@ enum UndoSeekDirection {
     }
   }
 
-  var transcript: Transcript? {
+  public var transcript: Transcript? {
     withDependencies {
       guard transcriptEpisodeID == sharedState.onDeck?.id else { return nil }
       return storedTranscript
     }
   }
 
-  var canExpandTranscript: Bool {
+  public var canExpandTranscript: Bool {
     transcript?.segments.isEmpty == false
   }
 
-  func transcribe() {
+  public func transcribe() {
     withDependencies {
       guard
         let onDeck = sharedState.onDeck,
@@ -336,7 +344,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func pauseTranscription() {
+  public func pauseTranscription() {
     withDependencies {
       guard let onDeck = sharedState.onDeck, transcriptionStatus.canPause else { return }
 
@@ -353,7 +361,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func observeTranscriptionCheckpoint() async {
+  public func observeTranscriptionCheckpoint() async {
     await Container.$shared.withValue(container) {
       guard let episodeID = sharedState.onDeck?.id else {
         transcriptionCheckpoint = nil
@@ -382,7 +390,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func observeTranscript() async {
+  public func observeTranscript() async {
     await Container.$shared.withValue(container) {
       guard let episodeID = sharedState.onDeck?.id else {
         transcriptEpisodeID = nil
@@ -413,7 +421,7 @@ enum UndoSeekDirection {
 
   // MARK: - Rating
 
-  func rate(_ rating: EpisodeRating?) {
+  public func rate(_ rating: EpisodeRating?) {
     withDependencies {
       guard let onDeck = sharedState.onDeck else {
         Self.log.warning("No on-deck episode to rate")
@@ -504,7 +512,7 @@ enum UndoSeekDirection {
     }
   }
 
-  func undoSeek() {
+  public func undoSeek() {
     withDependencies {
       guard let candidate = undoCandidate else { return }
 

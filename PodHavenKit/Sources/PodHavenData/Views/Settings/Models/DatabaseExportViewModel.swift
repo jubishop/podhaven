@@ -1,15 +1,14 @@
 // Copyright Justin Bishop, 2026
 
-import FactoryKit
-import Foundation
+public import FactoryKit
+public import Foundation
 import GRDB
 import Logging
-import PodHavenData
+public import Observation
 import PodHavenKit
-import SwiftUI
 
 extension Container {
-  var databaseExportDirectory: Factory<URL> {
+  package var databaseExportDirectory: Factory<URL> {
     Factory(self) {
       FileManager.default.temporaryDirectory
         .appendingPathComponent("DatabaseExport", isDirectory: true)
@@ -17,35 +16,35 @@ extension Container {
   }
 
   // One for the whole app, so that no two exports overlap in the directory above.
-  @MainActor var databaseExportViewModel: Factory<DatabaseExportViewModel> {
+  @MainActor public var databaseExportViewModel: Factory<DatabaseExportViewModel> {
     Factory(self) { DatabaseExportViewModel() }.scope(.cached)
   }
 }
 
-@Observable @MainActor final class DatabaseExportViewModel {
+@Observable @MainActor public final class DatabaseExportViewModel {
   @ObservationIgnored @DynamicInjected(\.alert) private var alert
   @ObservationIgnored @DynamicInjected(\.appDB) private var appDB
   @ObservationIgnored @DynamicInjected(\.databaseExportDirectory) private var exportDirectory
   @ObservationIgnored @DynamicInjected(\.sheet) private var sheet
   @ObservationIgnored @DynamicInjected(\.simulatorHostDesktop) private var simulatorHostDesktop
 
-  static let exportFilename = "db.sqlite"
+  package static let exportFilename = "db.sqlite"
 
   private static let log = Log.as(LogSubsystem.Database.appDB)
 
-  enum State {
+  public enum State: Sendable {
     case idle
     case preparing
     case removing
   }
 
-  struct SharedSnapshot: Identifiable {
-    let id = UUID()
-    let url: URL
+  public struct SharedSnapshot: Identifiable {
+    public let id = UUID()
+    public let url: URL
   }
 
-  private(set) var state = State.idle
-  private(set) var exportedFile: URL?
+  public private(set) var state = State.idle
+  public private(set) var exportedFile: URL?
 
   private var readyToExport = false
   private var readySnapshot: SharedSnapshot?
@@ -54,32 +53,32 @@ extension Container {
   // typed in the one or not yet read in the other.
   private var canPresent: Bool { sheet.config == nil && alert.config == nil }
 
-  var isExporting: Bool {
+  public var isExporting: Bool {
     get { canPresent && readyToExport }
     set { readyToExport = newValue }
   }
 
-  var sharedSnapshot: SharedSnapshot? {
+  public var sharedSnapshot: SharedSnapshot? {
     get { canPresent ? readySnapshot : nil }
     set { readySnapshot = newValue }
   }
 
   fileprivate init() {}
 
-  func startSharing() async {
+  public func startSharing() async {
     await prepare(failureMessage: "Could not prepare the database snapshot.") {
       sharedSnapshot = SharedSnapshot(url: try await makeSnapshot())
     }
   }
 
-  func startExport() async {
+  public func startExport() async {
     await prepare(failureMessage: "Could not prepare the database snapshot.") {
       exportedFile = try await makeSnapshot()
       isExporting = true
     }
   }
 
-  func copyToHostDesktop() async {
+  public func copyToHostDesktop() async {
     guard let hostDesktop = simulatorHostDesktop else {
       Self.log.error("Database export: SIMULATOR_HOST_HOME unset; cannot copy snapshot")
       alert(title: "Failed to Export Database", "Simulator host path unavailable.")
@@ -92,7 +91,7 @@ extension Container {
     }
   }
 
-  func completeExport(_ result: Result<URL, any Error>) async {
+  public func completeExport(_ result: Result<URL, any Error>) async {
     if case .failure(let error) = result {
       report(error, message: "Could not export the database.")
     }
@@ -100,7 +99,7 @@ extension Container {
   }
 
   // Once the share sheet or file mover closes, however it ended.
-  func removeSnapshot() async {
+  public func removeSnapshot() async {
     guard state == .idle else { return }
     state = .removing
     defer { state = .idle }

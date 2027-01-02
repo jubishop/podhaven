@@ -1,24 +1,22 @@
 // Copyright Justin Bishop, 2025
 
-import FactoryKit
-import Foundation
+public import FactoryKit
+public import Foundation
 import GRDB
 import IdentifiedCollections
 import Logging
+public import Observation
 import OrderedCollections
-import PodHavenData
 import PodHavenKit
-import SwiftUI
 import Tagged
-import UniformTypeIdentifiers
 
 extension Container {
-  @MainActor var opmlViewModel: Factory<OPMLViewModel> {
+  @MainActor public var opmlViewModel: Factory<OPMLViewModel> {
     Factory(self) { OPMLViewModel() }.scope(.cached)
   }
 }
 
-@Observable @MainActor class OPMLViewModel {
+@Observable @MainActor public class OPMLViewModel {
   @ObservationIgnored @DynamicInjected(\.alert) private var alert
   @ObservationIgnored @DynamicInjected(\.navigation) private var navigation
   @ObservationIgnored @DynamicInjected(\.repo) private var repo
@@ -33,8 +31,8 @@ extension Container {
     case cancelled
   }
 
-  var opmlImporting = false
-  var opmlFile: OPMLFile?
+  public var opmlImporting = false
+  public private(set) var opmlFile: OPMLFile?
 
   @ObservationIgnored private var importTask: Task<Void, any Error>?
   private let downloadManager: DownloadManager
@@ -47,7 +45,7 @@ extension Container {
     )
   }
 
-  func opmlFileImporterCompletion(_ result: Result<URL, any Error>) {
+  public func opmlFileImporterCompletion(_ result: Result<URL, any Error>) {
     let url: URL
     do {
       url = try result.get()
@@ -67,7 +65,7 @@ extension Container {
     }
   }
 
-  func importOPMLFromURL(url: URL) async {
+  public func importOPMLFromURL(url: URL) async {
     Self.log.debug("Starting OPML import from URL: \(url)")
 
     _ = url.startAccessingSecurityScopedResource()
@@ -76,8 +74,7 @@ extension Container {
     let opml: PodcastOPML
     do {
       opml = try await PodcastOPML.parse(url) { error, data in
-        Container.shared.opmlImportDiagnostics()
-          .parseFailed(error, data: data, fileName: url.lastPathComponent)
+        Container.shared.reportOPMLParseFailure()(error, data, url.lastPathComponent)
       }
     } catch {
       Self.log.caughtError("importOPMLFromURL: failed to parse OPML at \(url)", error)
@@ -101,12 +98,10 @@ extension Container {
       rssFeeds.feeds.map { OPMLOutline(status: .waiting, feedURL: $0.feedURL, text: $0.title) }
     )
     self.opmlFile = opmlFile
-    sheet(id: "opml-import-\(opmlFile.id)") {
-      OPMLImportSheet(viewModel: self, opmlFile: opmlFile)
-    }
+    Container.shared.openOPMLImportSheet()(self, opmlFile)
   }
 
-  func importFeeds() async {
+  public func importFeeds() async {
     guard let opmlFile, opmlFile.phase == .reviewing else { return }
     let importTask = Task { try await downloadOPMLFile(opmlFile) }
     // Stored before the phase changes, so a stop that the change prompts cancels it.
@@ -122,7 +117,7 @@ extension Container {
     }
   }
 
-  func stopDownloading() {
+  public func stopDownloading() {
     importTask?.cancel()
     Task { [weak self] in
       guard let self else { return }
@@ -132,7 +127,7 @@ extension Container {
     }
   }
 
-  func finishedDownloading() {
+  public func finishedDownloading() {
     stopDownloading()
     navigation.showPodcastList(.subscribed)
   }

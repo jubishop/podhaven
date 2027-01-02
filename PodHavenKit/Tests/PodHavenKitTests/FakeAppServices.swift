@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2027
 
 import FactoryKit
+import Foundation
 import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
@@ -11,13 +12,14 @@ extension Container {
   }
 }
 
-// Stands in for what the app does for a feed refresh, besides start its background tasks, and for
-// its request for permission to notify.
+// Stands in for what the app does for a feed refresh, besides start its background tasks, for its
+// request for permission to notify, and for the sheet it opens on an OPML file.
 final class FakeAppServices: Sendable {
   let isApplicationActive = ThreadSafe(true)
   // Parks a request to notify before it is recorded.
   let notificationHold = CallHold()
   let notificationAuthorizationRequests = ThreadSafe(0)
+  let openedOPMLImports = ThreadSafe<[OPMLFile.ID]>([])
 
   private let requests = ThreadSafe<[(podcast: Podcast, episodes: [Episode])]>([])
 

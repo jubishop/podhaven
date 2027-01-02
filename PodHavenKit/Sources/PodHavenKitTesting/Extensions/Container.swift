@@ -35,6 +35,10 @@ extension Container {
     }
     .scope(.cached)
 
+    databaseExportDirectory.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
+    // A test never writes to the real host Desktop, even when run in the Simulator.
+    simulatorHostDesktop.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
+
     repo.context(.test) { [unowned self] in self.fakeRepo() }.scope(.cached)
     queue.context(.test) { [unowned self] in self.fakeQueue() }.scope(.cached)
     observatory.context(.test) { [unowned self] in self.fakeObservatory() }.scope(.cached)

@@ -1,17 +1,9 @@
 // Copyright Justin Bishop, 2025
 
 public import Foundation
-import PodHavenKit
 
 extension URL: Stringable {
   public var toString: String { self.absoluteString }
-
-  public static let placeholder: URL = {
-    guard let url = URL(string: "about:blank") else {
-      Assert.fatal("Failed to create placeholder URL from 'about:blank'")
-    }
-    return url
-  }()
 
   public func convertToHTTPSURL() throws(URLError) -> URL {
     guard var components = URLComponents(url: self, resolvingAgainstBaseURL: false)

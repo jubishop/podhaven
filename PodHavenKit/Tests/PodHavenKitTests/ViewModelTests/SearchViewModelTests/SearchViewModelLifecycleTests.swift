@@ -8,8 +8,6 @@ import PodHavenKitTesting
 import Semaphore
 import Testing
 
-@testable import PodHaven
-
 @Suite("of SearchViewModel lifecycle tests", .container)
 @MainActor final class SearchViewModelLifecycleTests {
   @DynamicInjected(\.fakeITunesServiceSession) private var session

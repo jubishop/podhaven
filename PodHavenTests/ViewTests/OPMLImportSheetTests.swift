@@ -1,7 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
-import OrderedCollections
+import PodHavenData
 import PodHavenKitTesting
 import SwiftUI
 import Testing
@@ -16,16 +16,7 @@ import UIKit
   @Test("large imports render a bounded number of rows in each section")
   func largeImportsRenderBoundedRows() async throws {
     let limit = OPMLImportSheetSection.maxVisibleRows
-    let opmlFile = OPMLFile(title: "Large Import", skippedCount: 0)
-    opmlFile.waiting = .init(
-      (0..<limit * 3).map { OPMLOutline(status: .waiting, text: "Waiting \($0)") }
-    )
-    opmlFile.finished = .init(
-      (0..<limit * 2).map { OPMLOutline(status: .finished, text: "Finished \($0)") }
-    )
-    opmlFile.failed = .init(
-      (0..<limit / 2).map { OPMLOutline(status: .failed, text: "Failed \($0)") }
-    )
+    let opmlFile = Create.opmlFile(waiting: limit * 3, finished: limit * 2, failed: limit / 2)
 
     let host = TestHostingController(
       rootView: VStack { OPMLImportSheet(viewModel: opmlViewModel, opmlFile: opmlFile) }
