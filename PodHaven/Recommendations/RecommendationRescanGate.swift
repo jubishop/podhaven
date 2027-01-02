@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import PodHavenData
 import PodHavenKit
 
 enum DeferredRescan: Int, Comparable, Sendable {

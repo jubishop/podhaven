@@ -18,15 +18,18 @@ let package = Package(
   platforms: [.iOS(.v27), .macOS(.v27)],
   products: [
     .library(name: "PodHavenKit", targets: ["PodHavenKit"]),
-    // The database, its models, and its repositories. An extension links everything in a library it
-    // imports, so these are apart from what the extensions share.
+    // The database with its models and repositories, feed parsing, and the services that the app's
+    // logic shares. An extension links everything in a library it imports, so these are apart from
+    // what the extensions share.
     .library(name: "PodHavenData", targets: ["PodHavenData"]),
     // The fakes and helpers that the package's tests share with the app's hosted ones.
     .library(name: "PodHavenKitTesting", targets: ["PodHavenKitTesting"]),
   ],
   dependencies: [
     .package(path: "../PodHavenMacros"),
+    .package(url: "https://github.com/CoreOffice/XMLCoder", from: "0.18.2"),
     .package(url: "https://github.com/groue/GRDB.swift", from: "7.12.1"),
+    .package(url: "https://github.com/groue/Semaphore", from: "0.1.0"),
     .package(url: "https://github.com/hmlongco/Factory", from: "3.7.1"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.18.0"),
     .package(url: "https://github.com/pointfreeco/swift-identified-collections", branch: "main"),
@@ -52,6 +55,7 @@ let package = Package(
         .product(name: "Logging", package: "swift-log"),
         .product(name: "SavedMacro", package: "PodHavenMacros"),
         .product(name: "Tagged", package: "swift-tagged"),
+        .product(name: "XMLCoder", package: "XMLCoder"),
       ],
       swiftSettings: swiftSettings
     ),
@@ -64,8 +68,11 @@ let package = Package(
         .product(name: "GRDB", package: "GRDB.swift"),
         .product(name: "IdentifiedCollections", package: "swift-identified-collections"),
         .product(name: "Logging", package: "swift-log"),
+        .product(name: "Semaphore", package: "Semaphore"),
         .product(name: "Tagged", package: "swift-tagged"),
       ],
+      // The feed, OPML, and iTunes responses that `TestBundle` loads.
+      resources: [.copy("Fixtures")],
       swiftSettings: swiftSettings
     ),
     .testTarget(
@@ -78,6 +85,7 @@ let package = Package(
         .product(name: "GRDB", package: "GRDB.swift"),
         .product(name: "IdentifiedCollections", package: "swift-identified-collections"),
         .product(name: "Logging", package: "swift-log"),
+        .product(name: "Semaphore", package: "Semaphore"),
         .product(name: "Tagged", package: "swift-tagged"),
       ],
       swiftSettings: swiftSettings

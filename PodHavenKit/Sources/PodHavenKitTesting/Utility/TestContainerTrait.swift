@@ -2,6 +2,7 @@
 
 public import FactoryKit
 import Foundation
+import PodHavenData
 import PodHavenKit
 public import Testing
 
@@ -102,5 +103,8 @@ public struct TestContainerTrait: SuiteTrait, TestTrait, TestScoping {
     }
     for action in actions { action() }
     endServices()
+    // The test's long-lived tasks are cancelled and its time ends, so no sleep outlasts it.
+    Container.shared.longLivedTasks.reset(.scope)
+    (Container.shared.sleeper() as? FakeSleeper)?.end()
   }
 }
