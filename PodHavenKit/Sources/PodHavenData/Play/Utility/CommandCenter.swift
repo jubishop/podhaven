@@ -1,14 +1,13 @@
 // Copyright Justin Bishop, 2025
 
-import FactoryKit
-import Foundation
+public import FactoryKit
+public import Foundation
 import Logging
 import MediaPlayer
-import PodHavenData
 import PodHavenKit
 
 extension Container {
-  var commandCenterStream:
+  public var commandCenterStream:
     Factory<
       (
         stream: AsyncStream<CommandCenter.Command>,
@@ -24,8 +23,8 @@ extension Container {
 }
 
 @MainActor
-enum CommandCenter: Sendable {
-  enum Command {
+public enum CommandCenter: Sendable {
+  public enum Command: Sendable {
     case play, pause, togglePlayPause
     case skipBackward(TimeInterval)
     case skipForward(TimeInterval)
@@ -44,10 +43,10 @@ enum CommandCenter: Sendable {
 
   private nonisolated static let log = Log.as(LogSubsystem.Play.commandCenter)
 
-  static func registerRemoteCommandHandlers() {
+  public static func registerRemoteCommandHandlers() {
     log.debug("Now registering remote command handlers")
 
-    let appLauncher = Container.shared.appLauncher()
+    let prepareForPlayback = Container.shared.prepareForPlayback()
     let commandCenter = Container.shared.mpRemoteCommandCenter()
     let continuation = Container.shared.commandCenterStream().continuation
 
@@ -59,7 +58,7 @@ enum CommandCenter: Sendable {
         let previous = latest
         latest = Task {
           await previous?.value
-          await appLauncher.prepareForPlayback()
+          await prepareForPlayback()
           continuation.yield(command)
         }
       }
@@ -175,7 +174,7 @@ enum CommandCenter: Sendable {
     updateFeedbackCommands()
   }
 
-  static func updateFeedbackCommands() {
+  public static func updateFeedbackCommands() {
     let userSettings = Container.shared.userSettings()
     let sharedState = Container.shared.sharedState()
     let onDeck = sharedState.$onDeck.value
@@ -238,7 +237,7 @@ enum CommandCenter: Sendable {
     }
   }
 
-  static func updateBookmark() {
+  public static func updateBookmark() {
     let saveInCache = Container.shared.sharedState().$onDeck.value?.saveInCache ?? false
     let bookmark = Container.shared.mpRemoteCommandCenter().bookmark
     guard bookmark.isActive != saveInCache else { return }
@@ -247,14 +246,14 @@ enum CommandCenter: Sendable {
     bookmark.isActive = saveInCache
   }
 
-  static func updateScrubbing() {
+  public static func updateScrubbing() {
     let enabled = Container.shared.userSettings().commandCenterScrubbingEnabled
     log.debug("updateScrubbing: changePlaybackPosition enabled: \(enabled)")
 
     Container.shared.mpRemoteCommandCenter().changePlaybackPosition.isEnabled = enabled
   }
 
-  static func updateSkipIntervals() {
+  public static func updateSkipIntervals() {
     let userSettings = Container.shared.userSettings()
     log.debug(
       """
@@ -268,7 +267,7 @@ enum CommandCenter: Sendable {
     commandCenter.skipBackward.preferredIntervals = [userSettings.skipBackwardInterval as NSNumber]
   }
 
-  static func updateNextTrack() {
+  public static func updateNextTrack() {
     let commandCenter = Container.shared.mpRemoteCommandCenter()
     let sharedState = Container.shared.sharedState()
     let onDeckID = sharedState.$onDeck.value?.id

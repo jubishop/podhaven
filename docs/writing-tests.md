@@ -69,6 +69,9 @@ has its tests:
   background launch needs, and to notify of new episodes. Package tests answer
   through `FakeAppServices`. `AppServicesTests` and `RefreshNotificationTests` check
   the app's own answers, which `registerAppServices()` supplies.
+- **Remote commands:** `CommandCenter` has the app prepare for playback before it
+  passes on each command. `BackgroundCommandCenterLaunchTests` checks the app's own
+  answer.
 
 **Registering fakes:** `registerKitFakes()` in `PodHavenKitTesting` gives each of
 those services its `.test` context. Factory calls one `autoRegister()` in a

@@ -1,54 +1,53 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
-import Foundation
+public import Foundation
 import Logging
 import PodHavenKit
 
-enum AudioInterruption: Sendable {
-  static let notificationNames = [
-    AVAudioSession.didBecomeInactiveNotification,
-    AVAudioSession.resumptionRecommendationNotification,
+public enum AudioInterruption: Sendable {
+  public static let notificationNames = [
+    AudioSession.didBecomeInactiveNotification,
+    AudioSession.resumptionRecommendationNotification,
   ]
 
   private static let log = Log.as(LogSubsystem.Play.audioInterruption)
 
-  case began(reason: AVAudioSession.InterruptionReason?)
+  case began(reason: AudioSession.InterruptionReason?)
   case ended(shouldResume: Bool)
 
-  init?(_ notification: Notification) {
+  public init?(_ notification: Notification) {
     switch notification.name {
-    case AVAudioSession.didBecomeInactiveNotification:
+    case AudioSession.didBecomeInactiveNotification:
       guard
-        let context = notification.userInfo?[AVAudioSession.deactivationContextKey]
+        let context = notification.userInfo?[AudioSession.deactivationContextKey]
           as? any AudioDeactivationContext
       else {
         Self.log.warning("Ignoring audio session deactivation without a context: \(notification)")
         return nil
       }
 
-      switch context.source {
+      switch context.deactivationSource {
       case .system:
         self = .began(reason: context.interruptionReason)
       case .app:
         Self.log.debug("Ignoring audio session deactivation that PodHaven requested")
         return nil
-      @unknown default:
+      default:
         Self.log.warning(
-          "Ignoring audio session deactivation from source: \(context.source.rawValue)"
+          "Ignoring audio session deactivation from source: \(context.deactivationSource.rawValue)"
         )
         return nil
       }
-    case AVAudioSession.resumptionRecommendationNotification:
+    case AudioSession.resumptionRecommendationNotification:
       guard
-        let context = notification.userInfo?[AVAudioSession.resumptionContextKey]
+        let context = notification.userInfo?[AudioSession.resumptionContextKey]
           as? any AudioResumptionContext
       else {
         Self.log.warning("Ignoring resumption recommendation without a context: \(notification)")
         return nil
       }
 
-      self = .ended(shouldResume: context.recommendation == .shouldResume)
+      self = .ended(shouldResume: context.shouldResume)
     default:
       Self.log.warning("Ignoring notification that isn't an interruption: \(notification)")
       return nil

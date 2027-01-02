@@ -1,21 +1,24 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
+public import AVFoundation
 import FactoryKit
 import Foundation
 import Logging
 import MediaPlayer
-import PodHavenData
 import PodHavenKit
 import Tagged
 
+#if canImport(UIKit)
+public import UIKit
+#endif
+
 @PlayActor
-enum NowPlayingInfo {
+public enum NowPlayingInfo {
   private static let log = Log.as(LogSubsystem.Play.nowPlayingInfo)
 
   // MARK: - Initializing
 
-  static func setOnDeck(_ onDeck: PodcastEpisode) {
+  public static func setOnDeck(_ onDeck: PodcastEpisode) {
     Self.log.debug("setOnDeck: \(onDeck.toString)")
 
     var nowPlayingInfo: [String: Any] = [:]
@@ -48,7 +51,7 @@ enum NowPlayingInfo {
 
   // MARK: - Modifying
 
-  static func clear() {
+  public static func clear() {
     Self.log.debug("clear: executing")
 
     var infoCenter = Container.shared.mpNowPlayingInfoCenter()
@@ -56,7 +59,8 @@ enum NowPlayingInfo {
     infoCenter.playbackState = .stopped
   }
 
-  static func setImage(_ image: UIImage?) {
+  #if canImport(UIKit)
+  public static func setImage(_ image: UIImage?) {
     var infoCenter = Container.shared.mpNowPlayingInfoCenter()
     guard var nowPlayingInfo = infoCenter.nowPlayingInfo else {
       Self.log.debug("setImage: nowPlayingInfo is nil")
@@ -76,8 +80,9 @@ enum NowPlayingInfo {
       nowPlayingInfo[MPMediaItemPropertyArtwork] = nil
     }
   }
+  #endif
 
-  static func setCurrentTime(_ currentTime: CMTime) {
+  public static func setCurrentTime(_ currentTime: CMTime) {
     guard let duration = Container.shared.sharedState().$onDeck.value?.duration else { return }
 
     var infoCenter = Container.shared.mpNowPlayingInfoCenter()
@@ -113,7 +118,7 @@ enum NowPlayingInfo {
       (elapsedSeconds / durationSeconds).clamped(to: 0.0...1.0)
   }
 
-  static func setPlaybackRate(_ rate: Float) {
+  public static func setPlaybackRate(_ rate: Float) {
     let currentTime = Container.shared.sharedState().$onDeck.value?.currentTime ?? .zero
 
     // Log what iOS has before we overwrite — if a future stale-scrub recurs,
@@ -163,7 +168,7 @@ enum NowPlayingInfo {
     infoCenterVar.playbackState = rate > 0 ? .playing : .paused
   }
 
-  static func updateQueueCount() {
+  public static func updateQueueCount() {
     var infoCenter = Container.shared.mpNowPlayingInfoCenter()
     guard var nowPlayingInfo = infoCenter.nowPlayingInfo else {
       Self.log.debug("updateQueueCount: nowPlayingInfo is nil")
@@ -184,7 +189,7 @@ enum NowPlayingInfo {
     }
   }
 
-  static func updateDefaultPlaybackRate(for podcastEpisode: PodcastEpisode? = nil) {
+  public static func updateDefaultPlaybackRate(for podcastEpisode: PodcastEpisode? = nil) {
     let defaultPlaybackRate =
       podcastEpisode?.podcast.defaultPlaybackRate
       ?? Container.shared.sharedState().$onDeck.value?.defaultPlaybackRate

@@ -1,18 +1,16 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
-import FactoryKit
-import Foundation
+public import AVFoundation
+public import FactoryKit
+public import Foundation
 import Logging
+public import PodHavenData
 import PodHavenKit
-import PodHavenKitTesting
-
-@testable import PodHaven
 
 extension Container {
   // Production makes another player after a media services reset, so this finds the current one
   // rather than keep its own.
-  @MainActor var fakeAVPlayer: Factory<FakeAVPlayer> {
+  @MainActor public var fakeAVPlayer: Factory<FakeAVPlayer> {
     Factory(self) {
       guard let player = self.avPlayer() as? FakeAVPlayer
       else { Assert.fatal("avPlayer isn't a FakeAVPlayer") }
@@ -22,9 +20,9 @@ extension Container {
 }
 
 @MainActor
-class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
-  let id = UUID()
-  nonisolated static func == (lhs: FakeAVPlayer, rhs: FakeAVPlayer) -> Bool {
+public class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
+  public let id = UUID()
+  public nonisolated static func == (lhs: FakeAVPlayer, rhs: FakeAVPlayer) -> Bool {
     lhs.id == rhs.id
   }
 
@@ -34,30 +32,30 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
 
   // MARK: - Helper Classes
 
-  struct TimeObserver: Sendable {
+  public struct TimeObserver: Sendable {
     let interval: CMTime
     let queue: dispatch_queue_t?
-    let block: @Sendable (CMTime) -> Void
+    public let block: @Sendable (CMTime) -> Void
   }
 
-  struct ObservationHandler<Handler: Sendable>: Sendable {
+  public struct ObservationHandler<Handler: Sendable>: Sendable {
     weak var observation: NSKeyValueObservation?
-    let handler: Handler
+    public let handler: Handler
   }
 
   // MARK: - State Management
 
-  var seekHandler: (CMTime) async -> Bool = { _ in (true) }
-  var resetTimeOnReplacement = false
-  private(set) var seekRequests: [CMTime] = []
-  private(set) var preciseSeekRequests: [(CMTime, CMTime, CMTime)] = []
+  public var seekHandler: (CMTime) async -> Bool = { _ in (true) }
+  public var resetTimeOnReplacement = false
+  public private(set) var seekRequests: [CMTime] = []
+  public private(set) var preciseSeekRequests: [(CMTime, CMTime, CMTime)] = []
   private var seekGeneration = UUID()
-  private(set) var completedSeekCount = 0
-  var boundaryObservers: [UUID: @Sendable () -> Void] = [:]
+  public private(set) var completedSeekCount = 0
+  public var boundaryObservers: [UUID: @Sendable () -> Void] = [:]
 
-  func cancelPendingSeeks() { seekGeneration = UUID() }
+  public func cancelPendingSeeks() { seekGeneration = UUID() }
 
-  func seek(
+  public func seek(
     to time: CMTime,
     toleranceBefore: CMTime,
     toleranceAfter: CMTime,
@@ -67,7 +65,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     seek(to: time, completionHandler: completionHandler)
   }
 
-  func addBoundaryTimeObserver(
+  public func addBoundaryTimeObserver(
     forTimes: [NSValue],
     queue: dispatch_queue_t?,
     using block: @escaping @Sendable () -> Void
@@ -76,11 +74,12 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     boundaryObservers[id] = block
     return id
   }
-  var rateObservations: [ObservationHandler<@Sendable (Float) -> Void>] = []
-  typealias StatusHandler = @Sendable (AVPlayer.TimeControlStatus, AVPlayer.WaitingReason?) -> Void
-  var statusObservations: [ObservationHandler<StatusHandler>] = []
-  var timeObservers: [UUID: TimeObserver] = [:]
-  var currentTimeValue: CMTime = .zero {
+  public var rateObservations: [ObservationHandler<@Sendable (Float) -> Void>] = []
+  public typealias StatusHandler =
+    @Sendable (AVPlayer.TimeControlStatus, AVPlayer.WaitingReason?) -> Void
+  public var statusObservations: [ObservationHandler<StatusHandler>] = []
+  public var timeObservers: [UUID: TimeObserver] = [:]
+  public var currentTimeValue: CMTime = .zero {
     didSet {
       let currentTimeValue = currentTimeValue
       for observer in timeObservers.values {
@@ -97,7 +96,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
 
   // MARK: - AVPlayable Current
 
-  private(set) var current: (any AVPlayableItem)? {
+  public private(set) var current: (any AVPlayableItem)? {
     didSet {
       Self.log.debug("didSet current to: \(String(describing: current))")
 
@@ -113,9 +112,9 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
   }
 
   // Runs once, as the item is next cleared.
-  var beforeNextClear: (() -> Void)?
+  public var beforeNextClear: (() -> Void)?
 
-  func replaceCurrent(with item: (any AVPlayableItem)?) {
+  public func replaceCurrent(with item: (any AVPlayableItem)?) {
     if item == nil, let beforeNextClear {
       self.beforeNextClear = nil
       beforeNextClear()
@@ -126,13 +125,13 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
 
   // MARK: - AVPlayable Playback
 
-  private(set) var playCallCount = 0
-  private(set) var pauseCallCount = 0
+  public private(set) var playCallCount = 0
+  public private(set) var pauseCallCount = 0
   private var queuedPlayStatuses: [AVPlayer.TimeControlStatus] = []
   // Runs once, inside the next `play()`.
-  var beforeNextPlay: (() -> Void)?
+  public var beforeNextPlay: (() -> Void)?
 
-  func play() {
+  public func play() {
     playCallCount += 1
     if let beforeNextPlay {
       self.beforeNextPlay = nil
@@ -159,17 +158,17 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     }
   }
 
-  func pause() {
+  public func pause() {
     pauseCallCount += 1
     timeControlStatus = .paused
     setRate(0.0)
   }
 
-  func seek(to time: CMTime) {
+  public func seek(to time: CMTime) {
     seek(to: time) { _ in }
   }
 
-  func seek(to time: CMTime, completionHandler: @escaping @Sendable (Bool) -> Void) {
+  public func seek(to time: CMTime, completionHandler: @escaping @Sendable (Bool) -> Void) {
     seekRequests.append(time)
     let generation = UUID()
     seekGeneration = generation
@@ -184,15 +183,15 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
   }
 
   private var _defaultRate: Float = 1.0
-  var defaultRate: Float { _defaultRate }
-  private(set) var defaultRateRequests: [Float] = []
-  func setDefaultRate(_ defaultRate: Float) {
+  public var defaultRate: Float { _defaultRate }
+  public private(set) var defaultRateRequests: [Float] = []
+  public func setDefaultRate(_ defaultRate: Float) {
     defaultRateRequests.append(defaultRate)
     _defaultRate = defaultRate
   }
   private var _rate: Float = 0.0
-  var rate: Float { _rate }
-  func setRate(_ rate: Float) {
+  public var rate: Float { _rate }
+  public func setRate(_ rate: Float) {
     Self.log.debug("setRate: \(rate)")
 
     _rate = rate
@@ -207,7 +206,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     }
   }
 
-  func observeRate(
+  public func observeRate(
     options: NSKeyValueObservingOptions,
     changeHandler: @Sendable @escaping (Float) -> Void
   ) -> NSKeyValueObservation {
@@ -223,8 +222,8 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
 
   // MARK: - AVPlayable Time
 
-  func currentTime() -> CMTime { currentTimeValue }
-  func addPeriodicTimeObserver(
+  public func currentTime() -> CMTime { currentTimeValue }
+  public func addPeriodicTimeObserver(
     forInterval interval: CMTime,
     queue: dispatch_queue_t?,
     using block: @escaping @Sendable (CMTime) -> Void
@@ -234,7 +233,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     return id
   }
 
-  func removeTimeObserver(_ observer: Any) {
+  public func removeTimeObserver(_ observer: Any) {
     guard let id = observer as? UUID
     else { Assert.fatal("Removing time observer: \(observer), of wrong type?") }
 
@@ -244,7 +243,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
 
   // MARK: - AVPlayable Status
 
-  private(set) var timeControlStatus: AVPlayer.TimeControlStatus = .paused {
+  public private(set) var timeControlStatus: AVPlayer.TimeControlStatus = .paused {
     didSet {
       Self.log.debug("didSet timeControlStatus to: \(timeControlStatus)")
       if timeControlStatus != .waitingToPlayAtSpecifiedRate { reasonForWaitingToPlay = nil }
@@ -259,7 +258,7 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
       }
     }
   }
-  func observeTimeControlStatus(
+  public func observeTimeControlStatus(
     options: NSKeyValueObservingOptions,
     changeHandler: @escaping StatusHandler
   ) -> NSKeyValueObservation {
@@ -273,11 +272,11 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
     return observation
   }
 
-  private(set) var reasonForWaitingToPlay: AVPlayer.WaitingReason?
+  public private(set) var reasonForWaitingToPlay: AVPlayer.WaitingReason?
 
   // MARK: - Testing Manipulators
 
-  func finishEpisode() {
+  public func finishEpisode() {
     Assert.precondition(timeControlStatus == .playing, "Can't finish an episode not playing!")
 
     guard let current
@@ -296,21 +295,21 @@ class FakeAVPlayer: AVPlayable, Identifiable, Equatable {
       .yield(unsafe notification)
   }
 
-  func advanceTime(to cmTime: CMTime) {
+  public func advanceTime(to cmTime: CMTime) {
     currentTimeValue = cmTime
   }
 
-  func resumePlayback() {
+  public func resumePlayback() {
     timeControlStatus = .playing
     setRate(defaultRate)
   }
 
-  func waitingToPlay(waitingReason: AVPlayer.WaitingReason? = nil) {
+  public func waitingToPlay(waitingReason: AVPlayer.WaitingReason? = nil) {
     reasonForWaitingToPlay = waitingReason
     timeControlStatus = .waitingToPlayAtSpecifiedRate
   }
 
-  func queuePlayStatuses(_ statuses: [AVPlayer.TimeControlStatus]) {
+  public func queuePlayStatuses(_ statuses: [AVPlayer.TimeControlStatus]) {
     queuedPlayStatuses = statuses
   }
 }

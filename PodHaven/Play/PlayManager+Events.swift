@@ -381,9 +381,9 @@ extension PlayManager {
       guard let self else { return }
       for await notification in notifications(AVAudioSession.routeChangeNotification) {
         guard
-          let reasonValue = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-          let reason = AVAudioSession.RouteChangeReason(rawValue: reasonValue)
+          let reasonValue = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
         else { continue }
+        let reason = AudioSession.RouteChangeReason(rawValue: reasonValue)
 
         let previousRoute =
           notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey]

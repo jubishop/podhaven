@@ -18,7 +18,7 @@ extension PlayManager {
     let id: UUID
     let occurredAt: Date
     let previousOutputs: [String]
-    let reason: AVAudioSession.RouteChangeReason
+    let reason: AudioSession.RouteChangeReason
   }
 
   // Apple promises neither that AVPlayer pauses for a lost route nor which of the
@@ -105,7 +105,7 @@ extension PlayManager {
   }
 
   func recordAudioRouteChange(
-    reason: AVAudioSession.RouteChangeReason,
+    reason: AudioSession.RouteChangeReason,
     previousOutputs: [String],
     currentOutputs: [String]
   ) {
@@ -146,7 +146,7 @@ extension PlayManager {
     scheduleWidgetRouteRecoveryFromWaiting(recovery)
   }
 
-  func recordRouteLoss(currentOutputs: [AVAudioSession.Port]) {
+  func recordRouteLoss(currentOutputs: [AudioSession.Port]) {
     // No pause can confirm a route lost while an interruption holds playback
     // paused, so a loss that leaves only the device's own outputs forfeits the
     // resume; a call's Bluetooth profile switch keeps a private output.

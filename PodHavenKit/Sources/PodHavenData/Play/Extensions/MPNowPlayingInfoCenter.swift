@@ -1,11 +1,11 @@
 // Copyright Justin Bishop, 2025
 
-import FactoryKit
+public import FactoryKit
 import Foundation
-import MediaPlayer
+public import MediaPlayer
 
 extension Container {
-  var mpNowPlayingInfoCenter: Factory<any MPNowPlayingInfoCenterable> {
+  public var mpNowPlayingInfoCenter: Factory<any MPNowPlayingInfoCenterable> {
     Factory(self) { MPNowPlayingInfoCenter.default() }
   }
 }

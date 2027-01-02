@@ -349,7 +349,7 @@ import Testing
         await playManager.recordAudioRouteChange(
           reason: .newDeviceAvailable,
           previousOutputs: [],
-          currentOutputs: [AVAudioSession.Port.bluetoothA2DP.rawValue]
+          currentOutputs: [AudioSession.Port.bluetoothA2DP.rawValue]
         )
       }
       Container.shared.fakeDate().freeze(at: requestedAt)
@@ -665,7 +665,7 @@ import Testing
           name: AVAudioSession.routeChangeNotification,
           userInfo: [
             AVAudioSessionRouteChangeReasonKey:
-              AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue
+              AudioSession.RouteChangeReason.newDeviceAvailable.rawValue
           ]
         )
       )

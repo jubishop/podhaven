@@ -64,6 +64,25 @@ extension Container {
       return { name in notifier.stream(for: name) }
     }
     notificationObserver.context(.test) { [unowned self] in self.notifier() }.scope(.cached)
+    mpRemoteCommandCenter.context(.test) { [unowned self] in self.fakeMPRemoteCommandCenter() }
+      .scope(.cached)
+    mpNowPlayingInfoCenter.context(.test) { FakeMPNowPlayingInfoCenter() }.scope(.cached)
+    // `avPlayer` is `@MainActor` in the production extension, so reading it
+    // requires Main isolation. `autoRegister()` is a non-isolated protocol
+    // requirement and runs on whichever actor first resolves any factory in
+    // this container — under Swift Testing that's the cooperative pool, where
+    // `MainActor.assumeIsolated` traps. Construct the registration directly
+    // with the matching key (the production accessor uses `key: #function` =
+    // `"avPlayer"`) so we don't touch the `@MainActor` accessor here. The
+    // default closure is unreachable because xctest auto-activates `.test`.
+    _ = Factory<any AVPlayable>(self, key: "avPlayer") {
+      Assert.fatal("avPlayer default closure resolved in tests — .test override should always win")
+    }
+    .context(.test) {
+      MainActor.assumeIsolated { FakeAVPlayer() }
+    }
+    .scope(.cached)
+    audioSession.context(.test) { [unowned self] in self.fakeAudioSession() }
     processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
     sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
     // nil = inherit from parent, avoiding priority-based starvation in tests.

@@ -1,9 +1,9 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
+public import AVFoundation
 import Foundation
 
-@MainActor protocol AVPlayable {
+@MainActor public protocol AVPlayable {
   var current: (any AVPlayableItem)? { get }
   func replaceCurrent(with item: (any AVPlayableItem)?)
 

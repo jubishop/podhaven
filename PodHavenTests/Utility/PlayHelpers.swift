@@ -123,13 +123,13 @@ enum PlayHelpers {
         AVAudioSession.resumptionRecommendationNotification,
         userInfo: [
           AVAudioSession.resumptionContextKey: FakeAudioResumptionContext(
-            recommendation: shouldResume ? .shouldResume : .shouldNotResume
+            shouldResume: shouldResume
           )
         ]
       )
   }
 
-  static func deactivateAudioSession(source: AVAudioSession.DeactivationSource) {
+  static func deactivateAudioSession(source: AudioSession.DeactivationSource) {
     Container.shared.notifier()
       .post(
         AVAudioSession.didBecomeInactiveNotification,
@@ -168,7 +168,7 @@ enum PlayHelpers {
           name: AVAudioSession.routeChangeNotification,
           userInfo: [
             AVAudioSessionRouteChangeReasonKey:
-              AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+              AudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
           ]
         )
       )

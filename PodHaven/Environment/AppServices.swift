@@ -6,7 +6,7 @@ import UIKit
 
 extension Container {
   // Supplies what only the app can do for the package. Resolves nothing, so the app calls this
-  // before any launch step can download or refresh a feed.
+  // before any launch step can download or refresh a feed, or take a remote command.
   func registerAppServices() {
     isApplicationActive.register {
       { Container.shared.uiApplication().applicationState == .active }
@@ -19,6 +19,9 @@ extension Container {
     }
     prepareForBackgroundRefresh.register {
       { await Container.shared.appLauncher().prepareForBackgroundRefresh() }
+    }
+    prepareForPlayback.register {
+      { await Container.shared.appLauncher().prepareForPlayback() }
     }
     startBackgroundTask.register {
       { name, onExpiration in BackgroundTask.start(withName: name, onExpiration: onExpiration) }

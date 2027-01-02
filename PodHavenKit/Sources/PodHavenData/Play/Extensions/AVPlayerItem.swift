@@ -1,10 +1,10 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
+public import AVFoundation
 import Foundation
 
 extension AVPlayerItem: AVPlayableItem {
-  nonisolated func observeStatus(
+  public nonisolated func observeStatus(
     options: NSKeyValueObservingOptions,
     changeHandler: @Sendable @escaping (AVPlayerItem.Status, (any Error)?) -> Void
   ) -> NSKeyValueObservation {

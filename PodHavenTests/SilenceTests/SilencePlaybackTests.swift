@@ -366,8 +366,8 @@ import Testing
   }
 
   private func changeRoute(
-    to outputs: [AVAudioSession.Port],
-    reason: AVAudioSession.RouteChangeReason
+    to outputs: [AudioSession.Port],
+    reason: AudioSession.RouteChangeReason
   ) {
     Container.shared.fakeAudioSession().routeOutputs(outputs)
     Container.shared.notifier().continuation(for: AVAudioSession.routeChangeNotification)

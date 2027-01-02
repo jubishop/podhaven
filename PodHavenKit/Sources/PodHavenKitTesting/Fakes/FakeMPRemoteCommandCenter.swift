@@ -1,38 +1,37 @@
 // Copyright Justin Bishop, 2025
 
-import FactoryKit
-import Foundation
-import MediaPlayer
+public import FactoryKit
+public import Foundation
+public import MediaPlayer
+public import PodHavenData
 import PodHavenKit
 
-@testable import PodHaven
-
 extension Container {
-  var fakeMPRemoteCommandCenter: Factory<FakeMPRemoteCommandCenter> {
+  public var fakeMPRemoteCommandCenter: Factory<FakeMPRemoteCommandCenter> {
     Factory(self) { FakeMPRemoteCommandCenter() }.scope(.cached)
   }
 }
 
 // MARK: - Fake Commands
 
-protocol FakeMPRemoteCommandable: MPRemoteCommandable {
+public protocol FakeMPRemoteCommandable: MPRemoteCommandable {
   var handler: ((any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus)? { get set }
   @discardableResult
   func fire(_ event: any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus?
 }
 extension FakeMPRemoteCommandable {
-  func addCommandTarget(
+  public func addCommandTarget(
     handler: @escaping @Sendable (any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus
   ) {
     self.handler = handler
   }
 
-  func removeCommandTarget() {
+  public func removeCommandTarget() {
     handler = nil
   }
 
   @discardableResult
-  func fire(_ event: any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus? {
+  public func fire(_ event: any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus? {
     guard isEnabled else { return nil }
     return handler?(event)
   }
@@ -40,98 +39,98 @@ extension FakeMPRemoteCommandable {
 
 // MediaPlayer command objects are not thread-safe, so record writes made off
 // the main thread.
-final class FakeMPRemoteCommandWrites: Sendable {
+public final class FakeMPRemoteCommandWrites: Sendable {
   private let offMainWrites = ThreadSafe<[String]>([])
 
-  var offMain: [String] { offMainWrites() }
+  public var offMain: [String] { offMainWrites() }
 
-  func record(_ name: String, _ property: String) {
+  public func record(_ name: String, _ property: String) {
     guard !Thread.isMainThread else { return }
     offMainWrites { $0.append("\(name).\(property)") }
   }
 }
 
-final class FakeMPRemoteCommand: FakeMPRemoteCommandable {
+public final class FakeMPRemoteCommand: FakeMPRemoteCommandable {
   private let name: String
   private let writes: FakeMPRemoteCommandWrites
 
-  var handler: ((any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus)? {
+  public var handler: ((any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus)? {
     didSet { writes.record(name, "handler") }
   }
-  var isEnabled: Bool = false {
+  public var isEnabled: Bool = false {
     didSet { writes.record(name, "isEnabled") }
   }
 
-  nonisolated init(_ name: String, writes: FakeMPRemoteCommandWrites) {
+  public nonisolated init(_ name: String, writes: FakeMPRemoteCommandWrites) {
     self.name = name
     self.writes = writes
   }
 }
 
-final class FakeMPSkipCommand: FakeMPRemoteCommandable, MPSkipCommandable {
+public final class FakeMPSkipCommand: FakeMPRemoteCommandable, MPSkipCommandable {
   private let name: String
   private let writes: FakeMPRemoteCommandWrites
 
-  var handler: ((any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus)? {
+  public var handler: ((any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus)? {
     didSet { writes.record(name, "handler") }
   }
-  var isEnabled: Bool = false {
+  public var isEnabled: Bool = false {
     didSet { writes.record(name, "isEnabled") }
   }
-  var preferredIntervals: [NSNumber] = [] {
+  public var preferredIntervals: [NSNumber] = [] {
     didSet { writes.record(name, "preferredIntervals") }
   }
 
-  nonisolated init(_ name: String, writes: FakeMPRemoteCommandWrites) {
+  public nonisolated init(_ name: String, writes: FakeMPRemoteCommandWrites) {
     self.name = name
     self.writes = writes
   }
 }
 
-final class FakeMPChangePlaybackRateCommand:
+public final class FakeMPChangePlaybackRateCommand:
   FakeMPRemoteCommandable,
   MPChangePlaybackRateCommandable
 {
   private let name: String
   private let writes: FakeMPRemoteCommandWrites
 
-  var handler: ((any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus)? {
+  public var handler: ((any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus)? {
     didSet { writes.record(name, "handler") }
   }
-  var isEnabled: Bool = false {
+  public var isEnabled: Bool = false {
     didSet { writes.record(name, "isEnabled") }
   }
-  var supportedPlaybackRates: [NSNumber] = [] {
+  public var supportedPlaybackRates: [NSNumber] = [] {
     didSet { writes.record(name, "supportedPlaybackRates") }
   }
 
-  nonisolated init(_ name: String, writes: FakeMPRemoteCommandWrites) {
+  public nonisolated init(_ name: String, writes: FakeMPRemoteCommandWrites) {
     self.name = name
     self.writes = writes
   }
 }
 
-final class FakeMPFeedbackCommand: FakeMPRemoteCommandable, MPFeedbackCommandable {
+public final class FakeMPFeedbackCommand: FakeMPRemoteCommandable, MPFeedbackCommandable {
   private let name: String
   private let writes: FakeMPRemoteCommandWrites
 
-  var handler: ((any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus)? {
+  public var handler: ((any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus)? {
     didSet { writes.record(name, "handler") }
   }
-  var isEnabled: Bool = false {
+  public var isEnabled: Bool = false {
     didSet { writes.record(name, "isEnabled") }
   }
-  var isActive: Bool = false {
+  public var isActive: Bool = false {
     didSet { writes.record(name, "isActive") }
   }
-  var localizedTitle: String = "" {
+  public var localizedTitle: String = "" {
     didSet { writes.record(name, "localizedTitle") }
   }
-  var localizedShortTitle: String = "" {
+  public var localizedShortTitle: String = "" {
     didSet { writes.record(name, "localizedShortTitle") }
   }
 
-  nonisolated init(_ name: String, writes: FakeMPRemoteCommandWrites) {
+  public nonisolated init(_ name: String, writes: FakeMPRemoteCommandWrites) {
     self.name = name
     self.writes = writes
   }
@@ -139,29 +138,32 @@ final class FakeMPFeedbackCommand: FakeMPRemoteCommandable, MPFeedbackCommandabl
 
 // MARK: - Fake Events
 
-class FakeMPRemoteCommandEvent: MPRemoteCommandEventable {
-  let timestamp: TimeInterval
+public class FakeMPRemoteCommandEvent: MPRemoteCommandEventable {
+  public let timestamp: TimeInterval
 
-  init(timestamp: TimeInterval = Date().timeIntervalSinceReferenceDate) {
+  public init(timestamp: TimeInterval = Date().timeIntervalSinceReferenceDate) {
     self.timestamp = timestamp
   }
 }
 
-class FakeMPSkipIntervalCommandEvent: MPSkipIntervalCommandEventable {
-  let interval: TimeInterval
-  let timestamp: TimeInterval
+public class FakeMPSkipIntervalCommandEvent: MPSkipIntervalCommandEventable {
+  public let interval: TimeInterval
+  public let timestamp: TimeInterval
 
-  init(interval: TimeInterval, timestamp: TimeInterval = Date().timeIntervalSinceReferenceDate) {
+  public init(
+    interval: TimeInterval,
+    timestamp: TimeInterval = Date().timeIntervalSinceReferenceDate
+  ) {
     self.interval = interval
     self.timestamp = timestamp
   }
 }
 
-class FakeMPChangePlaybackPositionCommandEvent: MPChangePlaybackPositionCommandEventable {
-  let positionTime: TimeInterval
-  let timestamp: TimeInterval
+public class FakeMPChangePlaybackPositionCommandEvent: MPChangePlaybackPositionCommandEventable {
+  public let positionTime: TimeInterval
+  public let timestamp: TimeInterval
 
-  init(
+  public init(
     positionTime: TimeInterval,
     timestamp: TimeInterval = Date().timeIntervalSinceReferenceDate
   ) {
@@ -170,11 +172,12 @@ class FakeMPChangePlaybackPositionCommandEvent: MPChangePlaybackPositionCommandE
   }
 }
 
-class FakeMPChangePlaybackRateCommandEvent: MPChangePlaybackRateCommandEventable {
-  let playbackRate: Float
-  let timestamp: TimeInterval
+public class FakeMPChangePlaybackRateCommandEvent: MPChangePlaybackRateCommandEventable {
+  public let playbackRate: Float
+  public let timestamp: TimeInterval
 
-  init(playbackRate: Float, timestamp: TimeInterval = Date().timeIntervalSinceReferenceDate) {
+  public init(playbackRate: Float, timestamp: TimeInterval = Date().timeIntervalSinceReferenceDate)
+  {
     self.playbackRate = playbackRate
     self.timestamp = timestamp
   }
@@ -182,7 +185,7 @@ class FakeMPChangePlaybackRateCommandEvent: MPChangePlaybackRateCommandEventable
 
 // MARK: - Fake CommandCenter
 
-final class FakeMPRemoteCommandCenter: MPRemoteCommandableCenter {
+public final class FakeMPRemoteCommandCenter: MPRemoteCommandableCenter {
   private let _playCommand: FakeMPRemoteCommand
   private let _pauseCommand: FakeMPRemoteCommand
   private let _togglePlayPauseCommand: FakeMPRemoteCommand
@@ -197,9 +200,9 @@ final class FakeMPRemoteCommandCenter: MPRemoteCommandableCenter {
   private let _bookmarkCommand: FakeMPFeedbackCommand
   private let _ratingCommand: FakeMPRemoteCommand
 
-  nonisolated let writes: FakeMPRemoteCommandWrites
+  public nonisolated let writes: FakeMPRemoteCommandWrites
 
-  nonisolated init() {
+  public nonisolated init() {
     let writes = FakeMPRemoteCommandWrites()
     self.writes = writes
     self._playCommand = FakeMPRemoteCommand("play", writes: writes)
@@ -223,27 +226,27 @@ final class FakeMPRemoteCommandCenter: MPRemoteCommandableCenter {
     self._ratingCommand = FakeMPRemoteCommand("rating", writes: writes)
   }
 
-  var play: any MPRemoteCommandable { _playCommand }
-  var pause: any MPRemoteCommandable { _pauseCommand }
-  var togglePlayPause: any MPRemoteCommandable { _togglePlayPauseCommand }
-  var skipForward: any MPSkipCommandable { _skipForwardCommand }
-  var skipBackward: any MPSkipCommandable { _skipBackwardCommand }
-  var changePlaybackPosition: any MPRemoteCommandable { _changePlaybackPositionCommand }
-  var changePlaybackRate: any MPChangePlaybackRateCommandable { _changePlaybackRateCommand }
-  var nextTrack: any MPRemoteCommandable { _nextTrackCommand }
-  var previousTrack: any MPRemoteCommandable { _previousTrackCommand }
-  var like: any MPFeedbackCommandable { _likeCommand }
-  var dislike: any MPFeedbackCommandable { _dislikeCommand }
-  var bookmark: any MPFeedbackCommandable { _bookmarkCommand }
-  var rating: any MPRemoteCommandable { _ratingCommand }
+  public var play: any MPRemoteCommandable { _playCommand }
+  public var pause: any MPRemoteCommandable { _pauseCommand }
+  public var togglePlayPause: any MPRemoteCommandable { _togglePlayPauseCommand }
+  public var skipForward: any MPSkipCommandable { _skipForwardCommand }
+  public var skipBackward: any MPSkipCommandable { _skipBackwardCommand }
+  public var changePlaybackPosition: any MPRemoteCommandable { _changePlaybackPositionCommand }
+  public var changePlaybackRate: any MPChangePlaybackRateCommandable { _changePlaybackRateCommand }
+  public var nextTrack: any MPRemoteCommandable { _nextTrackCommand }
+  public var previousTrack: any MPRemoteCommandable { _previousTrackCommand }
+  public var like: any MPFeedbackCommandable { _likeCommand }
+  public var dislike: any MPFeedbackCommandable { _dislikeCommand }
+  public var bookmark: any MPFeedbackCommandable { _bookmarkCommand }
+  public var rating: any MPRemoteCommandable { _ratingCommand }
 
   // MARK: - Testing Manipulators
 
-  enum TypedEventCommand: CaseIterable {
+  public enum TypedEventCommand: CaseIterable, Sendable {
     case skipForward, skipBackward, changePlaybackPosition, changePlaybackRate
   }
 
-  func fire(
+  public func fire(
     _ event: any MPRemoteCommandEventable,
     at command: TypedEventCommand
   ) -> MPRemoteCommandHandlerStatus? {
@@ -255,55 +258,55 @@ final class FakeMPRemoteCommandCenter: MPRemoteCommandableCenter {
     }
   }
 
-  func firePlay() {
+  public func firePlay() {
     _playCommand.fire(FakeMPRemoteCommandEvent())
   }
 
-  func firePause() {
+  public func firePause() {
     _pauseCommand.fire(FakeMPRemoteCommandEvent())
   }
 
-  func fireTogglePlayPause() {
+  public func fireTogglePlayPause() {
     _togglePlayPauseCommand.fire(FakeMPRemoteCommandEvent())
   }
 
-  func fireSkipForward(_ interval: TimeInterval) {
+  public func fireSkipForward(_ interval: TimeInterval) {
     let event = FakeMPSkipIntervalCommandEvent(interval: interval)
     _skipForwardCommand.fire(event)
   }
 
-  func fireSkipBackward(_ interval: TimeInterval) {
+  public func fireSkipBackward(_ interval: TimeInterval) {
     let event = FakeMPSkipIntervalCommandEvent(interval: interval)
     _skipBackwardCommand.fire(event)
   }
 
-  func fireSeek(to position: TimeInterval) {
+  public func fireSeek(to position: TimeInterval) {
     let event = FakeMPChangePlaybackPositionCommandEvent(positionTime: position)
     _changePlaybackPositionCommand.fire(event)
   }
 
-  func fireChangePlaybackRate(_ rate: Float) {
+  public func fireChangePlaybackRate(_ rate: Float) {
     let event = FakeMPChangePlaybackRateCommandEvent(playbackRate: rate)
     _changePlaybackRateCommand.fire(event)
   }
 
-  func fireNextTrack() {
+  public func fireNextTrack() {
     _nextTrackCommand.fire(FakeMPRemoteCommandEvent())
   }
 
-  func firePreviousTrack() {
+  public func firePreviousTrack() {
     _previousTrackCommand.fire(FakeMPRemoteCommandEvent())
   }
 
-  func fireBookmark() {
+  public func fireBookmark() {
     _bookmarkCommand.fire(FakeMPRemoteCommandEvent())
   }
 
-  func fireLike() {
+  public func fireLike() {
     _likeCommand.fire(FakeMPRemoteCommandEvent())
   }
 
-  func fireDislike() {
+  public func fireDislike() {
     _dislikeCommand.fire(FakeMPRemoteCommandEvent())
   }
 }

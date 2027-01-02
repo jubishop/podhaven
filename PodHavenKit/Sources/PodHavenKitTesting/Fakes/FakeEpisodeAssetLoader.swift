@@ -1,23 +1,21 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
-import FactoryKit
-import Foundation
-import PodHavenData
-import Semaphore
+public import AVFoundation
+public import FactoryKit
+public import Foundation
+public import PodHavenData
+public import Semaphore
 import Tagged
 
-@testable import PodHaven
-
 extension Container {
-  var fakeEpisodeAssetLoader: Factory<FakeEpisodeAssetLoader> {
+  public var fakeEpisodeAssetLoader: Factory<FakeEpisodeAssetLoader> {
     Factory(self) { FakeEpisodeAssetLoader() }.scope(.cached)
   }
 }
 
-actor FakeEpisodeAssetLoader {
-  typealias ResponseData = (Bool, CMTime)
-  typealias LoadHandler = @Sendable (URL) async throws -> ResponseData
+public actor FakeEpisodeAssetLoader {
+  public typealias ResponseData = (Bool, CMTime)
+  public typealias LoadHandler = @Sendable (URL) async throws -> ResponseData
 
   private var defaultHandler: LoadHandler = { _ in
     (true, CMTime.seconds(30))
@@ -27,7 +25,7 @@ actor FakeEpisodeAssetLoader {
 
   // MARK: - Asset Loading
 
-  func loadEpisodeAsset(_ url: URL) async throws -> EpisodeAsset {
+  public func loadEpisodeAsset(_ url: URL) async throws -> EpisodeAsset {
     defer { responseCounts[url, default: 0] += 1 }
 
     let handler = fakeHandlers[url, default: defaultHandler]
@@ -42,28 +40,30 @@ actor FakeEpisodeAssetLoader {
 
   // MARK: - Test Helpers
 
-  func responseCount<T: RawRepresentable>(for taggedURL: T) -> Int where T.RawValue == URL {
+  public func responseCount<T: RawRepresentable>(for taggedURL: T) -> Int where T.RawValue == URL {
     responseCounts[taggedURL.rawValue, default: 0]
   }
 
-  func setDefaultHandler(_ handler: @escaping LoadHandler) {
+  public func setDefaultHandler(_ handler: @escaping LoadHandler) {
     defaultHandler = handler
   }
 
-  func respond<T: RawRepresentable>(to taggedURL: T, _ handler: @escaping LoadHandler)
+  public func respond<T: RawRepresentable>(to taggedURL: T, _ handler: @escaping LoadHandler)
   where T.RawValue == URL {
     fakeHandlers[taggedURL.rawValue] = handler
   }
 
-  func respond<T: RawRepresentable>(to taggedURL: T, data: ResponseData) where T.RawValue == URL {
+  public func respond<T: RawRepresentable>(to taggedURL: T, data: ResponseData)
+  where T.RawValue == URL {
     respond(to: taggedURL) { episode in data }
   }
 
-  func respond<T: RawRepresentable>(to taggedURL: T, error: any Error) where T.RawValue == URL {
+  public func respond<T: RawRepresentable>(to taggedURL: T, error: any Error)
+  where T.RawValue == URL {
     respond(to: taggedURL) { _ in throw error }
   }
 
-  func waitRespond<T: RawRepresentable>(
+  public func waitRespond<T: RawRepresentable>(
     to taggedURL: T,
     data: ResponseData = (true, CMTime.seconds(Double(Int.random(in: 1...999))))
   ) async -> AsyncSemaphore where T.RawValue == URL {
@@ -75,7 +75,7 @@ actor FakeEpisodeAssetLoader {
     return asyncSemaphore
   }
 
-  func waitRespond<T: RawRepresentable>(
+  public func waitRespond<T: RawRepresentable>(
     to taggedURL: T,
     error: any Error
   ) async -> AsyncSemaphore where T.RawValue == URL {
@@ -87,7 +87,7 @@ actor FakeEpisodeAssetLoader {
     return asyncSemaphore
   }
 
-  func clearCustomHandler(for episode: Episode) {
+  public func clearCustomHandler(for episode: Episode) {
     fakeHandlers.removeValue(forKey: episode.mediaURL.rawValue)
   }
 }
