@@ -165,6 +165,31 @@ its speed popover, and over white on the transcript panel. In light mode, it had
 the least over black on all three. The same colors leave the glass nearest to its
 icons.
 
+### An app reported ended too late
+
+`launch()` first ends the app that the last launch left running. On a busy Mac, it
+can fail a journey that has done nothing wrong, after 60 seconds:
+
+```text
+Failed to terminate com.artisanalsoftware.PodHaven.dev:54234: Failed to terminate com.artisanalsoftware.PodHaven.dev:0
+```
+
+The app had exited, and the Simulator said so too late. To check, run
+`xcrun xcresulttool export diagnostics --path <result bundle> --output-path <folder>`
+and read the runner's `Session-*.log`, which names the failure's process:
+
+- **The Simulator was late** if "Automation session connection to pid 54234
+  interrupted" comes right after "Waiting for termination", long before "Failed to
+  terminate … after 60.0s". Run the test again.
+- **The app was still running** if that line is missing or comes after the failure.
+  File an issue, since that hasn't been seen without freezing the Simulator's
+  `launchd_sim`.
+
+On iOS 27.3 on 2027-01-01, that line came within 6 milliseconds of the request in
+all 91 ends measured under `cpu-load`, while the Simulator took up to 58 seconds to
+report one. Its `runningboardd`, which passes the news on, was left waiting for a
+CPU at background priority (jubishop/podhaven#1479).
+
 ### Finding controls
 
 Find a control by the text it shows. A button that shows only an icon has its
