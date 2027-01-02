@@ -733,7 +733,7 @@ public import SwiftUI
   }
 
   public var label: some View {
-    AppIconLabel(icon: self)
+    AppIconLabel(icon: self, text: text)
   }
 
   public var textKey: LocalizedStringKey { LocalizedStringKey(data.text) }
@@ -751,41 +751,23 @@ public import SwiftUI
   }
 
   public func label(_ text: String) -> some View {
-    AppIconLabel(icon: self, textKey: LocalizedStringKey(text))
-  }
-
-  public func label(_ text: LocalizedStringKey) -> some View {
-    AppIconLabel(icon: self, textKey: text)
+    AppIconLabel(icon: self, text: text)
   }
 
   public func rawLabel(_ text: String) -> Label<Text, Image> {
     Label {
-      Text(LocalizedStringKey(text))
-    } icon: {
-      rawImage
-    }
-  }
-
-  public func rawLabel(_ text: LocalizedStringKey) -> Label<Text, Image> {
-    Label {
-      Text(text)
+      Text(verbatim: text)
     } icon: {
       rawImage
     }
   }
 
   public func labelButton(action: @MainActor @escaping () -> Void) -> some View {
-    AppIconLabelButton(icon: self, action: action)
+    AppIconLabelButton(icon: self, text: text, action: action)
   }
 
   public func labelButton(_ text: String, action: @MainActor @escaping () -> Void) -> some View {
-    AppIconLabelButton(icon: self, textKey: LocalizedStringKey(text), action: action)
-  }
-
-  public func labelButton(_ text: LocalizedStringKey, action: @MainActor @escaping () -> Void)
-    -> some View
-  {
-    AppIconLabelButton(icon: self, textKey: text, action: action)
+    AppIconLabelButton(icon: self, text: text, action: action)
   }
 
   public func imageButton(action: @MainActor @escaping () -> Void) -> some View {

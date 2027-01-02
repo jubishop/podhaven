@@ -23,21 +23,11 @@ struct AppIconLabel: View {
   @Environment(\.isEnabled) private var isEnabled
 
   let icon: AppIcon
-  let textKey: LocalizedStringKey
-
-  init(icon: AppIcon) {
-    self.icon = icon
-    self.textKey = icon.textKey
-  }
-
-  init(icon: AppIcon, textKey: LocalizedStringKey) {
-    self.icon = icon
-    self.textKey = textKey
-  }
+  let text: String
 
   var body: some View {
     Label {
-      Text(textKey)
+      Text(verbatim: text)
     } icon: {
       icon.rawImage
         .foregroundStyle(icon.color(for: colorScheme))
@@ -51,24 +41,12 @@ struct AppIconLabelButton: View {
   @Environment(\.isEnabled) private var isEnabled
 
   let icon: AppIcon
-  let textKey: LocalizedStringKey
+  let text: String
   let action: () -> Void
-
-  init(icon: AppIcon, action: @escaping () -> Void) {
-    self.icon = icon
-    self.textKey = icon.textKey
-    self.action = action
-  }
-
-  init(icon: AppIcon, textKey: LocalizedStringKey, action: @escaping () -> Void) {
-    self.icon = icon
-    self.textKey = textKey
-    self.action = action
-  }
 
   var body: some View {
     Button(action: action) {
-      AppIconLabel(icon: icon, textKey: textKey)
+      AppIconLabel(icon: icon, text: text)
     }
     .tint(icon.color(for: colorScheme))
     .opacity(isEnabled ? 1 : 0.4)
