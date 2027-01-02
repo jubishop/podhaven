@@ -109,7 +109,7 @@ public enum EpisodeDetailTextTab: Hashable, Sendable {
   // MARK: - State
 
   private let originTab: Navigation.Tab
-  public var tags: IdentifiedArrayOf<Tag> = []
+  public private(set) var tags: IdentifiedArrayOf<Tag> = []
   private var score: EpisodeDetailDisplayedScore?
   public private(set) var selectedTextTab = EpisodeDetailTextTab.description
 
