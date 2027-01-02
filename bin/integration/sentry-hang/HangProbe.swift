@@ -52,7 +52,7 @@ private struct PhoneScenePhaseReporter: ViewModifier {
 // NavStack root's geometry.
 private final class SafeAreaFlippingController: UIViewController {
   private let child = UIHostingController(
-    rootView: NavStack(manager: Navigation.PathManager()) { Color.clear }
+    rootView: NavStack(manager: Container.shared.navigation().settings) { Color.clear }
   )
   private var remainingFlips = 0
   private var finished: () -> Void = {}

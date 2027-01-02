@@ -14,7 +14,7 @@ import UIKit.UIGestureRecognizerSubclass
 @MainActor struct KeyboardSafetyTests {
   private struct Presenter: View {
     @Bindable var alert: PodHavenData.Alert
-    @Bindable var sheet: PodHaven.Sheet
+    @Bindable var sheet: PodHavenData.Sheet
 
     var body: some View {
       Color.clear
@@ -142,7 +142,7 @@ import UIKit.UIGestureRecognizerSubclass
 
   @Test("editing ends before a new screen is pushed, and a pop keeps it")
   func navigation() async throws {
-    let manager = Navigation.PathManager()
+    let manager = Container.shared.navigation().settings
     let host = TestHostingController(rootView: NavStack(manager: manager) { Color.clear })
     try await withHostedTestWindow(host) { _ in
       let stack = try #require(Self.navigationController(in: host))
@@ -172,7 +172,7 @@ import UIKit.UIGestureRecognizerSubclass
 
   @Test("a screen pushed from code shows even when ending editing updates the view")
   func pushThroughAnUpdate() async throws {
-    let manager = Navigation.PathManager()
+    let manager = Container.shared.navigation().settings
     let host = TestHostingController(rootView: NavStack(manager: manager) { Color.clear })
     try await withHostedTestWindow(host) { _ in
       let application = try #require(Container.shared.uiApplication() as? FakeApplication)
@@ -208,7 +208,7 @@ import UIKit.UIGestureRecognizerSubclass
 
   @Test("a first-appearance action doesn't run again once a pushed screen pops")
   func firstAppearance() async throws {
-    let manager = Navigation.PathManager()
+    let manager = Container.shared.navigation().settings
     let appeared = AsyncLatch<Void>()
     let covered = AsyncLatch<Void>()
     let reappeared = AsyncLatch<Void>()

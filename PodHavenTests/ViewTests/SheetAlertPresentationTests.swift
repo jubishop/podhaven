@@ -20,7 +20,7 @@ import UIKit
 
   private struct ProbeRoot<Root: View>: View {
     @Bindable var alert: PodHavenData.Alert
-    @Bindable var sheet: PodHaven.Sheet
+    @Bindable var sheet: PodHavenData.Sheet
     @Bindable var state: ProbeState
     let root: Root
 
@@ -37,7 +37,7 @@ import UIKit
 
   // A window from an earlier scenario can outlive it, and its presenter still presents and clears
   // the configs of the Alert and Sheet it is bound to, so each scenario resolves its own.
-  private func makeAlertAndSheet() -> (PodHavenData.Alert, PodHaven.Sheet) {
+  private func makeAlertAndSheet() -> (PodHavenData.Alert, PodHavenData.Sheet) {
     Container.shared.alert.reset(.scope)
     Container.shared.sheet.reset(.scope)
     return (Container.shared.alert(), Container.shared.sheet())
@@ -45,7 +45,7 @@ import UIKit
 
   private func makeWindow(
     alert: PodHavenData.Alert,
-    sheet: PodHaven.Sheet,
+    sheet: PodHavenData.Sheet,
     state: ProbeState,
     root: some View = Text("probe root")
   ) throws -> UIWindow {

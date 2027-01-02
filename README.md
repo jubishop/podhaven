@@ -152,7 +152,6 @@ PodHaven is built using modern Swift practices and a clean, modular architecture
 | [OrderedCollections](https://github.com/apple/swift-collections) | Ordered sets and dictionaries |
 | [Semaphore](https://github.com/groue/Semaphore) | Concurrency utilities |
 | [swift-log](https://github.com/apple/swift-log) | Structured logging |
-| [swift-navigation](https://github.com/pointfreeco/swift-navigation) | Navigation utilities |
 | [swift-syntax](https://github.com/swiftlang/swift-syntax) | Implementations of the app's Swift macros |
 
 ### Testing

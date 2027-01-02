@@ -24,6 +24,7 @@ extension Container: @retroactive AutoRegistering {
     }
     prepareForPlayback.context(.test) { {} }
     applicationStateName.context(.test) { { "active" } }
+    endEditing.context(.test) { {} }
     #if canImport(UIKit)
     loadArtwork.context(.test) { [unowned self] in self.fakeArtworkLoader().load }
     #endif

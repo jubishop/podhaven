@@ -248,7 +248,7 @@ When `showUnreadBadge` is enabled, an open `EpisodesListView` uses that same wat
 - `Observatory.smartList(_ id: SmartList.ID) -> AsyncValueObservation<SmartList?>` — drives an open `EpisodesListView` so it picks up filter/sortMethod/title changes from the configurator sheet (or from its own `updateSortMethod` writes).
 - `Observatory.listablePodcastEpisodes(filter:order:limit:)` (`Observatory.swift:127–137`) is unchanged; the VM converts the observed row's filter to `SQLExpression` via `SmartListFilterEngine` at observation start, and re-launches the observation when filter or sortMethod change.
 
-### 6. Navigation refactor — `PodHaven/Environment/Navigation.swift` (Phase 2)
+### 6. Navigation refactor — `PodHavenKit/Sources/PodHavenData/Environment/Navigation.swift` (Phase 2)
 
 - **Delete** `EpisodesViewType` enum (`Navigation.swift:132–135`) and the entire `case .episodesViewType` switch (`Navigation.swift:193–258`).
 - **Add** `case smartList(SmartList.ID)` to `Destination`, with a handler that resolves the row (from a `sharedState`/repo lookup) and instantiates `EpisodesListView(viewModel: EpisodesListViewModel(smartList: row))`. If the ID is missing (deleted since the path was built), pop to the `EpisodesView` root rather than crashing — same defensive shape as the `.tag` fallback at `Navigation.swift:287–304`. The "no SmartLists at all" state (user deleted every row) is handled at the `EpisodesView` level with an empty state plus the `+` button still in the toolbar.
@@ -293,7 +293,7 @@ List {
   }
   .onMove(perform: viewModel.moveSmartList)      // SwiftUI shows native drag handles in editMode
 }
-.environment(\.editMode, $viewModel.editMode)
+.environment(\.editMode, $viewModel.editMode.environmentValue)
 .toolbar {
   ToolbarItem(placement: .primaryAction) {
     AppIcon.addSmartList.labelButton {           // new AppIcon case, plus.circle
@@ -312,7 +312,7 @@ List {
 }
 ```
 
-`EpisodesViewModel` (new — small `@Observable @MainActor` in `PodHaven/Views/Episodes/Models/EpisodesViewModel.swift`): owns `var smartLists: [SmartList]`, `var editMode: EditMode = .inactive`, runs `for await rows in observatory.smartLists() { … }`, and exposes `moveSmartList(from: IndexSet, to: Int)` calling `smartListRepo.moveSmartList(_:to:)` (same shape as `UpNextViewModel.moveEpisode` at `UpNextViewModel.swift:312–326`) plus `deleteSmartList(_ smartList:)` which confirms via the injected `alert` (Delete/Cancel, matching tag deletion) before calling `smartListRepo.delete`. No multi-select state — row delete comes from a trash swipe action (edit mode only reorders), with the editor sheet's confirmed Delete button as the second path.
+`EpisodesViewModel` (new — small `@Observable @MainActor` in `PodHavenKit/Sources/PodHavenData/Views/Episodes/Models/EpisodesViewModel.swift`): owns `var smartLists: [SmartList]`, `var editMode: ListEditMode = .inactive`, runs `for await rows in observatory.smartLists() { … }`, and exposes `moveSmartList(from: IndexSet, to: Int)` calling `smartListRepo.moveSmartList(_:to:)` (same shape as `UpNextViewModel.moveEpisode` at `UpNextViewModel.swift:312–326`) plus `deleteSmartList(_ smartList:)` which confirms via the injected `alert` (Delete/Cancel, matching tag deletion) before calling `smartListRepo.delete`. No multi-select state — row delete comes from a trash swipe action (edit mode only reorders), with the editor sheet's confirmed Delete button as the second path.
 
 Add `.addSmartList` case to `AppIcon.swift` (`plus.circle`) — the existing `.subscribe`/`.addTag` cases are semantically loaded. `AppIcon.editItems` / `.editFinished` already exist.
 
@@ -346,9 +346,9 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 - `PodHavenKit/Sources/PodHavenData/Database/SmartListFilterEngine.swift`
 - `PodHavenKit/Sources/PodHavenData/Database/SmartListRepo.swift`
 - `PodHavenKit/Sources/PodHavenData/Database/Migrations/Migration_v54.swift`
-- `PodHaven/Views/Episodes/Models/EpisodesViewModel.swift` *(Phase 2)*
+- `PodHavenKit/Sources/PodHavenData/Views/Episodes/Models/EpisodesViewModel.swift` *(Phase 2)*
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListEditorView.swift` *(Phase 2)*
-- `PodHaven/Views/Episodes/SmartListEditor/SmartListEditorViewModel.swift` *(Phase 2)*
+- `PodHavenKit/Sources/PodHavenData/Views/Episodes/SmartListEditor/SmartListEditorViewModel.swift` *(Phase 2)*
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListGroupView.swift` *(Phase 2)*
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListConditionRow.swift` *(Phase 2)*
 - `PodHavenKit/Tests/PodHavenKitTests/MigrationTests/v54Tests.swift`
@@ -360,8 +360,8 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 - `PodHavenKit/Sources/PodHavenData/Database/Schema.swift` — register `v54` *(Phase 1)*
 - `PodHavenKit/Sources/PodHavenData/Database/Repo.swift` + `PodHavenKit/Sources/PodHavenData/Database/Protocols/Databasing.swift` — scrub Smart List filters inside `deleteTag` *(Phase 1)*
 - `PodHavenKit/Sources/PodHavenData/Database/Observatory.swift` (+ its protocol) — add `smartLists()` and `smartList(id:)` *(Phase 1)*
-- `PodHaven/Views/Episodes/Models/EpisodesListViewModel.swift` — move `SortMethod` out *(Phase 1)*; take `SmartList` in init, observe `smartList(id:)`, remove `@PersistedBroadcast`, persist sort via `SmartListRepo.updateSortMethod` *(Phase 2)*
-- `PodHaven/Environment/Navigation.swift` — delete `EpisodesViewType` + handler, add `smartList(ID)`, switch Episodes tab to `PathManager` *(Phase 2)*
+- `PodHavenKit/Sources/PodHavenData/Views/Episodes/Models/EpisodesListViewModel.swift` — move `SortMethod` out *(Phase 1)*; take `SmartList` in init, observe `smartList(id:)`, remove `@PersistedBroadcast`, persist sort via `SmartListRepo.updateSortMethod` *(Phase 2)*
+- `PodHavenKit/Sources/PodHavenData/Environment/Navigation.swift` — delete `EpisodesViewType` + handler, add `smartList(ID)`, switch Episodes tab to `PathManager` *(Phase 2)*
 - `PodHavenKit/Sources/PodHavenKit/Environment/AppIcon.swift` — add `.addSmartList` *(Phase 2)*
 - `PodHaven/Views/Episodes/EpisodesView.swift` — observed `List` with `.onMove`, `+`/edit toolbar *(Phase 2)*
 - `PodHaven/Views/Episodes/EpisodesListView.swift` — gear toolbar button *(Phase 2)*
@@ -376,7 +376,7 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 - Repo/Observatory factory pattern (`Repo.swift:11–15`, `Observatory.swift:8–14`).
 - Sheet presentation: `@DynamicInjected(\.sheet)` + `sheet(id:) { content }` (`Sheet.swift`, `PodHavenApp.swift`).
 - `PowerList<ListablePodcastEpisode>` + existing search/sort toolbar in `EpisodesListView` — unchanged.
-- Reorder: `.onMove(perform:)` + `.environment(\.editMode, $vm.editMode)` (`UpNextView.swift:29,58`); `moveEpisode(from:to:)` shape (`UpNextViewModel.swift:312–326`); renumber-in-one-transaction (`Queue.swift:229–248`).
+- Reorder: `.onMove(perform:)` + `.environment(\.editMode, $vm.editMode.environmentValue)` (`UpNextView.swift:29,58`); `moveEpisode(from:to:)` shape (`UpNextViewModel.swift:312–326`); renumber-in-one-transaction (`Queue.swift:229–248`).
 - `AppIcon.editItems`/`.editFinished`/`.settings` (existing).
 - `CMTime` ↔ seconds `Double` DB bridge (`CMTime.swift:94–105`) — duration comparisons.
 

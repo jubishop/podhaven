@@ -12,6 +12,9 @@ extension Container {
     applicationStateName.register {
       { Container.shared.uiApplication().applicationState.name }
     }
+    endEditing.register {
+      { Container.shared.uiApplication().endEditing() }
+    }
     isApplicationActive.register {
       { Container.shared.uiApplication().applicationState == .active }
     }

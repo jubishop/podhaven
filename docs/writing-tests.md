@@ -75,6 +75,9 @@ has its tests:
   load an episode's artwork. Package tests answer the second through
   `FakeArtworkLoader`, on iOS only, and `AppServicesTests` checks the app's own
   answers.
+- **Navigation:** `Navigation` has the app end text editing before a new screen
+  opens, which does nothing in package tests. `KeyboardSafetyTests` checks the app's
+  own answer.
 - **Remote commands:** `CommandCenter` has the app prepare for playback before it
   passes on each command. `BackgroundCommandCenterLaunchTests` checks the app's own
   answer.

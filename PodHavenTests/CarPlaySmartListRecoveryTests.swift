@@ -174,7 +174,7 @@ import Testing
     let list = try await CarPlaySmartListScene.insert(
       "Ranked",
       sort: .recommendationScore,
-      filter: EpisodesListTestHelpers.candidateFilter
+      filter: RecommendationHelpers.candidateFilter
     )
     let scene = try CarPlaySmartListScene()
     defer { scene.stop() }
