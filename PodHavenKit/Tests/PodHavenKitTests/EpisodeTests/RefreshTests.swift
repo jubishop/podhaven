@@ -13,7 +13,7 @@ import Testing
 class EpisodeRefreshTests {
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
-  @DynamicInjected(\.maxQueueLength) private var maxQueueLength
+  @DynamicInjected(\.userSettings) private var userSettings
 
   @Test("that a series with new episodes can be refreshed")
   func refreshSeriesWithNewEpisodes() async throws {
@@ -401,7 +401,7 @@ class EpisodeRefreshTests {
   )
   func autoQueueLimitSwapsOldestWhenQueueFull() async throws {
     // Global queue holds only two episodes; the podcast keeps its two newest.
-    maxQueueLength.new(2)
+    userSettings.$maxQueueLength.new(2)
 
     let podcastSeries = try await repo.insertSeries(
       UnsavedPodcastSeries(
@@ -439,7 +439,7 @@ class EpisodeRefreshTests {
 
   @Test("auto-queue limit on top evicts the podcast's own oldest, not another podcast's, when full")
   func autoQueueLimitOnTopEvictsOwnOldestWhenQueueFull() async throws {
-    maxQueueLength.new(3)
+    userSettings.$maxQueueLength.new(3)
 
     // An unrelated podcast with one queued episode that must be left alone.
     let other = try await repo.insertSeries(

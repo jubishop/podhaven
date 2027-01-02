@@ -2,12 +2,13 @@
 
 import FactoryKit
 import Foundation
-public import GRDB
+package import GRDB
 import Logging
 import PodHavenKit
 
-// Logs the real database's commits while the app allows it. Test databases are not registered.
-public final class WriteProbe: TransactionObserver, Sendable {
+// Logs the real database's commits where diagnostics are allowed and the saved setting is on. Test
+// databases are not registered.
+package final class WriteProbe: TransactionObserver, Sendable {
   private static let log = Log.as(LogSubsystem.Database.writeProbe)
   private static let backtraceInterval: Duration = .seconds(2)
 
@@ -18,20 +19,22 @@ public final class WriteProbe: TransactionObserver, Sendable {
     var transactionStart: ContinuousClock.Instant?
   }
   private let accumulator = ThreadSafe<State>(State())
-  private let isEnabled: @Sendable () -> Bool
+  private let enabled: Broadcast<Bool>
 
-  public init(isEnabled: @escaping @Sendable () -> Bool) {
-    self.isEnabled = isEnabled
+  private var isEnabled: Bool { AppInfo.environment.allowsDiagnostics && enabled.value }
+
+  package init(enabled: Broadcast<Bool>) {
+    self.enabled = enabled
   }
 
   // MARK: - TransactionObserver
 
   // GRDB re-evaluates this before each statement, including after distribution
   // detection finishes or the saved setting changes.
-  public func observes(eventsOfKind _: DatabaseEventKind) -> Bool { isEnabled() }
+  package func observes(eventsOfKind _: DatabaseEventKind) -> Bool { isEnabled }
 
-  public func databaseDidChange(with event: DatabaseEvent) {
-    guard isEnabled() else {
+  package func databaseDidChange(with event: DatabaseEvent) {
+    guard isEnabled else {
       accumulator { $0 = State() }
       return
     }
@@ -44,8 +47,8 @@ public final class WriteProbe: TransactionObserver, Sendable {
     }
   }
 
-  public func databaseDidCommit(_: Database) {
-    guard isEnabled() else {
+  package func databaseDidCommit(_: Database) {
+    guard isEnabled else {
       accumulator { $0 = State() }
       return
     }
@@ -81,7 +84,7 @@ public final class WriteProbe: TransactionObserver, Sendable {
     }
   }
 
-  public func databaseDidRollback(_: Database) {
+  package func databaseDidRollback(_: Database) {
     accumulator { state in
       state.tables = []
       state.rowEvents = 0

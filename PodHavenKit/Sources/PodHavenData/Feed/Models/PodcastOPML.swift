@@ -27,11 +27,7 @@ public struct PodcastOPML: Codable, Sendable {
 
   // MARK: - Import Methods
 
-  // `onParseFailure` gets the data of a file that was read but didn't parse, before this throws.
-  public static func parse(
-    _ url: URL,
-    onParseFailure: (_ error: any Error, _ data: Data) -> Void
-  ) async throws -> PodcastOPML {
+  package static func parse(_ url: URL) async throws -> PodcastOPML {
     log.debug("Parsing url: \(url)")
     guard url.isFileURL else { throw RemoteOPMLError() }
 
@@ -44,7 +40,8 @@ public struct PodcastOPML: Codable, Sendable {
     do {
       return try await parse(data)
     } catch {
-      onParseFailure(error, data)
+      Container.shared.opmlImportDiagnostics()
+        .parseFailed(error, data: data, fileName: url.lastPathComponent)
       throw error
     }
   }

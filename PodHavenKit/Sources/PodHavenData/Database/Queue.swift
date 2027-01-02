@@ -10,12 +10,6 @@ import PodHavenKit
 import Tagged
 
 extension Container {
-  // The app's settings show this one too.
-  public var maxQueueLength: Factory<Broadcast<Int>> {
-    Factory(self) { PersistedBroadcast(wrappedValue: 50, "maxQueueLength").projectedValue }
-      .scope(.cached)
-  }
-
   public var queue: Factory<any Queueing> {
     Factory(self) { self.makeQueue() }.scope(.cached)
   }
@@ -328,7 +322,7 @@ struct Queue: Queueing {
     // Episodes past the max queue length would be trimmed right after queueing.
     let episodeIDs = Array(
       try _uniqueExistingEpisodeIDs(db, from: episodeIDs)
-        .prefix(Container.shared.maxQueueLength().value)
+        .prefix(Container.shared.userSettings().$maxQueueLength.value)
     )
     let droppedCount = requestedCount - episodeIDs.count
     if droppedCount > 0 {
@@ -380,7 +374,7 @@ struct Queue: Queueing {
 
     Self.log.debug("queue: appending \(episodeIDs)")
 
-    let maxQueueLength = Container.shared.maxQueueLength().value
+    let maxQueueLength = Container.shared.userSettings().$maxQueueLength.value
     let queuedIDs = Set(
       try Episode
         .all()
@@ -471,7 +465,7 @@ struct Queue: Queueing {
       "enforceMaxQueueLength method requires a transaction"
     )
 
-    let maxQueueLength = Container.shared.maxQueueLength().value
+    let maxQueueLength = Container.shared.userSettings().$maxQueueLength.value
 
     let currentCount =
       try Episode

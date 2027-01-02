@@ -27,7 +27,7 @@ struct PodcastDetailPerformanceDiagnosticsTests {
       #expect(await diagnostics.statesEqual(state, state))
     }
 
-    let context = diagnostics.sentryContext { _ in true }
+    let context = diagnostics.sentryContext()
     let samples = try #require(context["samples"] as? [[String: Any]])
     #expect(samples.count == 32)
     #expect(samples.last?["phase"] as? String == "stateComparison")

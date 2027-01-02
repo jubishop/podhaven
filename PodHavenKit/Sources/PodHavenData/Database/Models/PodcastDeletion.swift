@@ -2,7 +2,7 @@
 
 public import Tagged
 
-// What the database deleted, for the app to clean up after.
+// What the database deleted, for `PodcastDeleter` to clean up after.
 public struct PodcastDeletion: Sendable {
   public let deletedCount: Int
   public let episodeIDs: Set<Episode.ID>

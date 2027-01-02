@@ -8,7 +8,8 @@ import UIKit
 
 extension Container {
   // Supplies what only the app can do for the package. Resolves nothing, so the app calls this
-  // before any launch step can download or refresh a feed, or take a remote command.
+  // before any launch step or intent can open the database, download or refresh a feed, or take a
+  // remote command.
   func registerAppServices() {
     appDistributor.register { AppDistribution.current }
     applicationStateName.register {

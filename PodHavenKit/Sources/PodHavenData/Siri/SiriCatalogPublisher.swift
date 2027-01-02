@@ -108,20 +108,15 @@ package final class SiriCatalogPublisher: TransactionObserver, Sendable {
   private let diagnostics = Container.shared.siriCatalogPublicationDiagnostics()
   private let file: SiriCatalogFile
   private let reader: any DatabaseReader
-  private let startBackgroundTask: AppDB.Hooks.StartBackgroundTask
+  private let startBackgroundTask = Container.shared.startBackgroundTask()
   private let status: ThreadSafe<Status>
   private let finishObserver: FinishObserver
   private static let log = Log.as(LogSubsystem.Siri.catalogPublisher)
 
-  package init(
-    file: SiriCatalogFile,
-    reader: any DatabaseReader,
-    startBackgroundTask: @escaping AppDB.Hooks.StartBackgroundTask
-  ) {
+  package init(file: SiriCatalogFile, reader: any DatabaseReader) {
     let status = ThreadSafe(Status())
     self.file = file
     self.reader = reader
-    self.startBackgroundTask = startBackgroundTask
     self.status = status
     finishObserver = FinishObserver(status: status)
   }
@@ -243,7 +238,7 @@ package final class SiriCatalogPublisher: TransactionObserver, Sendable {
   // starts another. The background task keeps a background launch's or write's catalog from
   // waiting for the next launch.
   private func publishChanges(_ run: AsyncLatch<Void>) async {
-    let endBackgroundTask = await startBackgroundTask("siriCatalogPublication")
+    let backgroundTask = await startBackgroundTask("siriCatalogPublication", nil)
     while true {
       let target = status { status -> Int? in
         guard status.settled != status.commits, !status.commitPending else {
@@ -282,7 +277,7 @@ package final class SiriCatalogPublisher: TransactionObserver, Sendable {
         fail(target, error)
       }
     }
-    await endBackgroundTask()
+    await backgroundTask.end()
     run.open()
   }
 

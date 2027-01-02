@@ -9,7 +9,7 @@ import Testing
 @Suite("of Queue repo tests", .container)
 class QueueTests {
   @DynamicInjected(\.queue) private var queue
-  @DynamicInjected(\.maxQueueLength) private var maxQueueLength
+  @DynamicInjected(\.userSettings) private var userSettings
 
   private let repo = Container.shared.repo()
   private let podcastSeries: PodcastSeries
@@ -551,7 +551,7 @@ class QueueTests {
   @Test("appending episodes is no-op when queue is full")
   func testAppendNoOpWhenQueueFull() async throws {
     // Set max queue length to 5 (current queue size)
-    maxQueueLength.new(5)
+    userSettings.$maxQueueLength.new(5)
 
     // Queue has 5 episodes: ["top", "midtop", "middle", "midbottom", "bottom"]
     // Try to append 1 new episode, should be a no-op
@@ -573,7 +573,7 @@ class QueueTests {
   @Test("appending multiple episodes adds as many as possible when would exceed max")
   func testAppendMultiplePartialWhenWouldExceedMax() async throws {
     // Set max queue length to 6
-    maxQueueLength.new(6)
+    userSettings.$maxQueueLength.new(6)
 
     // Queue has 5 episodes: ["top", "midtop", "middle", "midbottom", "bottom"]
     // Try to append 3 new episodes (would total 8), should add only the first 1
@@ -600,7 +600,7 @@ class QueueTests {
 
   @Test("append ignores missing IDs before applying queue capacity")
   func appendIgnoresMissingIDsBeforeApplyingQueueCapacity() async throws {
-    maxQueueLength.new(6)
+    userSettings.$maxQueueLength.new(6)
     let missingEpisode = try await Create.podcastEpisode()
     let validEpisode = try await fetchEpisode("unqtop")
     #expect(
@@ -619,7 +619,7 @@ class QueueTests {
   @Test("appending multiple episodes when queue has room for some")
   func testAppendMultiplePartialFit() async throws {
     // Set max queue length to 7
-    maxQueueLength.new(7)
+    userSettings.$maxQueueLength.new(7)
 
     // Queue has 5 episodes: ["top", "midtop", "middle", "midbottom", "bottom"]
     // Try to append 3 new episodes (would total 8), should add only the first 2
@@ -648,7 +648,7 @@ class QueueTests {
 
   @Test("appending to a full queue keeps an already-queued episode and skips a new one")
   func appendToFullQueueKeepsQueuedEpisode() async throws {
-    maxQueueLength.new(5)
+    userSettings.$maxQueueLength.new(5)
     let newEpisode = try await fetchEpisode("unqtop")
     let queuedEpisode = try await fetchEpisode("middle")
 
@@ -662,7 +662,7 @@ class QueueTests {
 
   @Test("appending past max queue length fills the room after already-queued episodes")
   func appendPastMaxQueueLengthFillsRoomAfterQueuedEpisodes() async throws {
-    maxQueueLength.new(6)
+    userSettings.$maxQueueLength.new(6)
     let episodeIDs = [
       try await fetchEpisode("unqtop").id,
       try await fetchEpisode("unqmiddle").id,
@@ -682,7 +682,7 @@ class QueueTests {
   @Test("appending episodes works when under max queue length")
   func testAppendWorksWhenUnderMax() async throws {
     // Set max queue length to 10
-    maxQueueLength.new(10)
+    userSettings.$maxQueueLength.new(10)
 
     // Queue has 5 episodes, append 2 more (total 7, under limit)
     let episode1 = try await fetchEpisode("unqtop")
@@ -702,7 +702,7 @@ class QueueTests {
   @Test("unshifting episodes respects max queue length")
   func testUnshiftRespectsMaxQueueLength() async throws {
     // Set max queue length to 3
-    maxQueueLength.new(3)
+    userSettings.$maxQueueLength.new(3)
 
     // Queue has 5 episodes: ["top", "midtop", "middle", "midbottom", "bottom"]
     // Unshift 1 new episode, should remove 3 oldest episodes from the end
@@ -720,7 +720,7 @@ class QueueTests {
   @Test("unshifting multiple episodes respects max queue length")
   func testUnshiftMultipleRespectsMaxQueueLength() async throws {
     // Set max queue length to 4
-    maxQueueLength.new(4)
+    userSettings.$maxQueueLength.new(4)
 
     // Queue has 5 episodes: ["top", "midtop", "middle", "midbottom", "bottom"]
     // Unshift 2 new episodes, should remove 3 oldest episodes from the end
@@ -738,7 +738,7 @@ class QueueTests {
 
   @Test("appending to a full queue sets no queueDate")
   func appendToFullQueueSetsNoQueueDate() async throws {
-    maxQueueLength.new(5)
+    userSettings.$maxQueueLength.new(5)
     let newEpisode = try await fetchEpisode("unqtop")
 
     try await queue.append([newEpisode.id])
@@ -748,7 +748,7 @@ class QueueTests {
 
   @Test("appending past max queue length sets queueDate only on queued episodes")
   func appendPastMaxQueueLengthSetsQueueDateOnlyOnQueuedEpisodes() async throws {
-    maxQueueLength.new(6)
+    userSettings.$maxQueueLength.new(6)
     let queuedEpisode = try await fetchEpisode("unqtop")
     let droppedEpisode = try await fetchEpisode("unqmiddle")
 
@@ -761,7 +761,7 @@ class QueueTests {
 
   @Test("unshifting past max queue length sets queueDate only on queued episodes")
   func unshiftPastMaxQueueLengthSetsQueueDateOnlyOnQueuedEpisodes() async throws {
-    maxQueueLength.new(2)
+    userSettings.$maxQueueLength.new(2)
     let episodeIDs = [
       try await fetchEpisode("unqtop").id,
       try await fetchEpisode("unqmiddle").id,
@@ -779,7 +779,7 @@ class QueueTests {
   @Test("max queue length at minimum value (50) allows appends")
   func testMaxQueueLengthMinimum() async throws {
     // Set to minimum allowed value
-    maxQueueLength.new(50)
+    userSettings.$maxQueueLength.new(50)
 
     // Queue has 5 episodes, append 1 more
     let newEpisode = try await fetchEpisode("unqtop")
@@ -798,7 +798,7 @@ class QueueTests {
     #expect(initialGUIDs == ["top", "midtop", "middle", "midbottom", "bottom"])
 
     // Lower the max queue length to 3
-    maxQueueLength.new(3)
+    userSettings.$maxQueueLength.new(3)
 
     // Call enforceMaxQueueLength to trim the queue
     try await queue.enforceMaxQueueLength()
@@ -824,7 +824,7 @@ class QueueTests {
     #expect(initialGUIDs == ["top", "midtop", "middle", "midbottom", "bottom"])
 
     // Set max to 10 (above current queue size)
-    maxQueueLength.new(10)
+    userSettings.$maxQueueLength.new(10)
 
     // Call enforceMaxQueueLength
     try await queue.enforceMaxQueueLength()

@@ -23,27 +23,6 @@ struct LaunchMilestoneTests {
     return Container.shared.launchTimeline()
   }
 
-  @Test("launching the database marks its migrations and its Siri catalog publication")
-  func databaseLaunchIsMarked() async throws {
-    _ = launch(pid: 501, startingAfter: 0)
-    let appDB = try AppDB.launch(
-      path: TestFiles.uniqueURL().path,
-      siriCatalogFile: Container.shared.siriCatalogFile()
-    )
-    try await appDB.siriCatalogPublished()
-
-    let next = launch(pid: 502, startingAfter: 60)
-    let context = next.crashContext(pid: 501, endingBy: Self.processStart + 30)
-
-    let milestones = try #require(context["millisecondsAfterOrigin"] as? [String: Int])
-    #expect(
-      Set(milestones.keys) == [
-        "databaseMigrated", "siriCatalogPublicationStarted", "siriCatalogPublicationFinished",
-      ]
-    )
-    #expect(context["lastMilestone"] as? String == "siriCatalogPublicationFinished")
-  }
-
   @Test("the phone scene marks its first phase and the end of handling it")
   @MainActor func firstScenePhaseIsMarked() async throws {
     _ = launch(pid: 601, startingAfter: 0)

@@ -32,7 +32,6 @@ struct SiriProbe: App {
   private let run = ProcessInfo.processInfo.environment["PODHAVEN_SIRI_RUN"] ?? UUID().uuidString
 
   init() {
-    Container.shared.registerAppDB()
     Container.shared.registerAppServices()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {

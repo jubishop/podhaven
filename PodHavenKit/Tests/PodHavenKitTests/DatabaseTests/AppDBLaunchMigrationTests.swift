@@ -67,8 +67,9 @@ struct AppDBLaunchMigrationTests {
 
   @Test("a library without the settings migrations finishes them before launch returns")
   func settingsMigrationsFinishBeforeLaunchReturns() async throws {
-    let path = try library(migratedThrough: "v73")
+    let path = try library(migratedThrough: "v70")
     let defaults = Container.shared.standardDefaults()
+    defaults.set("Dark", forKey: "appearanceMode")
     defaults.set(Data("[]".utf8), forKey: "transcriptionQueue")
 
     let appDB = try AppDB.launch(
@@ -78,6 +79,8 @@ struct AppDBLaunchMigrationTests {
 
     // v74 removes the key; launch reads settings right after it returns.
     #expect(defaults.data(forKey: "transcriptionQueue") == nil)
+    // v71 rewrites this one, which settings read any earlier would miss.
+    #expect(Container.shared.userSettings().appearanceMode == .dark)
     try await appDB.siriCatalogPublished()
   }
 
@@ -116,28 +119,31 @@ struct AppDBLaunchMigrationTests {
     )
   }
 
-  @Test("launch reports its pending migrations and then its Siri catalog publication")
-  func stepsAreReported() async throws {
+  @Test("launch marks its pending migrations and then its Siri catalog publication")
+  func launchIsMarked() async throws {
     let path = try library(migratedThrough: "v85")
-    let steps = ThreadSafe<[AppDB.Hooks.LaunchStep]>([])
+    let start = Date.now
+    Container.shared.launchProcess.register {
+      LaunchProcess(pid: 501, start: start, prewarmed: false)
+    }
 
     let appDB = try AppDB.launch(
       path: path.path,
-      siriCatalogFile: Container.shared.siriCatalogFile(),
-      makeHooks: {
-        AppDB.Hooks(
-          record: { step in steps { $0.append(step) } },
-          startBackgroundTask: AppDB.Hooks.none.startBackgroundTask,
-          isWriteProbeEnabled: AppDB.Hooks.none.isWriteProbeEnabled
-        )
-      }
+      siriCatalogFile: Container.shared.siriCatalogFile()
     )
     try await appDB.siriCatalogPublished()
 
-    #expect(
-      steps() == [
-        .databaseMigrated, .siriCatalogPublicationStarted, .siriCatalogPublicationFinished,
-      ]
-    )
+    Container.shared.launchProcess.register {
+      LaunchProcess(pid: 502, start: start.addingTimeInterval(86_400), prewarmed: false)
+    }
+    Container.shared.launchTimeline.reset(.scope)
+    let context = Container.shared.launchTimeline().crashContext(pid: 501, endingBy: .now)
+    let milestones = try #require(context["millisecondsAfterOrigin"] as? [String: Int])
+    let steps = [
+      "databaseMigrated", "siriCatalogPublicationStarted", "siriCatalogPublicationFinished",
+    ]
+    #expect(Set(milestones.keys) == Set(steps))
+    let times = steps.compactMap { milestones[$0] }
+    #expect(times == times.sorted())
   }
 }

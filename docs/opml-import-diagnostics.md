@@ -4,10 +4,10 @@ status: current
 
 # OPML import parse diagnostics
 
-`PodcastOPML.parse(_:onParseFailure:)`, in `PodHavenKit`'s `PodHavenData`, hands
-a parse failure and the local file's data to `OPMLViewModel`, which has
-`OPMLImportDiagnostics` report them to Sentry. A remote URL, a file over
-`ShareExtensionContract.opmlByteLimit`, and a failed read are outside this path.
+`PodcastOPML.parse(_:)`, in `PodHavenKit`'s `PodHavenData`, hands a parse failure
+and the local file's data to `OPMLImportDiagnostics`, which reports them to
+Sentry. A remote URL, a file over `ShareExtensionContract.opmlByteLimit`, and a
+failed read are outside this path.
 The error is rethrown unchanged, so the import alert and `OPMLViewModel` behave
 as before.
 

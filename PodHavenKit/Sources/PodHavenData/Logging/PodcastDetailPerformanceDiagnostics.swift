@@ -1,7 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 public import FactoryKit
-public import Foundation
+import Foundation
 import Logging
 import PodHavenKit
 import os
@@ -45,6 +45,7 @@ public struct PodcastDetailPerformanceDiagnostics: Sendable {
 
   @DynamicInjected(\.continuousClockNow) private var continuousClockNow
   @DynamicInjected(\.dateProvider) private var dateProvider
+  @DynamicInjected(\.problemReports) private var problemReports
   @DynamicInjected(\.sharedState) private var sharedState
 
   private static let log = Log.as(LogSubsystem.PodcastsView.detail)
@@ -104,9 +105,10 @@ public struct PodcastDetailPerformanceDiagnostics: Sendable {
     return try operation()
   }
 
-  // Leaves out the samples whose dates the report may not cover.
-  public func sentryContext(covering isCovered: (Date) -> Bool) -> [String: Any] {
-    let samples = storage().samples.filter { isCovered($0.date) }
+  // Leaves out the samples from before someone last turned problem reports on.
+  package func sentryContext() -> [String: Any] {
+    let choice = problemReports.choice
+    let samples = storage().samples.filter { choice.covers($0.date) }
     return [
       "capacity": Self.sampleCapacity,
       "samples": samples.map { sample in

@@ -73,10 +73,7 @@ extension Container {
 
     let opml: PodcastOPML
     do {
-      opml = try await PodcastOPML.parse(url) { error, data in
-        Container.shared.opmlImportDiagnostics()
-          .parseFailed(error, data: data, fileName: url.lastPathComponent)
-      }
+      opml = try await PodcastOPML.parse(url)
     } catch {
       Self.log.caughtError("importOPMLFromURL: failed to parse OPML at \(url)", error)
       guard ErrorKit.isRemarkable(error) else { return }
