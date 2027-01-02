@@ -22,7 +22,7 @@ struct SharedState: Sendable {
   // MARK: - Persisted State
 
   // Only StateManager should write this.
-  @PersistedBroadcast("currentEpisodeID") var currentEpisodeID: Episode.ID? = nil
+  @PersistedBroadcast(Container.shared.currentEpisodeID()) var currentEpisodeID: Episode.ID?
 
   // Persisted so the Up Next "Recommended" section seeds from the prior
   // session on cold launch instead of sitting empty until the engine warms.

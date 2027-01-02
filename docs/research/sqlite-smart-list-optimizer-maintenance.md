@@ -168,13 +168,13 @@ Keep these rules when changing this area:
 
 ## Local files
 
-- [`AppDB.swift`](../../PodHaven/Database/AppDB.swift): per-connection analysis limit and forced optimize mask.
+- [`AppDB.swift`](../../PodHavenKit/Sources/PodHavenData/Database/AppDB.swift): per-connection analysis limit and forced optimize mask.
 - [`DatabaseMaintainer.swift`](../../PodHaven/Database/DatabaseMaintainer.swift): background lifecycle trigger.
 - [`Migration_v48.swift`](../../PodHavenKit/Sources/PodHavenData/Database/Migrations/Migration_v48.swift): external-content FTS5 mirrors.
 - [`Migration_v59.swift`](../../PodHavenKit/Sources/PodHavenData/Database/Migrations/Migration_v59.swift): Smart List indexes and migration-time `ANALYZE`.
-- [`SmartListFilterEngine.swift`](../../PodHaven/Database/SmartListFilterEngine.swift): FTS membership subqueries and tag/date/duration expressions.
-- [`Observatory.swift`](../../PodHaven/Database/Observatory.swift): Smart List reads via `AppDB.Reader`.
-- [`AppDBOptimizeTests.swift`](../../PodHavenTests/DatabaseTests/AppDBOptimizeTests.swift): analysis-limit and forced-optimize coverage.
+- [`SmartListFilterEngine.swift`](../../PodHavenKit/Sources/PodHavenData/Database/SmartListFilterEngine.swift): FTS membership subqueries and tag/date/duration expressions.
+- [`Observatory.swift`](../../PodHavenKit/Sources/PodHavenData/Database/Observatory.swift): Smart List reads via `AppDB.Reader`.
+- [`AppDBOptimizeTests.swift`](../../PodHavenKit/Tests/PodHavenKitTests/DatabaseTests/AppDBOptimizeTests.swift): analysis-limit and forced-optimize coverage.
 
 ## Sources
 

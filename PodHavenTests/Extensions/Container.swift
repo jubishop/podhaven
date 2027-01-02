@@ -4,6 +4,7 @@ public import FactoryKit
 import Foundation
 import Intents
 import Nuke
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Testing
@@ -30,12 +31,6 @@ extension Container: @retroactive AutoRegistering {
     opmlDiagnosticCapture.context(.test) { { _, _ in } }
     exitProcess.context(.test) { { Issue.record("The app quit") } }
     siriAuthorizationStatus.context(.test) { { .authorized } }
-    siriCatalogFile.context(.test) {
-      SiriCatalogFile(
-        url: TestFiles.uniqueURL().appendingPathComponent(SiriAppGroupFile.catalog.rawValue)
-      )
-    }
-    .scope(.cached)
     carPlayNowPlaying.context(.test) { [unowned self] in self.fakeCarPlayNowPlaying() }
       .scope(.cached)
     carPlaySession.context(.test) {
@@ -47,7 +42,6 @@ extension Container: @retroactive AutoRegistering {
     }
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
 
-    appDB.context(.test) { TestDatabase.make() }.scope(.cached)
     repo.context(.test) { [unowned self] in self.fakeRepo() }.scope(.cached)
     recommendationRepo.context(.test) { [unowned self] in self.fakeRecommendationRepo() }
       .scope(.cached)

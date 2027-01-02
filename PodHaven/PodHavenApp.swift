@@ -2,12 +2,17 @@
 
 import FactoryKit
 import Logging
+import PodHavenData
 import PodHavenKit
 import SwiftUI
 
 @main
 struct PodHavenApp: App {
   @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+
+  init() {
+    Container.shared.registerAppDB()
+  }
 
   var body: some Scene {
     WindowGroup {

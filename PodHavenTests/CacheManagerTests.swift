@@ -312,7 +312,7 @@ import Testing
     let podcastEpisode = try await Create.podcastEpisode()
     let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
 
-    try await repo.deletePodcast(podcastEpisode.podcast.id)
+    try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id)
 
     let fileURL = try await CacheHelpers.simulateBackgroundFinish(taskID)
     try await CacheHelpers.waitForFileRemoved(fileURL)
@@ -350,7 +350,7 @@ import Testing
         .isEmpty
     )
 
-    #expect(try await repo.deletePodcast(podcastEpisode.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id))
     finishAssetLoad.signal()
     let temporaryURL = try await finish.valueUnlessCancelled()
 
@@ -409,7 +409,7 @@ import Testing
     try await assetLoadStarted.waitUnlessCancelled()
     #expect(fileManager.fileExists(at: sharedCachedURL.rawValue))
 
-    #expect(try await repo.deletePodcast(targetSeries.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(targetSeries.podcast.id))
     finishAssetLoad.signal()
     let temporaryURL = try await finish.valueUnlessCancelled()
 
@@ -469,7 +469,7 @@ import Testing
     let taskID = try await CacheHelpers.downloadToCache(podcastEpisode.id)
 
     let captured = try await LogCapture.withSink { sink in
-      #expect(try await repo.deletePodcast(podcastEpisode.podcast.id))
+      #expect(try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id))
       try await CacheHelpers.simulateBackgroundFailure(
         taskID,
         error: URLError(.cancelled)

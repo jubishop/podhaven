@@ -18,7 +18,7 @@ let package = Package(
   platforms: [.iOS(.v27), .macOS(.v27)],
   products: [
     .library(name: "PodHavenKit", targets: ["PodHavenKit"]),
-    // The database models, schema, and migrations. An extension links everything in a library it
+    // The database, its models, and its repositories. An extension links everything in a library it
     // imports, so these are apart from what the extensions share.
     .library(name: "PodHavenData", targets: ["PodHavenData"]),
     // The fakes and helpers that the package's tests share with the app's hosted ones.
@@ -61,6 +61,8 @@ let package = Package(
         "PodHavenData",
         "PodHavenKit",
         .product(name: "FactoryKit", package: "Factory"),
+        .product(name: "GRDB", package: "GRDB.swift"),
+        .product(name: "IdentifiedCollections", package: "swift-identified-collections"),
         .product(name: "Logging", package: "swift-log"),
         .product(name: "Tagged", package: "swift-tagged"),
       ],
@@ -74,6 +76,7 @@ let package = Package(
         "PodHavenKitTesting",
         .product(name: "FactoryKit", package: "Factory"),
         .product(name: "GRDB", package: "GRDB.swift"),
+        .product(name: "IdentifiedCollections", package: "swift-identified-collections"),
         .product(name: "Logging", package: "swift-log"),
         .product(name: "Tagged", package: "swift-tagged"),
       ],

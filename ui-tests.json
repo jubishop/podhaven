@@ -60,11 +60,11 @@
       "PodHavenUITests/Journeys.swift"
     ],
     "SmartListTests": [
-      "PodHaven/Database/SmartList*",
       "PodHaven/UITesting/*",
       "PodHaven/Views/Episodes/EpisodesListView.swift",
       "PodHaven/Views/Episodes/Models/EpisodesListViewModel.swift",
       "PodHaven/Views/Episodes/SmartListEditor/*",
+      "PodHavenKit/Sources/PodHavenData/Database/SmartList*",
       "PodHavenKit/Sources/PodHavenKit/Environment/AppIconViews.swift",
       "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
       "PodHavenUITests/Audit.swift",
@@ -107,10 +107,10 @@
       "PodHavenUITests/Journeys.swift"
     ],
     "UpNextTests": [
-      "PodHaven/Database/Queue.swift",
       "PodHaven/UITesting/*",
       "PodHaven/Views/UpNext/Models/UpNextViewModel.swift",
       "PodHaven/Views/UpNext/UpNextView.swift",
+      "PodHavenKit/Sources/PodHavenData/Database/Queue.swift",
       "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
       "PodHavenUITests/Audit.swift",
       "PodHavenUITests/Journeys.swift"

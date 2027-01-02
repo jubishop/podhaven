@@ -89,7 +89,7 @@ public protocol Observing: Sendable {
 
   func embeddedCandidateEpisodes(filter: SQLExpression) -> AsyncValueObservation<[CandidateEpisode]>
   func scoringContextInputsWithoutPartialSignals(
-    embeddingRevision: Int
+    pipelineVersion: EmbeddingPipelineVersion
   ) -> AsyncValueObservation<ScoringContextInputs>
   func embeddingWorkSignal() -> AsyncValueObservation<
     (

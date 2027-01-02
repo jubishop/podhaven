@@ -36,7 +36,7 @@ The separate, real perf inefficiency the same investigation surfaced — the
 issue #502, which is now **closed**. The prefetch is no longer on the refresh
 path: `RefreshManager.performRefresh` loads stale podcasts with
 `repo.allPodcasts(...)` (`PodHaven/Feed/RefreshManager.swift`,
-`PodHaven/Database/Repo.swift`), and `Repo.allPodcastSeries` no longer
+`PodHavenKit/Sources/PodHavenData/Database/Repo.swift`), and `Repo.allPodcastSeries` no longer
 exists. Commit b0f2cc23 (#510, "Load refresh merge episodes lazily") made the
 change. It was CPU/memory hygiene (OOM-jetsam family, cf. #274) and never
 moved the disk-write diagnostic. #908 later removed the last production users

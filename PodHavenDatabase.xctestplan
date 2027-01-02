@@ -89,9 +89,9 @@
         ]
       },
       "target" : {
-        "containerPath" : "container:PodHaven.xcodeproj",
-        "identifier" : "8BD7F92F2CF2A49100CEDAA7",
-        "name" : "PodHavenTests"
+        "containerPath" : "container:PodHavenKit",
+        "identifier" : "PodHavenKitTests",
+        "name" : "PodHavenKitTests"
       }
     }
   ],

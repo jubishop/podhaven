@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import PodHavenData
 import SwiftUI
 
 @Observable @MainActor final class EpisodeSwipeSettingsViewModel {

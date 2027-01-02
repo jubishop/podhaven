@@ -56,7 +56,7 @@ import Testing
       }
     )
 
-    _ = try await repo.deletePodcast(podcastEpisode.podcast.id)
+    try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id)
 
     try await Wait.until(
       { @MainActor in !viewModel.episode.isSaved },
@@ -594,7 +594,7 @@ import Testing
     // (`.unsaved`) differs from the parked task's (`.saved`), so the
     // coordinator cancels the parked task and kicks off a fresh
     // unsaved-side fetch.
-    _ = try await repo.deletePodcast(podcastEpisode.podcast.id)
+    try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id)
 
     // Wait for `.similarity` on the new `.unsaved` state — the correct
     // terminal. Anything that overwrites this after release is a stale

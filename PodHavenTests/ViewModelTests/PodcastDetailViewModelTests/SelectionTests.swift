@@ -178,7 +178,7 @@ import Testing
     // assertion via `loadPresentationFromFeed`.
     viewModel.disappear()
 
-    let deleted = try await repo.deletePodcast(savedSeries.id)
+    let deleted = try await Container.shared.podcastDeleter().delete(savedSeries.id)
     #expect(deleted)
 
     let podcastEpisodes =

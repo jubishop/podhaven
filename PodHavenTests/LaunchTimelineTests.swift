@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import SwiftUI
@@ -339,19 +340,23 @@ struct LaunchTimelineTests {
     #expect(reported.droppedExecutions == 3)
   }
 
-  @Test("the launch Siri catalog publication marks its start and finish")
-  func siriPublicationIsMarked() async throws {
+  @Test("launching the database marks its migrations and its Siri catalog publication")
+  func databaseLaunchIsMarked() async throws {
     _ = launch(pid: 501, startingAfter: 0)
-    let db = Container.shared.appDB()
-    db.startSiriCatalog(Container.shared.siriCatalogFile())
-    try await db.siriCatalogPublished()
+    let appDB = try AppDB.launch(
+      path: TestFiles.uniqueURL().path,
+      siriCatalogFile: Container.shared.siriCatalogFile()
+    )
+    try await appDB.siriCatalogPublished()
 
     let next = launch(pid: 502, startingAfter: 60)
     let context = try decode(next.crashContext(pid: 501, endingBy: Self.processStart + 30))
 
     let milestones = try #require(context.millisecondsAfterOrigin)
     #expect(
-      Set(milestones.keys) == ["siriCatalogPublicationStarted", "siriCatalogPublicationFinished"]
+      Set(milestones.keys) == [
+        "databaseMigrated", "siriCatalogPublicationStarted", "siriCatalogPublicationFinished",
+      ]
     )
     #expect(context.lastMilestone == "siriCatalogPublicationFinished")
   }

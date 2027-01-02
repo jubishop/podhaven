@@ -26,7 +26,7 @@ struct UserSettings: Sendable {
   @PersistedBroadcast("enableUndoSeek") var enableUndoSeek: Bool = true
   @PersistedBroadcast("commandCenterScrubbingEnabled") var commandCenterScrubbingEnabled: Bool =
     true
-  @PersistedBroadcast("maxQueueLength") var maxQueueLength: Int = 50
+  @PersistedBroadcast(Container.shared.maxQueueLength()) var maxQueueLength: Int
   @PersistedBroadcast("maxTranscriptionQueueLength") var maxTranscriptionQueueLength: Int = 50
   @PersistedBroadcast("maxRecommendedEpisodesInUpNext") var maxRecommendedEpisodesInUpNext: Int = 5
   @PersistedBroadcast("showNowPlayingInUpNext") var showNowPlayingInUpNext: Bool = false

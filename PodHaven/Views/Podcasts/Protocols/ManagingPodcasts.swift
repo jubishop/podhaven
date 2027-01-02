@@ -21,6 +21,7 @@ import PodHavenKit
 }
 
 extension ManagingPodcasts {
+  private var podcastDeleter: PodcastDeleter { Container.shared.podcastDeleter() }
   private var repo: any Databasing { Container.shared.repo() }
   private var queue: any Queueing { Container.shared.queue() }
   private var alert: Alert { Container.shared.alert() }
@@ -77,7 +78,7 @@ extension ManagingPodcasts {
         guard let self else { return }
 
         do {
-          try await repo.deletePodcast(podcastID)
+          try await podcastDeleter.delete(podcastID)
         } catch {
           Self.log.caughtError("deletePodcast: failed for podcast \(podcastID)", error)
           guard ErrorKit.isRemarkable(error) else { return }

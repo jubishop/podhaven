@@ -132,7 +132,7 @@ import Testing
     navigation.currentTab = .episodes
     navigation.episodes.path = [.smartList(smartList.id), .listedEpisode(listed)]
 
-    _ = try await repo.deletePodcast(podcastEpisode.podcast.id)
+    try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id)
 
     let viewModel = EpisodeDetailViewModel(listedEpisode: listed)
     TestContainerTrait.atEnd { viewModel.disappear() }
@@ -227,7 +227,7 @@ import Testing
       }
     )
 
-    _ = try await repo.deletePodcast(podcastEpisode.podcast.id)
+    try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id)
 
     try await Wait.until(
       { @MainActor in

@@ -77,9 +77,9 @@ gate; GitHub does not run test CI.
 - **`PodHaven`** runs every suite but the timing ones, `PodHavenKit`'s on iOS
   included, and the [UI tests](writing-tests.md#ui-tests). Only this plan has
   them, since a landing check chooses UI tests from no other.
-- **`PodHavenDatabase`** runs the suites that use the database types directly
-  again, on a file-backed `DatabasePool`, as production opens. App tests
-  otherwise open an in-memory `DatabaseQueue`. The plan sets
+- **`PodHavenDatabase`** runs the suites that use the database types directly,
+  which are all in `PodHavenKitTests`, again, on a file-backed `DatabasePool`, as
+  production opens. Tests otherwise open an in-memory `DatabaseQueue`. The plan sets
   `PODHAVEN_TEST_DATABASE=pool`, and the test container then opens each test's
   database with `AppDB.onDisk(at:)` under `TestFiles.uniqueURL()`. A test that
   uses `SelectTrace` fails at once on a pool: a trace sees only the connection

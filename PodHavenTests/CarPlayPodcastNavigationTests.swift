@@ -299,7 +299,7 @@ struct CarPlayPodcastScene {
     let oldRow = try #require(CarPlayPodcastScene.rows(detail).first { $0.text == "First episode" })
     try await Container.shared.playManager().load(secondEpisode)
     scene.controller.pushTemplate(CPNowPlayingTemplate.shared, animated: false, completion: nil)
-    try await repo.deletePodcast(first.id)
+    try await Container.shared.podcastDeleter().delete(first.id)
     try await Wait.until(
       { @MainActor in detail.emptyViewTitleVariants == ["Podcast unavailable"] },
       { "Deleted detail must invalidate its episode handlers" }
@@ -317,7 +317,7 @@ struct CarPlayPodcastScene {
     #expect(scene.controller.templates.count == 2)
     #expect(try await repo.podcast(second.id)?.subscriptionDate == nil)
     #expect(Container.shared.sharedState().currentEpisodeID == secondEpisode.id)
-    try await repo.deletePodcast(second.id)
+    try await Container.shared.podcastDeleter().delete(second.id)
     try await Wait.until(
       { @MainActor in !Container.shared.carPlayNowPlaying().isAlbumArtistButtonEnabled },
       { "Deleted current record must disable the shortcut" }

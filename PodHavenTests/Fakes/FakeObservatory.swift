@@ -22,7 +22,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
   let callsByType = ThreadSafe<[ObjectIdentifier: [any MethodCalling]]>([:])
 
   // Optional override for
-  // scoringContextInputsWithoutPartialSignals(embeddingRevision:). Each call
+  // scoringContextInputsWithoutPartialSignals(pipelineVersion:). Each call
   // pops one entry off the front of the script; once the script is empty the
   // fake falls through to the wrapped real observatory. Tests use
   // this to inject an observation that throws on iteration so the engine's
@@ -369,11 +369,11 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
   }
 
   func scoringContextInputsWithoutPartialSignals(
-    embeddingRevision: Int
+    pipelineVersion: EmbeddingPipelineVersion
   ) -> AsyncValueObservation<ScoringContextInputs> {
     recordCall(
       methodName: "scoringContextInputsWithoutPartialSignals",
-      parameters: embeddingRevision
+      parameters: pipelineVersion
     )
     var script = scoringContextInputsScript()
     if let next = script.first {
@@ -382,7 +382,7 @@ struct FakeObservatory: Sendable, FakeCallable, Observing {
       return next()
     }
     return observatory.scoringContextInputsWithoutPartialSignals(
-      embeddingRevision: embeddingRevision
+      pipelineVersion: pipelineVersion
     )
   }
 

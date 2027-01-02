@@ -4,7 +4,7 @@ import Foundation
 public import IdentifiedCollections
 public import Tagged
 
-// Built by `RecommendationRepo.scoringContextInputs(_:embeddingRevision:partialSignals:)`
+// Built by `RecommendationRepo.scoringContextInputs(_:pipelineVersion:partialSignals:)`
 // and consumed in two places: the GRDB observation passes an empty fetcher (so
 // `playbackCoverage`/`lastPlayedDate` stay out of the tracked region —
 // otherwise every 3-second `updatePlayback` would wake it), and the

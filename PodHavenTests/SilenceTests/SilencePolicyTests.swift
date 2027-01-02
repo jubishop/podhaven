@@ -20,19 +20,6 @@ struct SilencePolicyTests {
     #expect(PodcastSettings.defaults.silenceMode == nil)
   }
 
-  @Test("podcast selection round trips and clearing restores inheritance")
-  func podcastSetting() async throws {
-    let episode = try await Create.podcastEpisode()
-    let repo = Container.shared.repo()
-    var settings = episode.podcast.settings
-    for mode: SilenceMode? in [.gentle, .balanced, .aggressive, .off, nil] {
-      settings.silenceMode = mode
-      try await repo.updatePodcastSettings(episode.podcast.id, settings)
-      let refreshed = try await repo.podcastEpisode(episode.id)
-      #expect(refreshed?.podcast.silenceMode == mode)
-    }
-  }
-
   @Test("presets stay ordered and retain protection at every supported speed")
   func scaling() {
     for rate in stride(from: 0.8, through: 2.0, by: 0.1) {

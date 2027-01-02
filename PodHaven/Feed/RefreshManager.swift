@@ -550,9 +550,9 @@ struct RefreshManager {
     }
 
     await readInterruptedAutomations()
-    let newEpisodeAutomation: NewEpisodeAutomation?
+    let feedUpdate: SeriesFeedUpdate
     do {
-      newEpisodeAutomation = try await repo.updateSeriesFromFeed(
+      feedUpdate = try await repo.updateSeriesFromFeed(
         podcast: podcast,
         updatedPodcast: podcastToUpdate,
         unsavedEpisodes: unsavedEpisodes,
@@ -587,11 +587,14 @@ struct RefreshManager {
       throw error
     }
 
+    if feedUpdate.publisherTranscriptWorkCreated {
+      publisherTranscriptProcessor.workBecameAvailable()
+    }
     if embeddingWorkCreated {
       embeddingProcessor.workBecameAvailable()
     }
 
-    if let newEpisodeAutomation {
+    if let newEpisodeAutomation = feedUpdate.automation {
       // Finish after the feed transaction commits, even if the refresh caller is
       // cancelled: later refreshes no longer see these episodes as new.
       await Task { await automate(newEpisodeAutomation) }.value

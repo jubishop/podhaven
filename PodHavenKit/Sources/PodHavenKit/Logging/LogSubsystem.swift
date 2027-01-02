@@ -59,6 +59,7 @@ public enum LogSubsystem {
     case episode
     case observatory
     case podcast
+    case podcastDeleter
     case recommendationRepo
     case repo
     case smartListRepo

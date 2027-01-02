@@ -186,7 +186,7 @@ import Testing
       #expect(bailNotices.count == 1)
 
       let fakeRepo = try #require(repo as? FakeRepo)
-      try fakeRepo.expectNoCall(methodName: "delete")
+      try fakeRepo.expectNoCall(methodName: "deleteStoredPodcasts")
     }
   }
 

@@ -81,7 +81,7 @@ but the SQL + medians still execute to produce the value being compared.
   `updateSeriesFromFeed`, and `upsertPodcastEpisodes` — right after the episode
   rows land, scoped to the changed podcast(s). It writes only when the value
   changes, so a stable cadence produces no write (and no observation wake).
-- **Episode deletion.** No partial-episode-deletion path exists; `deletePodcast`
+- **Episode deletion.** No partial-episode-deletion path exists; `deleteStoredPodcasts`
   cascades via FK, removing the row and its cached cadence outright, so the
   podcast drops from the resolved map with no recompute. If pruning is added
   later it should call `updateInferredFreshnessCadence`.

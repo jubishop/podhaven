@@ -205,7 +205,7 @@ import Testing
     defer { coordinator.disconnect(controller) }
     let row = rows[0]
     let handler = try #require(row.handler)
-    _ = try await Container.shared.repo().deletePodcast(episode.podcast.id)
+    try await Container.shared.podcastDeleter().delete(episode.podcast.id)
     let count = ThreadSafe(0)
     handler(row) { count { $0 += 1 } }
     try await Wait.until({ count() == 1 }, { "Deleted selection must complete" })

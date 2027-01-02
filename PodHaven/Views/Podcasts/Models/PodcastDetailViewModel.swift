@@ -22,6 +22,7 @@ class PodcastDetailViewModel:
   @ObservationIgnored @DynamicInjected(\.imagePipeline) private var imagePipeline
   @ObservationIgnored @DynamicInjected(\.observatory) private var observatory
   @ObservationIgnored @DynamicInjected(\.playManager) private var playManager
+  @ObservationIgnored @DynamicInjected(\.podcastDeleter) private var podcastDeleter
   @ObservationIgnored @DynamicInjected(\.queue) private var queue
   @ObservationIgnored @DynamicInjected(\.recommendationEngine) private var recommendationEngine
   @ObservationIgnored @DynamicInjected(\.refreshManager) private var refreshManager
@@ -721,7 +722,7 @@ class PodcastDetailViewModel:
         }
 
         Self.log.info("Deleting podcast: \(state.toString)")
-        try await repo.deletePodcast(podcastID)
+        try await podcastDeleter.delete(podcastID)
       }
     }
   }

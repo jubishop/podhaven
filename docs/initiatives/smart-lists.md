@@ -83,7 +83,7 @@ Custom `init(from:)` / `encode(to:)` on `Condition` and `TagCondition` write a s
 
 `SmartListFilter` also exposes a pure `func removingTag(_ id: Tag.ID) -> SmartListFilter` that strips every `.tag` condition whose `TagCondition` carries `id` (in the top group and every nested group, dropping a group emptied by the scrub), returning a value with the same combinators. Used by the scrub-on-delete path (§5).
 
-### 2. Filter → SQLExpression — `PodHaven/Database/SmartListFilterEngine.swift`
+### 2. Filter → SQLExpression — `PodHavenKit/Sources/PodHavenData/Database/SmartListFilterEngine.swift`
 
 `(SmartListFilter) -> SQLExpression`. Relative `.publishDate` windows compile to SQLite's `now` via `strftime`, so the cutoff resolves at query execution rather than being captured here. Two-level walk only: combine the top group's condition expressions, append each non-empty nested group's combined expression as one extra term, then combine again with the top combinator. Reuses existing `Episode` static expressions (`Episode.swift:234–248`) wherever the mapping is direct.
 
@@ -343,8 +343,8 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 - `PodHavenKit/Sources/PodHavenData/Database/Models/SmartList.swift`
 - `PodHavenKit/Sources/PodHavenData/Database/Models/SmartListFilter.swift`
 - `PodHavenKit/Sources/PodHavenData/Database/Models/SmartListSortMethod.swift` — extracted from `EpisodesListViewModel.SortMethod`
-- `PodHaven/Database/SmartListFilterEngine.swift`
-- `PodHaven/Database/SmartListRepo.swift`
+- `PodHavenKit/Sources/PodHavenData/Database/SmartListFilterEngine.swift`
+- `PodHavenKit/Sources/PodHavenData/Database/SmartListRepo.swift`
 - `PodHavenKit/Sources/PodHavenData/Database/Migrations/Migration_v54.swift`
 - `PodHaven/Views/Episodes/Models/EpisodesViewModel.swift` *(Phase 2)*
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListEditorView.swift` *(Phase 2)*
@@ -352,14 +352,14 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListGroupView.swift` *(Phase 2)*
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListConditionRow.swift` *(Phase 2)*
 - `PodHavenKit/Tests/PodHavenKitTests/MigrationTests/v54Tests.swift`
-- `PodHavenTests/SmartListFilterEngineTests.swift`
+- `PodHavenKit/Tests/PodHavenKitTests/SmartListFilterEngineTests.swift`
 - `PodHavenKit/Tests/PodHavenKitTests/SmartListFilterCodableTests.swift`
-- `PodHavenTests/SmartListRepoTests.swift`
+- `PodHavenKit/Tests/PodHavenKitTests/SmartListRepoTests.swift`
 
 **Modified:**
 - `PodHavenKit/Sources/PodHavenData/Database/Schema.swift` — register `v54` *(Phase 1)*
-- `PodHaven/Database/Repo.swift` + `PodHavenKit/Sources/PodHavenData/Database/Protocols/Databasing.swift` — scrub Smart List filters inside `deleteTag` *(Phase 1)*
-- `PodHaven/Database/Observatory.swift` (+ its protocol) — add `smartLists()` and `smartList(id:)` *(Phase 1)*
+- `PodHavenKit/Sources/PodHavenData/Database/Repo.swift` + `PodHavenKit/Sources/PodHavenData/Database/Protocols/Databasing.swift` — scrub Smart List filters inside `deleteTag` *(Phase 1)*
+- `PodHavenKit/Sources/PodHavenData/Database/Observatory.swift` (+ its protocol) — add `smartLists()` and `smartList(id:)` *(Phase 1)*
 - `PodHaven/Views/Episodes/Models/EpisodesListViewModel.swift` — move `SortMethod` out *(Phase 1)*; take `SmartList` in init, observe `smartList(id:)`, remove `@PersistedBroadcast`, persist sort via `SmartListRepo.updateSortMethod` *(Phase 2)*
 - `PodHaven/Environment/Navigation.swift` — delete `EpisodesViewType` + handler, add `smartList(ID)`, switch Episodes tab to `PathManager` *(Phase 2)*
 - `PodHavenKit/Sources/PodHavenKit/Environment/AppIcon.swift` — add `.addSmartList` *(Phase 2)*

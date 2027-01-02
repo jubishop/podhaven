@@ -23,7 +23,7 @@ import Testing
   func playingDeletedOnDeckAlerts() async throws {
     let series = try await insertSeries()
     let onDeck = try #require(try await observatory.onDeck(series.episodes[0].id).get())
-    _ = try await repo.deletePodcast(series.podcast.id)
+    try await Container.shared.podcastDeleter().delete(series.podcast.id)
 
     let viewModel = OnDeckViewModel()
     try await expectAlert(logContaining: "playEpisode: failed") {
@@ -41,7 +41,7 @@ import Testing
         try ListablePodcastEpisode.request(filter: Episode.Columns.id == episodeID).fetchOne(db)
       )
     }
-    _ = try await repo.deletePodcast(series.podcast.id)
+    try await Container.shared.podcastDeleter().delete(series.podcast.id)
 
     let viewModel = UpNextViewModel()
     try await expectAlert(logContaining: "markEpisodeFinished: failed") {

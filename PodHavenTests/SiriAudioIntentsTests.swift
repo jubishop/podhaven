@@ -174,7 +174,7 @@ import UIKit
     await #expect(throws: PlayAudioFailure.unsupported) {
       try await play("Finished", attributes: [.shuffle])
     }
-    try await repo.deletePodcast(episodes[0].podcast.id)
+    try await Container.shared.podcastDeleter().delete(episodes[0].podcast.id)
     await #expect(throws: PlayAudioFailure.missing) { try await play(podcast) }
     await #expect(throws: PlayAudioFailure.missing) { try await play(podcast, at: .tail) }
     #expect(sharedState.currentEpisodeID == nil)

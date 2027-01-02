@@ -5,6 +5,7 @@ import Foundation
 import GRDB
 import Logging
 import Observation
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Testing
@@ -28,7 +29,7 @@ import UIKit
     try database.write { db in
       try db.create(table: "probeTest") { $0.autoIncrementedPrimaryKey("id") }
     }
-    let probe = WriteProbe(enabled: Container.shared.userSettings().$enableWriteProbe)
+    let probe = WriteProbe(isEnabled: AppDB.Hooks.app().isWriteProbeEnabled)
     database.add(transactionObserver: probe, extent: .databaseLifetime)
     return (database, probe)
   }
