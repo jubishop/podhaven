@@ -45,9 +45,6 @@ extension Container: @retroactive AutoRegistering {
 
     isLowPowerModeEnabled.context(.test) { { false } }
 
-    userNotificationCenter.context(.test) { [unowned self] in self.fakeUserNotificationCenter() }
-      .scope(.cached)
-
     // The real one works across processes.
     shareController.context(.test) { { _ in UIViewController() } }.scope(.cached)
 

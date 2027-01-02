@@ -1,19 +1,18 @@
 // Copyright Justin Bishop, 2026
 
-import FactoryKit
-import Foundation
+public import FactoryKit
+public import Foundation
 import Logging
-import PodHavenData
 import PodHavenKit
 import Tagged
 
 extension Container {
-  var notificationService: Factory<NotificationService> {
+  public var notificationService: Factory<NotificationService> {
     Factory(self) { NotificationService() }.scope(.cached)
   }
 }
 
-struct NotificationService {
+public struct NotificationService {
   @DynamicInjected(\.repo) private var repo
 
   private var navigation: Navigation { get async { await Container.shared.navigation() } }
@@ -24,23 +23,23 @@ struct NotificationService {
 
   // MARK: - URL Analysis
 
-  static func isNotificationURL(_ url: URL) -> Bool {
+  public static func isNotificationURL(_ url: URL) -> Bool {
     url.host == "notification"
   }
 
   // MARK: - URL Construction
 
-  static func episodeURL(_ episodeID: Episode.ID) -> String {
+  package static func episodeURL(_ episodeID: Episode.ID) -> String {
     "podhaven://notification/episode/\(episodeID.rawValue)"
   }
 
-  static func podcastURL(_ podcastID: Podcast.ID) -> String {
+  package static func podcastURL(_ podcastID: Podcast.ID) -> String {
     "podhaven://notification/podcast/\(podcastID.rawValue)"
   }
 
   // MARK: - URL Handling
 
-  func handleIncomingURL(_ url: URL) async {
+  public func handleIncomingURL(_ url: URL) async {
     let pathComponents = url.pathComponents.filter { $0 != "/" }
 
     switch pathComponents.first {

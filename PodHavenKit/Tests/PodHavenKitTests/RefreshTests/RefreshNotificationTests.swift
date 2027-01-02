@@ -7,10 +7,8 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
-// What the app decides about a notification that a refresh asks for, in a launch that finishes an
-// earlier one's automation.
+// What becomes of a notification that a refresh asks for, in a launch that finishes an earlier one's
+// automation.
 @Suite("of notifications for a refresh's new episodes", .container, .timeLimit(.minutes(5)))
 @MainActor struct RefreshNotificationTests {
   @DynamicInjected(\.repo) private var repo
@@ -27,7 +25,6 @@ import Testing
     let newEpisode = try await RefreshHelpers.insertedEpisode(in: series)
 
     RefreshHelpers.relaunch()
-    Container.shared.userNotificationManager.reset(.scope)
     try await RefreshHelpers.runBackgroundRefresh()
 
     #expect(notifiedTitles == [newEpisode.title])
@@ -54,7 +51,6 @@ import Testing
     }
 
     RefreshHelpers.relaunch()
-    Container.shared.userNotificationManager.reset(.scope)
     try await RefreshHelpers.runBackgroundRefresh()
 
     #expect(notifiedTitles.isEmpty)

@@ -1,28 +1,24 @@
 // Copyright Justin Bishop, 2025
 
-import FactoryKit
+public import FactoryKit
 import Foundation
 import Logging
-import Nuke
-import PodHavenData
 import PodHavenKit
-import SwiftUI
+public import SwiftUI
 import Tagged
-import UIKit
-import UserNotifications
+package import UserNotifications
 
 extension Container {
-  var userNotificationCenter: Factory<any NotifyingCenter> {
+  public var userNotificationCenter: Factory<any NotifyingCenter> {
     Factory(self) { UNUserNotificationCenter.current() }
   }
 
-  var userNotificationManager: Factory<UserNotificationManager> {
+  public var userNotificationManager: Factory<UserNotificationManager> {
     Factory(self) { UserNotificationManager() }.scope(.cached)
   }
 }
 
-final class UserNotificationManager: Sendable {
-  private var imagePipeline: ImagePipeline { Container.shared.imagePipeline() }
+public final class UserNotificationManager: Sendable {
   private var fileManager: any FileManaging { Container.shared.fileManager() }
   private var notificationCenter: any NotifyingCenter {
     Container.shared.userNotificationCenter()
@@ -45,9 +41,9 @@ final class UserNotificationManager: Sendable {
 
   // Nil until iOS first answers. Reading registers SwiftUI observation through the Broadcast
   // registrar.
-  var authorizationStatus: UNAuthorizationStatus? { answer.current.status }
+  package var authorizationStatus: UNAuthorizationStatus? { answer.current.status }
 
-  var isAuthorized: Bool {
+  public var isAuthorized: Bool {
     switch authorizationStatus {
     case .authorized, .provisional, .ephemeral:
       return true
@@ -58,11 +54,11 @@ final class UserNotificationManager: Sendable {
     }
   }
 
-  var isDenied: Bool {
+  public var isDenied: Bool {
     authorizationStatus == .denied
   }
 
-  var isNotDetermined: Bool {
+  public var isNotDetermined: Bool {
     authorizationStatus == .notDetermined
   }
 
@@ -70,19 +66,19 @@ final class UserNotificationManager: Sendable {
 
   fileprivate init() {}
 
-  func initialize() async {
+  public func initialize() async {
     await refreshAuthorizationStatus()
   }
 
   // MARK: - Public Methods
 
-  func handleScenePhaseChange(to scenePhase: ScenePhase) async {
+  public func handleScenePhaseChange(to scenePhase: ScenePhase) async {
     guard scenePhase == .active else { return }
 
     await refreshAuthorizationStatus()
   }
 
-  func refreshAuthorizationStatus() async {
+  public func refreshAuthorizationStatus() async {
     let check = checkCount {
       $0 += 1
       return $0
@@ -98,14 +94,14 @@ final class UserNotificationManager: Sendable {
 
   // Returns `true` if authorized (either already or newly granted).
   @discardableResult
-  func requestAuthorizationIfNeeded() async -> Bool {
+  public func requestAuthorizationIfNeeded() async -> Bool {
     await refreshAuthorizationStatus()
 
     if isNotDetermined { return await requestAuthorization() }
     return isAuthorized
   }
 
-  func scheduleNewEpisodeNotification(
+  package func scheduleNewEpisodeNotification(
     podcast: Podcast,
     episodes: [Episode]
   ) async {
@@ -183,12 +179,14 @@ final class UserNotificationManager: Sendable {
 
   // MARK: - Private Methods
 
+  // Nil on macOS, where the app loads no artwork.
   private func createImageAttachment(from imageURL: URL) async -> UNNotificationAttachment? {
+    #if canImport(UIKit)
     let tempFile = fileManager.temporaryDirectory.appendingPathComponent(
       UUID().uuidString + ".jpg"
     )
     do {
-      let image = try await imagePipeline.image(for: imageURL)
+      let image = try await Container.shared.loadArtwork()(imageURL)
 
       guard let data = image.jpegData(compressionQuality: 0.8) else {
         Self.log.warning("Failed to convert notification image to JPEG: \(imageURL)")
@@ -214,6 +212,9 @@ final class UserNotificationManager: Sendable {
       removeStagedImage(at: tempFile)
       return nil
     }
+    #else
+    return nil
+    #endif
   }
 
   private func removeStagedImage(at url: URL) {

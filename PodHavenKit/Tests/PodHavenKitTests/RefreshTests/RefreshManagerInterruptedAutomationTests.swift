@@ -16,8 +16,8 @@ import Testing
   @DynamicInjected(\.refreshManager) private var refreshManager
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.transcriptionQueue) private var transcriptionQueue
-  @DynamicInjected(\.fakeAppServices) private var appServices
   @DynamicInjected(\.fakeRepo) private var fakeRepo
+  @DynamicInjected(\.fakeUserNotificationCenter) private var notificationCenter
 
   @Test(
     "the next launch does everything a new episode's settings ask for",
@@ -38,7 +38,7 @@ import Testing
     #expect(newEpisode.downloading)
     #expect(RefreshHelpers.startedDownloadCount(for: newEpisode) == 1)
     #expect(transcriptionQueue.episodeIDs == [newEpisode.id])
-    #expect(appServices.notifiedTitles == [[newEpisode.title]])
+    #expect(notificationCenter.addedRequests.map(\.body) == [newEpisode.title])
 
     hold.release()
     try await earlierLaunch.value
@@ -47,7 +47,7 @@ import Testing
   @Test("the next launch repeats nothing the earlier one finished")
   func nextLaunchRepeatsNothingFinished() async throws {
     let series = try await RefreshHelpers.insertSeries(cacheAllEpisodes: .cache)
-    let hold = appServices.notificationHold
+    let hold = notificationCenter.authorizationStatusHold
     hold.holdNext()
     let earlierLaunch = RefreshHelpers.refresh(series)
     try await hold.awaitParked()
@@ -62,7 +62,7 @@ import Testing
     RefreshHelpers.relaunch()
     try await RefreshHelpers.runBackgroundRefresh()
 
-    #expect(appServices.notifiedTitles == [[newEpisode.title]])
+    #expect(notificationCenter.addedRequests.map(\.body) == [newEpisode.title])
     #expect(try await repo.episode(newEpisode.id)?.downloading == false)
     #expect(RefreshHelpers.startedDownloadCount(for: newEpisode) == downloadCount)
     #expect(transcriptionQueue.episodeIDs.isEmpty)
@@ -76,12 +76,12 @@ import Testing
     let series = try await RefreshHelpers.insertSeries(cacheAllEpisodes: .never)
     try await RefreshHelpers.refresh(series).value
     let newEpisode = try await RefreshHelpers.insertedEpisode(in: series)
-    #expect(appServices.notifiedTitles == [[newEpisode.title]])
+    #expect(notificationCenter.addedRequests.map(\.body) == [newEpisode.title])
 
     RefreshHelpers.relaunch()
     try await RefreshHelpers.runBackgroundRefresh()
 
-    #expect(appServices.notifiedTitles == [[newEpisode.title]])
+    #expect(notificationCenter.addedRequests.map(\.body) == [newEpisode.title])
   }
 
   @Test("later launches skip what the podcast's settings no longer ask for")
@@ -103,7 +103,7 @@ import Testing
     #expect(!newEpisode.saveInCache)
     #expect(RefreshHelpers.startedDownloadCount(for: newEpisode) == 0)
     #expect(transcriptionQueue.episodeIDs.isEmpty)
-    #expect(appServices.notifiedTitles.isEmpty)
+    #expect(notificationCenter.addedRequests.isEmpty)
 
     hold.release()
     try await earlierLaunch.value
@@ -120,12 +120,12 @@ import Testing
     try await RefreshHelpers.runBackgroundRefresh()
     let newEpisode = try await RefreshHelpers.insertedEpisode(in: series)
     #expect(RefreshHelpers.startedDownloadCount(for: newEpisode) == 0)
-    #expect(appServices.notifiedTitles.isEmpty)
+    #expect(notificationCenter.addedRequests.isEmpty)
 
     hold.release()
     try await runningRefresh.value
     #expect(RefreshHelpers.startedDownloadCount(for: newEpisode) == 1)
-    #expect(appServices.notifiedTitles == [[newEpisode.title]])
+    #expect(notificationCenter.addedRequests.map(\.body) == [newEpisode.title])
   }
 
   @Test("the next launch starts a download the earlier one claimed but never started")
@@ -161,6 +161,6 @@ import Testing
     let newEpisode = try await RefreshHelpers.insertedEpisode(in: series)
     #expect(newEpisode.saveInCache)
     #expect(RefreshHelpers.startedDownloadCount(for: newEpisode) == 1)
-    #expect(appServices.notifiedTitles == [[newEpisode.title]])
+    #expect(notificationCenter.addedRequests.map(\.body) == [newEpisode.title])
   }
 }

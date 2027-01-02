@@ -6,8 +6,6 @@ import PodHavenData
 import PodHavenKitTesting
 import Testing
 
-@testable import PodHaven
-
 @Suite("of NotificationService tests", .container)
 @MainActor class NotificationServiceTests {
   @DynamicInjected(\.navigation) private var navigation

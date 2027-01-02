@@ -1,19 +1,18 @@
 // Copyright Justin Bishop, 2026
 
-import FactoryKit
-import Foundation
+public import FactoryKit
+public import Foundation
 import Logging
-import PodHavenData
 import PodHavenKit
 import Tagged
 
 extension Container {
-  var widgetService: Factory<WidgetService> {
+  public var widgetService: Factory<WidgetService> {
     Factory(self) { WidgetService() }.scope(.cached)
   }
 }
 
-struct WidgetService {
+public struct WidgetService {
   @DynamicInjected(\.repo) private var repo
 
   private var navigation: Navigation { get async { await Container.shared.navigation() } }
@@ -24,13 +23,13 @@ struct WidgetService {
 
   // MARK: - URL Analysis
 
-  static func isWidgetURL(_ url: URL) -> Bool {
+  public static func isWidgetURL(_ url: URL) -> Bool {
     url.host == WidgetDeepLink.host
   }
 
   // MARK: - URL Handling
 
-  func handleIncomingURL(_ url: URL) async {
+  public func handleIncomingURL(_ url: URL) async {
     guard let deepLink = WidgetDeepLink(url: url) else {
       Self.log.warning("Unknown widget deep link path: \(url)")
       return

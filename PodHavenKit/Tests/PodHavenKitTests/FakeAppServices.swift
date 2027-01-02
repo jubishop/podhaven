@@ -12,24 +12,13 @@ extension Container {
   }
 }
 
-// Stands in for what the app does for a feed refresh, besides start its background tasks, for its
-// request for permission to notify, and for the sheet it opens on an OPML file.
+// Stands in for what the app does for a feed refresh, besides start its background tasks, and for
+// the sheets it opens.
 final class FakeAppServices: Sendable {
   let isApplicationActive = ThreadSafe(true)
-  // Parks a request to notify before it is recorded.
-  let notificationHold = CallHold()
-  let notificationAuthorizationRequests = ThreadSafe(0)
+  let openedEpisodeDetails = ThreadSafe<[Episode.ID]>([])
   let openedOPMLImports = ThreadSafe<[OPMLFile.ID]>([])
-
-  private let requests = ThreadSafe<[(podcast: Podcast, episodes: [Episode])]>([])
-
-  var newEpisodes: [(podcast: Podcast, episodes: [Episode])] { requests() }
-  var notifiedTitles: [[String]] { newEpisodes.map { $0.episodes.map(\.title) } }
-
-  func notify(of episodes: [Episode], in podcast: Podcast) async {
-    await notificationHold.park()
-    requests { $0.append((podcast, episodes)) }
-  }
+  let openedPlayBarSheets = ThreadSafe(0)
 
   func prepareForBackgroundRefresh() {
     Container.shared.stateManager().start()

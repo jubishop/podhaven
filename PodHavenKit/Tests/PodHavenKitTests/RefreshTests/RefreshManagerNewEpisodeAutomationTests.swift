@@ -16,8 +16,8 @@ actor RefreshManagerNewEpisodeAutomationTests {
   @DynamicInjected(\.transcriptionQueue) private var transcriptionQueue
   @DynamicInjected(\.userSettings) private var userSettings
   @DynamicInjected(\.fakePodcastFeedSession) private var session
-  @DynamicInjected(\.fakeAppServices) private var appServices
   @DynamicInjected(\.fakeRepo) private var fakeRepo
+  @DynamicInjected(\.fakeUserNotificationCenter) private var notificationCenter
 
   @Test("refreshSeries skips automation for a podcast unsubscribed after its snapshot")
   func refreshSeriesSkipsAutomationAfterUnsubscribe() async throws {
@@ -35,7 +35,7 @@ actor RefreshManagerNewEpisodeAutomationTests {
 
     let newEpisode = try await RefreshHelpers.insertedEpisode(in: series)
     #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
-    #expect(appServices.notifiedTitles.isEmpty)
+    #expect(notificationCenter.addedRequests.isEmpty)
     #expect(!newEpisode.saveInCache)
     #expect(!newEpisode.downloading)
     #expect(transcriptionQueue.episodeIDs.isEmpty)
@@ -69,7 +69,7 @@ actor RefreshManagerNewEpisodeAutomationTests {
     #expect(refreshed.episodes.count == 12)
     let freshEpisode = try #require(refreshed.episodes.first { $0.guid == GUID(fresh.guid) })
     #expect(try await QueueHelpers.queuedEpisodeIDs == [freshEpisode.id] + otherEpisodeIDs)
-    #expect(appServices.notifiedTitles == [[freshEpisode.title]])
+    #expect(notificationCenter.addedRequests.map(\.body) == [freshEpisode.title])
   }
 
   @Test("a stored future-dated episode doesn't stop automating newer published episodes")
@@ -86,7 +86,7 @@ actor RefreshManagerNewEpisodeAutomationTests {
     let freshEpisode = try await RefreshHelpers.insertedEpisode(in: series)
     #expect(freshEpisode.guid == GUID(fresh.guid))
     #expect(try await QueueHelpers.queuedEpisodeIDs == [freshEpisode.id])
-    #expect(appServices.notifiedTitles == [[freshEpisode.title]])
+    #expect(notificationCenter.addedRequests.map(\.body) == [freshEpisode.title])
   }
 
   @Test("refreshSeries saves and caches new episodes when cancelled right after the feed write")

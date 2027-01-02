@@ -1,13 +1,12 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
-import PodHavenData
 
-// LucideIcon is defined in the data layer; the icon picker's presentation
+// LucideIcon is defined in Database/; the icon picker's presentation
 // metadata (categories, human labels, ordering, search) lives here so Database/
 // carries no UI dependency. Only the icon picker reads these.
 extension LucideIcon {
-  enum Category: String, CaseIterable, Identifiable, Sendable {
+  public enum Category: String, CaseIterable, Identifiable, Sendable {
     case newsSociety = "News & Society"
     case knowledge = "Knowledge & Learning"
     case techBusiness = "Tech & Business"
@@ -19,24 +18,29 @@ extension LucideIcon {
     case moodTone = "Mood & Tone"
     case organizeStatus = "Organize & Status"
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
   }
 
-  struct Entry: Identifiable, Sendable {
-    let icon: LucideIcon
-    let label: String
-    var id: String { icon.rawValue }
+  public struct Entry: Identifiable, Sendable {
+    public let icon: LucideIcon
+    public let label: String
+    public var id: String { icon.rawValue }
   }
 
-  struct Group: Identifiable, Sendable {
-    let category: Category
-    let entries: [Entry]
-    var id: String { category.rawValue }
+  public struct Group: Identifiable, Sendable {
+    public let category: Category
+    public let entries: [Entry]
+    public var id: String { category.rawValue }
+
+    public init(category: Category, entries: [Entry]) {
+      self.category = category
+      self.entries = entries
+    }
   }
 
   // Source of truth for membership, ordering, and labels. The LucideIconTests
   // suite asserts this covers every case exactly once.
-  static let groups: [Group] = [
+  public static let groups: [Group] = [
     Group(
       .newsSociety,
       [

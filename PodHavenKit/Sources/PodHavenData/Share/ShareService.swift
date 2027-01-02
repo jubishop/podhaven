@@ -1,19 +1,18 @@
 // Copyright Justin Bishop, 2025
 
-import FactoryKit
-import Foundation
+public import FactoryKit
+public import Foundation
 import Logging
-import PodHavenData
 import PodHavenKit
 import Tagged
 
 extension Container {
-  var shareService: Factory<ShareService> {
+  public var shareService: Factory<ShareService> {
     Factory(self) { ShareService() }.scope(.cached)
   }
 }
 
-struct ShareService {
+public struct ShareService {
   @DynamicInjected(\.fileManager) private var fileManager
   @DynamicInjected(\.iTunesService) private var iTunesService
   @DynamicInjected(\.repo) private var repo
@@ -21,19 +20,19 @@ struct ShareService {
   private var navigation: Navigation { get async { await Container.shared.navigation() } }
 
   private static let log = Log.as(LogSubsystem.ShareService.main)
-  static let staleSharedFileAge: Duration = .hours(24)
+  package static let staleSharedFileAge: Duration = .hours(24)
 
   fileprivate init() {}
 
   // MARK: - URL Analysis
 
-  static func isShareURL(_ url: URL) -> Bool {
+  public static func isShareURL(_ url: URL) -> Bool {
     url.host == ShareExtensionContract.urlHost || ShareURL.universalLinkDestination(url) != nil
   }
 
   // MARK: - URL Handling
 
-  func handleIncomingURL(_ sharedURL: URL) async throws {
+  public func handleIncomingURL(_ sharedURL: URL) async throws {
     Self.log.debug("handleIncomingURL: \(sharedURL)")
 
     if let destination = ShareURL.universalLinkDestination(sharedURL) {
@@ -73,7 +72,9 @@ struct ShareService {
     }
   }
 
-  func handlePodcastURL(_ feedURL: FeedURL, guid: GUID? = nil, startTime: Int? = nil) async throws {
+  private func handlePodcastURL(_ feedURL: FeedURL, guid: GUID? = nil, startTime: Int? = nil)
+    async throws
+  {
     let feedURL = try feedURL.convertToHTTPSURL()
     Self.log.debug(
       """
@@ -182,7 +183,7 @@ struct ShareService {
 
   // MARK: - Stale Shared Files
 
-  @concurrent static func removeStaleSharedFiles() async {
+  @concurrent public static func removeStaleSharedFiles() async {
     let fileManager = Container.shared.fileManager()
     guard
       let container = fileManager.containerURL(

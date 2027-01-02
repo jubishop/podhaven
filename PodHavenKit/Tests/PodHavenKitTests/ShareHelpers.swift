@@ -7,8 +7,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 enum ShareHelpers {
   static func shareURL(with url: URL) throws -> URL {
     try #require(ShareExtensionContract.url(scheme: "podhaven", sharing: url))

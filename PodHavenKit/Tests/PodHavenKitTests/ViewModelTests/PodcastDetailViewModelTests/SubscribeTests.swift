@@ -8,11 +8,12 @@ import PodHavenKit
 import PodHavenKitTesting
 import Tagged
 import Testing
+import UserNotifications
 
 @Suite("of PodcastDetailViewModel subscribe tests", .container)
 @MainActor final class SubscribeTests {
   @DynamicInjected(\.appDB) private var appDB
-  @DynamicInjected(\.fakeAppServices) private var appServices
+  @DynamicInjected(\.fakeUserNotificationCenter) private var notificationCenter
   @DynamicInjected(\.observatory) private var observatory
   @DynamicInjected(\.repo) private var repo
 
@@ -184,6 +185,7 @@ import Testing
 
   @Test("notifyNewEpisodes persists the setting and requests notification authorization")
   func notifyNewEpisodesPersistsSettingAndRequestsAuthorization() async throws {
+    notificationCenter.setAuthorizationStatus(.notDetermined)
     let feedURL = FeedURL(URL.valid("https://example.com/notify.rss"))
     let unsavedSeries = UnsavedPodcastSeries(
       unsavedPodcast: try Create.unsavedPodcast(feedURL: feedURL, title: "Notify Me"),
@@ -209,7 +211,7 @@ import Testing
         let savedSeries = try await self.repo.storedSeries(feedURL)
         return savedSeries?.podcast.notifyNewEpisodes == true
           && viewModel.settings?.notifyNewEpisodes == true
-          && self.appServices.notificationAuthorizationRequests() == 1
+          && self.notificationCenter.requestAuthorizationCalls.count == 1
       },
       { @MainActor in
         let savedSeries = try await self.repo.storedSeries(feedURL)
@@ -217,7 +219,7 @@ import Testing
           Expected notifyNewEpisodes to persist and request authorization.
           repo value: \(String(describing: savedSeries?.podcast.notifyNewEpisodes))
           view model value: \(String(describing: viewModel.settings?.notifyNewEpisodes))
-          authorization requests: \(self.appServices.notificationAuthorizationRequests())
+          authorization requests: \(self.notificationCenter.requestAuthorizationCalls.count)
           """
       }
     )

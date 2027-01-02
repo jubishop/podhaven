@@ -482,11 +482,11 @@ actor RefreshManagerTests {
       }
     )
 
-    // Verify that the app was asked for one notification
-    #expect(appServices.newEpisodes.count == 1)
-    let request = try #require(appServices.newEpisodes.first)
-    #expect(request.podcast.title == podcastSeries.podcast.title)
-    #expect(request.episodes.map(\.title) == [newEpisode.title])
+    let notificationCenter = Container.shared.fakeUserNotificationCenter()
+    #expect(notificationCenter.addedRequests.count == 1)
+    let request = try #require(notificationCenter.addedRequests.first)
+    #expect(request.title == podcastSeries.podcast.title)
+    #expect(request.body == newEpisode.title)
   }
 
   @Test("refreshSeries caches new episodes when cacheAllEpisodes is .cache")

@@ -67,21 +67,21 @@ has its tests:
 - **Background tasks:** the package starts one with `startBackgroundTask`. Its
   tests check what it asks for through `FakeBackgroundTasks`, and
   `BackgroundTaskTests` checks what the app answers.
-- **Feed refreshes:** a refresh asks the app whether it is active, to start what a
-  background launch needs, and to notify of new episodes. Package tests answer
-  through `FakeAppServices`. `AppServicesTests` and `RefreshNotificationTests` check
-  the app's own answers, which `registerAppServices()` supplies.
-- **Permission to notify:** turning on a podcast's notifications has the app ask for
-  it. Package tests count the requests in `FakeAppServices`, and `AppServicesTests`
-  checks the app's own answer.
+- **Feed refreshes:** a refresh asks the app whether it is active, and to start what a
+  background launch needs. Package tests answer through `FakeAppServices`, and
+  `AppServicesTests` checks the app's own answers, which `registerAppServices()`
+  supplies.
 - **Playback:** `PlayManager` asks the app to name its state for the logs.
   `AppServicesTests` checks the app's own answer.
-- **Artwork:** `PlayManager` and the podcast page have the app load it. Package tests
-  answer through `FakeArtworkLoader`, on iOS only, and `AppServicesTests` checks the
-  app's own answer.
+- **Artwork:** `PlayManager`, the podcast page, and notifications have the app load it.
+  Package tests answer through `FakeArtworkLoader`, on iOS only, and
+  `AppServicesTests` checks the app's own answer.
 - **Navigation:** `Navigation` has the app end text editing before a new screen
   opens, which does nothing in package tests. `KeyboardSafetyTests` checks the app's
   own answer.
+- **Now playing sheets:** `Navigation` has the app open the play bar's sheet and the
+  on-deck episode's detail. Package tests record each opened sheet in
+  `FakeAppServices`, and `AppServicesTests` checks the app's own answers.
 - **OPML imports:** `OPMLViewModel` has the app open the import sheet and report a
   file it can't parse. Package tests record each opened sheet in `FakeAppServices`.
   `SheetAlertPresentationTests` and `OPMLImportDiagnosticsTests` check the app's own

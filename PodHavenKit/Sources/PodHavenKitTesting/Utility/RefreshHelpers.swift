@@ -33,6 +33,7 @@ public enum RefreshHelpers {
     Container.shared.refreshManager.reset(.scope)
     Container.shared.transcriptionProcessor.reset(.scope)
     Container.shared.transcriptionQueue.reset(.scope)
+    Container.shared.userNotificationManager.reset(.scope)
   }
 
   public static func runBackgroundRefresh(

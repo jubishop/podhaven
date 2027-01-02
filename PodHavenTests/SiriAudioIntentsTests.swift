@@ -164,8 +164,9 @@ import UIKit
   @Test("what can't play says why")
   func failures() async throws {
     let episodes = try await seed([Create.unsavedEpisode(title: "Finished", finishDate: Date())])
+    let library = Container.shared.siriLibrary()
     let podcast = PlayableAudio.podcast(
-      PodcastShowEntity(.init(id: episodes[0].podcast.id, title: "A saved show"))
+      PodcastShowEntity(try #require(try await library.podcasts([episodes[0].podcast.id]).first))
     )
     await #expect(throws: PlayAudioFailure.noUnplayedEpisode) { try await play(podcast) }
     await #expect(throws: PlayAudioFailure.noUnplayedEpisode) {
