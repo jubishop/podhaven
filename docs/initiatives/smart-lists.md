@@ -358,7 +358,7 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 
 **Modified:**
 - `PodHavenKit/Sources/PodHavenData/Database/Schema.swift` — register `v54` *(Phase 1)*
-- `PodHaven/Database/Repo.swift` + `Database/Protocols/Databasing.swift` — scrub Smart List filters inside `deleteTag` *(Phase 1)*
+- `PodHaven/Database/Repo.swift` + `PodHavenKit/Sources/PodHavenData/Database/Protocols/Databasing.swift` — scrub Smart List filters inside `deleteTag` *(Phase 1)*
 - `PodHaven/Database/Observatory.swift` (+ its protocol) — add `smartLists()` and `smartList(id:)` *(Phase 1)*
 - `PodHaven/Views/Episodes/Models/EpisodesListViewModel.swift` — move `SortMethod` out *(Phase 1)*; take `SmartList` in init, observe `smartList(id:)`, remove `@PersistedBroadcast`, persist sort via `SmartListRepo.updateSortMethod` *(Phase 2)*
 - `PodHaven/Environment/Navigation.swift` — delete `EpisodesViewType` + handler, add `smartList(ID)`, switch Episodes tab to `PathManager` *(Phase 2)*
@@ -372,7 +372,7 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 - `AppDB.noOp` (`AppDB.swift:88`) — empty group sentinel.
 - `Observatory.listablePodcastEpisodes(filter:order:limit:)` (`Observatory.swift:127–137`) — used as-is; engine produces the `SQLExpression` it expects.
 - `PodcastsViewType` Codable (`Navigation.swift:137–174`) — exact pattern for discriminated-`kind` Codable.
-- `@Saved<Unsaved…>` macro + `Saved`/`Savable` protocols (`Tag.swift`, `Database/Protocols/`).
+- `@Saved<Unsaved…>` macro + `Saved`/`Savable` protocols (`Tag.swift`, `PodHavenKit/Sources/PodHavenData/Database/Protocols/`).
 - Repo/Observatory factory pattern (`Repo.swift:11–15`, `Observatory.swift:8–14`).
 - Sheet presentation: `@DynamicInjected(\.sheet)` + `sheet(id:) { content }` (`Sheet.swift`, `PodHavenApp.swift`).
 - `PowerList<ListablePodcastEpisode>` + existing search/sort toolbar in `EpisodesListView` — unchanged.

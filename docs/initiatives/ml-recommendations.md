@@ -108,8 +108,8 @@ Temporal decay (existing 180-day half-life) applies to partials via `lastPlayedD
 Accepted tradeoff: in a single playback session, the engine cache reflects coverage as of session start. A user who listens for an hour without finishing, changing episodes, or backgrounding sees slightly stale recs until next session boundary. Niche; revisit if reported.
 
 **Files touched:**
-- New: `Recommendations/Models/PlaybackCoverage.swift`, `Recommendations/Models/PartialSignal.swift`, migration `v41`, tests `PlaybackCoverageTests`, `PlaybackCoverageRepoTests`, `V41MigrationTests`.
-- Modified: `Recommendations/Models/SignalEpisode.swift` (rated-only), `Recommendations/Models/ScoringContextInputs.swift` (two lists), `Recommendations/RecommendationEngine.swift` (weights + two-loop centroid), `Database/Models/Episode.swift` (`hasSignal` SQL + `hasCoverage` + new column refs), `Database/Observatory.swift` (`scoringContextInputsWithoutPartialSignals()`), `Database/Repo.swift` (`updatePlayback`, `allUnratedListenedEpisodes`, `allScoringContextInputs()`), `Play/Utility/PodAVPlayer.swift` (`savePlaybackTick`).
+- New: `PodHavenKit/Sources/PodHavenData/Recommendations/Models/PlaybackCoverage.swift`, `PodHavenKit/Sources/PodHavenData/Recommendations/Models/PartialSignal.swift`, migration `v41`, tests `PlaybackCoverageTests`, `PlaybackCoverageRepoTests`, `V41MigrationTests`.
+- Modified: `PodHavenKit/Sources/PodHavenData/Recommendations/Models/SignalEpisode.swift` (rated-only), `PodHavenKit/Sources/PodHavenData/Recommendations/Models/ScoringContextInputs.swift` (two lists), `Recommendations/RecommendationEngine.swift` (weights + two-loop centroid), `PodHavenKit/Sources/PodHavenData/Database/Models/Episode.swift` (`hasSignal` SQL + `hasCoverage` + new column refs), `Database/Observatory.swift` (`scoringContextInputsWithoutPartialSignals()`), `Database/Repo.swift` (`updatePlayback`, `allUnratedListenedEpisodes`, `allScoringContextInputs()`), `Play/Utility/PodAVPlayer.swift` (`savePlaybackTick`).
 
 ## Deferred to v2
 
