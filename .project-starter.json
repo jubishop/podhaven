@@ -1,7 +1,7 @@
 {
-  "version": "4.74.0",
+  "version": "4.75.0",
   "source": "https://github.com/jubishop/project-starter",
-  "ref": "v4.74.0",
+  "ref": "v4.75.0",
   "managed": {
     ".agents/scripts/sentry-cli/README.md": "9d6d4a9be11105d27ffa128533a1b070c3e47edc56ad11607dfe5ad70a30d978",
     ".agents/scripts/sentry-cli/close_sentry_issue.py": "fd762e6a3dc23eb004f805aadbdf9af3996c795367d24aee859e4ad197c98634",
@@ -33,7 +33,7 @@
     "Packages/AppTelemetry/Sources/AppTelemetry/UploadGate.swift": "5420604ec13c328ff9caa256ec48166aeea6bce38aea81b2f9ec4235bc71dc3a",
     "bin/_app_store_connect.py": "75aab6ff6f76a62ffa89c40eb8fc430e69fc524d0f8a1478033de07fe6bb214d",
     "bin/_checks.py": "c18a22270cc6dc832bbf4c1ea4c4e4cce40c600bce61e0459b38cde33554a271",
-    "bin/_ios_app.py": "7f9d36871bd412576e1506516cfcf07d999cb47353c5371aed706c0178382ace",
+    "bin/_ios_app.py": "016d4f4d91bc6435273c36baa6f6ad3ecd0e9398817f2a3ee949b8ddaf3db65d",
     "bin/_ios_build_slot.py": "5fe0c76c6e9c904f47a737f5f796c973458b084a0ff508fba936097f2ddafddc",
     "bin/_ios_lane.py": "050adf2012ab3a64deda20fcfdda2d6d2e4b737d2928a0c336bc2327c11bd306",
     "bin/_ios_lane_host.py": "50e080a5e85fdafdbec8b7f0f88ee79e0cbdffc9f795bc54bd8dd02fcdafaca5",

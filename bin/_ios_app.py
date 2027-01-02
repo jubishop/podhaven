@@ -51,11 +51,14 @@ STORE = "ios-app-checks"
 LIFETIME = timedelta(days=7)
 # The most that a record keeps of a test's failure text, which can quote whole values that a test compared.
 FAILURE_TEXT_LIMIT = 2000
-# A build log's warning lines; the App Intents extractor prints the second for targets that don't link App Intents,
-# which is no build diagnostic, and result bundles don't count it.
+# A build log's warning lines, and two that are no build diagnostics: what the App Intents extractor prints for targets
+# that don't link App Intents, which result bundles don't count, and what SwiftPM prints as it empties its manifest
+# cache, which all the Mac's builds share, once that is full.
 WARNING = re.compile(r"(?:^|\s)warning:", re.IGNORECASE)
 NOT_A_WARNING = re.compile(r"appintentsmetadataprocessor\[\d+:\d+\] warning: Metadata extraction skipped, "
-                           r"no AppIntents\.framework dependency found$")
+                           r"no AppIntents\.framework dependency found$|"
+                           r"^warning: (?:'[^']+': )?truncating MANIFEST_CACHE cache database since it reached max "
+                           r"size of \d+ bytes$")
 # What xcodebuild says of the result bundle when a stop interrupts a test that doesn't end, which no build prints.
 UNFINISHED_BUNDLE = re.compile(r"IDEResultKit: Warning: While writing a result bundle to ")
 # swift test colors its diagnostics even when its output goes to a file.
@@ -397,7 +400,7 @@ def _replace(path, entry):
 
 
 def warning_lines(text):
-    """Return a log's warning lines, leaving out terminal escapes and the App Intents extractor's notice."""
+    """Return a log's warning lines, leaving out terminal escapes and the notices that NOT_A_WARNING matches."""
     lines = (TERMINAL_ESCAPE.sub("", line).rstrip() for line in text.splitlines())
     return [line for line in lines if WARNING.search(line) and not NOT_A_WARNING.search(line)]
 
