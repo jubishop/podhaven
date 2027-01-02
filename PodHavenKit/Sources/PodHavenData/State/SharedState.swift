@@ -157,6 +157,19 @@ public struct SharedState: Sendable {
     $stopAfterCurrentEpisode.new(enabled)
   }
 
+  // Until the episode changes, these replace its podcast's and the user's own settings.
+  public func selectSilenceMode(_ mode: SilenceMode) {
+    guard let currentEpisodeID else { return }
+    $silenceOverride.new(SilenceOverride(episodeID: currentEpisodeID, mode: mode))
+  }
+
+  public func selectQuietAudioProtection(_ protection: QuietAudioProtection) {
+    guard let currentEpisodeID else { return }
+    $quietAudioProtectionOverride.new(
+      QuietAudioProtectionOverride(episodeID: currentEpisodeID, protection: protection)
+    )
+  }
+
   public func clearTemporarySilenceState() {
     $silenceOverride.new(nil)
     $quietAudioProtectionOverride.new(nil)

@@ -1,11 +1,13 @@
 // Copyright Justin Bishop, 2025
 
 public import FactoryKit
-import Foundation
 import PodHavenKit
 
 #if os(iOS)
 public import AVFoundation
+import Foundation
+#else
+package import Foundation
 #endif
 
 extension Container {
@@ -22,18 +24,42 @@ extension Container {
 
 extension AudioSession {
   #if os(iOS)
-  static let didBecomeInactiveNotification = AVAudioSession.didBecomeInactiveNotification
-  static let deactivationContextKey = AVAudioSession.deactivationContextKey
-  static let resumptionRecommendationNotification =
+  package static let didBecomeInactiveNotification = AVAudioSession.didBecomeInactiveNotification
+  package static let deactivationContextKey = AVAudioSession.deactivationContextKey
+  package static let resumptionRecommendationNotification =
     AVAudioSession.resumptionRecommendationNotification
-  static let resumptionContextKey = AVAudioSession.resumptionContextKey
+  package static let resumptionContextKey = AVAudioSession.resumptionContextKey
+  package static let mediaServicesWereLostNotification =
+    AVAudioSession.mediaServicesWereLostNotification
+  package static let mediaServicesWereResetNotification =
+    AVAudioSession.mediaServicesWereResetNotification
+  package static let routeChangeNotification = AVAudioSession.routeChangeNotification
+  package static let routeChangeReasonKey = AVAudioSessionRouteChangeReasonKey
   #else
-  // macOS posts neither, so these stand for them only in tests.
-  static let didBecomeInactiveNotification = Notification.Name("didBecomeInactive")
-  static let deactivationContextKey = "deactivationContext"
-  static let resumptionRecommendationNotification = Notification.Name("resumptionRecommendation")
-  static let resumptionContextKey = "resumptionContext"
+  // macOS posts none of these, so they stand for iOS's only in tests.
+  package static let didBecomeInactiveNotification = Notification.Name("didBecomeInactive")
+  package static let deactivationContextKey = "deactivationContext"
+  package static let resumptionRecommendationNotification =
+    Notification.Name("resumptionRecommendation")
+  package static let resumptionContextKey = "resumptionContext"
+  package static let mediaServicesWereLostNotification = Notification.Name("mediaServicesWereLost")
+  package static let mediaServicesWereResetNotification =
+    Notification.Name("mediaServicesWereReset")
+  package static let routeChangeNotification = Notification.Name("routeChange")
+  package static let routeChangeReasonKey = "routeChangeReason"
   #endif
+
+  // Where audio played before a route change.
+  static func previousRouteOutputs(in routeChange: Notification) -> [Port] {
+    #if os(iOS)
+    let previousRoute =
+      routeChange.userInfo?[AVAudioSessionRouteChangePreviousRouteKey]
+      as? AVAudioSessionRouteDescription
+    return previousRoute?.outputs.map { .init(rawValue: $0.portType.rawValue) } ?? []
+    #else
+    return []
+    #endif
+  }
 }
 
 #if os(iOS)

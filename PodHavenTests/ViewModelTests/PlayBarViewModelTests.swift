@@ -350,4 +350,47 @@ import Testing
 
     #expect(viewModel.undoSeekDirection == nil)
   }
+
+  @Test("a jump the user didn't make, such as a shortened silence, offers no Undo")
+  func undoDirectionNilAfterAutomaticJump() async throws {
+    userSettings.$enableUndoSeek.new(true)
+    _ = try await episodeOnDeck(currentTime: CMTime.seconds(6.5))
+    stateManager.setCurrentTime(CMTime.seconds(17.7))
+
+    #expect(viewModel.undoSeekDirection == nil)
+  }
+
+  // MARK: - Silence
+
+  @Test("selecting either player control leaves the other preference inherited")
+  func independentInheritance() async throws {
+    let episode = try await Create.podcastEpisode()
+    sharedState.$onDeck.new(OnDeck(from: episode))
+    sharedState.currentEpisodeID = episode.id
+    viewModel.selectSilenceMode(.balanced)
+    userSettings.$quietAudioProtection.new(.low)
+    #expect(viewModel.quietAudioProtection == .low)
+    #expect(viewModel.silenceMode == .balanced)
+    sharedState.$silenceOverride.new(nil)
+    viewModel.selectQuietAudioProtection(.medium)
+    userSettings.$silenceMode.new(.aggressive)
+    userSettings.$quietAudioProtection.new(.high)
+    #expect(viewModel.silenceMode == .aggressive)
+    #expect(viewModel.quietAudioProtection == .medium)
+    #expect(userSettings.quietAudioProtection == .high)
+    #expect(
+      try await repo.podcastEpisode(episode.id)?.podcast.quietAudioProtection
+        == nil
+    )
+    sharedState.$quietAudioProtectionOverride.new(nil)
+    var preferences = episode.podcast.settings
+    preferences.quietAudioProtection = .low
+    preferences.silenceMode = .gentle
+    try await repo.updatePodcastSettings(episode.podcast.id, preferences)
+    sharedState.$onDeck.new(
+      OnDeck(from: try #require(try await repo.podcastEpisode(episode.id)))
+    )
+    #expect(viewModel.quietAudioProtection == .low)
+    #expect(viewModel.silenceMode == .gentle)
+  }
 }

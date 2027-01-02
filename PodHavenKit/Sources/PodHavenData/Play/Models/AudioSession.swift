@@ -66,4 +66,12 @@ public enum AudioSession {
 
     public init(rawValue: UInt) { self.rawValue = rawValue }
   }
+
+  public struct ErrorCode: Equatable, RawRepresentable, Sendable {
+    public static let cannotInterruptOthers = Self(rawValue: 560_557_684)
+
+    public let rawValue: Int
+
+    public init(rawValue: Int) { self.rawValue = rawValue }
+  }
 }

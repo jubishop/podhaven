@@ -28,7 +28,6 @@
       "PodHavenUITests/Journeys.swift"
     ],
     "PlaybackTests": [
-      "PodHaven/Play/*",
       "PodHaven/UITesting/*",
       "PodHaven/Views/PlayBar/*",
       "PodHavenKit/Sources/PodHavenData/Play/*",

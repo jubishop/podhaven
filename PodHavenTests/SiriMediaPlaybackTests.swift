@@ -367,4 +367,25 @@ import UIKit
     let handler = delegate.application?(UIApplication.shared, handlerFor: intent)
     #expect(handler is any INPlayMediaIntentHandling, "Missing Siri media handler")
   }
+
+  @Test("an episode that ends with nothing to follow leaves a Siri request resolving")
+  func endWithNothingToFollowKeepsResolvingRequest() async throws {
+    let (endingEpisode, requestedEpisode) = try await Create.twoPodcastEpisodes()
+    let playManager = Container.shared.playManager()
+    let repo = Container.shared.fakeRepo()
+    let sharedState = Container.shared.sharedState()
+    await Container.shared.appLauncher().prepareForPlayback()
+    try await playManager.play(endingEpisode)
+
+    repo.podcastEpisodeFetchHold.holdNext(for: requestedEpisode.id)
+    async let request = Container.shared.siriPlayback().play(.episode(requestedEpisode.id))
+    try await repo.podcastEpisodeFetchHold.awaitParked()
+    Container.shared.fakeAVPlayer().finishEpisode()
+    try await PlayHelpers.awaitStatus(.stopped)
+    #expect(sharedState.onDeck == nil)
+    repo.podcastEpisodeFetchHold.release()
+
+    #expect(await request == .played)
+    #expect(sharedState.onDeck?.id == requestedEpisode.id)
+  }
 }

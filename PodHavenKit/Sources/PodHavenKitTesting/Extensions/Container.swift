@@ -83,6 +83,9 @@ extension Container {
     }
     .scope(.cached)
     audioSession.context(.test) { [unowned self] in self.fakeAudioSession() }
+    loadEpisodeAsset.context(.test) { [unowned self] in
+      self.fakeEpisodeAssetLoader().loadEpisodeAsset
+    }
     processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
     sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
     // nil = inherit from parent, avoiding priority-based starvation in tests.

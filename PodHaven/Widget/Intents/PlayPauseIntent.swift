@@ -32,7 +32,7 @@ struct PlayPauseIntent: SetValueIntent, AudioPlaybackIntent {
     let playManager = Container.shared.playManager()
     let sharedState = Container.shared.sharedState()
     let widgetState = Container.shared.widgetState()
-    let applicationState = await Container.shared.uiApplication().applicationState
+    let applicationState = await Container.shared.applicationStateName()()
     Self.log.info(
       """
       event=playPauseIntent requestedPlaying=\(value) appState=\(applicationState) \

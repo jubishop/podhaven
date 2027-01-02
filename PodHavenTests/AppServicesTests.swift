@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2027
 
 import FactoryKit
+import Nuke
 import PodHavenData
 import PodHavenKitTesting
 import Testing
@@ -20,6 +21,41 @@ import UIKit
     Container.shared.fakeApplication().applicationState = state
 
     #expect(Container.shared.isApplicationActive()() == (state == .active))
+  }
+
+  @Test(
+    "playback's logs name the app's state",
+    arguments: [
+      (.active, "active"), (.inactive, "inactive"), (.background, "background"),
+    ] as [(UIApplication.State, String)]
+  )
+  func playbackNamesApplicationState(state: UIApplication.State, name: String) {
+    Container.shared.fakeApplication().applicationState = state
+
+    #expect(Container.shared.applicationStateName()() == name)
+  }
+
+  @Test("the package loads artwork through the app's image pipeline")
+  func packageLoadsArtworkThroughPipeline() async throws {
+    let url = URL.valid("https://example.com/artwork.png")
+    let data = try #require(FakeDataLoader.create(url).pngData())
+    Container.shared.fakeDataLoader().respond(to: url, data: data)
+
+    let artwork = try await Container.shared.loadArtwork()(url)
+
+    let cached = Container.shared.imagePipeline().cache.cachedImage(for: ImageRequest(url: url))
+    #expect(artwork.pngData() == cached?.image.pngData())
+  }
+
+  @Test(
+    "an alert from the package shows its title, or the app's own for an error",
+    arguments: [("Audio Services Restarted", "Audio Services Restarted"), (nil, "Error")]
+      as [(String?, String)]
+  )
+  func packageShowsAlert(title: String?, shownTitle: String) {
+    Container.shared.showAlert()(title, "What happened")
+
+    #expect(Container.shared.alert().config?.title == shownTitle)
   }
 
   @Test("preparing for a background refresh starts the state and cache managers once")

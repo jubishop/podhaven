@@ -43,10 +43,6 @@ extension Container: @retroactive AutoRegistering {
     }
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
 
-    loadEpisodeAsset.context(.test) { [unowned self] in
-      self.fakeEpisodeAssetLoader().loadEpisodeAsset
-    }
-
     isLowPowerModeEnabled.context(.test) { { false } }
 
     userNotificationCenter.context(.test) { [unowned self] in self.fakeUserNotificationCenter() }

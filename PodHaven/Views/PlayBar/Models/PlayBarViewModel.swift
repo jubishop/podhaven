@@ -79,23 +79,15 @@ enum UndoSeekDirection {
   var silenceMode: SilenceMode { withDependencies { sharedState.effectiveSilenceMode } }
 
   func selectSilenceMode(_ mode: SilenceMode) {
-    withDependencies {
-      guard let episodeID = sharedState.currentEpisodeID else { return }
-      sharedState.$silenceOverride.new(SilenceOverride(episodeID: episodeID, mode: mode))
-    }
+    withDependencies { sharedState.selectSilenceMode(mode) }
   }
 
   var quietAudioProtection: QuietAudioProtection {
     withDependencies { sharedState.effectiveQuietAudioProtection }
   }
 
-  func selectQuietAudioProtection(_ mode: QuietAudioProtection) {
-    withDependencies {
-      guard let episodeID = sharedState.currentEpisodeID else { return }
-      sharedState.$quietAudioProtectionOverride.new(
-        QuietAudioProtectionOverride(episodeID: episodeID, protection: mode)
-      )
-    }
+  func selectQuietAudioProtection(_ protection: QuietAudioProtection) {
+    withDependencies { sharedState.selectQuietAudioProtection(protection) }
   }
 
   var duration: CMTime {
