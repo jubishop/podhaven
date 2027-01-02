@@ -9,8 +9,9 @@ import UIKit
 
 @testable import PodHaven
 
-// RefreshNotificationTests covers the app's answers on notifications, and BackgroundTaskTests those
-// on background tasks.
+// RefreshNotificationTests covers the app's answers on notifications, BackgroundTaskTests those on
+// background tasks, and SheetAlertPresentationTests and OPMLImportDiagnosticsTests those on OPML
+// imports.
 @Suite("of what the app does for the package", .container)
 @MainActor struct AppServicesTests {
   @Test(

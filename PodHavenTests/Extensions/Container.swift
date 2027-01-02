@@ -48,9 +48,6 @@ extension Container: @retroactive AutoRegistering {
     userNotificationCenter.context(.test) { [unowned self] in self.fakeUserNotificationCenter() }
       .scope(.cached)
 
-    databaseExportDirectory.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
-    // A test never writes to the real host Desktop, even when run in the Simulator.
-    simulatorHostDesktop.context(.test) { TestFiles.uniqueURL() }.scope(.cached)
     // The real one works across processes.
     shareController.context(.test) { { _ in UIViewController() } }.scope(.cached)
 

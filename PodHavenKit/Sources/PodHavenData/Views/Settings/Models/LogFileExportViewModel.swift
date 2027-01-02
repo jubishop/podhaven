@@ -1,33 +1,33 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
-import Foundation
+public import Foundation
 import Logging
-import PodHavenData
+public import Observation
 import PodHavenKit
-import SwiftUI
-import UniformTypeIdentifiers
+public import SwiftUI
+public import UniformTypeIdentifiers
 
-@Observable @MainActor final class LogFileExportViewModel {
+@Observable @MainActor public final class LogFileExportViewModel {
   @ObservationIgnored @DynamicInjected(\.alert) private var alert
   @ObservationIgnored @DynamicInjected(\.simulatorHostDesktop) private var simulatorHostDesktop
 
   private static let log = Log.as(LogSubsystem.SettingsView.main)
 
-  let sourceURL: URL
-  let exportFilename: String
-  let flushBeforeExport: Bool
+  public let sourceURL: URL
+  public let exportFilename: String
+  public let flushBeforeExport: Bool
 
-  private(set) var exportDocument: LogFileDocument?
-  var isExporting = false
+  public private(set) var exportDocument: LogFileDocument?
+  public var isExporting = false
 
-  init(sourceURL: URL, exportFilename: String, flushBeforeExport: Bool) {
+  public init(sourceURL: URL, exportFilename: String, flushBeforeExport: Bool) {
     self.sourceURL = sourceURL
     self.exportFilename = exportFilename
     self.flushBeforeExport = flushBeforeExport
   }
 
-  func startExport() {
+  public func startExport() {
     do {
       exportDocument = LogFileDocument(payload: try loadPayload())
     } catch {
@@ -38,7 +38,7 @@ import UniformTypeIdentifiers
     isExporting = true
   }
 
-  func copyToHostDesktop() {
+  public func copyToHostDesktop() {
     guard let hostDesktop = simulatorHostDesktop else {
       Self.log.error("Log export: SIMULATOR_HOST_HOME unset; cannot copy \(exportFilename)")
       alert(title: "Failed to Export Logs", "Simulator host path unavailable.")
@@ -55,7 +55,7 @@ import UniformTypeIdentifiers
     alert(title: "Logs Saved", "Saved to \(destination.path)")
   }
 
-  func completeExport(_ result: Result<URL, any Error>) {
+  public func completeExport(_ result: Result<URL, any Error>) {
     exportDocument = nil
     switch result {
     case .success, .failure(CocoaError.userCancelled):
@@ -75,13 +75,13 @@ import UniformTypeIdentifiers
   }
 }
 
-struct LogFilePayload: Sendable {
-  let data: Data
+public struct LogFilePayload: Sendable {
+  public let data: Data
 
-  static let contentType = UTType(filenameExtension: "ndjson") ?? .json
+  public static let contentType = UTType(filenameExtension: "ndjson") ?? .json
   private static let log = Log.as(LogSubsystem.SettingsView.main)
 
-  static func load(
+  public static func load(
     sourceURL: URL,
     exportFilename: String,
     flushBeforeExport: Bool
@@ -99,21 +99,21 @@ struct LogFilePayload: Sendable {
   }
 }
 
-struct LogFileDocument: FileDocument {
-  static var readableContentTypes: [UTType] { [LogFilePayload.contentType] }
-  static var writableContentTypes: [UTType] { [LogFilePayload.contentType] }
+public struct LogFileDocument: FileDocument {
+  public static var readableContentTypes: [UTType] { [LogFilePayload.contentType] }
+  public static var writableContentTypes: [UTType] { [LogFilePayload.contentType] }
 
-  let data: Data
+  package let data: Data
 
   init(payload: LogFilePayload) {
     self.data = payload.data
   }
 
-  init(configuration: ReadConfiguration) throws {
+  public init(configuration: ReadConfiguration) throws {
     self.data = configuration.file.regularFileContents ?? Data()
   }
 
-  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+  public func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
     FileWrapper(regularFileWithContents: data)
   }
 }

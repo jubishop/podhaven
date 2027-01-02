@@ -19,9 +19,14 @@ extension Container: @retroactive AutoRegistering {
       let appServices = self.fakeAppServices()
       return { podcast, episodes in await appServices.notify(of: episodes, in: podcast) }
     }
+    openOPMLImportSheet.context(.test) { [unowned self] in
+      let appServices = self.fakeAppServices()
+      return { _, opmlFile in appServices.openedOPMLImports { $0.append(opmlFile.id) } }
+    }
     prepareForBackgroundRefresh.context(.test) { [unowned self] in
       self.fakeAppServices().prepareForBackgroundRefresh
     }
+    reportOPMLParseFailure.context(.test) { { _, _, _ in } }
     requestNotificationAuthorization.context(.test) { [unowned self] in
       let appServices = self.fakeAppServices()
       return { appServices.notificationAuthorizationRequests { $0 += 1 } }

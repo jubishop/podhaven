@@ -82,6 +82,10 @@ has its tests:
 - **Navigation:** `Navigation` has the app end text editing before a new screen
   opens, which does nothing in package tests. `KeyboardSafetyTests` checks the app's
   own answer.
+- **OPML imports:** `OPMLViewModel` has the app open the import sheet and report a
+  file it can't parse. Package tests record each opened sheet in `FakeAppServices`.
+  `SheetAlertPresentationTests` and `OPMLImportDiagnosticsTests` check the app's own
+  answers.
 - **Remote commands:** `CommandCenter` has the app prepare for playback before it
   passes on each command. `BackgroundCommandCenterLaunchTests` checks the app's own
   answer.

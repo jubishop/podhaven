@@ -7,8 +7,6 @@ import PodHavenData
 import PodHavenKitTesting
 import Testing
 
-@testable import PodHaven
-
 @Suite("of PlayBarViewModel tests", .container)
 @MainActor final class PlayBarViewModelTests {
   @DynamicInjected(\.repo) private var repo

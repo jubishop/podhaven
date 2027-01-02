@@ -6,8 +6,6 @@ import PodHavenData
 import PodHavenKitTesting
 import Testing
 
-@testable import PodHaven
-
 @Suite("of LogFileExportViewModel tests", .container)
 @MainActor final class LogFileExportViewModelTests {
   @DynamicInjected(\.alert) private var alert

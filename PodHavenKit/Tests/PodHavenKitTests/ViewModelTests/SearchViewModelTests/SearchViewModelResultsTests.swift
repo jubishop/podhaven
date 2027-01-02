@@ -9,8 +9,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of SearchViewModel results tests", .container)
 @MainActor final class SearchViewModelResultsTests {
   @Test("appear loads the top trending podcasts")

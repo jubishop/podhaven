@@ -3,6 +3,7 @@
 import FactoryKit
 import Nuke
 import PodHavenData
+import SwiftUI
 import UIKit
 
 extension Container {
@@ -27,11 +28,24 @@ extension Container {
           .scheduleNewEpisodeNotification(podcast: podcast, episodes: episodes)
       }
     }
+    openOPMLImportSheet.register {
+      { viewModel, opmlFile in
+        let sheet = Container.shared.sheet()
+        sheet(id: "opml-import-\(opmlFile.id)") {
+          OPMLImportSheet(viewModel: viewModel, opmlFile: opmlFile)
+        }
+      }
+    }
     prepareForBackgroundRefresh.register {
       { await Container.shared.appLauncher().prepareForBackgroundRefresh() }
     }
     prepareForPlayback.register {
       { await Container.shared.appLauncher().prepareForPlayback() }
+    }
+    reportOPMLParseFailure.register {
+      { error, data, fileName in
+        Container.shared.opmlImportDiagnostics().parseFailed(error, data: data, fileName: fileName)
+      }
     }
     requestNotificationAuthorization.register {
       { await Container.shared.userNotificationManager().requestAuthorizationIfNeeded() }

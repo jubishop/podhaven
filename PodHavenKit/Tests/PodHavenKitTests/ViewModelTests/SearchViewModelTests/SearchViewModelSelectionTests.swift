@@ -8,8 +8,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of SearchViewModel selection tests", .container)
 @MainActor final class SearchViewModelSelectionTests {
   @DynamicInjected(\.repo) private var repo

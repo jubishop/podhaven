@@ -8,8 +8,6 @@ import PodHavenKitTesting
 import SwiftUI
 import Testing
 
-@testable import PodHaven
-
 @Suite("of DatabaseExportViewModel tests", .container, .timeLimit(.minutes(5)))
 @MainActor final class DatabaseExportViewModelTests {
   @DynamicInjected(\.alert) private var alert
