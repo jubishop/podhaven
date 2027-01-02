@@ -6,11 +6,11 @@ public import PodHavenData
 import PodHavenKit
 
 extension Container {
-  // Registers a fake for each system service that PodHavenKit and PodHavenData declare, and a
-  // database and a Siri catalog file of the test's own. A test target's
-  // `autoRegister()` calls this first and then registers fakes for its own services. The container
-  // stores these registrations, so they capture it unowned: a strong capture would keep each test's
-  // container, and everything it caches, alive until the test process exits.
+  // Registers a fake for each system service that PodHavenKit and PodHavenData declare and for the
+  // recommendation repository, and a database and a Siri catalog file of the test's own. A test
+  // target's `autoRegister()` calls this first and then registers fakes for its own services. The
+  // container stores these registrations, so they capture it unowned: a strong capture would keep
+  // each test's container, and everything it caches, alive until the test process exits.
   public func registerKitFakes() {
     // Debug circular-dependency checks hold one process-wide lock across every resolution,
     // serializing concurrent tests behind each other's dependency construction.
