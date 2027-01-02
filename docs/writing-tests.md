@@ -62,16 +62,20 @@ has its tests:
 - **Database launch:** `AppDB.Hooks` holds what the app adds, such as launch
   milestones. Package tests pass their own, and `AppDBLaunchTests` and
   `LaunchMilestoneTests` check the app's.
-- **Background tasks:** the cache starts one with `startBackgroundTask`. Package
+- **Background tasks:** the package starts one with `startBackgroundTask`. Its
   tests check what it asks for through `FakeBackgroundTasks`, and
   `BackgroundTaskTests` checks what the app answers.
+- **Feed refreshes:** a refresh asks the app whether it is active, to start what a
+  background launch needs, and to notify of new episodes. Package tests answer
+  through `FakeAppServices`. `AppServicesTests` and `RefreshNotificationTests` check
+  the app's own answers, which `registerAppServices()` supplies.
 
 **Registering fakes:** `registerKitFakes()` in `PodHavenKitTesting` gives each of
 those services its `.test` context. Factory calls one `autoRegister()` in a
 process, so each test target declares its own, which calls that first and then
 registers fakes for services of its own. `PodHavenKitTests` adds only what the
-app would supply: a `FakeBundle`, since its process has no app bundle, and
-`FakeBackgroundTasks`. Each target also declares its own
+app would supply: a `FakeBundle`, since its process has no app bundle,
+`FakeBackgroundTasks`, and `FakeAppServices`. Each target also declares its own
 `.container`, a `TestContainerTrait` that ends the long-lived tasks and sleeps a
 test leaves running, and what the target's own services do. When a service moves
 into the package, move its fake to `PodHavenKitTesting` and its registration to
@@ -86,10 +90,11 @@ files still import, and nothing links `FactoryTesting`. See
 
 ## Fixtures
 
-The recorded feeds, OPML files, iTunes results, and transcripts that tests parse
-are in `PodHavenKit/Sources/PodHavenKitTesting/Fixtures`, one copy for the
+The recorded feeds, OPML files, iTunes results, transcripts, and audio that tests
+read are in `PodHavenKit/Sources/PodHavenKitTesting/Fixtures`, one copy for the
 package's tests and the app's. Load one with `TestBundle.loadAsset(named:in:)`,
-whose `AssetFolder` names its folder. To add one, put its file in that folder.
+whose `AssetFolder` names its folder, or find a recording in `Audio` with
+`TestBundle.audioURL(named:)`. To add one, put its file in that folder.
 
 ## Polled waits
 

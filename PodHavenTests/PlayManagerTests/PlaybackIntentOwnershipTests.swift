@@ -379,7 +379,7 @@ import Testing
     try #require(sharedState.onDeck?.id == nextEpisode.id)
     try await PlayHelpers.awaitStatus(.playing)
     #expect(await playManager.settledOnDeckID == nextEpisode.id)
-    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(try await repo.podcastEpisode(finishedEpisode.id)?.episode.finishDate != nil)
     #expect(Container.shared.alert().config?.title != "Error")
   }
@@ -398,7 +398,7 @@ import Testing
     #expect(sharedState.onDeck == nil)
     #expect(sharedState.currentEpisodeID == nil)
     #expect(sharedState.playbackStatus == .stopped)
-    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(try await repo.podcastEpisode(finishedEpisode.id)?.episode.finishDate != nil)
   }
 

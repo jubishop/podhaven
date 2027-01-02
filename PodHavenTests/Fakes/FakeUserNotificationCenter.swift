@@ -99,9 +99,4 @@ struct FakeUserNotificationCenter: NotifyingCenter {
   func setAddError(_ error: (any Error)?) {
     _addError { $0 = error }
   }
-
-  func clearAllCalls() {
-    _addedRequests { $0.removeAll() }
-    _requestAuthorizationCalls { $0.removeAll() }
-  }
 }

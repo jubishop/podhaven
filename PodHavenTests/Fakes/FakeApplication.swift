@@ -31,7 +31,6 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
   private var activeTasks: [UIBackgroundTaskIdentifier: (@MainActor @Sendable () -> Void)?] = [:]
   private var begunTasks: [(identifier: UIBackgroundTaskIdentifier, name: String?)] = []
   private var firstBeginLatches: [String: AsyncLatch<UIBackgroundTaskIdentifier>] = [:]
-  private var endLatches: [UIBackgroundTaskIdentifier: AsyncLatch<Void>] = [:]
 
   var openedURLs: [URL] = []
   var onEndEditing: (@MainActor () -> Void)?
@@ -59,7 +58,6 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
     recordCall(methodName: "endBackgroundTask", parameters: identifier.rawValue)
 
     activeTasks.removeValue(forKey: identifier)
-    endLatch(for: identifier).open()
   }
 
   // MARK: - URL Opening
@@ -108,10 +106,6 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
     try await firstBeginLatch(named: name).wait()
   }
 
-  func awaitEnd(of identifier: UIBackgroundTaskIdentifier) async throws {
-    try await endLatch(for: identifier).wait()
-  }
-
   func expireAllTasks() {
     for (identifier, handler) in activeTasks {
       handler?()
@@ -129,13 +123,6 @@ final class FakeApplication: ApplicationProviding, FakeCallable {
     if let latch = firstBeginLatches[name] { return latch }
     let latch = AsyncLatch<UIBackgroundTaskIdentifier>()
     firstBeginLatches[name] = latch
-    return latch
-  }
-
-  private func endLatch(for identifier: UIBackgroundTaskIdentifier) -> AsyncLatch<Void> {
-    if let latch = endLatches[identifier] { return latch }
-    let latch = AsyncLatch<Void>()
-    endLatches[identifier] = latch
     return latch
   }
 }

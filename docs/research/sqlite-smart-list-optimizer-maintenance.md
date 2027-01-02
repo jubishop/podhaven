@@ -169,7 +169,7 @@ Keep these rules when changing this area:
 ## Local files
 
 - [`AppDB.swift`](../../PodHavenKit/Sources/PodHavenData/Database/AppDB.swift): per-connection analysis limit and forced optimize mask.
-- [`DatabaseMaintainer.swift`](../../PodHaven/Database/DatabaseMaintainer.swift): background lifecycle trigger.
+- [`DatabaseMaintainer.swift`](../../PodHavenKit/Sources/PodHavenData/Database/DatabaseMaintainer.swift): background lifecycle trigger.
 - [`Migration_v48.swift`](../../PodHavenKit/Sources/PodHavenData/Database/Migrations/Migration_v48.swift): external-content FTS5 mirrors.
 - [`Migration_v59.swift`](../../PodHavenKit/Sources/PodHavenData/Database/Migrations/Migration_v59.swift): Smart List indexes and migration-time `ANALYZE`.
 - [`SmartListFilterEngine.swift`](../../PodHavenKit/Sources/PodHavenData/Database/SmartListFilterEngine.swift): FTS membership subqueries and tag/date/duration expressions.

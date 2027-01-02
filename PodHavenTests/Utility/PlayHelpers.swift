@@ -397,7 +397,7 @@ enum PlayHelpers {
 
   static func waitForQueue(_ podcastEpisodes: [PodcastEpisode]) async throws {
     try await Wait.until(
-      { try await queuedEpisodeIDs == podcastEpisodes.map(\.id) },
+      { try await QueueHelpers.queuedEpisodeIDs == podcastEpisodes.map(\.id) },
       {
         """
         Queue is: \(try await queuedEpisodeStrings), \
@@ -641,29 +641,9 @@ enum PlayHelpers {
     return current.url
   }
 
-  static var queuedEpisodes: [PodcastEpisode] {
-    get async throws {
-      try await repo.db.read { db in
-        try Episode
-          .all()
-          .queued()
-          .order(\.queueOrder.asc)
-          .including(required: Episode.podcast)
-          .asRequest(of: PodcastEpisode.self)
-          .fetchAll(db)
-      }
-    }
-  }
-
-  static var queuedEpisodeIDs: [Episode.ID] {
-    get async throws {
-      try await queuedEpisodes.map(\.id)
-    }
-  }
-
   static var queuedEpisodeStrings: [String] {
     get async throws {
-      episodeStrings(try await queuedEpisodes)
+      episodeStrings(try await QueueHelpers.queuedEpisodes)
     }
   }
 

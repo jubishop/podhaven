@@ -54,7 +54,7 @@ import Testing
     let currentURL = PlayHelpers.currentAssetURL
     let onDeckID = sharedState.onDeck?.id
     let playCount = avPlayer.playCallCount
-    let queuedIDs = try await PlayHelpers.queuedEpisodeIDs
+    let queuedIDs = try await QueueHelpers.queuedEpisodeIDs
     repo.podcastEpisodeFetchHold.release()
     try await recovery.valueUnlessCancelled()
 
@@ -62,7 +62,7 @@ import Testing
     #expect(PlayHelpers.currentAssetURL == currentURL)
     #expect(sharedState.onDeck?.id == onDeckID)
     #expect(avPlayer.playCallCount == playCount)
-    #expect(try await PlayHelpers.queuedEpisodeIDs == queuedIDs)
+    #expect(try await QueueHelpers.queuedEpisodeIDs == queuedIDs)
     #expect(alert.config == nil)
   }
 
@@ -131,7 +131,7 @@ import Testing
       #expect(sharedState.onDeck == nil)
       #expect(sharedState.playbackStatus == .stopped)
     }
-    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(try await repo.podcastEpisode(failed.id)?.episode.finishDate != nil)
     #expect(alert.config == nil)
   }
@@ -227,7 +227,7 @@ import Testing
     #expect(playManager.playbackRequestRevision == revision)
     #expect(sharedState.onDeck?.id == replacement.id)
     #expect(avPlayer.timeControlStatus == .playing)
-    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(alert.config == nil)
   }
 
@@ -249,7 +249,7 @@ import Testing
     #expect(sharedState.onDeck == nil)
     #expect(avPlayer.current == nil)
     #expect(avPlayer.playCallCount == 2)
-    #expect(try await PlayHelpers.queuedEpisodeIDs == [failed.id])
+    #expect(try await QueueHelpers.queuedEpisodeIDs == [failed.id])
     #expect(alert.config != nil)
   }
 
@@ -271,7 +271,7 @@ import Testing
     #expect(avPlayer.current as? FakeAVPlayerItem !== recoveredItem)
     #expect(avPlayer.timeControlStatus == .playing)
     #expect(avPlayer.playCallCount == 3)
-    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(alert.config == nil)
   }
 
@@ -291,7 +291,7 @@ import Testing
     #expect(sharedState.onDeck?.id == failed.id)
     #expect(avPlayer.timeControlStatus == .playing)
     #expect(avPlayer.playCallCount == 3)
-    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(alert.config == nil)
   }
 
@@ -311,7 +311,7 @@ import Testing
       { @MainActor in "Expected the recovery's play, got \(avPlayer.playCallCount) plays" }
     )
     #expect(sharedState.onDeck?.id == failed.id)
-    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(alert.config == nil)
 
     recoveredItem.setStatus(.failed)
@@ -319,7 +319,7 @@ import Testing
     #expect(sharedState.onDeck == nil)
     #expect(avPlayer.current == nil)
     #expect(avPlayer.playCallCount == 2)
-    #expect(try await PlayHelpers.queuedEpisodeIDs == [failed.id])
+    #expect(try await QueueHelpers.queuedEpisodeIDs == [failed.id])
   }
 
   @Test("item failure while paused reloads the episode without resuming playback")
@@ -337,7 +337,7 @@ import Testing
     #expect(sharedState.onDeck?.id == failed.id)
     #expect(avPlayer.timeControlStatus == .paused)
     #expect(avPlayer.playCallCount == playCount)
-    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
     #expect(alert.config == nil)
 
     recoveredItem.setStatus(.failed)
@@ -345,7 +345,7 @@ import Testing
     #expect(sharedState.onDeck == nil)
     #expect(avPlayer.current == nil)
     #expect(avPlayer.playCallCount == playCount)
-    #expect(try await PlayHelpers.queuedEpisodeIDs == [failed.id])
+    #expect(try await QueueHelpers.queuedEpisodeIDs == [failed.id])
   }
 
   @Test(
@@ -547,7 +547,7 @@ import Testing
     #expect(sharedState.playbackStatus == .stopped)
     #expect(sharedState.onDeck == nil)
     #expect(avPlayer.current == nil)
-    #expect(try await PlayHelpers.queuedEpisodeIDs == [queued.id])
+    #expect(try await QueueHelpers.queuedEpisodeIDs == [queued.id])
     #expect(!sharedState.stopAfterCurrentEpisode)
   }
 
@@ -629,7 +629,7 @@ import Testing
 
     recoveredItem.setStatus(.failed)
     try await Wait.until({ await alert.config != nil }, { "Expected a playback failure alert" })
-    #expect(try await PlayHelpers.queuedEpisodeIDs == [failed.id])
+    #expect(try await QueueHelpers.queuedEpisodeIDs == [failed.id])
     #expect(sharedState.silenceOverride == nil)
     #expect(sharedState.quietAudioProtectionOverride == nil)
     #expect(sharedState.silenceSourceRejection == nil)

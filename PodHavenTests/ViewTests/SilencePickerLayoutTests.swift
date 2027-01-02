@@ -30,6 +30,17 @@ import UIKit
     case quietAudioProtection
   }
 
+  @Test("shorten silence help contains exactly two concise paragraphs")
+  func help() {
+    #expect(
+      SilenceSettingsHelp.text == """
+        Shortens clear pauses while keeping natural space around speech. Gentle keeps more space, Balanced shortens more, and Aggressive removes the most. Higher playback speeds shorten pauses a little more automatically. Off keeps the original pauses.
+
+        Requires downloaded audio and completed audio analysis. Playback continues normally while analysis is pending. Pauses aren't shortened during CarPlay playback.
+        """
+    )
+  }
+
   @Test("settings silence pickers keep their layout whatever option is selected")
   func settingsSilencePickersKeepTheirLayout() async throws {
     let userSettings = Container.shared.userSettings()
