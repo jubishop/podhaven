@@ -130,7 +130,7 @@ PodHaven is built using modern Swift practices and a clean, modular architecture
 | Target | Description |
 |--------|-------------|
 | **PodHaven** | Main iOS app |
-| **PodHavenKit** | Swift package with its tests: the `PodHavenKit` library that the app and its extensions share, and `PodHavenData`, which holds the app's database and the other logic moved out of the app target |
+| **PodHavenKit** | Swift package with its tests: the `PodHavenKit` library that the app and its extensions share, and `PodHavenData`, which holds the app's database and the rest of its logic |
 | **PodhavenShare** | Share extension for adding podcasts from other apps |
 | **PodHavenWidget** | Home screen widget extension |
 | **PodHavenIntents** | Siri media intents extension |

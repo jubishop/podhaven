@@ -88,8 +88,8 @@ removes the detector. The
 [#1264](https://github.com/jubishop/podhaven/issues/1264), to silence that
 warning in the source, with
 `@diagnose(DeprecatedDeclaration, as: ignored, reason:)` on only the two
-functions in `PodHaven/Logging/AppHangReportingGate.swift` that make those calls,
-until Sentry v10. It replaces the November 24, 2026 terms of
+functions in `AppHangReportingGate.swift` that make those calls, until Sentry
+v10. It replaces the November 24, 2026 terms of
 [#1065](https://github.com/jubishop/podhaven/issues/1065), which kept the
 warnings and had the validation gate accept those two alone: the bundle's
 checks accept no warning. A list of approved warnings in the bundle was

@@ -58,6 +58,8 @@ public struct TestContainerTrait: SuiteTrait, TestTrait, TestScoping {
     testCase: Test.Case?,
     performing function: @concurrent @Sendable () async throws -> Void
   ) async throws {
+    // A test can log before it resolves anything, which is when the fakes' registration does this.
+    LogCapture.installOnce()
     try await prepare()
     let finishedTest = ThreadSafe<FinishedTest?>(nil)
     try await Self.withNewContainer {

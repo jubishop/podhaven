@@ -10,14 +10,21 @@ extension Container {
   // Supplies what only the app can do for the package. Resolves nothing, so the app calls this
   // before any launch step can download or refresh a feed, or take a remote command.
   func registerAppServices() {
+    appDistributor.register { AppDistribution.current }
     applicationStateName.register {
       { Container.shared.uiApplication().applicationState.name }
     }
     endEditing.register {
       { Container.shared.uiApplication().endEditing() }
     }
+    hasCarPlayScene.register {
+      { Container.shared.uiApplication().hasCarPlayScene }
+    }
     isApplicationActive.register {
       { Container.shared.uiApplication().applicationState == .active }
+    }
+    isProtectedDataAvailable.register {
+      { Container.shared.uiApplication().isProtectedDataAvailable }
     }
     loadArtwork.register {
       { url in try await Container.shared.imagePipeline().image(for: url) }
@@ -53,11 +60,6 @@ extension Container {
     }
     prepareForPlayback.register {
       { await Container.shared.appLauncher().prepareForPlayback() }
-    }
-    reportOPMLParseFailure.register {
-      { error, data, fileName in
-        Container.shared.opmlImportDiagnostics().parseFailed(error, data: data, fileName: fileName)
-      }
     }
     startBackgroundTask.register {
       { name, onExpiration in BackgroundTask.start(withName: name, onExpiration: onExpiration) }

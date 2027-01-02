@@ -54,9 +54,10 @@ or in `PodHavenKitTesting` when the app's tests share it.
 A repository's fake, such as `FakeRepo`, wraps the real one, so a test can count,
 hold, or fail its calls. `SmartListRepo` has no protocol, so tests use the real
 one. A test stays in `PodHavenTests` when it needs code that is still in the app,
-as those that play through a widget intent, Siri, or CarPlay do. So does one that
-answers an alert: `answerAlert` taps its button in a window, through the app's
-`customAlert`. A package test can only read `Container.shared.alert().config`.
+as those that play through a widget intent, Siri, or CarPlay do, and those that
+start Sentry as `AppLauncher` configures it. So does one that answers an alert:
+`answerAlert` taps its button in a window, through the app's `customAlert`. A
+package test can only read `Container.shared.alert().config`.
 
 What only the app can do for the package, it registers or passes in, and each side
 has its tests:
@@ -82,10 +83,15 @@ has its tests:
 - **Now playing sheets:** `Navigation` has the app open the play bar's sheet and the
   on-deck episode's detail. Package tests record each opened sheet in
   `FakeAppServices`, and `AppServicesTests` checks the app's own answers.
-- **OPML imports:** `OPMLViewModel` has the app open the import sheet and report a
-  file it can't parse. Package tests record each opened sheet in `FakeAppServices`.
-  `SheetAlertPresentationTests` and `OPMLImportDiagnosticsTests` check the app's own
-  answers.
+- **OPML imports:** `OPMLViewModel` has the app open the import sheet. Package tests
+  record each opened sheet in `FakeAppServices`, and `SheetAlertPresentationTests`
+  checks the app's own answer.
+- **Siri request records:** `SiriRequestDiagnostics` asks the app to name its state,
+  and whether the phone is unlocked and CarPlay connected. Package tests answer
+  through `FakeAppServices`, and `AppServicesTests` checks the app's own answers.
+- **Distribution:** `AppInfo` asks the app how it was distributed, which a test
+  answers with a registration of its own. Nothing tests the app's own answer, which
+  only a release build gives.
 - **Remote commands:** `CommandCenter` has the app prepare for playback before it
   passes on each command. `BackgroundCommandCenterLaunchTests` checks the app's own
   answer.
@@ -102,11 +108,12 @@ services do. When a service moves into the package, move its fake to
 `PodHavenKitTesting` and its registration to `registerKitFakes()`. Keep what a
 fake does with the app's own types in the app's tests.
 
-**One copy of FactoryKit:** a second copy has a container of its own, where no
-fake is registered. A test bundle that runs in the app links `PodHavenKitTesting`
-and never `PodHavenKit`, `PodHavenData`, `GRDB`, or `FactoryKit`, which its
-files still import, and nothing links `FactoryTesting`. See
-[Factory v3](../memory/factory-v3-migration.md).
+**One copy of FactoryKit and Sentry:** a second copy of FactoryKit has a container
+of its own, where no fake is registered, and a second copy of Sentry an SDK of its
+own, which nothing starts. A test bundle that runs in the app links
+`PodHavenKitTesting` and never `PodHavenKit`, `PodHavenData`, `GRDB`, `FactoryKit`,
+`AppTelemetry`, or `Sentry`, which its files still import, and nothing links
+`FactoryTesting`. See [Factory v3](../memory/factory-v3-migration.md).
 
 ## Fixtures
 

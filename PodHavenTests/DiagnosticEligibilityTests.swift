@@ -4,7 +4,6 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
-import Observation
 import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
@@ -207,36 +206,6 @@ import UIKit
     let result = try await memoryWarning()
     #expect(!result.shown)
     #expect(result.logged)
-  }
-
-  @Test(
-    "non-TestFlight distribution channels keep diagnostics disabled",
-    arguments: [AppDistribution.appStore, .marketplace("example"), .web, .other, .unknown]
-  )
-  func otherDistributionChannels(_ distribution: AppDistribution) async throws {
-    configure(.deployed)
-    Container.shared.appDistributor.register { { distribution } }
-    await AppInfo.finalizeEnvironment()
-    #expect(AppInfo.environment == .appStore)
-    #expect(!AppInfo.environment.allowsDiagnostics)
-    #expect(AppInfo.environment.isRelease)
-  }
-
-  @Test("Settings eligibility is observable when distribution detection completes")
-  func settingsObservesDistributionChanges() {
-    configure(.deployed)
-    let changed = Broadcast(false)
-    withObservationTracking {
-      #expect(!AppInfo.environment.allowsDiagnostics)
-      #expect(AppInfo.environment.isRelease)
-    } onChange: {
-      changed.new(true)
-    }
-
-    AppInfo.environment = .testFlight
-    #expect(changed.value)
-    #expect(AppInfo.environment.allowsDiagnostics)
-    #expect(AppInfo.environment.isRelease)
   }
 
   @Test("disabled probes do not collect event timing")

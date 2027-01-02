@@ -11,6 +11,18 @@ extension Container: @retroactive AutoRegistering {
     registerKitFakes()
     // A package's tests run outside the app, so they have no app bundle.
     mainBundle.context(.test) { FakeBundle() }
+    applicationStateName.context(.test) { [unowned self] in
+      let appServices = self.fakeAppServices()
+      return { appServices.applicationStateName() }
+    }
+    hasCarPlayScene.context(.test) { [unowned self] in
+      let appServices = self.fakeAppServices()
+      return { appServices.hasCarPlayScene() }
+    }
+    isProtectedDataAvailable.context(.test) { [unowned self] in
+      let appServices = self.fakeAppServices()
+      return { appServices.isProtectedDataAvailable() }
+    }
     isApplicationActive.context(.test) { [unowned self] in
       let appServices = self.fakeAppServices()
       return { appServices.isApplicationActive() }
@@ -30,9 +42,7 @@ extension Container: @retroactive AutoRegistering {
     prepareForBackgroundRefresh.context(.test) { [unowned self] in
       self.fakeAppServices().prepareForBackgroundRefresh
     }
-    reportOPMLParseFailure.context(.test) { { _, _, _ in } }
     prepareForPlayback.context(.test) { {} }
-    applicationStateName.context(.test) { { "active" } }
     endEditing.context(.test) { {} }
     #if canImport(UIKit)
     loadArtwork.context(.test) { [unowned self] in self.fakeArtworkLoader().load }

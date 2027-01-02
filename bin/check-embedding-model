@@ -3,14 +3,13 @@
 # Check that the app's own code gets the original model's vectors from the embedding model it bundles.
 #
 # The model needs Core AI, which the Simulator lacks, so this builds BGESmall.swift and its tokenizer for this Mac, with
-# a stand-in for the part of FactoryKit they use. No other check compiles their Core AI code, so this builds them with
-# the app target's Swift settings. bin/_swift_phases.py runs it. Core AI keeps one prepared copy of the model for this
-# program in ~/Library/Caches/coreai-cache.
+# a stand-in for the part of FactoryKit they use and PodHavenKit's Swift settings. bin/_swift_phases.py runs it. Core AI
+# keeps one prepared copy of the model for this program in ~/Library/Caches/coreai-cache.
 set -eu
 cd "$(dirname "$0")/.."
 
 probe=bin/integration/embedding-model
-app=PodHaven/Recommendations/ModelMeasurement
+app=PodHavenKit/Sources/PodHavenData/Recommendations/ModelMeasurement
 build=.build/xcode/embedding-model
 rm -rf "$build"
 mkdir -p "$build"
@@ -22,7 +21,7 @@ compile() {
     xcrun --sdk macosx swiftc -swift-version 6 -warnings-as-errors -strict-memory-safety -parse-as-library \
         -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-upcoming-feature InferIsolatedConformances \
         -enable-upcoming-feature ExistentialAny -enable-upcoming-feature InternalImportsByDefault \
-        -enable-upcoming-feature MemberImportVisibility -target arm64-apple-macos27.0 "$@"
+        -enable-upcoming-feature MemberImportVisibility -package-name podhavenkit -target arm64-apple-macos27.0 "$@"
 }
 compile -module-name FactoryKit -emit-module -emit-module-path "$build/FactoryKit.swiftmodule" \
     -emit-library -static -o "$build/libFactoryKit.a" "$probe/FactoryKit.swift"

@@ -22,14 +22,6 @@ extension Container: @retroactive AutoRegistering {
     registerKitFakes()
     registerAppServices()
 
-    // Production's scope governs, so tests see whether the logger is read again after start.
-    sentryLogger.context(.test) { [unowned self] in self.fakeSentrySDK().logger }
-    appHangTracking.context(.test) { [unowned self] in self.fakeAppHangTracking() }.scope(.cached)
-    siriDiagnosticCapture.context(.test) { { _ in } }
-    metricKitCrashCapture.context(.test) { { _, _ in } }
-    metricKitExitCapture.context(.test) { { _ in } }
-    metricKitReports.context(.test) { FakeMetricKitReports() }.scope(.cached)
-    opmlDiagnosticCapture.context(.test) { { _, _ in } }
     exitProcess.context(.test) { { Issue.record("The app quit") } }
     siriAuthorizationStatus.context(.test) { { .authorized } }
     carPlayNowPlaying.context(.test) { [unowned self] in self.fakeCarPlayNowPlaying() }
@@ -43,15 +35,8 @@ extension Container: @retroactive AutoRegistering {
     }
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
 
-    isLowPowerModeEnabled.context(.test) { { false } }
-
     // The real one works across processes.
     shareController.context(.test) { { _ in UIViewController() } }.scope(.cached)
-
-    submitSentryFeedback.context(.test) { [unowned self] in
-      self.fakeSentryFeedbackCapture().submit
-    }
-    .scope(.cached)
 
     controlCenter.context(.test) { [unowned self] in self.fakeControlCenter() }.scope(.cached)
 

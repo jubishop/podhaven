@@ -12,10 +12,13 @@ extension Container {
   }
 }
 
-// Stands in for what the app does for a feed refresh, besides start its background tasks, and for
-// the sheets it opens.
+// Stands in for what the app does for a feed refresh, besides start its background tasks, for the
+// sheets it opens, and for what it tells of its state.
 final class FakeAppServices: Sendable {
+  let applicationStateName = ThreadSafe("active")
+  let hasCarPlayScene = ThreadSafe(false)
   let isApplicationActive = ThreadSafe(true)
+  let isProtectedDataAvailable = ThreadSafe(true)
   let openedEpisodeDetails = ThreadSafe<[Episode.ID]>([])
   let openedOPMLImports = ThreadSafe<[OPMLFile.ID]>([])
   let openedPlayBarSheets = ThreadSafe(0)

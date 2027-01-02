@@ -26,8 +26,8 @@ ATTACHMENT = "metrickit-crash-diagnostic.json"
 ATTACHMENT_LIMIT = 256 * 1024
 FUNCTIONS = (
     ("AppLauncher.bootstrap", "PodHaven.AppLauncher.bootstrap("),
-    ("MetricKitMonitor.receive", "PodHaven.MetricKitMonitor.receive(MetricKit.DiagnosticReport) -> ()"),
-    ("MetricKitCrashReport.init", "PodHaven.MetricKitCrashReport.init("),
+    ("MetricKitMonitor.receive", "PodHavenData.MetricKitMonitor.receive(MetricKit.DiagnosticReport) -> ()"),
+    ("MetricKitCrashReport.init", "PodHavenData.MetricKitCrashReport.init("),
 )
 SYSTEM_UUID = "7D8E9F0A-1B2C-3D4E-8F5A-6B7C8D9E0F1A"
 # A path's frame as summarize_metrickit_diagnostic.py prints it: depth, binary, offset, samples, and any function.

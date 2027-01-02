@@ -110,11 +110,12 @@ These safeguards go with it:
 Project Starter sets the Sentry SDK's version: the bundle's
 [AppTelemetry](../Packages/AppTelemetry/README.md) package pins one exact
 release, 9.37.0 when PodHaven adopted it, and a sync that changes the pin
-updates `Package.resolved` in the same reviewed change. The owner chose this on
-2026-12-21 (jubishop/podhaven#1264), replacing PodHaven's own tracking of
-sentry-cocoa's `v9.x` branch (jubishop/podhaven#1248). AppTelemetry's move to
-Sentry v10 happens in Project Starter once a final 10.x release ships, and
-jubishop/podhaven#1249 then moves PodHaven's own Sentry calls.
+updates both the app's `Package.resolved` and `PodHavenKit`'s in the same
+reviewed change. The owner chose this on 2026-12-21 (jubishop/podhaven#1264),
+replacing PodHaven's own tracking of sentry-cocoa's `v9.x` branch
+(jubishop/podhaven#1248). AppTelemetry's move to Sentry v10 happens in Project
+Starter once a final 10.x release ships, and jubishop/podhaven#1249 then moves
+PodHaven's own Sentry calls.
 
 The app's `Package.resolved` and those of `PodHavenKit` and `PodHavenMacros`
 pin those packages' dependencies separately. Xcode builds both from the app's

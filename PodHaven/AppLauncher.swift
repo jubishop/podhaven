@@ -94,7 +94,7 @@ struct AppLauncher: Sendable {
       """
     )
     processActivationDiagnostics.recordLaunch(
-      applicationState: UIApplication.shared.applicationState,
+      applicationState: UIApplication.shared.applicationState.name,
       prewarmed: ProcessInfo.processInfo.environment["ActivePrewarm"] == "1"
     )
 
@@ -367,9 +367,10 @@ struct AppLauncher: Sendable {
 
   static var telemetryHooks: TelemetryHooks {
     let eventProcessor = Container.shared.sentryEventProcessor()
+    let problemReports = Container.shared.problemReports()
     let siriResolutionDiagnostics = Container.shared.siriResolutionDiagnostics()
     return TelemetryHooks(
-      attachments: { reportLogAttachments + siriResolutionDiagnostics.attachments() },
+      attachments: { problemReports.logAttachments + siriResolutionDiagnostics.attachments() },
       processEvent: { event in
         guard let event = eventProcessor.process(event) else { return nil }
         // Sentry gives an event without a dist this build's, even one from an earlier build, such
@@ -394,44 +395,5 @@ struct AppLauncher: Sendable {
         }
       }
     )
-  }
-
-  // Each file as it is when Sentry reads it.
-  static var recentLogAttachments: [Sentry.Attachment] {
-    recentLogs.map { file, filename in
-      Sentry.Attachment(path: file.path, filename: filename, contentType: recentLogContentType)
-    }
-  }
-
-  // Leaves out what was logged before someone turned reports on again.
-  private static var reportLogAttachments: [Sentry.Attachment] {
-    switch Container.shared.problemReports().choice {
-    case .off: return []
-    case .on(since: nil): return recentLogAttachments
-    case .on(let since?):
-      return recentLogs.compactMap { file, filename in
-        do {
-          return Sentry.Attachment(
-            data: try FileLogHandler.records(in: file, since: since),
-            filename: filename,
-            contentType: recentLogContentType
-          )
-        } catch {
-          // The widget may never have logged.
-          guard !ErrorKit.isMissingFile(error) else { return nil }
-          log.caughtError("Could not read \(filename) for a report", error, level: .notice)
-          return nil
-        }
-      }
-    }
-  }
-
-  private static let recentLogContentType = "application/x-ndjson"
-
-  private static var recentLogs: [(file: URL, filename: String)] {
-    [
-      (AppInfo.recentLogFileURL, "recent-log.ndjson"),
-      (WidgetInfo.recentLogFileURL, "recent-widget-log.ndjson"),
-    ]
   }
 }

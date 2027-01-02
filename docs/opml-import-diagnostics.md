@@ -5,8 +5,8 @@ status: current
 # OPML import parse diagnostics
 
 `PodcastOPML.parse(_:onParseFailure:)`, in `PodHavenKit`'s `PodHavenData`, hands
-a parse failure and the local file's data to `OPMLViewModel`, which has the app
-report them to Sentry through `reportOPMLParseFailure`. A remote URL, a file over
+a parse failure and the local file's data to `OPMLViewModel`, which has
+`OPMLImportDiagnostics` report them to Sentry. A remote URL, a file over
 `ShareExtensionContract.opmlByteLimit`, and a failed read are outside this path.
 The error is rethrown unchanged, so the import alert and `OPMLViewModel` behave
 as before.
@@ -34,4 +34,4 @@ the failures this path exists to diagnose. Nothing goes while someone has turned
 Captures are limited to one per 15 minutes per process. Failures inside that
 window are logged at debug and not sent. The limit is in memory, so a relaunch
 can send another capture. Behavior is covered by
-`PodHavenTests/OPMLImportDiagnosticsTests.swift`.
+`OPMLImportDiagnosticsTests` in `PodHavenKitTests`.
