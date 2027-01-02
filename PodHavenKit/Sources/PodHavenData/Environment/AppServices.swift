@@ -11,12 +11,17 @@ public import UIKit
 public typealias NotifyOfNewEpisodes =
   @Sendable (_ podcast: Podcast, _ episodes: [Episode]) async -> Void
 
-// What a feed refresh and playback ask of the app, besides a background task. The app registers each
-// as it starts, before it can refresh a feed or take a remote command.
+// What a feed refresh, playback, and navigation ask of the app, besides a background task. The app
+// registers each as it starts, before it can refresh a feed or take a remote command.
 extension Container {
   // For logs, which tell apart more states than `isApplicationActive` does.
   public var applicationStateName: Factory<@MainActor @Sendable () -> String> {
     Factory(self) { Assert.fatal("The app has registered no way to name its state") }
+  }
+
+  // Hides the keyboard by taking focus from the text field that has it, if any.
+  public var endEditing: Factory<@MainActor @Sendable () -> Void> {
+    Factory(self) { Assert.fatal("The app has registered no way to end text editing") }
   }
 
   public var isApplicationActive: Factory<@MainActor @Sendable () -> Bool> {

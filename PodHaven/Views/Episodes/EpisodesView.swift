@@ -88,7 +88,7 @@ struct EpisodesView: View {
       }
       .onMove(perform: viewModel.moveSmartList)
     }
-    .environment(\.editMode, $viewModel.editMode)
+    .environment(\.editMode, $viewModel.editMode.environmentValue)
     .motionAnimation(.default, value: viewModel.smartLists)
   }
 

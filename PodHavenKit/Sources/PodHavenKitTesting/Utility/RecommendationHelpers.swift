@@ -9,6 +9,15 @@ public import Tagged
 import Testing
 
 public enum RecommendationHelpers {
+  // Mirrors Episode.candidate (unstarted && unfinished && !rated && unqueued)
+  // in SmartListFilter form for Smart Lists.
+  public static let candidateFilter = SmartListFilter(
+    combinator: .all,
+    conditions: [
+      .state(.isUnstarted), .state(.isUnfinished), .state(.isUnrated), .state(.isUnqueued),
+    ]
+  )
+
   // MARK: - Dependency Access
 
   private static var engine: RecommendationEngine { Container.shared.recommendationEngine() }

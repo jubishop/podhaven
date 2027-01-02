@@ -1,14 +1,11 @@
 // Copyright Justin Bishop, 2026
 
-import FactoryKit
 import PodHavenData
 import PodHavenKit
 import SwiftUI
 
 // The navigation stack of a form that opens the icon picker from an `IconPickerLink`.
 struct IconPickerStack<Root: View>: View {
-  @DynamicInjected(\.uiApplication) private var uiApplication
-
   @Binding var icon: LucideIcon
   @ViewBuilder let root: () -> Root
 
@@ -19,7 +16,7 @@ struct IconPickerStack<Root: View>: View {
       path: Binding(
         get: { path },
         set: { newPath in
-          uiApplication.endEditing(before: newPath, replaces: path)
+          Navigation.endEditing(before: newPath, replaces: path)
           path = newPath
         }
       )

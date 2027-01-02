@@ -127,8 +127,9 @@ recovers, and two threads of its event show it:
 A keyboard breadcrumb or a first-keyboard setup hang, as in
 [#1333](https://github.com/jubishop/podhaven/issues/1333), isn't it. PodHaven
 ends editing through `KeyboardSafetyModifiers.swift` before a sheet, alert,
-dialog, popover, or new screen opens, and as a context menu opens, so for a
-match, look first for one that opens another way.
+dialog, or popover opens, and as a context menu opens, and through
+`Navigation.endEditing` before a new screen does, so for a match, look first
+for one that opens another way.
 
 UIKit leaves a text field first responder under a context menu, and so brings
 the keyboard back as the menu closes. SwiftUI has no callback as a menu opens,

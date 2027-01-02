@@ -1,6 +1,8 @@
 // Copyright Justin Bishop, 2026
 
+import FactoryKit
 import Logging
+import PodHavenData
 import PodHavenKitTesting
 import SwiftUI
 import Testing
@@ -64,7 +66,7 @@ private struct FlippingStack: UIViewControllerRepresentable {
 
   func makeUIViewController(context: Context) -> SafeAreaFlippingController {
     let stack = UIHostingController(
-      rootView: NavStack(manager: Navigation.PathManager()) {
+      rootView: NavStack(manager: Container.shared.navigation().settings) {
         Color.clear
       }
     )

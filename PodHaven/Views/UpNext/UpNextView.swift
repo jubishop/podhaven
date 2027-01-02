@@ -66,7 +66,7 @@ struct UpNextView: View {
       }
       .refreshable { viewModel.refreshQueue() }
       .navigationTitle("Up Next")
-      .environment(\.editMode, $viewModel.editMode)
+      .environment(\.editMode, $viewModel.editMode.environmentValue)
       .motionAnimation(.default, value: viewModel.episodeList.allEntries)
       .toolbar { toolbar }
       .toolbarRole(.editor)
