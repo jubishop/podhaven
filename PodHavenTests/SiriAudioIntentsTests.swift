@@ -291,7 +291,7 @@ import UIKit
     try await play("a saved show")
     #expect(sharedState.currentEpisodeID == middle.id)
     #expect(sharedState.playbackStatus.playing)
-    #expect(try await PlayHelpers.queuedEpisodeIDs == [older.id])
+    #expect(try await QueueHelpers.queuedEpisodeIDs == [older.id])
 
     repo.podcastEpisodeFetchHold.release()
     do {
@@ -325,7 +325,7 @@ import UIKit
     }
     #expect(try await selection.valueUnlessCancelled() == .ready)
     #expect(sharedState.currentEpisodeID == newest.id)
-    #expect(try await Set(PlayHelpers.queuedEpisodeIDs) == [middle.id, older.id])
+    #expect(try await Set(QueueHelpers.queuedEpisodeIDs) == [middle.id, older.id])
   }
 
   @Test("queueing a podcast skips the current episode while it is being finished")
@@ -341,7 +341,7 @@ import UIKit
     repo.markFinishedHold.release()
     try await finishing.valueUnlessCancelled()
     #expect(sharedState.currentEpisodeID == middle.id)
-    #expect(try await PlayHelpers.queuedEpisodeIDs.isEmpty)
+    #expect(try await QueueHelpers.queuedEpisodeIDs.isEmpty)
   }
 
   // MARK: - Both Routes

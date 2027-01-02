@@ -18,6 +18,7 @@ extension Container {
     private(set) var isHeld: Bool
     private(set) var endCount = 0
 
+    private let ended = AsyncLatch<Void>()
     private var onExpiration: (@MainActor @Sendable () -> Void)?
     private let onEnd: @MainActor @Sendable () -> Void
 
@@ -39,7 +40,10 @@ extension Container {
       onExpiration = nil
       endCount += 1
       onEnd()
+      ended.open()
     }
+
+    func awaitEnd() async throws { try await ended.wait() }
 
     fileprivate func expire() {
       guard isHeld else { return }
@@ -55,6 +59,7 @@ extension Container {
   var grantsTime = true
 
   private var started: [BackgroundTask] = []
+  private var firstStarts: [String: AsyncLatch<BackgroundTask>] = [:]
 
   var heldTasks: [BackgroundTask] { started.filter(\.isHeld) }
 
@@ -67,6 +72,7 @@ extension Container {
       [weak self] in self?.recordCall(methodName: "end", parameters: name)
     }
     started.append(task)
+    firstStart(named: name).open(task)
     return task
   }
 
@@ -74,7 +80,18 @@ extension Container {
     started.filter { $0.name == name }
   }
 
+  func awaitFirstTask(named name: String) async throws -> BackgroundTask {
+    try await firstStart(named: name).wait()
+  }
+
   func expireAll() {
     for task in started { task.expire() }
+  }
+
+  private func firstStart(named name: String) -> AsyncLatch<BackgroundTask> {
+    if let latch = firstStarts[name] { return latch }
+    let latch = AsyncLatch<BackgroundTask>()
+    firstStarts[name] = latch
+    return latch
   }
 }

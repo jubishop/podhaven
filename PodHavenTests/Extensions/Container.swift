@@ -20,7 +20,7 @@ extension Container: @retroactive AutoRegistering {
     // fakes it needs instead.
 
     registerKitFakes()
-    registerBackgroundTasks()
+    registerAppServices()
 
     // Production's scope governs, so tests see whether the logger is read again after start.
     sentryLogger.context(.test) { [unowned self] in self.fakeSentrySDK().logger }
@@ -65,8 +65,6 @@ extension Container: @retroactive AutoRegistering {
       self.fakeEpisodeAssetLoader().loadEpisodeAsset
     }
     audioSession.context(.test) { [unowned self] in self.fakeAudioSession() }
-
-    processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
 
     isLowPowerModeEnabled.context(.test) { { false } }
 

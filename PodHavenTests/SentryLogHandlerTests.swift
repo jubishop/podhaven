@@ -11,6 +11,11 @@ import Testing
 
 @Suite("Sentry structured log transport", .container)
 struct SentryLogHandlerTests {
+  @Test("Sentry takes only warnings and above, so routine diagnostics stay on the device")
+  func takesWarningsAndAbove() {
+    #expect(SentryLogHandler(label: "Play/SilenceDiagnostics").logLevel == .warning)
+  }
+
   @Test("An error logged before Sentry starts leaves later warnings reaching Sentry")
   func readsLoggerReplacedAtStart() {
     let sdk = Container.shared.fakeSentrySDK()

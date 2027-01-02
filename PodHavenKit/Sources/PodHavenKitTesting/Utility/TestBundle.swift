@@ -3,7 +3,7 @@
 public import Foundation
 import PodHavenKit
 
-// The folders in Fixtures.
+// The folders in Fixtures that hold text.
 public enum AssetFolder: String {
   case opml = "OPML"
   case iTunesResults
@@ -21,6 +21,18 @@ public enum AssetFolder: String {
 }
 
 public enum TestBundle {
+  // A recording in Fixtures/Audio, named with its extension.
+  public static func audioURL(named name: String) -> URL {
+    guard
+      let url = Bundle.module.url(
+        forResource: name,
+        withExtension: nil,
+        subdirectory: "Fixtures/Audio"
+      )
+    else { Assert.fatal("No audio fixture named \(name)") }
+    return url
+  }
+
   public static func loadAsset(named name: String, in folder: AssetFolder) -> Data {
     guard
       let url = Bundle.module.url(

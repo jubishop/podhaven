@@ -12,7 +12,7 @@ struct PodHavenApp: App {
 
   init() {
     Container.shared.registerAppDB()
-    Container.shared.registerBackgroundTasks()
+    Container.shared.registerAppServices()
   }
 
   var body: some Scene {

@@ -64,6 +64,7 @@ extension Container {
       return { name in notifier.stream(for: name) }
     }
     notificationObserver.context(.test) { [unowned self] in self.notifier() }.scope(.cached)
+    processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
     sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
     // nil = inherit from parent, avoiding priority-based starvation in tests.
     taskPriority.context(.test) { { _ in nil } }

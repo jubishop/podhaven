@@ -87,7 +87,7 @@ import Testing
     try await PlayHelpers.recoverAudioSessionConfiguration()
     _ = try await selection.valueUnlessCancelled()
     try await PlayHelpers.waitForOnDeck(selected)
-    let queuedIDs = try await PlayHelpers.queuedEpisodeIDs
+    let queuedIDs = try await QueueHelpers.queuedEpisodeIDs
     #expect(queuedIDs.contains(podcastEpisode.id))
   }
 }
