@@ -1,14 +1,13 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
-import Foundation
+public import AVFoundation
+public import Foundation
+public import PodHavenData
 
-@testable import PodHaven
-
-class FakeAVPlayerItem: AVPlayableItem {
+public class FakeAVPlayerItem: AVPlayableItem {
   // MARK: - Helper Classes
 
-  struct ObservationHandler: Sendable {
+  private struct ObservationHandler: Sendable {
     weak var observation: NSKeyValueObservation?
     let handler: @Sendable (AVPlayerItem.Status, (any Error)?) -> Void
   }
@@ -28,19 +27,19 @@ class FakeAVPlayerItem: AVPlayableItem {
     }
   }
 
-  private(set) var error: (any Error)?
-  let url: URL
-  init(url: URL) {
+  public private(set) var error: (any Error)?
+  public let url: URL
+  public init(url: URL) {
     self.url = url
   }
 
   // MARK: - AVPlayableItem
 
-  nonisolated var description: String { url.absoluteString }
-  var asset: AVAsset { AVURLAsset(url: url) }
-  var status: AVPlayerItem.Status { _status }
+  public nonisolated var description: String { url.absoluteString }
+  public var asset: AVAsset { AVURLAsset(url: url) }
+  public var status: AVPlayerItem.Status { _status }
 
-  func observeStatus(
+  public func observeStatus(
     options: NSKeyValueObservingOptions,
     changeHandler: @escaping @Sendable (AVPlayerItem.Status, (any Error)?) -> Void
   ) -> NSKeyValueObservation {
@@ -56,7 +55,7 @@ class FakeAVPlayerItem: AVPlayableItem {
 
   // MARK: - Testing Manipulators
 
-  func setStatus(_ status: AVPlayerItem.Status, error: (any Error)? = nil) {
+  public func setStatus(_ status: AVPlayerItem.Status, error: (any Error)? = nil) {
     self.error = error
     _status = status
   }

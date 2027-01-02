@@ -164,9 +164,9 @@ import Testing
 
   @Test(
     "a route lost during an interruption to a built-in output leaves playback paused",
-    arguments: [AVAudioSession.Port.builtInSpeaker, .builtInReceiver]
+    arguments: [AudioSession.Port.builtInSpeaker, .builtInReceiver]
   )
-  func routeLossDuringInterruptionLeavesPlaybackPaused(output: AVAudioSession.Port)
+  func routeLossDuringInterruptionLeavesPlaybackPaused(output: AudioSession.Port)
     async throws
   {
     await playManager.start()
@@ -189,9 +189,9 @@ import Testing
 
   @Test(
     "a route lost during an interruption to another private output keeps its resume",
-    arguments: [AVAudioSession.Port.bluetoothHFP, .carAudio]
+    arguments: [AudioSession.Port.bluetoothHFP, .carAudio]
   )
-  func routeLossToPrivateOutputDuringInterruptionResumes(output: AVAudioSession.Port)
+  func routeLossToPrivateOutputDuringInterruptionResumes(output: AudioSession.Port)
     async throws
   {
     await playManager.start()

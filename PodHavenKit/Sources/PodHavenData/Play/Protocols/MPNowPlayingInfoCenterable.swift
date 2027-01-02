@@ -1,10 +1,10 @@
 // Copyright Justin Bishop, 2025
 
 import Foundation
-import MediaPlayer
+public import MediaPlayer
 
 @PlayActor
-protocol MPNowPlayingInfoCenterable {
+public protocol MPNowPlayingInfoCenterable {
   var nowPlayingInfo: [String: Any]? { get set }
   var playbackState: MPNowPlayingPlaybackState { get set }
 }

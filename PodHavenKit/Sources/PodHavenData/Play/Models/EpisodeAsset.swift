@@ -1,16 +1,15 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
+public import AVFoundation
 import Foundation
-import PodHavenData
 
-@MainActor struct EpisodeAsset {
+@MainActor public struct EpisodeAsset {
   private let playerItemFactory: @MainActor () -> any AVPlayableItem
-  var cacheContent: CachedAudioContent?
-  let isPlayable: Bool
-  let duration: CMTime?
+  public var cacheContent: CachedAudioContent?
+  public let isPlayable: Bool
+  public let duration: CMTime?
 
-  init(
+  public init(
     isPlayable: Bool,
     duration: CMTime,
     playerItemFactory: @escaping @MainActor () -> any AVPlayableItem
@@ -20,7 +19,7 @@ import PodHavenData
     self.playerItemFactory = playerItemFactory
   }
 
-  func playerItem() -> any AVPlayableItem {
+  public func playerItem() -> any AVPlayableItem {
     playerItemFactory()
   }
 }

@@ -22,6 +22,7 @@ extension Container: @retroactive AutoRegistering {
     prepareForBackgroundRefresh.context(.test) { [unowned self] in
       self.fakeAppServices().prepareForBackgroundRefresh
     }
+    prepareForPlayback.context(.test) { {} }
     startBackgroundTask.context(.test) { [unowned self] in
       let backgroundTasks = self.fakeBackgroundTasks()
       return { name, onExpiration in backgroundTasks.start(name, onExpiration: onExpiration) }

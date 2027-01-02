@@ -4,10 +4,9 @@ import FactoryKit
 import Foundation
 import Logging
 import MediaPlayer
+import PodHavenData
 import PodHavenKitTesting
 import Testing
-
-@testable import PodHaven
 
 @Suite("of unexpected remote command event tests", .container)
 @MainActor struct UnexpectedRemoteCommandEventTests {

@@ -42,24 +42,18 @@ public enum LogCapture {
 
   @TaskLocal fileprivate static var current: Sink?
 
-  private static let installed = ThreadSafe(false)
-
-  public static func installOnce() {
-    let alreadyInstalled = installed { wasInstalled in
-      let was = wasInstalled
-      wasInstalled = true
-      return was
-    }
-    guard !alreadyInstalled else { return }
-    LoggingSystem.bootstrap { label in
-      MultiplexLogHandler([
-        StreamLogHandler.standardError(label: label),
-        CapturingLogHandler(label: label),
-      ])
-    }
+  private static let installation: Void = LoggingSystem.bootstrap { label in
+    MultiplexLogHandler([
+      StreamLogHandler.standardError(label: label),
+      CapturingLogHandler(label: label),
+    ])
   }
 
+  // A logger keeps the handler it is made with, so this comes before any test's first logger.
+  public static func installOnce() { installation }
+
   public static func withSink<T>(_ operation: (Sink) throws -> T) rethrows -> T {
+    installOnce()
     let sink = Sink()
     return try $current.withValue(sink) { try operation(sink) }
   }
@@ -68,6 +62,7 @@ public enum LogCapture {
     onCapture: @escaping @Sendable (Captured) -> Void = { _ in },
     _ operation: (Sink) async throws -> T
   ) async rethrows -> T {
+    installOnce()
     let sink = Sink(onCapture: onCapture)
     return try await $current.withValue(sink) { try await operation(sink) }
   }

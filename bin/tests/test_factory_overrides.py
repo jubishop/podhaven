@@ -121,10 +121,10 @@ class FactoryOverrideTests(unittest.TestCase):
 
     def test_reads_the_test_containers_contexts(self):
         app, package, shared = (test_context_factories(path.read_text()) for path in CONTAINERS)
-        self.assertLessEqual({"avPlayer", "uiApplication"}, app)
+        self.assertIn("uiApplication", app)
         self.assertNotIn("uiDevice", app)
         self.assertIn("mainBundle", package)
-        self.assertLessEqual({"continuousClockNow", "fileManager", "sleeper"}, shared)
+        self.assertLessEqual({"avPlayer", "continuousClockNow", "fileManager", "sleeper"}, shared)
 
     def test_finds_test_contexts_in_chains_and_keyed_factories(self):
         source = """\

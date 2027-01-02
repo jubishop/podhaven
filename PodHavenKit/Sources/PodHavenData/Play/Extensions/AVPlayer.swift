@@ -1,21 +1,21 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
-import FactoryKit
+public import AVFoundation
+public import FactoryKit
 import Foundation
 import PodHavenKit
 
 extension Container {
-  @MainActor var avPlayer: Factory<any AVPlayable> {
+  @MainActor public var avPlayer: Factory<any AVPlayable> {
     Factory(self) { AVPlayer() }.scope(.cached)
   }
 }
 
 extension AVPlayer: AVPlayable {
-  func cancelPendingSeeks() { currentItem?.cancelPendingSeeks() }
+  public func cancelPendingSeeks() { currentItem?.cancelPendingSeeks() }
 
-  var current: (any AVPlayableItem)? { currentItem }
-  func replaceCurrent(with item: (any AVPlayableItem)?) {
+  public var current: (any AVPlayableItem)? { currentItem }
+  public func replaceCurrent(with item: (any AVPlayableItem)?) {
     guard let item
     else {
       replaceCurrentItem(with: nil)
@@ -29,7 +29,7 @@ extension AVPlayer: AVPlayable {
     }
   }
 
-  nonisolated func observeTimeControlStatus(
+  public nonisolated func observeTimeControlStatus(
     options: NSKeyValueObservingOptions,
     changeHandler:
       @Sendable @escaping (AVPlayer.TimeControlStatus, AVPlayer.WaitingReason?) -> Void
@@ -39,7 +39,7 @@ extension AVPlayer: AVPlayable {
     }
   }
 
-  nonisolated func observeRate(
+  public nonisolated func observeRate(
     options: NSKeyValueObservingOptions,
     changeHandler: @Sendable @escaping (Float) -> Void
   ) -> NSKeyValueObservation {
@@ -48,10 +48,10 @@ extension AVPlayer: AVPlayable {
     }
   }
 
-  func setDefaultRate(_ defaultRate: Float) {
+  public func setDefaultRate(_ defaultRate: Float) {
     self.defaultRate = defaultRate
   }
-  func setRate(_ rate: Float) {
+  public func setRate(_ rate: Float) {
     self.rate = rate
   }
 }

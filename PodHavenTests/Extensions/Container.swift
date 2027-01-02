@@ -43,28 +43,9 @@ extension Container: @retroactive AutoRegistering {
     }
     carPlayListLimits.context(.test) { { CarPlayListLimits(items: 100, sections: 10) } }
 
-    mpRemoteCommandCenter.context(.test) { [unowned self] in self.fakeMPRemoteCommandCenter() }
-      .scope(.cached)
-    mpNowPlayingInfoCenter.context(.test) { FakeMPNowPlayingInfoCenter() }.scope(.cached)
-    // `avPlayer` is `@MainActor` in the production extension, so reading it
-    // requires Main isolation. `autoRegister()` is a non-isolated protocol
-    // requirement and runs on whichever actor first resolves any factory in
-    // this container — under Swift Testing that's the cooperative pool, where
-    // `MainActor.assumeIsolated` traps. Construct the registration directly
-    // with the matching key (the production accessor uses `key: #function` =
-    // `"avPlayer"`) so we don't touch the `@MainActor` accessor here. The
-    // default closure is unreachable because xctest auto-activates `.test`.
-    _ = Factory<any AVPlayable>(self, key: "avPlayer") {
-      Assert.fatal("avPlayer default closure resolved in tests — .test override should always win")
-    }
-    .context(.test) {
-      MainActor.assumeIsolated { FakeAVPlayer() }
-    }
-    .scope(.cached)
     loadEpisodeAsset.context(.test) { [unowned self] in
       self.fakeEpisodeAssetLoader().loadEpisodeAsset
     }
-    audioSession.context(.test) { [unowned self] in self.fakeAudioSession() }
 
     isLowPowerModeEnabled.context(.test) { { false } }
 
@@ -86,9 +67,9 @@ extension Container: @retroactive AutoRegistering {
 
     widgetCenter.context(.test) { [unowned self] in self.fakeWidgetCenter() }.scope(.cached)
 
-    // Same reasoning as `avPlayer` above: `uiApplication` is `@MainActor` in
-    // production. Match its `#function` key directly to register the `.test`
-    // override without touching the `@MainActor` accessor.
+    // `uiApplication` is `@MainActor` in production, so like `avPlayer` in
+    // `registerKitFakes()`, match its `#function` key directly to register the
+    // `.test` override without touching the `@MainActor` accessor.
     _ = Factory<any ApplicationProviding>(self, key: "uiApplication") {
       Assert.fatal(
         "uiApplication default closure resolved in tests — .test override should always win"

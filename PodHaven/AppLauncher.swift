@@ -127,7 +127,7 @@ struct AppLauncher: Sendable {
     // async retry.
     do {
       let session = Container.shared.audioSession()
-      try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio, options: [])
+      try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
       try session.setMode(.spokenAudio)
       CommandCenter.registerRemoteCommandHandlers()
     } catch {

@@ -1,21 +1,10 @@
 // Copyright Justin Bishop, 2025
 
-import AVFoundation
 import FactoryKit
 import Foundation
 import Logging
 import PodHavenData
 import PodHavenKit
-
-extension Container {
-  var audioSession: Factory<any AudioSessioning> {
-    Factory(self) { AVAudioSession.sharedInstance() }
-  }
-}
-
-extension AVAudioSession: AudioSessioning {
-  var currentRouteOutputs: [AVAudioSession.Port] { currentRoute.outputs.map(\.portType) }
-}
 
 extension PlayManager {
   // Retries because mediaservicesd is sometimes dead at launch (e.g., right
@@ -30,7 +19,7 @@ extension PlayManager {
     for attempt in 1...maxAttempts {
       do {
         let session = Container.shared.audioSession()
-        try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio, options: [])
+        try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
         try session.setMode(.spokenAudio)
         log.info(
           """
@@ -85,9 +74,4 @@ extension PlayManager {
     guard resuming else { return }
     await play()
   }
-}
-
-@globalActor
-actor PlayActor {
-  static let shared = PlayActor()
 }

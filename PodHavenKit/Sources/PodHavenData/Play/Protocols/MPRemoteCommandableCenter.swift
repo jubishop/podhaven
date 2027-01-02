@@ -1,26 +1,26 @@
 // Copyright Justin Bishop, 2025
 
-import Foundation
-import MediaPlayer
+public import Foundation
+public import MediaPlayer
 
-protocol MPRemoteCommandEventable {
+public protocol MPRemoteCommandEventable {
   var timestamp: TimeInterval { get }
 }
 
-protocol MPSkipIntervalCommandEventable: MPRemoteCommandEventable {
+public protocol MPSkipIntervalCommandEventable: MPRemoteCommandEventable {
   var interval: TimeInterval { get }
 }
 
-protocol MPChangePlaybackPositionCommandEventable: MPRemoteCommandEventable {
+public protocol MPChangePlaybackPositionCommandEventable: MPRemoteCommandEventable {
   var positionTime: TimeInterval { get }
 }
 
-protocol MPChangePlaybackRateCommandEventable: MPRemoteCommandEventable {
+public protocol MPChangePlaybackRateCommandEventable: MPRemoteCommandEventable {
   var playbackRate: Float { get }
 }
 
 @MainActor
-protocol MPRemoteCommandable: AnyObject {
+public protocol MPRemoteCommandable: AnyObject {
   // Handlers stay nonisolated: MediaPlayer doesn't document which thread calls them.
   func addCommandTarget(
     handler: @escaping @Sendable (any MPRemoteCommandEventable) -> MPRemoteCommandHandlerStatus
@@ -29,22 +29,22 @@ protocol MPRemoteCommandable: AnyObject {
   var isEnabled: Bool { get set }
 }
 
-protocol MPSkipCommandable: MPRemoteCommandable {
+public protocol MPSkipCommandable: MPRemoteCommandable {
   var preferredIntervals: [NSNumber] { get set }
 }
 
-protocol MPChangePlaybackRateCommandable: MPRemoteCommandable {
+public protocol MPChangePlaybackRateCommandable: MPRemoteCommandable {
   var supportedPlaybackRates: [NSNumber] { get set }
 }
 
-protocol MPFeedbackCommandable: MPRemoteCommandable {
+public protocol MPFeedbackCommandable: MPRemoteCommandable {
   var isActive: Bool { get set }
   var localizedTitle: String { get set }
   var localizedShortTitle: String { get set }
 }
 
 @MainActor
-protocol MPRemoteCommandableCenter {
+public protocol MPRemoteCommandableCenter {
   var play: any MPRemoteCommandable { get }
   var pause: any MPRemoteCommandable { get }
   var togglePlayPause: any MPRemoteCommandable { get }
