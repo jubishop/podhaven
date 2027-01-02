@@ -13,7 +13,6 @@ package protocol AppHangTracking: Sendable {
 }
 
 private struct SentryAppHangTracking: AppHangTracking {
-
   @diagnose(
     DeprecatedDeclaration,
     as: ignored,

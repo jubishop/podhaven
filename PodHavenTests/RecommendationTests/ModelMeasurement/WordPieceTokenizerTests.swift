@@ -6,7 +6,7 @@ import Testing
 @testable import PodHaven
 
 // The vocabulary is in the app's bundle.
-@Suite("of WordPieceTokenizer with the model's vocabulary")
+@Suite("of WordPieceTokenizer with the model's vocabulary", .container)
 struct WordPieceTokenizerTests {
   // The IDs come from the model's original tokenizer.
   @Test(

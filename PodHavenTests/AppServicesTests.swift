@@ -37,14 +37,14 @@ import UIKit
 
   @Test(
     "the package sees whether the phone is unlocked and CarPlay is connected",
-    arguments: [true, false]
+    arguments: [(true, false), (false, true)]
   )
-  func packageSeesProtectedDataAndCarPlay(value: Bool) {
-    Container.shared.fakeApplication().isProtectedDataAvailable = value
-    Container.shared.fakeApplication().hasCarPlayScene = value
+  func packageSeesProtectedDataAndCarPlay(unlocked: Bool, carPlay: Bool) {
+    Container.shared.fakeApplication().isProtectedDataAvailable = unlocked
+    Container.shared.fakeApplication().hasCarPlayScene = carPlay
 
-    #expect(Container.shared.isProtectedDataAvailable()() == value)
-    #expect(Container.shared.hasCarPlayScene()() == value)
+    #expect(Container.shared.isProtectedDataAvailable()() == unlocked)
+    #expect(Container.shared.hasCarPlayScene()() == carPlay)
   }
 
   @Test("the package loads artwork through the app's image pipeline")
