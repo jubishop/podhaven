@@ -67,7 +67,16 @@ class ProductionPathsTests(unittest.TestCase):
     def test_all_swift_and_settings_the_app_builds_from_are_production_code(self):
         project = (ROOT / "PodHaven.xcodeproj/project.pbxproj").read_text()
         targets = set(re.findall(r"isa = PBXFileSystemSynchronizedRootGroup;.*?\bpath = (\w+);", project, re.S))
-        packages = set(re.findall(r"\brelativePath = \"?([^\";]+)\"?;", project))
+        packages = set()
+        found = re.findall(r"\brelativePath = \"?([^\";]+)\"?;", project)
+        while found:
+            package = found.pop()
+            if package not in packages:
+                packages.add(package)
+                # A package can build from another one that the project doesn't list.
+                manifest = (ROOT / package / "Package.swift").read_text()
+                found += [str((ROOT / package / path).resolve().relative_to(ROOT))
+                          for path in re.findall(r'\.package\(path: "([^"]+)"', manifest)]
         self.assertIn("PodHaven", targets)
         self.assertIn("PodHavenMacros", packages)
         folders = tuple(folder + "/" for folder in (targets - {"PodHavenTests", "PodHavenUITests"}) | packages)
