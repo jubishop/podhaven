@@ -71,7 +71,7 @@ let package = Package(
         .product(name: "Semaphore", package: "Semaphore"),
         .product(name: "Tagged", package: "swift-tagged"),
       ],
-      // The feed, OPML, and iTunes responses that `TestBundle` loads.
+      // The files that `TestBundle` loads.
       resources: [.copy("Fixtures")],
       swiftSettings: swiftSettings
     ),
