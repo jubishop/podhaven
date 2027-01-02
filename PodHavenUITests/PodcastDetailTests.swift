@@ -24,7 +24,10 @@ final class PodcastDetailTests: XCTestCase {
     app.open("Night Sky")
     app.buttons["Show Details"].tapOnceItAppears()
     XCTAssertTrue(app.buttons["Show Episodes"].appears())
-    let inTheHeadersShadow = ["Weekly", "Episodes", "3"].map { app.staticTexts[$0] }
+    let isDate = NSPredicate(format: "label MATCHES %@", "[0-9/]+ [0-9:]+ [AP]M")
+    let inTheHeadersShadow =
+      ["Weekly", "Episodes", "3"].map { app.staticTexts[$0] }
+      + [app.staticTexts.matching(isDate).firstMatch]
     try app.performPodHavenAudit(measuring: inTheHeadersShadow)
 
     app.navigationBars.buttons["Settings"].firstMatch.tapOnceItAppears()

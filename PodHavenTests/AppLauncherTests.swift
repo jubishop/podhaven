@@ -354,9 +354,7 @@ struct AppLauncherTests {
   @Test("foreground startup finishes before the notification status arrives")
   func foregroundStartupPrecedesNotificationStatus() async throws {
     AppInfo.environment = .macDev
-    let center = try #require(
-      Container.shared.userNotificationCenter() as? FakeUserNotificationCenter
-    )
+    let center = Container.shared.fakeUserNotificationCenter()
     let manager = Container.shared.userNotificationManager()
     let launcher = Container.shared.appLauncher()
     center.setAuthorizationStatus(.authorized)
@@ -368,14 +366,14 @@ struct AppLauncherTests {
 
     let (changes, continuation) = AsyncStream.makeStream(of: Void.self)
     withObservationTracking {
-      #expect(manager.authorizationStatus == nil)
+      #expect(!manager.isAuthorized)
     } onChange: {
       continuation.finish()
     }
     try await center.authorizationStatusHold.awaitParked()
     center.authorizationStatusHold.release()
     for await _ in changes {}
-    #expect(manager.authorizationStatus == .authorized)
+    #expect(manager.isAuthorized)
   }
 
   @Test("background playback startup caches episodes queued without a foreground")

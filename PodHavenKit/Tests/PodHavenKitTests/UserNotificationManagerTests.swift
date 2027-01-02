@@ -8,10 +8,7 @@ import PodHavenKitTesting
 import SwiftUI
 import Tagged
 import Testing
-import UIKit
 import UserNotifications
-
-@testable import PodHaven
 
 @Suite("of UserNotificationManager tests", .container, .timeLimit(.minutes(5)))
 actor UserNotificationManagerTests {
@@ -148,6 +145,7 @@ actor UserNotificationManagerTests {
     #expect(userNotificationManager.isAuthorized == true)
   }
 
+  #if os(iOS)
   @Test("isAuthorized returns true for ephemeral status")
   func isAuthorizedReturnsTrueForEphemeral() async {
     fakeCenter.setAuthorizationStatus(.ephemeral)
@@ -155,6 +153,7 @@ actor UserNotificationManagerTests {
 
     #expect(userNotificationManager.isAuthorized == true)
   }
+  #endif
 
   @Test("isAuthorized returns false for denied status")
   func isAuthorizedReturnsFalseForDenied() async {
@@ -404,16 +403,12 @@ actor UserNotificationManagerTests {
     #expect(request.hasSound == true)
   }
 
+  #if canImport(UIKit)
   @Test("scheduleNewEpisodeNotification removes its staged image when the system rejects it")
   func scheduleNewEpisodeNotificationRemovesRejectedImage() async throws {
     let podcastEpisode = try await Create.podcastEpisode()
-    let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8))
-      .image { context in
-        UIColor.systemTeal.setFill()
-        context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
-      }
-    Container.shared.fakeDataLoader()
-      .respond(to: podcastEpisode.podcast.image, data: try #require(image.pngData()))
+    Container.shared.fakeArtworkLoader()
+      .respond(to: podcastEpisode.podcast.image) { .solidColor(.systemTeal) }
     fakeCenter.setAuthorizationStatus(.authorized)
     fakeCenter.setAddError(TestError.simulatedFailure)
 
@@ -426,4 +421,5 @@ actor UserNotificationManagerTests {
     let stagedImage = try #require(request.attachmentURLs.first)
     #expect(!Container.shared.fileManager().fileExists(at: stagedImage))
   }
+  #endif
 }

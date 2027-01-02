@@ -15,22 +15,22 @@ extension Container: @retroactive AutoRegistering {
       let appServices = self.fakeAppServices()
       return { appServices.isApplicationActive() }
     }
-    notifyOfNewEpisodes.context(.test) { [unowned self] in
+    openEpisodeDetailSheet.context(.test) { [unowned self] in
       let appServices = self.fakeAppServices()
-      return { podcast, episodes in await appServices.notify(of: episodes, in: podcast) }
+      return { podcastEpisode in appServices.openedEpisodeDetails { $0.append(podcastEpisode.id) } }
     }
     openOPMLImportSheet.context(.test) { [unowned self] in
       let appServices = self.fakeAppServices()
       return { _, opmlFile in appServices.openedOPMLImports { $0.append(opmlFile.id) } }
     }
+    openPlayBarSheet.context(.test) { [unowned self] in
+      let appServices = self.fakeAppServices()
+      return { _ in appServices.openedPlayBarSheets { $0 += 1 } }
+    }
     prepareForBackgroundRefresh.context(.test) { [unowned self] in
       self.fakeAppServices().prepareForBackgroundRefresh
     }
     reportOPMLParseFailure.context(.test) { { _, _, _ in } }
-    requestNotificationAuthorization.context(.test) { [unowned self] in
-      let appServices = self.fakeAppServices()
-      return { appServices.notificationAuthorizationRequests { $0 += 1 } }
-    }
     prepareForPlayback.context(.test) { {} }
     applicationStateName.context(.test) { { "active" } }
     endEditing.context(.test) { {} }

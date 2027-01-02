@@ -12,7 +12,8 @@ extension Container {
   }
 }
 
-// Stands in for the app, which loads the artwork that playback and the podcast page ask for.
+// Stands in for the app, which loads the artwork that playback, the podcast page, and notifications
+// ask for.
 final class FakeArtworkLoader: Sendable {
   typealias Handler = @Sendable () async throws -> UIImage
 

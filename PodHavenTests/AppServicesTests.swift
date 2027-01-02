@@ -9,9 +9,8 @@ import UIKit
 
 @testable import PodHaven
 
-// RefreshNotificationTests covers the app's answers on notifications, BackgroundTaskTests those on
-// background tasks, and SheetAlertPresentationTests and OPMLImportDiagnosticsTests those on OPML
-// imports.
+// BackgroundTaskTests covers the app's answers on background tasks, and SheetAlertPresentationTests
+// and OPMLImportDiagnosticsTests those on OPML imports.
 @Suite("of what the app does for the package", .container)
 @MainActor struct AppServicesTests {
   @Test(
@@ -48,17 +47,25 @@ import UIKit
     #expect(artwork.pngData() == cached?.image.pngData())
   }
 
-  @Test("the package asks for permission to notify, unless the user has already answered")
-  func packageRequestsNotificationAuthorization() async {
-    let notificationCenter = Container.shared.fakeUserNotificationCenter()
-    let request = Container.shared.requestNotificationAuthorization()
-    notificationCenter.setAuthorizationStatus(.denied)
-    await request()
-    #expect(notificationCenter.requestAuthorizationCalls.isEmpty)
+  @Test("the package opens an episode's detail in a sheet")
+  func packageOpensEpisodeDetailSheet() async throws {
+    let podcastEpisode = try await Create.podcastEpisode()
 
-    notificationCenter.setAuthorizationStatus(.notDetermined)
-    await request()
-    #expect(notificationCenter.requestAuthorizationCalls == [[.alert, .sound, .badge]])
+    Container.shared.openEpisodeDetailSheet()(podcastEpisode)
+
+    #expect(Container.shared.sheet().config?.userID == AnyHashable(podcastEpisode.id))
+  }
+
+  @Test("the package opens the play bar's sheet")
+  func packageOpensPlayBarSheet() {
+    let sheet = Container.shared.sheet()
+
+    Container.shared.openPlayBarSheet()(PlayBarViewModel())
+    // The sheet holds its view model, which holds the container.
+    defer { sheet.dismiss() }
+
+    #expect(sheet.config != nil)
+    #expect(sheet.config?.userID == nil)
   }
 
   @Test("preparing for a background refresh starts the state and cache managers once")

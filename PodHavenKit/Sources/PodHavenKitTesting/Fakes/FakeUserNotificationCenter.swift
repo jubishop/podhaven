@@ -1,26 +1,24 @@
 // Copyright Justin Bishop, 2025
 
-import FactoryKit
-import Foundation
+public import FactoryKit
+public import Foundation
+public import PodHavenData
 import PodHavenKit
-import PodHavenKitTesting
-import UserNotifications
-
-@testable import PodHaven
+public import UserNotifications
 
 extension Container {
-  var fakeUserNotificationCenter: Factory<FakeUserNotificationCenter> {
+  public var fakeUserNotificationCenter: Factory<FakeUserNotificationCenter> {
     Factory(self) { FakeUserNotificationCenter() }.scope(.cached)
   }
 }
 
-struct RecordedNotificationRequest: Sendable {
-  let identifier: String
-  let title: String
-  let body: String
-  let hasSound: Bool
-  let urlString: String?
-  let attachmentURLs: [URL]
+public struct RecordedNotificationRequest: Sendable {
+  public let identifier: String
+  public let title: String
+  public let body: String
+  public let hasSound: Bool
+  public let urlString: String?
+  public let attachmentURLs: [URL]
 
   init(from request: UNNotificationRequest) {
     self.identifier = request.identifier
@@ -32,10 +30,10 @@ struct RecordedNotificationRequest: Sendable {
   }
 }
 
-struct FakeUserNotificationCenter: NotifyingCenter {
-  let authorizationStatusHold = CallHold()
+public struct FakeUserNotificationCenter: NotifyingCenter {
+  public let authorizationStatusHold = CallHold()
   // Parks an added request's caller after the system has delivered it.
-  let deliveryHold = CallHold()
+  public let deliveryHold = CallHold()
 
   private let _authorizationStatus = ThreadSafe<UNAuthorizationStatus>(.authorized)
   private let _requestAuthorizationResult = ThreadSafe<Bool>(true)
@@ -48,7 +46,7 @@ struct FakeUserNotificationCenter: NotifyingCenter {
 
   // MARK: - Public Protocol Methods
 
-  func add(_ request: UNNotificationRequest) async throws {
+  public func add(_ request: UNNotificationRequest) async throws {
     let recorded = RecordedNotificationRequest(from: request)
     _addedRequests { $0.append(recorded) }
     if let error = _addError() {
@@ -58,18 +56,18 @@ struct FakeUserNotificationCenter: NotifyingCenter {
     await deliveryHold.park()
   }
 
-  func deliveredIdentifiers() async -> Set<String> {
+  public func deliveredIdentifiers() async -> Set<String> {
     _deliveredIdentifiers()
   }
 
   // A held answer is as old as its request, as a slow one from iOS can be.
-  func authorizationStatus() async -> UNAuthorizationStatus {
+  public func authorizationStatus() async -> UNAuthorizationStatus {
     let status = _authorizationStatus()
     await authorizationStatusHold.park()
     return status
   }
 
-  func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
+  public func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
     _requestAuthorizationCalls { $0.append(options) }
     if let error = _requestAuthorizationError() {
       throw error
@@ -79,24 +77,29 @@ struct FakeUserNotificationCenter: NotifyingCenter {
 
   // MARK: - Getters
 
-  var addedRequests: [RecordedNotificationRequest] { _addedRequests() }
-  var requestAuthorizationCalls: [UNAuthorizationOptions] { _requestAuthorizationCalls() }
+  public var addedRequests: [RecordedNotificationRequest] { _addedRequests() }
+  public var requestAuthorizationCalls: [UNAuthorizationOptions] { _requestAuthorizationCalls() }
 
   // MARK: - Setters
 
-  func setAuthorizationStatus(_ status: UNAuthorizationStatus) {
+  public func setAuthorizationStatus(_ status: UNAuthorizationStatus) {
     _authorizationStatus(status)
   }
 
-  func setRequestAuthorizationResult(_ result: Bool) {
+  public func setRequestAuthorizationResult(_ result: Bool) {
     _requestAuthorizationResult(result)
   }
 
-  func setRequestAuthorizationError(_ error: (any Error)?) {
+  public func setRequestAuthorizationError(_ error: (any Error)?) {
     _requestAuthorizationError { $0 = error }
   }
 
-  func setAddError(_ error: (any Error)?) {
+  public func setAddError(_ error: (any Error)?) {
     _addError { $0 = error }
+  }
+
+  // As when the user clears Notification Center.
+  public func clearDelivered() {
+    _deliveredIdentifiers([])
   }
 }

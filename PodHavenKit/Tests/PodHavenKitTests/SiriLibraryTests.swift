@@ -8,8 +8,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of Siri library matching", .container)
 struct SiriLibraryTests {
   private var library: SiriLibrary { Container.shared.siriLibrary() }
@@ -31,6 +29,7 @@ struct SiriLibraryTests {
       )
   }
 
+  #if os(iOS)
   @Test(
     "a name finds what the extension's catalog finds",
     arguments: [
@@ -73,6 +72,7 @@ struct SiriLibraryTests {
     #expect(Set(matches.episodes.map(\.id.rawValue)) == episodes)
     #expect(matches.count == podcasts.count + episodes.count)
   }
+  #endif
 
   @Test("podcasts come first, then the newest episodes, up to the limit")
   func order() async throws {

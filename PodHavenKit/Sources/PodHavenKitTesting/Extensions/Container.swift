@@ -94,6 +94,8 @@ extension Container {
     sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
     // nil = inherit from parent, avoiding priority-based starvation in tests.
     taskPriority.context(.test) { { _ in nil } }
+    userNotificationCenter.context(.test) { [unowned self] in self.fakeUserNotificationCenter() }
+      .scope(.cached)
   }
 
   // Swaps the on-device model for `embeddable`, and the contextual embedding for one built around it.

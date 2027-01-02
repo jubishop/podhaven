@@ -1,26 +1,25 @@
 // Copyright Justin Bishop, 2026
 
-import AVFoundation
-import FactoryKit
-import Foundation
+public import CoreMedia
+public import FactoryKit
+public import Foundation
 import GRDB
-import PodHavenData
 import PodHavenKit
-import Tagged
+public import Tagged
 
 extension Container {
-  var siriLibrary: Factory<SiriLibrary> {
+  public var siriLibrary: Factory<SiriLibrary> {
     Factory(self) { SiriLibrary() }
   }
 }
 
 // Finds what Siri asks for in the database, by the same rules the extension applies to its catalog.
-struct SiriLibrary: Sendable {
-  enum Media: Hashable, Sendable {
+public struct SiriLibrary: Sendable {
+  public enum Media: Hashable, Sendable {
     case podcast(Podcast.ID)
     case episode(Episode.ID)
 
-    var id: Int64 {
+    public var id: Int64 {
       switch self {
       case .podcast(let id): id.rawValue
       case .episode(let id): id.rawValue
@@ -28,33 +27,33 @@ struct SiriLibrary: Sendable {
     }
   }
 
-  struct FoundPodcast: Sendable {
-    let id: Podcast.ID
-    let title: String
+  public struct FoundPodcast: Sendable {
+    public let id: Podcast.ID
+    public let title: String
   }
 
-  struct FoundEpisode: Sendable {
-    let id: Episode.ID
-    let title: String
-    let podcast: FoundPodcast
-    let pubDate: Date
-    let duration: CMTime
+  public struct FoundEpisode: Sendable {
+    public let id: Episode.ID
+    public let title: String
+    public let podcast: FoundPodcast
+    public let pubDate: Date
+    public let duration: CMTime
   }
 
   // The best matches, which may be more than the ones listed.
-  struct Matches: Sendable {
-    let count: Int
-    let podcasts: [FoundPodcast]
-    let episodes: [FoundEpisode]
+  public struct Matches: Sendable {
+    public let count: Int
+    public let podcasts: [FoundPodcast]
+    public let episodes: [FoundEpisode]
   }
 
-  enum Kind: Sendable {
+  public enum Kind: Sendable {
     case any
     case podcast
     case episode
   }
 
-  static let listLimit = 25
+  package static let listLimit = 25
 
   @DynamicInjected(\.playManager) private var playManager
   @DynamicInjected(\.queue) private var queue
@@ -64,7 +63,7 @@ struct SiriLibrary: Sendable {
 
   // MARK: - Matching
 
-  func matches(named spokenName: String, kind: Kind = .any) async throws -> Matches {
+  public func matches(named spokenName: String, kind: Kind = .any) async throws -> Matches {
     let query = try SiriNameQuery(spokenName)
     guard let pattern = FTS5Pattern(matchingPhrase: query.name)
     else { return Matches(count: 0, podcasts: [], episodes: []) }
@@ -127,17 +126,17 @@ struct SiriLibrary: Sendable {
 
   // MARK: - Lookup
 
-  func podcasts(_ ids: [Podcast.ID]) async throws -> [FoundPodcast] {
+  public func podcasts(_ ids: [Podcast.ID]) async throws -> [FoundPodcast] {
     try await repo.db.read { try Self.podcasts($0, ids) }
   }
 
-  func episodes(_ ids: [Episode.ID]) async throws -> [FoundEpisode] {
+  public func episodes(_ ids: [Episode.ID]) async throws -> [FoundEpisode] {
     try await repo.db.read { try Self.episodes($0, ids) }
   }
 
   // What a request that names nothing means: the current or loading episode, or else the top of
   // Up Next.
-  func unnamedEpisode() async throws -> FoundEpisode? {
+  public func unnamedEpisode() async throws -> FoundEpisode? {
     if let currentID = await playManager.episodeIDToPlay,
       let current = try await episodes([currentID]).first
     {
@@ -147,7 +146,7 @@ struct SiriLibrary: Sendable {
     return try await episodes([next.id]).first
   }
 
-  func newestUnfinishedEpisode(
+  public func newestUnfinishedEpisode(
     of podcastID: Podcast.ID,
     besides currentID: Episode.ID?
   ) async throws -> Episode.ID? {

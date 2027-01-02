@@ -400,7 +400,7 @@ public class PodcastDetailViewModel:
       guard let self else { return }
       try await repo.updatePodcastSettings(podcastID, newSettings)
       if newSettings.notifyNewEpisodes, !previouslyNotifying {
-        await Container.shared.requestNotificationAuthorization()()
+        await Container.shared.userNotificationManager().requestAuthorizationIfNeeded()
       }
     }
   }

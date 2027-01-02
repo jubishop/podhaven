@@ -8,8 +8,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of Universal Link tests", .container)
 @MainActor struct UniversalLinkTests {
   @DynamicInjected(\.navigation) private var navigation

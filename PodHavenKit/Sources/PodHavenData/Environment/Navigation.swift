@@ -269,6 +269,53 @@ extension Container {
     }
   }
 
+  // MARK: - Now Playing Sheets
+
+  package func showOnDeckEpisodeDetail() {
+    Self.log.debug("Showing on-deck episode detail sheet")
+
+    currentTab = .upNext
+    presentOnDeckEpisodeDetail()
+  }
+
+  public func presentOnDeckEpisodeDetail() {
+    guard let onDeck = Container.shared.sharedState().onDeck else {
+      Self.log.debug("presentOnDeckEpisodeDetail: no on-deck episode, skipping sheet")
+      return
+    }
+
+    Task {
+      let podcastEpisode: PodcastEpisode?
+      do {
+        podcastEpisode = try await Container.shared.repo().podcastEpisode(onDeck.id)
+      } catch {
+        Self.log.caughtError("presentOnDeckEpisodeDetail: failed to fetch \(onDeck.id)", error)
+        if ErrorKit.isRemarkable(error) { Container.shared.alert()(ErrorKit.message(for: error)) }
+        return
+      }
+
+      guard let podcastEpisode else {
+        Self.log.debug("presentOnDeckEpisodeDetail: episode \(onDeck.id) not found, skipping sheet")
+        return
+      }
+
+      Container.shared.openEpisodeDetailSheet()(podcastEpisode)
+    }
+  }
+
+  package func showPlayBarSheet() {
+    Self.log.debug("Showing play bar sheet")
+
+    currentTab = .upNext
+    presentPlayBarSheet(viewModel: PlayBarViewModel())
+  }
+
+  public func presentPlayBarSheet(viewModel: PlayBarViewModel) {
+    Self.log.debug("Presenting play bar sheet")
+
+    Container.shared.openPlayBarSheet()(viewModel)
+  }
+
   // MARK: - Episodes
 
   public let episodes = PathManager()

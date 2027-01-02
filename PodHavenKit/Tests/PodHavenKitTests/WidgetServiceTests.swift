@@ -9,10 +9,9 @@ import SwiftUI
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of WidgetService deep links", .container)
 @MainActor class WidgetServiceTests {
+  @DynamicInjected(\.fakeAppServices) private var appServices
   @DynamicInjected(\.navigation) private var navigation
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sheet) private var sheet
@@ -43,21 +42,18 @@ import Testing
     #expect(WidgetDeepLink(url: url) == nil)
   }
 
-  @Test("the now-playing link presents the play bar sheet on Up Next")
-  func nowPlayingLinkPresentsPlayBarSheet() async {
+  @Test("the now-playing link opens the play bar sheet on Up Next")
+  func nowPlayingLinkOpensPlayBarSheet() async {
     navigation.currentTab = .podcasts
 
     await widgetService.handleIncomingURL(WidgetDeepLink.nowPlaying.url)
-    // The sheet holds its view model, which holds the container.
-    defer { sheet.dismiss() }
 
     #expect(navigation.currentTab == .upNext)
-    #expect(sheet.config != nil)
-    #expect(sheet.config?.userID == nil)
+    #expect(appServices.openedPlayBarSheets() == 1)
   }
 
-  @Test("the now-playing episode link presents the on-deck episode's detail")
-  func nowPlayingEpisodeLinkPresentsOnDeckDetail() async throws {
+  @Test("the now-playing episode link opens the on-deck episode's detail")
+  func nowPlayingEpisodeLinkOpensOnDeckDetail() async throws {
     let podcastEpisode = try await Create.podcastEpisode()
     stateManager.setOnDeck(podcastEpisode)
     navigation.currentTab = .podcasts
@@ -66,8 +62,8 @@ import Testing
 
     #expect(navigation.currentTab == .upNext)
     try await Wait.until(
-      { @MainActor in self.sheet.config?.userID == AnyHashable(podcastEpisode.id) },
-      { "The on-deck episode's detail sheet should be presented" }
+      { @MainActor in self.appServices.openedEpisodeDetails() == [podcastEpisode.id] },
+      { "The on-deck episode's detail sheet should be opened" }
     )
   }
 

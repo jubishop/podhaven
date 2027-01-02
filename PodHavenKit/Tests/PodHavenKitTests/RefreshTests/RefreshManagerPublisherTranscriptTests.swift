@@ -20,7 +20,9 @@ struct RefreshManagerPublisherTranscriptTests {
     Container.shared.fakePublisherTranscriptSession()
   }
 
-  private var appServices: FakeAppServices { Container.shared.fakeAppServices() }
+  private var notificationCenter: FakeUserNotificationCenter {
+    Container.shared.fakeUserNotificationCenter()
+  }
 
   @Test("new publisher transcript removes automatic on-device queue entry")
   func newPublisherTranscriptRemovesAutomaticQueueEntry() async throws {
@@ -168,7 +170,7 @@ struct RefreshManagerPublisherTranscriptTests {
     }
     try await fetch.started.waitUnlessCancelled()
 
-    #expect(appServices.notifiedTitles.count == 1)
+    #expect(notificationCenter.addedRequests.count == 1)
 
     fetch.finish.signal()
     try await refreshTask.valueUnlessCancelled()

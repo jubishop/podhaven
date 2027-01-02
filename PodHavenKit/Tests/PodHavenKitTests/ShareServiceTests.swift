@@ -9,8 +9,6 @@ import PodHavenKitTesting
 import Tagged
 import Testing
 
-@testable import PodHaven
-
 @Suite("of ShareService tests", .container)
 @MainActor class ShareServiceTests {
   @DynamicInjected(\.navigation) private var navigation

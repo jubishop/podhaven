@@ -28,8 +28,7 @@ public struct RefreshManager: Sendable {
   @DynamicInjected(\.queue) private var queue
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.transcriptionProcessor) private var transcriptionProcessor
-
-  private var notifyOfNewEpisodes: NotifyOfNewEpisodes { Container.shared.notifyOfNewEpisodes() }
+  @DynamicInjected(\.userNotificationManager) private var userNotificationManager
 
   private static let log = Log.as(LogSubsystem.Feed.refreshManager)
 
@@ -615,7 +614,10 @@ public struct RefreshManager: Sendable {
         case .cache:
           finishedIDs = await cache(finishedIDs, save: podcast.cacheAllEpisodes == .save)
         case .notification:
-          await notifyOfNewEpisodes(podcast, episodes)
+          await userNotificationManager.scheduleNewEpisodeNotification(
+            podcast: podcast,
+            episodes: episodes
+          )
         }
       }
 

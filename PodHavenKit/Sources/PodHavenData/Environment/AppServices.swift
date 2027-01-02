@@ -8,8 +8,6 @@ import PodHavenKit
 public import UIKit
 #endif
 
-public typealias NotifyOfNewEpisodes =
-  @Sendable (_ podcast: Podcast, _ episodes: [Episode]) async -> Void
 public typealias OpenOPMLImportSheet =
   @MainActor @Sendable (_ viewModel: OPMLViewModel, _ opmlFile: OPMLFile) -> Void
 public typealias ReportOPMLParseFailure =
@@ -38,13 +36,17 @@ extension Container {
   }
   #endif
 
-  public var notifyOfNewEpisodes: Factory<NotifyOfNewEpisodes> {
-    Factory(self) { Assert.fatal("The app has registered no way to notify of new episodes") }
+  public var openEpisodeDetailSheet: Factory<@MainActor @Sendable (PodcastEpisode) -> Void> {
+    Factory(self) { Assert.fatal("The app has registered no way to open an episode's detail") }
   }
 
   // Shows the feeds of a file that has just been read, for the user to import or cancel.
   public var openOPMLImportSheet: Factory<OpenOPMLImportSheet> {
     Factory(self) { Assert.fatal("The app has registered no way to open an OPML import") }
+  }
+
+  public var openPlayBarSheet: Factory<@MainActor @Sendable (PlayBarViewModel) -> Void> {
+    Factory(self) { Assert.fatal("The app has registered no way to open the play bar's sheet") }
   }
 
   // Starts what a refresh needs in a launch that never reaches the foreground.
@@ -59,10 +61,5 @@ extension Container {
 
   public var reportOPMLParseFailure: Factory<ReportOPMLParseFailure> {
     Factory(self) { Assert.fatal("The app has registered no way to report a failed OPML parse") }
-  }
-
-  // Asks for permission to notify, unless the user has already answered.
-  public var requestNotificationAuthorization: Factory<@Sendable () async -> Void> {
-    Factory(self) { Assert.fatal("The app has registered no way to ask to notify") }
   }
 }

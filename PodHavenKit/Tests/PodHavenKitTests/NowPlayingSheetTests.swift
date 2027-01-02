@@ -8,11 +8,10 @@ import PodHavenKitTesting
 import SwiftUI
 import Testing
 
-@testable import PodHaven
-
 @Suite("of now playing sheet tests", .container)
 @MainActor class NowPlayingSheetTests {
   @DynamicInjected(\.alert) private var alert
+  @DynamicInjected(\.fakeAppServices) private var appServices
   @DynamicInjected(\.navigation) private var navigation
   @DynamicInjected(\.repo) private var repo
   @DynamicInjected(\.sharedState) private var sharedState
@@ -28,9 +27,10 @@ import Testing
 
     #expect(navigation.currentTab == .upNext)
     #expect(sheet.config === presented)
+    #expect(appServices.openedEpisodeDetails().isEmpty)
   }
 
-  @Test("showOnDeckEpisodeDetail sets tab to upNext and presents the on-deck episode's detail")
+  @Test("showOnDeckEpisodeDetail sets tab to upNext and opens the on-deck episode's detail")
   func showOnDeckEpisodeDetail() async throws {
     let podcastEpisode = try await putOnDeck()
     navigation.currentTab = .settings
@@ -41,7 +41,7 @@ import Testing
     try await waitForSheet(id: podcastEpisode.id)
   }
 
-  @Test("presentOnDeckEpisodeDetail presents the on-deck episode's detail on the current tab")
+  @Test("presentOnDeckEpisodeDetail opens the on-deck episode's detail on the current tab")
   func presentOnDeckEpisodeDetail() async throws {
     let podcastEpisode = try await putOnDeck()
     navigation.currentTab = .podcasts
@@ -52,7 +52,7 @@ import Testing
     #expect(navigation.currentTab == .podcasts)
   }
 
-  @Test("presentOnDeckEpisodeDetail alerts instead of presenting when the fetch fails")
+  @Test("presentOnDeckEpisodeDetail alerts instead of opening a sheet when the fetch fails")
   func presentOnDeckEpisodeDetailFetchFailureAlerts() async throws {
     _ = try await putOnDeck()
     let fakeRepo = try #require(repo as? FakeRepo)
@@ -66,7 +66,7 @@ import Testing
         { @MainActor in alert.config != nil },
         { "A failed on-deck fetch should alert" }
       )
-      #expect(sheet.config == nil)
+      #expect(appServices.openedEpisodeDetails().isEmpty)
       #expect(
         sink.captured()
           .contains {
@@ -95,34 +95,28 @@ import Testing
         { "A cancelled on-deck fetch should be logged" }
       )
       #expect(alert.config == nil)
-      #expect(sheet.config == nil)
+      #expect(appServices.openedEpisodeDetails().isEmpty)
     }
   }
 
-  @Test("showPlayBarSheet sets tab to upNext and presents the play bar sheet")
+  @Test("showPlayBarSheet sets tab to upNext and opens the play bar sheet")
   func showPlayBarSheet() {
     navigation.currentTab = .settings
 
     navigation.showPlayBarSheet()
-    // The sheet holds its view model, which holds the container.
-    defer { sheet.dismiss() }
 
     #expect(navigation.currentTab == .upNext)
-    #expect(sheet.config != nil)
-    #expect(sheet.config?.userID == nil)
+    #expect(appServices.openedPlayBarSheets() == 1)
   }
 
-  @Test("presentPlayBarSheet presents the play bar sheet on the current tab")
+  @Test("presentPlayBarSheet opens the play bar sheet on the current tab")
   func presentPlayBarSheet() {
     navigation.currentTab = .podcasts
 
     navigation.presentPlayBarSheet(viewModel: PlayBarViewModel())
-    // The sheet holds its view model, which holds the container.
-    defer { sheet.dismiss() }
 
     #expect(navigation.currentTab == .podcasts)
-    #expect(sheet.config != nil)
-    #expect(sheet.config?.userID == nil)
+    #expect(appServices.openedPlayBarSheets() == 1)
   }
 
   // MARK: - Helpers
@@ -134,10 +128,10 @@ import Testing
   }
 
   private func waitForSheet(id: Episode.ID) async throws {
-    let sheet = sheet
+    let appServices = appServices
     try await Wait.until(
-      { @MainActor in sheet.config?.userID == AnyHashable(id) },
-      { "The on-deck episode's detail sheet should be presented" }
+      { appServices.openedEpisodeDetails() == [id] },
+      { "The on-deck episode's detail sheet should be opened" }
     )
   }
 }

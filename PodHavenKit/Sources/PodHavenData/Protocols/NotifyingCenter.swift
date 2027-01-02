@@ -1,8 +1,8 @@
 // Copyright Justin Bishop, 2025
 
-import UserNotifications
+public import UserNotifications
 
-protocol NotifyingCenter: Sendable {
+public protocol NotifyingCenter: Sendable {
   func add(_ request: UNNotificationRequest) async throws
   func authorizationStatus() async -> UNAuthorizationStatus
   func deliveredIdentifiers() async -> Set<String>

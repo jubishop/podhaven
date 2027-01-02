@@ -22,10 +22,16 @@ extension Container {
     loadArtwork.register {
       { url in try await Container.shared.imagePipeline().image(for: url) }
     }
-    notifyOfNewEpisodes.register {
-      { podcast, episodes in
-        await Container.shared.userNotificationManager()
-          .scheduleNewEpisodeNotification(podcast: podcast, episodes: episodes)
+    openEpisodeDetailSheet.register {
+      { podcastEpisode in
+        let sheet = Container.shared.sheet()
+        sheet(id: podcastEpisode.id) {
+          NavigationStack {
+            EpisodeDetailView(
+              viewModel: EpisodeDetailViewModel(episode: DisplayedEpisode(podcastEpisode))
+            )
+          }
+        }
       }
     }
     openOPMLImportSheet.register {
@@ -34,6 +40,12 @@ extension Container {
         sheet(id: "opml-import-\(opmlFile.id)") {
           OPMLImportSheet(viewModel: viewModel, opmlFile: opmlFile)
         }
+      }
+    }
+    openPlayBarSheet.register {
+      { viewModel in
+        let sheet = Container.shared.sheet()
+        sheet { PlayBarSheet(viewModel: viewModel) }
       }
     }
     prepareForBackgroundRefresh.register {
@@ -46,9 +58,6 @@ extension Container {
       { error, data, fileName in
         Container.shared.opmlImportDiagnostics().parseFailed(error, data: data, fileName: fileName)
       }
-    }
-    requestNotificationAuthorization.register {
-      { await Container.shared.userNotificationManager().requestAuthorizationIfNeeded() }
     }
     startBackgroundTask.register {
       { name, onExpiration in BackgroundTask.start(withName: name, onExpiration: onExpiration) }
