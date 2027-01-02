@@ -105,11 +105,11 @@ def run(label, command, log, minutes, builds=None):
     return its exit status. A warning marks builds, the folder the step builds in, for app.prepare_builds(). The failure
     names the log and any result bundle the stopped step finished, and shows the log as it was before the stop, since an
     interrupted xcodebuild ends its own with long backtraces. While the log grows, print the step's progress every
-    PROGRESS_MINUTES."""
+    PROGRESS_MINUTES, with its count of finished tests only when that has grown too."""
     print(f"==> {label}; log: {log}", flush=True)
     expired, silent, stopping, stop_lock = threading.Event(), threading.Event(), threading.Event(), threading.Lock()
     started = last_line = reported = time.monotonic()
-    shown = ""
+    shown, counted = "", 0
     with log.open("w", buffering=1) as stream:
         step = steps.Step(command, passed=tuple(held_descriptors), cwd=ROOT, env=app.environment(), text=True,
                           errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -145,18 +145,21 @@ def run(label, command, log, minutes, builds=None):
                 watch(QUIET_MINUTES * 60 - quiet, listen)
 
         def progress():
-            nonlocal reported
+            nonlocal reported, counted
             # The end of the step waits for the lock, so this prints before the next step does.
             with stop_lock:
                 if stopping.is_set() or process.poll() is not None:
                     return
                 if last_line > reported:
-                    reported, finished = last_line, 0
+                    reported, finished = last_line, counted
                     # As in stop_step, the log may be gone.
                     with suppress(OSError):
                         finished = finished_tests(log)
+                    # xcodebuild names the tests it runs in parallel only once the last one ends. Until then, a count
+                    # that stands still would look like a hang.
                     simulators.note(f"{label}: still running after {(time.monotonic() - started) / 60:.0f} minutes"
-                                    + (f"; tests finished: {finished}" if finished else ""), sys.stdout)
+                                    + (f"; tests finished: {finished}" if finished > counted else ""), sys.stdout)
+                    counted = finished
                 watch(simulators.PROGRESS_MINUTES * 60, progress)
 
         watch(minutes * 60, lambda: stop_step(expired))
@@ -164,10 +167,11 @@ def run(label, command, log, minutes, builds=None):
         watch(simulators.PROGRESS_MINUTES * 60, progress)
         try:
             for line in process.stdout:
-                last_line = time.monotonic()
                 if builds and app.build_warning_lines(line):
                     app.warned(builds).touch()
                 stream.write(line)
+                # Only once the log has the line, or progress() could take it as reported without counting its test.
+                last_line = time.monotonic()
             status = process.wait()
         except BaseException:
             # Without the lock, which a limit's stop holds while it waits for the result bundle: this ends that wait.
