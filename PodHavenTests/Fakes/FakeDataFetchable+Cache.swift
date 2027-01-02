@@ -14,10 +14,6 @@ extension Container {
   var fakeCacheManagerSession: Factory<FakeDataFetchable> {
     Factory(self) { .failingUnconfiguredRequests() }.scope(.cached)
   }
-
-  var fakePublisherTranscriptSession: Factory<FakeDataFetchable> {
-    Factory(self) { .failingUnconfiguredRequests() }.scope(.cached)
-  }
 }
 
 // Ends and advances downloads through the cache's delegate, as the system does.

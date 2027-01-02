@@ -17,6 +17,10 @@ extension Container {
   public var fakePodcastFeedSession: Factory<FakeDataFetchable> {
     Factory(self) { .failingUnconfiguredRequests() }.scope(.cached)
   }
+
+  public var fakePublisherTranscriptSession: Factory<FakeDataFetchable> {
+    Factory(self) { .failingUnconfiguredRequests() }.scope(.cached)
+  }
 }
 
 public actor FakeDataFetchable: DataFetchable {

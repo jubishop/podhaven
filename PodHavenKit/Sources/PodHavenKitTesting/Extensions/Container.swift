@@ -38,12 +38,19 @@ extension Container {
     recommendationRepo.context(.test) { [unowned self] in self.fakeRecommendationRepo() }
       .scope(.cached)
     nlContextualEmbedding.context(.test) { FakeEmbeddable() }.scope(.cached)
+    audioFileProvider.context(.test) { [unowned self] in self.fakeAudioFileProvider() }
+      .scope(.cached)
+    audioFileHasher.context(.test) { FakeAudioFileHasher() }.scope(.cached)
     bgTaskScheduler.context(.test) { [unowned self] in self.fakeBGTaskScheduler() }.scope(.cached)
 
     iTunesServiceSession.context(.test) { [unowned self] in self.fakeITunesServiceSession() }
       .scope(.cached)
     podcastFeedSession.context(.test) { [unowned self] in self.fakePodcastFeedSession() }
       .scope(.cached)
+    publisherTranscriptSession.context(.test) { [unowned self] in
+      self.fakePublisherTranscriptSession()
+    }
+    .scope(.cached)
     networkPathMonitor.context(.test) { [unowned self] in self.fakeNetworkPathMonitor() }
       .scope(.cached)
     notifications.context(.test) { [unowned self] in
