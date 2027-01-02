@@ -6,7 +6,6 @@ import Semaphore
 
 actor Counter: Sendable {
   private(set) var maxValue: Int
-  private(set) var minValue: Int
   private(set) var value: Int
 
   func callAsFunction(_ newValue: Int) {
@@ -15,7 +14,6 @@ actor Counter: Sendable {
 
   init(initialValue: Int = 0) {
     value = initialValue
-    minValue = initialValue
     maxValue = initialValue
   }
 
@@ -30,13 +28,8 @@ actor Counter: Sendable {
     set(to: value + 1)
   }
 
-  func decrement() {
-    set(to: value - 1)
-  }
-
   private func set(to newValue: Int) {
     value = newValue
     maxValue = max(maxValue, value)
-    minValue = min(minValue, value)
   }
 }

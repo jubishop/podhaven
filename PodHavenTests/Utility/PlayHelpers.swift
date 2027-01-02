@@ -601,28 +601,6 @@ enum PlayHelpers {
     }
   }
 
-  static func executeMidSeek(
-    finished: Bool = true,
-    _ block: @escaping @Sendable () async throws -> Void
-  ) async throws {
-    let seekSemaphoreBegun = AsyncSemaphore(value: 0)
-    let finishSeekingSemaphore = AsyncSemaphore(value: 0)
-    avPlayer.seekHandler = { _ in
-      seekSemaphoreBegun.signal()
-      await finishSeekingSemaphore.wait()
-      return finished
-    }
-    Task {
-      do {
-        try await seekSemaphoreBegun.waitUnlessCancelled()
-        try await block()
-      } catch {
-        Issue.record(error)
-      }
-      finishSeekingSemaphore.signal()
-    }
-  }
-
   // MARK: - NowPlayingInfo Helpers
 
   @PlayActor

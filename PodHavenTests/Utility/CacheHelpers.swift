@@ -18,7 +18,6 @@ enum CacheHelpers {
     Container.shared.cacheBackgroundDelegate()
   }
   private static var sharedState: SharedState { Container.shared.sharedState() }
-  private static var dataLoader: FakeDataLoader { Container.shared.fakeDataLoader() }
   private static var queue: any Queueing { Container.shared.queue() }
   private static var repo: any Databasing { Container.shared.repo() }
 
@@ -170,15 +169,6 @@ enum CacheHelpers {
     try await Wait.until(
       { !fileManager.fileExists(at: fileURL) },
       { "File: \(fileURL) still exists on disk" }
-    )
-  }
-
-  // MARK: - Image Fetching
-
-  static func waitForImageFetched(_ imageURL: URL) async throws {
-    try await Wait.until(
-      { dataLoader.loadedURLs { set in set.contains(imageURL) } },
-      { "ImageURL: \(imageURL) was not fetched" }
     )
   }
 

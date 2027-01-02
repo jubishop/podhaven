@@ -38,17 +38,6 @@ extension ActorContainer where T: Collection {
     item?.count ?? 0
   }
 
-  func contains(_ element: T.Element) -> Bool where T.Element: Equatable {
-    item?.contains(element) ?? false
-  }
-
-  func waitForContains(item element: T.Element) async throws where T.Element: Equatable & Sendable {
-    try await Wait.until(
-      { await self.contains(element) },
-      { "Expected to contain \(element)" }
-    )
-  }
-
   func waitForCount(_ expectedCount: Int) async throws {
     try await Wait.until(
       { await self.count() >= expectedCount },

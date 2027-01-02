@@ -362,7 +362,7 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 - `PodHaven/Database/Observatory.swift` (+ its protocol) — add `smartLists()` and `smartList(id:)` *(Phase 1)*
 - `PodHaven/Views/Episodes/Models/EpisodesListViewModel.swift` — move `SortMethod` out *(Phase 1)*; take `SmartList` in init, observe `smartList(id:)`, remove `@PersistedBroadcast`, persist sort via `SmartListRepo.updateSortMethod` *(Phase 2)*
 - `PodHaven/Environment/Navigation.swift` — delete `EpisodesViewType` + handler, add `smartList(ID)`, switch Episodes tab to `PathManager` *(Phase 2)*
-- `PodHaven/Environment/AppIcon.swift` — add `.addSmartList` *(Phase 2)*
+- `PodHavenKit/Sources/PodHavenKit/Environment/AppIcon.swift` — add `.addSmartList` *(Phase 2)*
 - `PodHaven/Views/Episodes/EpisodesView.swift` — observed `List` with `.onMove`, `+`/edit toolbar *(Phase 2)*
 - `PodHaven/Views/Episodes/EpisodesListView.swift` — gear toolbar button *(Phase 2)*
 
