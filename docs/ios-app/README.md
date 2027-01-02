@@ -291,8 +291,8 @@ with [`bin/new-simulator`](#simulators-of-your-own), which is muted too.
 When tests fail only because something stopped their runner, as quitting
 Xcode's Simulator app does, or because a Simulator didn't launch it, the check
 runs those once more, says so, and passes if they pass. It does the same for a
-UI test that only a starved Mac made late, in its app's launch, a query, or an
-[accessibility audit](#accessibility-audits), and for one that
+UI test that only a starved Mac made late, in its app's launch or end, a query, or
+an [accessibility audit](#accessibility-audits), and for one that
 [VoiceOver](#voiceover-tests) didn't answer or failed to double tap in. Any other
 failure fails the check.
 

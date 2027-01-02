@@ -182,18 +182,22 @@ can fail a journey that has done nothing wrong, after 60 seconds:
 Failed to terminate com.artisanalsoftware.PodHaven.dev:54234: Failed to terminate com.artisanalsoftware.PodHaven.dev:0
 ```
 
-The app had exited, and the Simulator said so too late. To check, read the runner's
-`Session-*.log`, which names the failure's process. `bin/test-ios` and `bin/check-ios`
-leave it under `diagnostics` in the `.validation` folder beside the result bundle. For
-a [Simulator check](simulator-checks.md), export it with
-`xcrun xcresulttool export diagnostics --path <result bundle> --output-path <folder>`:
+The app had exited, and the Simulator said so too late. `bin/test-ios` and
+`bin/check-ios` look for that exit in the runner's `Session-*.log` and, when it shows
+one in time, run the test once more. Otherwise they fail, and say that no log shows
+it. They leave the log under `diagnostics` in the `.validation` folder beside the
+result bundle.
+
+A [Simulator check](simulator-checks.md) does neither. Export its log with
+`xcrun xcresulttool export diagnostics --path <result bundle> --output-path <folder>`,
+and look for the process that the failure names:
 
 - **The Simulator was late** if "Automation session connection to pid 54234
   interrupted" comes right after "Waiting for termination", long before "Failed to
   terminate … after 60.0s". Run the test again.
-- **The app was still running** if that line is missing or comes after the failure.
-  File an issue, since that hasn't been seen without freezing the Simulator's
-  `launchd_sim`.
+- **The app was still running** if that line is missing or comes after the failure,
+  which is also when `bin/test-ios` and `bin/check-ios` fail. File an issue, since
+  that hasn't been seen without freezing the Simulator's `launchd_sim`.
 
 On iOS 27.3 on 2027-01-01, that line came within 6 milliseconds of the request in
 all 91 ends measured under `cpu-load`, while the Simulator took up to 58 seconds to

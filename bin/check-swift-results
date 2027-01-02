@@ -13,13 +13,13 @@ FILE holds each such failure's text, as JSON, by the name that xcodebuild's -onl
 whose runner something stopped, a UI test that VoiceOver didn't answer or failed to double tap in, a UI test whose app
 answered a query past XCTest's 30-second limit and was at work on it all along, as its log shows, one whose
 accessibility audit ran out of time in a check that doesn't hang, as its failure or the runner's log shows, or one whose
-app ran before the Simulator said so, past XCTest's 60-second limit, or got a background assertion from it past XCTest's
-10-second limit, as the runner's log shows, and under "bundles", a test bundle whose runner a Simulator didn't install
-or launch, so that not all of its tests ran. Any other UI test whose app left a query unanswered or got no process ID or
-background assertion, or whose audit ran out of time, is a problem, printed last, with the end of the app's log for a
-query. With --ran NAME, the run also fails unless that test, or a test of that class or
-bundle, passed, failed as expected, or is one of those failures, and a run whose tests all failed as expected needs no
-pass.
+app ran before the Simulator said so, past XCTest's 60-second limit, got a background assertion from it past XCTest's
+10-second limit, or had exited before a launch without the Simulator saying so within XCTest's 60-second limit, as the
+runner's log shows, and under "bundles", a test bundle whose runner a Simulator didn't install or launch, so that not
+all of its tests ran. Any other UI test whose app left a query unanswered, got no process ID or background assertion, or
+didn't end, or whose audit ran out of time, is a problem, printed last, with the end of the app's log for a query. With
+--ran NAME, the run also fails unless that test, or a test of that class or bundle, passed, failed as expected, or is
+one of those failures, and a run whose tests all failed as expected needs no pass.
 """
 
 import argparse
@@ -102,6 +102,15 @@ UNGRANTED = re.compile(r"Failed to get background assertion for target app with 
 ASSERTION_EVENT = re.compile(r"Acquiring background assertion for .+ \(pid:(\d+)\)|"
                              r"(reporting timed out failure with )acquiring background assertion|"
                              r"Got reply for background assertion for (\d+), acquired: (\w+)")
+# The whole failure text of a UI test that first had to end the app its last launch left running, which the Simulator
+# hadn't said had ended within 60 seconds (jubishop/project-starter#363). One that kept running leaves it too.
+UNENDED = re.compile(r"Failed to terminate ([\w.-]+):(\d+): Failed to terminate \1:0")
+# What a UI test runner's session log says of that: that XCTest is about to end a process, or only watches for its end,
+# as it does once each test ends; that it lost its connection to one, as it does at once when one exits; and that it
+# gave up on the wait.
+END_EVENT = re.compile(r"Monitor: termination is being tracked for .+ \(pid:(\d+)\)|"
+                       r"Automation session connection to pid (\d+) interrupted|"
+                       r"Failed to terminate [\w.-]+:(\d+) after ")
 # A test runner's own output. The exported diagnostics keep each app's log beside it, with -<bundle ID> in its name.
 RUNNER_OUTPUT = "StandardOutputAndStandardError.txt"
 # How each step of a test begins there, with its seconds into the test. Between a step that fails and its failure,
@@ -136,8 +145,8 @@ def test_name(url):
 
 def outside_failures(summary):
     """Return the texts of the failures that came from outside the tests, by name, under tests and bundles, or None
-    unless that is what every failed test is. Whether a late answer, a slow audit, an unreported launch, or an ungranted
-    assertion did is for test_problems to say.
+    unless that is what every failed test is. Whether a late answer, a slow audit, an unreported launch or end, or an
+    ungranted assertion did is for test_problems to say.
 
     An unlaunched bundle counts as one failed test without a URL on each Simulator that didn't launch it."""
     tests, bundles, unlaunched = {}, {}, 0
@@ -145,7 +154,7 @@ def outside_failures(summary):
         url, text = failure.get("testIdentifierURL"), failure.get("failureText") or ""
         if url and (STOPPED.fullmatch(text) or VOICEOVER_UNREADY.fullmatch(text) or VOICEOVER_FAILED_TAP.fullmatch(text)
                     or LATE.fullmatch(text) or AUDIT_TIMEOUT.search(text) or UNREPORTED.fullmatch(text)
-                    or UNGRANTED.fullmatch(text)):
+                    or UNGRANTED.fullmatch(text) or UNENDED.fullmatch(text)):
             tests[test_name(url)] = text
         elif not url and failure.get("targetName") and UNLAUNCHED.match(text):
             bundles.setdefault(failure["targetName"], []).append(text)
@@ -167,15 +176,15 @@ def from_outside(text):
 
 def own_failures(summary, failures, blamed):
     """Return the first text by name of each test's own failure, given each failed test's texts in the test tree and the
-    names of those that no log excused for a late answer, a slow audit, an unreported launch, or an ungranted assertion.
-    A bundle that failed without a test, as when its runner crashed, goes by its name."""
+    names of those that no log excused for a late answer, a slow audit, an unreported launch or end, or an ungranted
+    assertion. A bundle that failed without a test, as when its runner crashed, goes by its name."""
     texts = {test_name(failure.get("testIdentifierURL") or "") or failure.get("targetName"):
              [failure.get("failureText") or ""] for failure in summary.get("testFailures") or []}
     # The summary lists only a test's first failure.
     texts.update({name: found for name, found in failures.items() if found})
     own = {name: [text for text in found if not from_outside(text) and (name in blamed or not (
         UNANSWERED.search(text) or AUDIT_TIMEOUT.search(text) or UNREPORTED.fullmatch(text)
-        or UNGRANTED.fullmatch(text)))]
+        or UNGRANTED.fullmatch(text) or UNENDED.fullmatch(text)))]
         for name, found in texts.items() if name}
     return {name: found[0] for name, found in own.items() if found}
 
@@ -399,13 +408,39 @@ def assertion_problem(name, texts, sessions):
     return f"{name} failed: {texts[0]} No log shows that the Simulator granted it late."
 
 
+def exited_in_time(name, processes, sessions):
+    """Report whether the runners' session logs show that each of these processes exited between XCTest's last request
+    to end it in this test and giving up on that."""
+    late = Counter()
+    for events in session_events(name, END_EVENT, sessions):
+        exited = {}
+        for (process, interrupted, gave_up), over in events:
+            if over:
+                break
+            if process:
+                exited[process] = False
+            elif interrupted in exited:
+                exited[interrupted] = True
+            elif gave_up:
+                late[gave_up] += exited.pop(gave_up, False)
+    return Counter(processes) <= late
+
+
+def end_problem(name, texts, sessions):
+    """Return the problem of a UI test with these failure texts, each from an app that didn't end in time for a launch,
+    or None when the log shows that each app had exited by then."""
+    if exited_in_time(name, [UNENDED.fullmatch(text)[2] for text in texts], sessions()):
+        return None
+    return f"{name} failed: {texts[0]}. No log shows that the app had exited by then."
+
+
 def test_problems(summary, tests, outputs, outside=None, ran=(), sessions=list):
     """Return the problems of a test run, other than the failures in outside, and its own_failures(). Those in outside
     run again, so a run with them may have passed no test, and then has no output to scan. With ran, a run whose tests
     all failed as expected needs no pass either. sessions returns the UI test runners' session logs, which are long, so
-    only a slow audit, an unreported launch, or an ungranted assertion reads them."""
+    only a slow audit, an unreported launch or end, or an ungranted assertion reads them."""
     problems, succeeded, failures = [], set(), defaultdict(list)
-    unanswered, audits, unreported, ungranted = (defaultdict(list) for _ in range(4))
+    unanswered, audits, unreported, ungranted, unended = (defaultdict(list) for _ in range(5))
     results = SUCCEEDED if ran else ("Passed",)
     if not outside and (summary.get("result") not in results or summary.get("failedTests") != 0):
         problems.append(f"the test result is {summary.get('result')} with {summary.get('failedTests')} failed test(s)")
@@ -439,6 +474,8 @@ def test_problems(summary, tests, outputs, outside=None, ran=(), sessions=list):
                     unreported[name].append(text)
                 elif UNGRANTED.fullmatch(text):
                     ungranted[name].append(text)
+                elif UNENDED.fullmatch(text):
+                    unended[name].append(text)
                 elif outside and not from_outside(text):
                     problems.append(f"{test} failed: {text}")
             if node.get("nodeType") == "Runtime Warning":
@@ -461,8 +498,8 @@ def test_problems(summary, tests, outputs, outside=None, ran=(), sessions=list):
         problems += [f"{path}:{number}: {line}" for number, line in enumerate(text.splitlines(), 1)
                      if RUNTIME_DIAGNOSTIC.search(line)]
     for failure in summary["testFailures"] if outside else ():
-        # A log must excuse a late answer, a slow audit, an unreported launch, or an ungranted assertion even if the
-        # test tree doesn't give it, or its whole bundle runs again.
+        # A log must excuse a late answer, a slow audit, an unreported launch or end, or an ungranted assertion even if
+        # the test tree doesn't give it, or its whole bundle runs again.
         name, text = test_name(failure.get("testIdentifierURL") or ""), failure.get("failureText") or ""
         if LATE.fullmatch(text) and name not in unanswered:
             unanswered[name].append(text)
@@ -472,9 +509,12 @@ def test_problems(summary, tests, outputs, outside=None, ran=(), sessions=list):
             unreported[name].append(text)
         elif UNGRANTED.fullmatch(text) and name not in ungranted:
             ungranted[name].append(text)
+        elif UNENDED.fullmatch(text) and name not in unended:
+            unended[name].append(text)
     # Last, since bin/check-ios prints only the end of these.
     waits = [(name, launch_problem(name, texts, sessions)) for name, texts in unreported.items()]
     waits += [(name, assertion_problem(name, texts, sessions)) for name, texts in ungranted.items()]
+    waits += [(name, end_problem(name, texts, sessions)) for name, texts in unended.items()]
     waits += [(name, audit_problem(name, texts, sessions)) for name, texts in audits.items()]
     waits += [(name, query_problem(name, texts, outputs)) for name, texts in unanswered.items()]
     problems += [problem for _, problem in waits if problem]
