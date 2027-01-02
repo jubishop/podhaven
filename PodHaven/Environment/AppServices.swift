@@ -33,6 +33,9 @@ extension Container {
     prepareForPlayback.register {
       { await Container.shared.appLauncher().prepareForPlayback() }
     }
+    requestNotificationAuthorization.register {
+      { await Container.shared.userNotificationManager().requestAuthorizationIfNeeded() }
+    }
     startBackgroundTask.register {
       { name, onExpiration in BackgroundTask.start(withName: name, onExpiration: onExpiration) }
     }

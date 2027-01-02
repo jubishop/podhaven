@@ -93,6 +93,30 @@ import Testing
     try await waitUntilDeleted([series.id])
   }
 
+  @Test("delete after disappear removes the podcast from the repo")
+  func deleteAfterDisappearRemovesPodcast() async throws {
+    let savedSeries = try await repo.insertSeries(
+      UnsavedPodcastSeries(
+        unsavedPodcast: try Create.unsavedPodcast(title: "Delete Offscreen"),
+        unsavedEpisodes: [try Create.unsavedEpisode(title: "Episode 1")]
+      )
+    )
+    let viewModel = PodcastDetailViewModel(podcast: DisplayedPodcast(savedSeries.podcast))
+    try await PodcastDetailTestHelpers.appear(viewModel)
+
+    viewModel.disappear()
+    viewModel.delete()
+    try await answerAlert("Delete")
+
+    try await Wait.until(
+      { @MainActor in
+        let series = try await self.repo.storedSeries(savedSeries.id)
+        return series == nil
+      },
+      { @MainActor in "Expected off-screen delete to remove the podcast." }
+    )
+  }
+
   @Test("deleteSelectedPodcasts alerts when the confirmed delete fails")
   func deleteSelectedAlertsOnFailure() async throws {
     let podcastIDs = [

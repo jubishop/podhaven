@@ -71,10 +71,14 @@ has its tests:
   background launch needs, and to notify of new episodes. Package tests answer
   through `FakeAppServices`. `AppServicesTests` and `RefreshNotificationTests` check
   the app's own answers, which `registerAppServices()` supplies.
-- **Playback:** `PlayManager` asks the app to name its state for the logs and to
-  load an episode's artwork. Package tests answer the second through
-  `FakeArtworkLoader`, on iOS only, and `AppServicesTests` checks the app's own
-  answers.
+- **Permission to notify:** turning on a podcast's notifications has the app ask for
+  it. Package tests count the requests in `FakeAppServices`, and `AppServicesTests`
+  checks the app's own answer.
+- **Playback:** `PlayManager` asks the app to name its state for the logs.
+  `AppServicesTests` checks the app's own answer.
+- **Artwork:** `PlayManager` and the podcast page have the app load it. Package tests
+  answer through `FakeArtworkLoader`, on iOS only, and `AppServicesTests` checks the
+  app's own answer.
 - **Navigation:** `Navigation` has the app end text editing before a new screen
   opens, which does nothing in package tests. `KeyboardSafetyTests` checks the app's
   own answer.

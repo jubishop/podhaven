@@ -22,6 +22,10 @@ extension Container: @retroactive AutoRegistering {
     prepareForBackgroundRefresh.context(.test) { [unowned self] in
       self.fakeAppServices().prepareForBackgroundRefresh
     }
+    requestNotificationAuthorization.context(.test) { [unowned self] in
+      let appServices = self.fakeAppServices()
+      return { appServices.notificationAuthorizationRequests { $0 += 1 } }
+    }
     prepareForPlayback.context(.test) { {} }
     applicationStateName.context(.test) { { "active" } }
     endEditing.context(.test) { {} }

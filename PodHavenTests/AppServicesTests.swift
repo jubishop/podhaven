@@ -47,6 +47,19 @@ import UIKit
     #expect(artwork.pngData() == cached?.image.pngData())
   }
 
+  @Test("the package asks for permission to notify, unless the user has already answered")
+  func packageRequestsNotificationAuthorization() async {
+    let notificationCenter = Container.shared.fakeUserNotificationCenter()
+    let request = Container.shared.requestNotificationAuthorization()
+    notificationCenter.setAuthorizationStatus(.denied)
+    await request()
+    #expect(notificationCenter.requestAuthorizationCalls.isEmpty)
+
+    notificationCenter.setAuthorizationStatus(.notDetermined)
+    await request()
+    #expect(notificationCenter.requestAuthorizationCalls == [[.alert, .sound, .badge]])
+  }
+
   @Test("preparing for a background refresh starts the state and cache managers once")
   func preparationStartsManagersOnce() async {
     let prepare = Container.shared.prepareForBackgroundRefresh()

@@ -4,6 +4,7 @@ import AppTelemetry
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 import Sentry
 
@@ -75,7 +76,9 @@ struct SentryEventProcessor: Sendable {
       return exception.type?.localizedCaseInsensitiveContains("fatal app hang") != true
     }
     guard isRecoveredAppHang else { return event }
-    context["podcast_detail_performance"] = podcastDetailPerformanceDiagnostics.sentryContext()
+    context["podcast_detail_performance"] = podcastDetailPerformanceDiagnostics.sentryContext(
+      covering: problemReports.choice.covers
+    )
     context["process_activation"] = processActivationDiagnostics.sentryContext()
     event.context = context
     return event
