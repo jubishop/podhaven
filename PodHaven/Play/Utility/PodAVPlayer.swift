@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 import Tagged
 
@@ -106,10 +107,9 @@ struct PodAVPlayerPlaybackSnapshot {
   @DynamicInjected(\.notifications) private var notifications
   @DynamicInjected(\.repo) private var repo
 
-  // Cadence at which playback ticks reach the database. Downstream consumers
-  // (notably `PlaybackCoverage`'s bitmap) align their chunk width to this
-  // value so each tick lands on a chunk boundary.
-  nonisolated static let playbackTickSeconds: Int = 3
+  // Cadence at which playback ticks reach the database: one chunk of
+  // `PlaybackCoverage`'s bitmap, so each tick lands on a chunk boundary.
+  nonisolated static let playbackTickSeconds: Int = PlaybackCoverage.bitWidthSeconds
 
   nonisolated static let log = Log.as(LogSubsystem.Play.avPlayer)
 

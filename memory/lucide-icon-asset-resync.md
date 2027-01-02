@@ -6,7 +6,7 @@ type: "reference"
 
 # Lucide icon asset resync
 
-`LucideIcon` (`PodHaven/Database/Models/LucideIcon.swift`) is a `String` enum whose rawValue is the Lucide icon id, which doubles as the namespaced asset name under `PodHaven/Assets.xcassets/LucideIcons/<rawValue>.imageset`. The icons are vendored as local SVGs (lucide-static v1.18.0 at import time), one imageset per case. That rawValue is also what gets persisted: `DatabaseValueConvertible` writes it into the non-null `tag.icon` and `smartList.icon` columns (added in migration v62).
+`LucideIcon` (`PodHavenKit/Sources/PodHavenData/Database/Models/LucideIcon.swift`) is a `String` enum whose rawValue is the Lucide icon id, which doubles as the namespaced asset name under `PodHaven/Assets.xcassets/LucideIcons/<rawValue>.imageset`. The icons are vendored as local SVGs (lucide-static v1.18.0 at import time), one imageset per case. That rawValue is also what gets persisted: `DatabaseValueConvertible` writes it into the non-null `tag.icon` and `smartList.icon` columns (added in migration v62).
 
 Three vendored ids were flagged as renamed or removed on Lucide `main` after the import: `filter` (upstream's canonical name is now `funnel`), `fingerprint`, and `waves`. Nothing is broken: on 2026-12-05 lucide-static 1.88.0 still ships `filter.svg`, `fingerprint.svg`, and `waves.svg` beside `funnel.svg`.
 

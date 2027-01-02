@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import PodHavenData
 import PodHavenKit
 import Tagged
 
@@ -87,7 +88,7 @@ struct SilenceStore: Sendable {
       !referenced.contains(filename)
         || !Container.shared.fileManager()
           .fileExists(
-            at: CacheManager.resolveCachedFilepath(for: filename).rawValue
+            at: CachedURL(filename: filename).rawValue
           )
     }
   }
@@ -112,13 +113,13 @@ struct SilenceStore: Sendable {
         try CachedAudioContent.fetchOne(db, key: filename),
         try Episode.filter(Episode.Columns.cachedFilename == filename).fetchCount(db) > 0
           && Container.shared.fileManager()
-            .fileExists(at: CacheManager.resolveCachedFilepath(for: filename).rawValue)
+            .fileExists(at: CachedURL(filename: filename).rawValue)
       )
     }
     if available, let saved, saved.detectorVersion == SilenceMap.detectorVersion { return saved }
     if !available, saved == nil { return nil }
     return try await writer.write { db in
-      let url = CacheManager.resolveCachedFilepath(for: filename)
+      let url = CachedURL(filename: filename)
       guard Container.shared.fileManager().fileExists(at: url.rawValue),
         try Episode.filter(Episode.Columns.cachedFilename == filename).fetchCount(db) > 0
       else {
@@ -149,7 +150,7 @@ struct SilenceStore: Sendable {
       try CachedAudioContent.fetchOne(db, key: content.filename)?.generation == content.generation
         && Container.shared.fileManager()
           .fileExists(
-            at: CacheManager.resolveCachedFilepath(for: content.filename).rawValue
+            at: CachedURL(filename: content.filename).rawValue
           )
     }
   }
@@ -164,7 +165,7 @@ struct SilenceStore: Sendable {
       guard
         Container.shared.fileManager()
           .fileExists(
-            at: CacheManager.resolveCachedFilepath(for: content.filename).rawValue
+            at: CachedURL(filename: content.filename).rawValue
           )
       else { return false }
       return try CachedAudioContent.filter(Column("filename") == content.filename)

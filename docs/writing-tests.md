@@ -40,7 +40,15 @@ plan, on iOS, in a process without the app. The package has two test products:
   `#if os(iOS)`.
 - **`PodHavenKitTesting`** holds what those tests share with the app's: a fake for
   each system service that `PodHavenKit` declares, and helpers such as `Wait`,
-  `TestFiles`, `LogCapture`, and `TestContainerTrait`.
+  `TestFiles`, `LogCapture`, `TestContainerTrait`, and `Create`, which builds
+  unsaved models. `PodHavenTests` extends `Create` with models saved through
+  `Repo`.
+
+`PodHavenData`'s tests, its migration tests included, are in `PodHavenKitTests`
+too, since a process has room for one `autoRegister()`. Tests of its models that
+read or write through `Repo` or `Observatory` are in `PodHavenTests`, with those
+types. Package tests don't use `@testable`, so give a declaration that only they
+call `package` access.
 
 **Registering fakes:** `registerKitFakes()` in `PodHavenKitTesting` gives each of
 those services its `.test` context. Factory calls one `autoRegister()` in a
@@ -53,8 +61,8 @@ running. When a service moves into the package, move its fake to
 
 **One copy of FactoryKit:** a second copy has a container of its own, where no
 fake is registered. A test bundle that runs in the app links `PodHavenKitTesting`
-and never `PodHavenKit` or `FactoryKit`, which its files still import, and
-nothing links `FactoryTesting`. See
+and never `PodHavenKit`, `PodHavenData`, `GRDB`, or `FactoryKit`, which its
+files still import, and nothing links `FactoryTesting`. See
 [Factory v3](../memory/factory-v3-migration.md).
 
 ## Polled waits

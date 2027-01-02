@@ -3,6 +3,7 @@
 import AVFoundation
 import FactoryKit
 import GRDB
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Semaphore
@@ -186,7 +187,7 @@ struct TranscriptionDeletionTests {
         cachedFilename: cachedFilename
       )
     )
-    let cachedURL = CacheManager.resolveCachedFilepath(for: cachedFilename)
+    let cachedURL = CachedURL(filename: cachedFilename)
     let fileManager = try #require(Container.shared.fileManager() as? FakeFileManager)
     try await fileManager.writeData(cachedData, to: cachedURL.rawValue)
     let originalOrder = [

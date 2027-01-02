@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Tagged
@@ -20,7 +21,7 @@ import Testing
 
   @Test("start excludes the cache directory and files already in it from backup")
   func startExcludesCacheDirectoryAndExistingFilesFromBackup() async throws {
-    let existingFileURL = CacheManager.cacheDirectory.appendingPathComponent("existing.mp3")
+    let existingFileURL = CachedURL.directory.appendingPathComponent("existing.mp3")
     try await fileManager.writeData(Data.random(), to: existingFileURL)
     #expect(try !fileManager.isExcludedFromBackup(existingFileURL))
 
@@ -37,8 +38,8 @@ import Testing
     cacheManager.start()
     try await waitForCacheDirectoryExcluded()
 
-    // cacheDirectory gains a trailing slash once the directory exists on disk.
-    let directoryURL = URL(filePath: CacheManager.cacheDirectory.path, directoryHint: .isDirectory)
+    // CachedURL.directory gains a trailing slash once the directory exists on disk.
+    let directoryURL = URL(filePath: CachedURL.directory.path, directoryHint: .isDirectory)
     #expect(try fileManager.isExcludedFromBackup(directoryURL))
   }
 
@@ -73,7 +74,7 @@ import Testing
   private func waitForCacheDirectoryExcluded() async throws {
     let fileManager = fileManager
     try await Wait.until(
-      { try fileManager.isExcludedFromBackup(CacheManager.cacheDirectory) },
+      { try fileManager.isExcludedFromBackup(CachedURL.directory) },
       { "Cache directory was never excluded from backup" }
     )
   }

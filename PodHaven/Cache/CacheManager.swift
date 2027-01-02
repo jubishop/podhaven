@@ -8,6 +8,7 @@ import GRDB
 import IdentifiedCollections
 import Logging
 import Nuke
+import PodHavenData
 import PodHavenKit
 import Tagged
 import UIKit
@@ -92,7 +93,7 @@ struct CacheManager {
 
       do {
         try fileManager.createDirectory(
-          at: Self.cacheDirectory,
+          at: CachedURL.directory,
           withIntermediateDirectories: true
         )
       } catch {
@@ -150,13 +151,13 @@ struct CacheManager {
   // short repeats on the next launch.
   private func excludeCacheFromBackup() {
     do {
-      guard try !fileManager.isExcludedFromBackup(Self.cacheDirectory) else { return }
+      guard try !fileManager.isExcludedFromBackup(CachedURL.directory) else { return }
 
-      let cachedFileURLs = try fileManager.contentsOfDirectory(at: Self.cacheDirectory)
+      let cachedFileURLs = try fileManager.contentsOfDirectory(at: CachedURL.directory)
       for fileURL in cachedFileURLs {
         excludeFromBackup(fileURL)
       }
-      try fileManager.excludeFromBackup(Self.cacheDirectory)
+      try fileManager.excludeFromBackup(CachedURL.directory)
       Self.log.info(
         "excludeCacheFromBackup: excluded cache directory, existing files: \(cachedFileURLs.count)"
       )
@@ -677,16 +678,6 @@ struct CacheManager {
       return true
     }
     return currentEpisodeID != episode.episodeID
-  }
-
-  static func resolveCachedFilepath(for fileName: String) -> CachedURL {
-    Assert.precondition(!fileName.isEmpty, "Empty fileName in resolveCachedFilepath?")
-
-    return CachedURL(cacheDirectory.appendingPathComponent(fileName))
-  }
-
-  static var cacheDirectory: URL {
-    AppInfo.applicationSupportDirectory.appendingPathComponent("episodes")
   }
 
   static var finishedDownloadsDirectory: URL {

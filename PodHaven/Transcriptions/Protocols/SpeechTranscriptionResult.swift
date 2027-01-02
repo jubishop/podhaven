@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenData
 
 // One transcribed phrase from a SpeechTranscriber, abstracted so tests can
 // supply results without constructing SpeechTranscriber.Result (which has no

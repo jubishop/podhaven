@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import SwiftUI
@@ -22,7 +23,7 @@ struct SilenceSchedulerTests {
     playable: Bool
   ) async throws -> URL {
     let filename = UUID().uuidString + ".mp3"
-    let url = CacheManager.resolveCachedFilepath(for: filename).rawValue
+    let url = CachedURL(filename: filename).rawValue
     try await Container.shared.fileManager().writeData(Data(), to: url)
     try await Container.shared.repo().updateCachedFilename(episode.id, cachedFilename: filename)
     if playable {

@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenData
 
 // Mutable editing surface for one SmartListFilter group. Groups and conditions
 // carry stable UUID identities so SwiftUI rows survive reorders and removals.

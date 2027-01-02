@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Tagged
@@ -89,7 +90,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
 
   // MARK: - Databasing
 
-  nonisolated var db: AppDB.Reader { repo.db }
+  nonisolated var db: any DatabaseReading { repo.db }
 
   // MARK: - Global Readers
 

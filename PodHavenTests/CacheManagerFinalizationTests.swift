@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import GRDB
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Semaphore
@@ -138,8 +139,8 @@ import Testing
       try Create.unsavedEpisode(mediaURL: mediaURL)
     )
     // A finalization whose transaction rolled back after its move leaves such a file.
-    let orphanURL = CacheManager.resolveCachedFilepath(
-      for: "\(mediaURL.rawValue.hash(to: 12)).mp3"
+    let orphanURL = CachedURL(
+      filename: "\(mediaURL.rawValue.hash(to: 12)).mp3"
     )
     try await fileManager.writeData(Data("orphaned download".utf8), to: orphanURL.rawValue)
 

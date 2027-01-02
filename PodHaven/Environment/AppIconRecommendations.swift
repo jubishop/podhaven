@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2025
 
+import PodHavenData
 import PodHavenKit
 
 extension AppIcon {

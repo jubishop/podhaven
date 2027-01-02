@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import Logging
+import PodHavenData
 import PodHavenKit
 
 extension Container {
@@ -227,7 +228,7 @@ struct AppDB {
     try await siriCatalogPublisher()?.published()
   }
 
-  struct Reader: Sendable {
+  struct Reader: DatabaseReading {
     private let appDB: AppDB
 
     fileprivate init(_ appDB: AppDB) {

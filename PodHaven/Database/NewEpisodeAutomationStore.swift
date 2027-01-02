@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import GRDB
+import PodHavenData
 
 extension Container {
   var newEpisodeAutomationStore: Factory<NewEpisodeAutomationStore> {

@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import MediaPlayer
+import PodHavenData
 import PodHavenKitTesting
 import Testing
 
@@ -28,7 +29,7 @@ import Testing
     PlayHelpers.setupCommandHandling()
   }
 
-  private func episodeTagIDs(_ episodeID: Episode.ID) async throws -> [PodHaven.Tag.ID] {
+  private func episodeTagIDs(_ episodeID: Episode.ID) async throws -> [PodHavenData.Tag.ID] {
     try await observatory.podcastEpisodeDetail(episodeID).get()?.tags.map(\.id) ?? []
   }
 

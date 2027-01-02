@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import GRDB
+import PodHavenData
 import PodHavenKitTesting
 import Testing
 
@@ -200,7 +201,7 @@ class EpisodeUpsertTests {
       insertedPodcastEpisode.episode.id,
       cachedFilename: cachedFilename
     )
-    let expectedCachedURL = CacheManager.resolveCachedFilepath(for: cachedFilename)
+    let expectedCachedURL = CachedURL(filename: cachedFilename)
 
     // Step 3: Upsert with new RSS data but same unique keys
     let updatedUnsavedPodcast = try Create.unsavedPodcast(

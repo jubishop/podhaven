@@ -6,6 +6,7 @@ import Foundation
 import Logging
 import MediaPlayer
 import Nuke
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Semaphore

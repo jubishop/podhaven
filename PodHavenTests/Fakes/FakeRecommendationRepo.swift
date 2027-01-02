@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Tagged
@@ -221,7 +222,7 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
 
   // MARK: - Recommending
 
-  var db: AppDB.Reader { recommendationRepo.db }
+  var db: any DatabaseReading { recommendationRepo.db }
 
   // MARK: - Recommendation Readers
 

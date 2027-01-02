@@ -21,18 +21,19 @@ struct SavedMacro: MemberMacro {
     }
 
     let unsavedType = firstArgument.trimmed.description
+    let access = accessPrefix(of: declaration)
 
     return [
       DeclSyntax("// MARK: - Saved"),
       DeclSyntax(""),
-      DeclSyntax("typealias ID = Tagged<Self, Int64>"),
-      DeclSyntax("let id: ID"),
-      DeclSyntax("let creationDate: Date"),
-      DeclSyntax("var unsaved: \(raw: unsavedType)"),
+      DeclSyntax("\(raw: access)typealias ID = Tagged<Self, Int64>"),
+      DeclSyntax("\(raw: access)let id: ID"),
+      DeclSyntax("\(raw: access)let creationDate: Date"),
+      DeclSyntax("\(raw: access)var unsaved: \(raw: unsavedType)"),
       DeclSyntax(""),
       DeclSyntax(
         """
-        init(id: ID, creationDate: Date, from unsaved: \(raw: unsavedType)) {
+        \(raw: access)init(id: ID, creationDate: Date, from unsaved: \(raw: unsavedType)) {
           self.id = id
           self.creationDate = creationDate
           self.unsaved = unsaved
@@ -40,6 +41,19 @@ struct SavedMacro: MemberMacro {
         """
       ),
     ]
+  }
+
+  // Members are internal unless they say otherwise, so without this, other modules couldn't use
+  // those of a public or package type.
+  private static func accessPrefix(of declaration: some DeclGroupSyntax) -> String {
+    for modifier in declaration.modifiers {
+      switch modifier.name.tokenKind {
+      case .keyword(.public): return "public "
+      case .keyword(.package): return "package "
+      default: continue
+      }
+    }
+    return ""
   }
 }
 

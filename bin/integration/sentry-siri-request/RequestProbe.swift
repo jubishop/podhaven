@@ -9,6 +9,7 @@ import GRDB
 import Logging
 import MediaIntents
 import Nuke
+import PodHavenData
 import PodHavenKit
 import Sentry
 import SwiftUI
@@ -69,7 +70,7 @@ private final class ProbeDelegate: NSObject, UIApplicationDelegate {
           .insertAndFetch(db, as: Episode.self)
       }
       try queue.close()
-      try writeSilence(to: CacheManager.resolveCachedFilepath(for: "private-sentinel.wav").rawValue)
+      try writeSilence(to: CachedURL(filename: "private-sentinel.wav").rawValue)
       let session = AVAudioSession.sharedInstance()
       try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio, options: [])
     } catch {

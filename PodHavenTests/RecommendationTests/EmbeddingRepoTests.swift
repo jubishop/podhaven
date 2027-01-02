@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
+import PodHavenData
 import PodHavenKitTesting
 import Testing
 
@@ -388,7 +389,10 @@ class EmbeddingRepoTests {
       ) == []
     )
 
-    try await appDB.unsafeTestDB.write { db in try Schema.migrateV90(db) }
+    try await appDB.unsafeTestDB.write { db in
+      try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v90'")
+    }
+    try Schema.makeMigrator().migrate(appDB.unsafeTestDB)
 
     let pending = try await recommendationRepo.episodesNeedingEmbeddings(
       pipelineVersion: pipelineVersion,

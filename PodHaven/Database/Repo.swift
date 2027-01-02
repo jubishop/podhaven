@@ -6,6 +6,7 @@ import Foundation
 import GRDB
 import IdentifiedCollections
 import Logging
+import PodHavenData
 import PodHavenKit
 import Tagged
 
@@ -28,7 +29,7 @@ struct Repo: Databasing {
 
   // MARK: - Initialization
 
-  var db: AppDB.Reader { reader }
+  var db: any DatabaseReading { reader }
   private let reader: AppDB.Reader
   let writer: AppDB.Writer
   init(reader: AppDB.Reader, writer: AppDB.Writer) {

@@ -4,6 +4,7 @@ import FactoryKit
 import GRDB
 import IdentifiedCollections
 import Observation
+import PodHavenData
 import PodHavenKitTesting
 import Tagged
 import Testing
@@ -47,9 +48,9 @@ import Testing
     let ep2: Episode
     let ep3: Episode
     let ep4: Episode
-    let tagA: PodHaven.Tag
-    let tagB: PodHaven.Tag
-    let tagC: PodHaven.Tag
+    let tagA: PodHavenData.Tag
+    let tagB: PodHavenData.Tag
+    let tagC: PodHavenData.Tag
     let episodes: [ListablePodcastEpisode]
   }
 

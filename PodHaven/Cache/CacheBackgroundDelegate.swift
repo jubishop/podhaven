@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 import Synchronization
 import Tagged
@@ -285,7 +286,7 @@ final class CacheBackgroundDelegate: NSObject, URLSessionDownloadDelegate {
     }
 
     let fileName = generateCacheFilename(for: episode)
-    let destURL = CacheManager.resolveCachedFilepath(for: fileName)
+    let destURL = CachedURL(filename: fileName)
 
     let episodeAsset: EpisodeAsset
     do {
