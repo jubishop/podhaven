@@ -35,7 +35,7 @@ import Testing
       data: TestBundle.loadAsset(named: "hardfork_short", in: .feedRSS)
     )
 
-    _ = try await repo.deletePodcast(savedSeries.id)
+    try await Container.shared.podcastDeleter().delete(savedSeries.id)
 
     try await Wait.until(
       { @MainActor in
@@ -69,7 +69,7 @@ import Testing
       to: savedSeries.podcast.feedURL.rawValue,
       error: URLError(.cannotLoadFromNetwork)
     )
-    _ = try await repo.deletePodcast(savedSeries.id)
+    try await Container.shared.podcastDeleter().delete(savedSeries.id)
 
     try await Wait.until(
       { @MainActor [self] in alert.config != nil },

@@ -10,8 +10,8 @@ import service_guard
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = ROOT / "PodHavenTests"
 KIT_TESTS = ROOT / "PodHavenKit/Tests/PodHavenKitTests"
-# The other app tests open in-memory DatabaseQueues, so the suites in these files, which use the database types
-# directly, also run on the DatabasePool that production opens.
+# Tests open in-memory DatabaseQueues, so the package's suites in these files, which use the database types directly,
+# also run on the DatabasePool that production opens.
 DATABASE_SUITES = ("**/*RepoTests.swift", "TagsTests.swift", "DatabaseTests/RepoFreshnessCadenceTests.swift",
                    "QueueTests.swift", "ObservatoryTests/*.swift")
 # By the folder of their target. Their budgets must not count other tests' work.
@@ -22,10 +22,6 @@ SUITE = re.compile(r"^@Suite\b.*\n(?:@\w+ |final )*(?:actor|class|enum|struct) (
 def targets(plan):
     return {target["target"]["name"]: target
             for target in json.loads((ROOT / f"{plan}.xctestplan").read_text())["testTargets"]}
-
-
-def unit_tests(plan):
-    return targets(plan)["PodHavenTests"]
 
 
 def variables(plan):
@@ -41,7 +37,7 @@ class TestPlanTests(unittest.TestCase):
     def test_the_database_plan_runs_every_database_suite_on_a_pool(self):
         suites = set()
         for pattern in DATABASE_SUITES:
-            paths = sorted(TESTS.glob(pattern))
+            paths = sorted(KIT_TESTS.glob(pattern))
             self.assertTrue(paths, f"No test file matches {pattern}")
             for path in paths:
                 text = path.read_text()
@@ -49,7 +45,9 @@ class TestPlanTests(unittest.TestCase):
                 self.assertEqual(len(found), len(re.findall(r"^@Suite\b", text, re.M)),
                                  f"Put each top-level @Suite in {path.name} on one line, just above its type")
                 suites.update(found)
-        self.assert_names(unit_tests("PodHavenDatabase")["selectedTests"], suites)
+        database = targets("PodHavenDatabase")
+        self.assertEqual(set(database), {KIT_TESTS.name})
+        self.assert_names(database[KIT_TESTS.name]["selectedTests"], suites)
         self.assertEqual(variables("PodHavenDatabase").get("PODHAVEN_TEST_DATABASE"), "pool")
 
     def test_the_timing_plan_runs_exactly_the_suites_the_main_plan_skips(self):

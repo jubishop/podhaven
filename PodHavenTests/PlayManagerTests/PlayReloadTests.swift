@@ -123,7 +123,7 @@ import Testing
     let reload = try #require(await playManager.play())
     try await assetStarted.wait()
 
-    #expect(try await repo.deletePodcast(podcastEpisode.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id))
     finishAsset.open()
     try await reload.valueUnlessCancelled()
 

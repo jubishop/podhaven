@@ -644,7 +644,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     let requestsBeforeDisappear = await feedSession.requests.filter { $0 == feedURL.rawValue }.count
 
     viewModel.disappear()
-    try await repo.deletePodcast(savedSeries.id)
+    try await Container.shared.podcastDeleter().delete(savedSeries.id)
 
     try await yieldForSpuriousAsyncWork()
 
@@ -674,7 +674,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
       .count
 
     viewModel.disappear()
-    try await repo.deletePodcast(savedSeries.id)
+    try await Container.shared.podcastDeleter().delete(savedSeries.id)
     try await yieldForSpuriousAsyncWork()
 
     try await PodcastDetailTestHelpers.appear(viewModel)
@@ -802,7 +802,7 @@ enum NonSavedSeed: Sendable, CaseIterable, CustomTestStringConvertible {
     )
 
     let requestsBeforeDelete = await feedSession.requests.filter { $0 == feedURL.rawValue }.count
-    try await repo.deletePodcast(savedSeries.id)
+    try await Container.shared.podcastDeleter().delete(savedSeries.id)
     try await parseStarted.waitUnlessCancelled()
 
     viewModel.disappear()

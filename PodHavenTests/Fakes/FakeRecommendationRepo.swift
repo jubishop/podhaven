@@ -84,9 +84,9 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     ScoringContextInputsGateState()
   )
 
-  private let recommendationRepo: RecommendationRepo
+  private let recommendationRepo: any Recommending
 
-  init(_ recommendationRepo: RecommendationRepo) {
+  init(_ recommendationRepo: any Recommending) {
     self.recommendationRepo = recommendationRepo
   }
 
@@ -251,8 +251,10 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
     )
   }
 
-  func allScoringContextInputs(embeddingRevision: Int) async throws -> ScoringContextInputs {
-    recordCall(methodName: "allScoringContextInputs", parameters: embeddingRevision)
+  func allScoringContextInputs(
+    pipelineVersion: EmbeddingPipelineVersion
+  ) async throws -> ScoringContextInputs {
+    recordCall(methodName: "allScoringContextInputs", parameters: pipelineVersion)
     let shouldGate: Bool = scoringContextInputsGateState { state -> Bool in
       guard state.armed else { return false }
       state.armed = false
@@ -276,7 +278,7 @@ struct FakeRecommendationRepo: Sendable, FakeCallable, Recommending {
       }
     }
     return try await recommendationRepo.allScoringContextInputs(
-      embeddingRevision: embeddingRevision
+      pipelineVersion: pipelineVersion
     )
   }
 

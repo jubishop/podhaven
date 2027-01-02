@@ -2,6 +2,7 @@
 
 import Foundation
 import MetricKit
+import PodHavenData
 
 @testable import PodHaven
 

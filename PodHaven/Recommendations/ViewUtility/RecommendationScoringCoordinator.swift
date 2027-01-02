@@ -3,6 +3,7 @@
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 
 // Shared scoring orchestration: revision observation, snapshot-keyed cache,

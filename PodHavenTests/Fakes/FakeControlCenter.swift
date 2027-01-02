@@ -18,10 +18,6 @@ final class FakeControlCenter: ControlReloading, Sendable {
     reloadedKinds { $0.append(kind) }
   }
 
-  var allReloadedKinds: [String] {
-    reloadedKinds()
-  }
-
   func reloadCount(ofKind kind: String) -> Int {
     reloadedKinds().filter { $0 == kind }.count
   }

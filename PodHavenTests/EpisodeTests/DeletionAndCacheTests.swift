@@ -63,7 +63,7 @@ class EpisodeDeletionAndCacheTests {
       try await CacheHelpers.waitForCachedFile(cachedURL)
     }
 
-    let count = try await repo.deletePodcast(podcastIDs)
+    let count = try await Container.shared.podcastDeleter().delete(podcastIDs)
     #expect(count == 2)
     for podcastID in podcastIDs {
       #expect(try await repo.podcast(podcastID) == nil)
@@ -111,7 +111,7 @@ class EpisodeDeletionAndCacheTests {
     let cachedData = Data("shared cache".utf8)
     try await fileManager.writeData(cachedData, to: cachedURL.rawValue)
 
-    #expect(try await repo.deletePodcast(firstSeries.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(firstSeries.podcast.id))
 
     #expect(try await repo.episode(deletedEpisode.id) == nil)
     #expect(try await repo.episode(survivingEpisode.id)?.cachedURL == cachedURL)
@@ -146,7 +146,7 @@ class EpisodeDeletionAndCacheTests {
       }
 
     await #expect(throws: DatabaseError.self) {
-      try await repo.deletePodcast(series.podcast.id)
+      try await Container.shared.podcastDeleter().delete(series.podcast.id)
     }
 
     let retainedEpisode = try await repo.episode(episode.id)
@@ -182,7 +182,7 @@ class EpisodeDeletionAndCacheTests {
         }
       }
 
-    #expect(try await repo.deletePodcast(series.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(series.podcast.id))
     try #require(insertionFailure() == nil)
     let episodeID = try #require(insertedEpisodeID())
     #expect(try await repo.episode(episodeID) == nil)
@@ -209,14 +209,14 @@ class EpisodeDeletionAndCacheTests {
       try await fileManager.writeData(Data("removed".utf8), to: successfulURL.rawValue)
       fileManager.setRemoveItemError(TestError.simulatedFailure, for: failingURL.rawValue)
 
-      #expect(try await repo.deletePodcast(series.podcast.id))
+      #expect(try await Container.shared.podcastDeleter().delete(series.podcast.id))
 
       #expect(try await repo.podcast(series.podcast.id) == nil)
       #expect(fileManager.fileExists(at: failingURL.rawValue))
       #expect(!fileManager.fileExists(at: successfulURL.rawValue))
       let cleanupErrors = sink.captured()
         .filter {
-          $0.label == "Database/repo"
+          $0.label == "Database/podcastDeleter"
             && $0.level == .error
             && $0.message.contains(failingURL.rawValue.lastPathComponent)
             && $0.message.contains(String(describing: failingEpisode.id))
@@ -254,7 +254,7 @@ class EpisodeDeletionAndCacheTests {
 
     let unrelatedTaskID = try await CacheHelpers.downloadToCache(unrelatedEpisode.id)
 
-    #expect(try await repo.deletePodcast(targetSeries.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(targetSeries.podcast.id))
 
     let targetCancelled =
       session.downloadTasks()[id: targetTaskID]?.isCancelled() == true
@@ -302,7 +302,7 @@ class EpisodeDeletionAndCacheTests {
     defer { pendingDownload.cancel() }
     try await fakeRepo.downloadClaimHold.waitForParked()
 
-    #expect(try await repo.deletePodcast(series.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(series.podcast.id))
     fakeRepo.downloadClaimHold.release()
     #expect(try await pendingDownload.valueUnlessCancelled() == nil)
 
@@ -345,7 +345,7 @@ class EpisodeDeletionAndCacheTests {
       }
 
     await #expect(throws: DatabaseError.self) {
-      try await repo.deletePodcast(series.podcast.id)
+      try await Container.shared.podcastDeleter().delete(series.podcast.id)
     }
 
     #expect(session.downloadTasks()[id: taskID]?.isCancelled() == false)
@@ -376,7 +376,7 @@ class EpisodeDeletionAndCacheTests {
     #expect(onDeck.id == podcastEpisode.id)
 
     // Delete podcast
-    try await repo.deletePodcast(podcast.id)
+    try await Container.shared.podcastDeleter().delete(podcast.id)
     try await PlayHelpers.waitFor(.stopped)
     try await PlayHelpers.waitForOnDeck(nil)
   }
@@ -398,14 +398,14 @@ class EpisodeDeletionAndCacheTests {
       // No file written to the cached location
 
       // Delete podcast - should succeed even though cached file doesn't exist
-      let deletionSucceeded = try await repo.deletePodcast(podcast.id)
+      let deletionSucceeded = try await Container.shared.podcastDeleter().delete(podcast.id)
       #expect(deletionSucceeded == true)
 
       let afterDeletion = try await repo.storedSeries(podcast.id)
       #expect(afterDeletion == nil)
       let cleanupLogs = sink.captured()
         .filter {
-          $0.label == "Database/repo"
+          $0.label == "Database/podcastDeleter"
             && $0.message.contains(cachedURL.rawValue.lastPathComponent)
         }
       #expect(cleanupLogs.count == 1)

@@ -153,7 +153,7 @@ as the other probes do. `AppLauncher.telemetryHooks` resolves
 `SiriResolutionDiagnostics`, which reads the catalog location when first created.
 Without the override, the default factory asserts when the app-group container is
 unavailable, and the probe fails before Sentry starts (`PodHaven/AppLauncher.swift`,
-`PodHaven/Siri/SiriCatalogPublisher.swift`).
+`PodHavenKit/Sources/PodHavenData/Siri/SiriCatalogPublisher.swift`).
 
 Controlled Simulator readback verified the completed foreground persistence
 operation, preceding detail phase, and background operation still pending in

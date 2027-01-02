@@ -341,7 +341,7 @@ import UIKit
         responses { $0.append(response.code.rawValue) }
       }
     try await repo.podcastEpisodeFetchHold.awaitParked()
-    try await repo.deletePodcast(episodes[0].podcast.id)
+    try await Container.shared.podcastDeleter().delete(episodes[0].podcast.id)
     repo.podcastEpisodeFetchHold.release()
     try await Wait.until({ !responses().isEmpty }, { "Stale lookup did not complete" })
     #expect(responses() == [INPlayMediaIntentResponseCode.failure.rawValue])

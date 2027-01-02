@@ -43,7 +43,7 @@ import Testing
     try await fakeRepo.podcastEpisodeFetchHold.awaitParked()
     #expect(sharedState.onDeck == nil)
 
-    #expect(try await repo.deletePodcast(series.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(series.podcast.id))
     fakeRepo.podcastEpisodeFetchHold.release()
     await #expect(throws: CancellationError.self) {
       try await pendingPlay.value
@@ -79,7 +79,7 @@ import Testing
     try await PlayHelpers.waitForFailedAudioSessionConfigurationAttempt()
     #expect(sharedState.currentEpisodeID == target.id)
 
-    #expect(try await repo.deletePodcast(targetSeries.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(targetSeries.podcast.id))
     try await PlayHelpers.recoverAudioSessionConfiguration()
     _ = try await replacementPlay.valueUnlessCancelled()
 

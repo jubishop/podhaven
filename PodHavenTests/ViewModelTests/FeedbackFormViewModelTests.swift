@@ -4,6 +4,7 @@ import FactoryKit
 import Foundation
 import ImageIO
 import Logging
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Testing

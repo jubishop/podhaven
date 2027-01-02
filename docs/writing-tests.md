@@ -39,25 +39,32 @@ plan, on iOS, in a process without the app. The package has two test products:
 - **`PodHavenKitTests`** holds the tests. A test of code that macOS lacks goes in
   `#if os(iOS)`.
 - **`PodHavenKitTesting`** holds what those tests share with the app's: a fake for
-  each system service that `PodHavenKit` declares, and helpers such as `Wait`,
-  `TestFiles`, `LogCapture`, `TestContainerTrait`, and `Create`, which builds
-  unsaved models. `PodHavenTests` extends `Create` with models saved through
-  `Repo`.
+  each system service that `PodHavenKit` declares, each test's database, and
+  helpers such as `Wait`, `TestFiles`, `LogCapture`, `TestContainerTrait`, and
+  `Create`, which builds models and saves them.
 
-`PodHavenData`'s tests, its migration tests included, are in `PodHavenKitTests`
-too, since a process has room for one `autoRegister()`. Tests of its models that
-read or write through `Repo` or `Observatory` are in `PodHavenTests`, with those
-types. Package tests don't use `@testable`, so give a declaration that only they
-call `package` access.
+`PodHavenData`'s tests, those of its migrations and repositories included, are in
+`PodHavenKitTests` too, since a process has room for one `autoRegister()`. Package
+tests don't use `@testable`, so give a declaration that only they call `package`
+access.
+
+Package tests use the real repositories. Their fakes, such as `FakeRepo`, are in
+`PodHavenTests`, whose tests use them to count, hold, or fail calls. A test stays
+there too when it needs more of the app than the database, as those of
+`PodcastDeleter` do, which also stops a podcast's downloads and playback. What
+the app adds as it launches its database, such as launch milestones, is in
+`AppDB.Hooks`: package tests pass their own, and `AppDBLaunchTests` and
+`LaunchTimelineTests` check the app's.
 
 **Registering fakes:** `registerKitFakes()` in `PodHavenKitTesting` gives each of
 those services its `.test` context. Factory calls one `autoRegister()` in a
 process, so each test target declares its own, which calls that first and then
-registers fakes for services of its own. `PodHavenKitTests` adds only a
-`FakeBundle`, since its process has no app bundle. Each target also declares its
-own `.container`, a `TestContainerTrait` that ends what its services leave
-running. When a service moves into the package, move its fake to
-`PodHavenKitTesting` and its registration to `registerKitFakes()`.
+registers fakes for services of its own, which in `PodHavenTests` include the
+repositories. `PodHavenKitTests` adds only a `FakeBundle`, since its process has
+no app bundle. Each target also declares its own `.container`, a
+`TestContainerTrait` that ends what its services leave running. When a service
+moves into the package, move its fake to `PodHavenKitTesting` and its
+registration to `registerKitFakes()`.
 
 **One copy of FactoryKit:** a second copy has a container of its own, where no
 fake is registered. A test bundle that runs in the app links `PodHavenKitTesting`

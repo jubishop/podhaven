@@ -30,6 +30,7 @@ import PodHavenKit
 }
 
 extension SelectablePodcastList {
+  private var podcastDeleter: PodcastDeleter { Container.shared.podcastDeleter() }
   private var repo: any Databasing { Container.shared.repo() }
   private var alert: Alert { Container.shared.alert() }
 
@@ -78,7 +79,7 @@ extension SelectablePodcastList {
         guard let self else { return }
 
         do {
-          try await repo.deletePodcast(savedPodcastIDs)
+          try await podcastDeleter.delete(savedPodcastIDs)
         } catch {
           Self.log.caughtError(
             "deleteSelectedPodcasts: failed to delete \(savedPodcastIDs.count) podcasts",

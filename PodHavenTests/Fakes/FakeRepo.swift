@@ -82,9 +82,9 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   private var podcastEpisodeFetchBarrierRemaining = 0
   private var podcastEpisodeFetchBarrierContinuations: [CheckedContinuation<Void, Never>] = []
 
-  let repo: Repo
+  let repo: any Databasing
 
-  init(_ repo: Repo) {
+  init(_ repo: any Databasing) {
     self.repo = repo
   }
 
@@ -309,6 +309,11 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     return try await repo.queuedEpisodeIDs()
   }
 
+  func episodeIDs(inPodcasts podcastIDs: [Podcast.ID]) async throws -> Set<Episode.ID> {
+    recordCall(methodName: "episodeIDs", parameters: podcastIDs)
+    return try await repo.episodeIDs(inPodcasts: podcastIDs)
+  }
+
   // MARK: - Series Writers
 
   @discardableResult
@@ -327,7 +332,7 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
     updatedPodcast: Podcast?,
     unsavedEpisodes: [UnsavedEpisode],
     existingEpisodes: [FeedMergeEpisode]
-  ) async throws -> NewEpisodeAutomation? {
+  ) async throws -> SeriesFeedUpdate {
     recordCall(
       methodName: "updateSeriesFromFeed",
       parameters: (
@@ -350,26 +355,20 @@ actor FakeRepo: Databasing, Sendable, FakeCallable {
   // MARK: - Podcast Writers
 
   @discardableResult
-  func deletePodcast(_ podcastIDs: [Podcast.ID]) async throws -> Int {
-    recordCall(methodName: "delete", parameters: podcastIDs)
+  func deleteStoredPodcasts(_ podcastIDs: [Podcast.ID]) async throws -> PodcastDeletion {
+    recordCall(methodName: "deleteStoredPodcasts", parameters: podcastIDs)
     let beforeDelete = beforeBulkPodcastDeleteHandler
     beforeBulkPodcastDeleteHandler = nil
     if let beforeDelete {
       try await beforeDelete()
     }
-    return try await repo.deletePodcast(podcastIDs)
+    return try await repo.deleteStoredPodcasts(podcastIDs)
   }
 
   // Runs `handler` once before the next bulk podcast delete reaches the real
   // repo; an error it throws fails that delete.
   func beforeNextBulkPodcastDelete(_ handler: @escaping BeforeBulkPodcastDelete) {
     beforeBulkPodcastDeleteHandler = handler
-  }
-
-  @discardableResult
-  func deletePodcast(_ podcastID: Podcast.ID) async throws -> Bool {
-    recordCall(methodName: "delete", parameters: podcastID)
-    return try await repo.deletePodcast(podcastID)
   }
 
   // MARK: - Episode Writers

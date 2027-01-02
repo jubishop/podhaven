@@ -424,12 +424,14 @@ struct RecommendationEngine: Sendable {
   // fire time so a write between trigger and fire isn't missed.
   private func startObservations() {
     longLivedTasks.run(priority: taskPriority(.utility)) {
-      let embeddingRevision = contextualEmbedding.revision
+      let pipelineVersion = EmbeddingPipelineVersion(
+        embeddingRevision: contextualEmbedding.revision
+      )
       var retryDelay: Duration = .seconds(1)
       while !Task.isCancelled {
         do {
           for try await _ in observatory.scoringContextInputsWithoutPartialSignals(
-            embeddingRevision: embeddingRevision
+            pipelineVersion: pipelineVersion
           ) {
             guard !Task.isCancelled else { return }
             retryDelay = .seconds(1)
@@ -492,7 +494,7 @@ struct RecommendationEngine: Sendable {
         let inputsStart = continuousClockNow()
         let embeddingRevision = contextualEmbedding.revision
         let inputs = try await recommendationRepo.allScoringContextInputs(
-          embeddingRevision: embeddingRevision
+          pipelineVersion: EmbeddingPipelineVersion(embeddingRevision: embeddingRevision)
         )
         let deconeMode = Container.shared.userSettings().recommendationDeconeMode
         let whiteningTransform = try await currentWhiteningTransform(

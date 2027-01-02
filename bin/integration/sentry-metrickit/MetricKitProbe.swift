@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import Logging
 import MetricKit
+import PodHavenData
 import PodHavenKit
 import Sentry
 import SwiftUI
@@ -25,6 +26,7 @@ struct MetricKitProbe: App {
   private static var heldTask: BackgroundTask?
 
   init() {
+    Container.shared.registerAppDB()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {
       SiriCatalogFile(url: URL.documentsDirectory.appendingPathComponent("siri-media.json"))

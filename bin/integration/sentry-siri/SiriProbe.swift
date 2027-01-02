@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import Intents
 import Logging
+import PodHavenData
 import PodHavenKit
 import Sentry
 import SwiftUI
@@ -31,6 +32,7 @@ struct SiriProbe: App {
   private let run = ProcessInfo.processInfo.environment["PODHAVEN_SIRI_RUN"] ?? UUID().uuidString
 
   init() {
+    Container.shared.registerAppDB()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {
       SiriCatalogFile(url: URL.documentsDirectory.appendingPathComponent("siri-media.json"))

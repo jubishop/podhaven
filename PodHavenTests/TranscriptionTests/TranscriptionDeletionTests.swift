@@ -31,7 +31,7 @@ struct TranscriptionDeletionTests {
       doomedEpisodes[1].id,
     ])
 
-    #expect(try await repo.deletePodcast(doomed.podcast.id))
+    #expect(try await Container.shared.podcastDeleter().delete(doomed.podcast.id))
 
     #expect(queue.episodeIDs == survivingEpisodes.map(\.id))
     #expect(
@@ -64,10 +64,11 @@ struct TranscriptionDeletionTests {
       survivingEpisodes[2].id,
     ])
 
-    let deletedCount = try await repo.deletePodcast([
-      firstDoomed.podcast.id,
-      secondDoomed.podcast.id,
-    ])
+    let deletedCount = try await Container.shared.podcastDeleter()
+      .delete([
+        firstDoomed.podcast.id,
+        secondDoomed.podcast.id,
+      ])
 
     #expect(deletedCount == 2)
     #expect(queue.episodeIDs == survivingEpisodes.map(\.id))
@@ -136,7 +137,7 @@ struct TranscriptionDeletionTests {
     let deletionCompleted = ThreadSafe(false)
     let deletionTask = Task {
       defer { deletionCompleted(true) }
-      return try await repo.deletePodcast(activePodcastID)
+      return try await Container.shared.podcastDeleter().delete(activePodcastID)
     }
     defer {
       deletionTask.cancel()
@@ -216,7 +217,7 @@ struct TranscriptionDeletionTests {
       }
 
     await #expect(throws: DatabaseError.self) {
-      try await repo.deletePodcast([doomed.podcast.id])
+      try await Container.shared.podcastDeleter().delete([doomed.podcast.id])
     }
 
     #expect(queue.episodeIDs == originalOrder)

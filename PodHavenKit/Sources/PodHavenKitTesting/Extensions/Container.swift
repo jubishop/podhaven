@@ -1,10 +1,13 @@
 // Copyright Justin Bishop, 2027
 
 public import FactoryKit
+import Foundation
+import PodHavenData
 import PodHavenKit
 
 extension Container {
-  // Registers a fake for each system service that PodHavenKit declares. A test target's
+  // Registers a fake for each system service that PodHavenKit declares, and for PodHavenData a
+  // database and a Siri catalog file of the test's own. A test target's
   // `autoRegister()` calls this first and then registers fakes for its own services. The container
   // stores these registrations, so they capture it unowned: a strong capture would keep each test's
   // container, and everything it caches, alive until the test process exits.
@@ -23,5 +26,13 @@ extension Container {
     fileManager.context(.test) { [unowned self] in self.fakeFileManager() }.scope(.cached)
     standardDefaults.context(.test) { [unowned self] in self.fakeStandardDefaults() }.scope(.cached)
     sharedDefaults.context(.test) { [unowned self] in self.fakeSharedDefaults() }.scope(.cached)
+
+    appDB.context(.test) { TestDatabase.make() }.scope(.cached)
+    siriCatalogFile.context(.test) {
+      SiriCatalogFile(
+        url: TestFiles.uniqueURL().appendingPathComponent(SiriAppGroupFile.catalog.rawValue)
+      )
+    }
+    .scope(.cached)
   }
 }

@@ -77,9 +77,9 @@ gate; GitHub does not run test CI.
 - **`PodHaven`** runs every suite but the timing ones, `PodHavenKit`'s on iOS
   included, and the [UI tests](writing-tests.md#ui-tests). Only this plan has
   them, since a landing check chooses UI tests from no other.
-- **`PodHavenDatabase`** runs the suites that use the database types directly
-  again, on a file-backed `DatabasePool`, as production opens. App tests
-  otherwise open an in-memory `DatabaseQueue`. The plan sets
+- **`PodHavenDatabase`** runs the suites that use the database types directly,
+  which are all in `PodHavenKitTests`, again, on a file-backed `DatabasePool`, as
+  production opens. Tests otherwise open an in-memory `DatabaseQueue`. The plan sets
   `PODHAVEN_TEST_DATABASE=pool`, and the test container then opens each test's
   database with `AppDB.onDisk(at:)` under `TestFiles.uniqueURL()`. A test that
   uses `SelectTrace` fails at once on a pool: a trace sees only the connection
@@ -231,9 +231,11 @@ setting fixes it:
   still ends at that task's priority.
 - GRDB 7.12.1, the newest release that day, has this class.
 
-So the UI tests pass the app
-`PodHavenUITests/PerformanceCheckerFalseReports.txt` as `PERFC_SUPPRESSION_FILE`,
-which Apple documents for
+The `PodHavenDatabase` plan, whose tests share a process with no app in it, draws
+the same report.
+
+So the UI tests and that plan set `PERFC_SUPPRESSION_FILE` to
+`PodHavenUITests/PerformanceCheckerFalseReports.txt`, which Apple documents for
 [suppressing a class or method](https://developer.apple.com/documentation/xcode/diagnosing-performance-issues-early).
 It names that one closure of GRDB's by its mangled name, the narrowest entry the
 file allows. That also hides a real inversion inside the closure: a read that
@@ -260,7 +262,7 @@ bin/test-ios -only-testing:PodHavenKitTests/SomeSuite
 bin/test-ios -only-testing:PodHavenTests/SomeSuite
 bin/test-ios -only-testing:PodHavenUITests/SomeTests
 # On the file-backed pool that production opens.
-TEST_RUNNER_PODHAVEN_TEST_DATABASE=pool bin/test-ios -only-testing:PodHavenTests/SomeSuite
+TEST_RUNNER_PODHAVEN_TEST_DATABASE=pool bin/test-ios -only-testing:PodHavenKitTests/SomeSuite
 bin/test-ios --test-plan PodHavenTiming
 ```
 

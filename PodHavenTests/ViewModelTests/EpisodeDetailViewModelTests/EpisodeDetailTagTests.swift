@@ -50,7 +50,7 @@ import Testing
       }
     )
 
-    _ = try await repo.deletePodcast(podcastEpisode.podcast.id)
+    try await Container.shared.podcastDeleter().delete(podcastEpisode.podcast.id)
 
     try await Wait.until(
       { @MainActor in !viewModel.episode.isSaved },

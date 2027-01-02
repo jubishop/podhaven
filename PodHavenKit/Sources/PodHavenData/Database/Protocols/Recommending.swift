@@ -12,7 +12,9 @@ public protocol Recommending: Sendable {
 
   func allCandidateEpisodes() async throws -> [CandidateEpisode]
   func candidateEpisodes(for episodeIDs: [Episode.ID]) async throws -> [CandidateEpisode]
-  func allScoringContextInputs(embeddingRevision: Int) async throws -> ScoringContextInputs
+  func allScoringContextInputs(
+    pipelineVersion: EmbeddingPipelineVersion
+  ) async throws -> ScoringContextInputs
   func whiteningTransform(
     embeddingRevision: Int,
     principalComponentCount: Int

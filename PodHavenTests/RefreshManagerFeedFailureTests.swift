@@ -216,7 +216,7 @@ actor RefreshManagerFeedFailureTests {
       to: podcast.feedURL.rawValue,
       data: SyntheticFeed.rss(index: 0, episodes: 1)
     )
-    _ = try await repo.deletePodcast(podcast.id)
+    try await Container.shared.podcastDeleter().delete(podcast.id)
 
     let captured = try await LogCapture.withSink { sink in
       try await refreshManager.refreshSeries(podcast: podcast)

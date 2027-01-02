@@ -56,6 +56,7 @@ public protocol Databasing: Sendable {
   func cachedEpisodes() async throws -> [CachedEpisode]
   func downloadingEpisodeIDs() async throws -> [Episode.ID]
   func queuedEpisodeIDs() async throws -> [Episode.ID]
+  func episodeIDs(inPodcasts podcastIDs: [Podcast.ID]) async throws -> Set<Episode.ID>
 
   // MARK: - Series Writers
 
@@ -69,15 +70,14 @@ public protocol Databasing: Sendable {
     updatedPodcast: Podcast?,
     unsavedEpisodes: [UnsavedEpisode],
     existingEpisodes: [FeedMergeEpisode]
-  ) async throws -> NewEpisodeAutomation?
+  ) async throws -> SeriesFeedUpdate
 
   // MARK: - Podcast Writers
 
+  // Deletes only what the database holds. The app's `PodcastDeleter` also stops what uses the
+  // podcasts' episodes, and removes their files.
   @discardableResult
-  func deletePodcast(_ podcastIDs: [Podcast.ID]) async throws -> Int
-
-  @discardableResult
-  func deletePodcast(_ podcastID: Podcast.ID) async throws -> Bool
+  func deleteStoredPodcasts(_ podcastIDs: [Podcast.ID]) async throws -> PodcastDeletion
 
   // MARK: - Tag Writers
 
