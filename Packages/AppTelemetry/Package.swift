@@ -20,7 +20,7 @@ let package = Package(
   ],
   dependencies: [
     // Pinned exactly, so every app ships the SDK version Project Starter tested; a Project Starter release moves it.
-    .package(url: "https://github.com/getsentry/sentry-cocoa.git", exact: "9.37.0")
+    .package(url: "https://github.com/getsentry/sentry-cocoa.git", exact: "9.38.0")
   ],
   targets: [
     .target(
