@@ -125,7 +125,7 @@ import Testing
     finishAsset.open()
     try await reload.valueUnlessCancelled()
 
-    #expect(Container.shared.fakeAlert().latest == nil)
+    #expect(Container.shared.alert().config == nil)
     #expect(sharedState.onDeck == nil)
     #expect(sharedState.playbackStatus == .stopped)
   }

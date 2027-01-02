@@ -47,17 +47,6 @@ import UIKit
     #expect(artwork.pngData() == cached?.image.pngData())
   }
 
-  @Test(
-    "an alert from the package shows its title, or the app's own for an error",
-    arguments: [("Audio Services Restarted", "Audio Services Restarted"), (nil, "Error")]
-      as [(String?, String)]
-  )
-  func packageShowsAlert(title: String?, shownTitle: String) {
-    Container.shared.showAlert()(title, "What happened")
-
-    #expect(Container.shared.alert().config?.title == shownTitle)
-  }
-
   @Test("preparing for a background refresh starts the state and cache managers once")
   func preparationStartsManagersOnce() async {
     let prepare = Container.shared.prepareForBackgroundRefresh()

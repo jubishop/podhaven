@@ -415,8 +415,7 @@ extension PodAVPlayer {
           Self.log.error(
             "Streaming position restoration failed at \(time.seconds); playback paused"
           )
-          Container.shared
-            .showAlert()(nil, "Could not restore the playback position. Playback is paused.")
+          Container.shared.alert()("Could not restore the playback position. Playback is paused.")
         }
         let actual = self.avPlayer.currentTime()
         self.silenceState.pending = nil

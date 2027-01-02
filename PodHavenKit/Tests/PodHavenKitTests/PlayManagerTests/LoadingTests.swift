@@ -18,7 +18,7 @@ import UIKit
 
 @Suite("of Loading tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct LoadingTests {
-  @DynamicInjected(\.fakeAlert) private var alert
+  @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
@@ -591,7 +591,7 @@ import UIKit
     #expect(await !PlayHelpers.hasNowPlayingInfo)
 
     try await Wait.until(
-      { @MainActor in alert.latest != nil },
+      { @MainActor in alert.config != nil },
       { @MainActor in "Expected alert after audio session configuration failure" }
     )
   }

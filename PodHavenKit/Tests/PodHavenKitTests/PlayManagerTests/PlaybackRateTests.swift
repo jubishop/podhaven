@@ -11,7 +11,7 @@ import Testing
 
 @Suite("of Playback rate tests", .container)
 @MainActor struct PlaybackRateTests {
-  @DynamicInjected(\.fakeAlert) private var alert
+  @DynamicInjected(\.alert) private var alert
   @DynamicInjected(\.fakeAudioSession) private var audioSession
   @DynamicInjected(\.cacheManager) private var cacheManager
   @DynamicInjected(\.fakeEpisodeAssetLoader) private var episodeAssetLoader
@@ -431,7 +431,7 @@ import Testing
 
   private func resetMediaServices() async throws {
     let resetPlayer = avPlayer
-    alert.dismiss()
+    alert.config = nil
     Container.shared.notifier()
       .continuation(for: AudioSession.mediaServicesWereResetNotification)
       .yield(Notification(name: AudioSession.mediaServicesWereResetNotification))
@@ -440,7 +440,7 @@ import Testing
       { "Expected a new AVPlayer after the media services reset" }
     )
     try await Wait.until(
-      { @MainActor in alert.latest?.title == "Audio Services Restarted" },
+      { @MainActor in alert.config?.title == "Audio Services Restarted" },
       { @MainActor in "Expected an audio-services reset explanation" }
     )
   }

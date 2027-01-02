@@ -22,7 +22,7 @@ extension PlayHelpers {
   static func waitForMediaServicesResetAlert() async throws {
     try await Wait.until(
       { @MainActor in
-        Container.shared.fakeAlert().latest?.title == "Audio Services Restarted"
+        Container.shared.alert().config?.title == "Audio Services Restarted"
       },
       { "Expected an audio-services reset explanation" }
     )

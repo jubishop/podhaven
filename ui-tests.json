@@ -75,6 +75,7 @@
       "PodHaven/Views/Podcasts/PodcastDetailView.swift",
       "PodHaven/Views/Search/*",
       "PodHavenKit/Sources/PodHavenData/Feed/Models/*",
+      "PodHavenKit/Sources/PodHavenData/Views/Search/*",
       "PodHavenKit/Sources/PodHavenData/iTunes/*",
       "PodHavenKit/Sources/PodHavenKit/Views/TextColors.swift",
       "PodHavenUITests/Audit.swift",

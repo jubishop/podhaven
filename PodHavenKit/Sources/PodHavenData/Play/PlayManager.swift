@@ -72,11 +72,11 @@ public final class PlayManager {
   @DynamicInjected(\.queueSpeedDiagnostics) var queueSpeedDiagnostics
   @DynamicInjected(\.repo) var repo
   @DynamicInjected(\.sharedState) var sharedState
-  @DynamicInjected(\.showAlert) var showAlert
   @DynamicInjected(\.sleeper) var sleeper
   @DynamicInjected(\.stateManager) var stateManager
   @DynamicInjected(\.userSettings) var userSettings
 
+  var alert: Alert { get async { await Container.shared.alert() } }
   var podAVPlayer: PodAVPlayer { get async { await Container.shared.podAVPlayer() } }
   public var settledOnDeckID: Episode.ID? {
     guard loadTransition == nil, !pendingPlaybackRequest.isPlay else { return nil }
@@ -898,7 +898,7 @@ public final class PlayManager {
       } else if sharedState.onDeck == nil, loadTransition == nil {
         setStatus(.stopped)
       }
-      await showAlert(nil, ErrorKit.message(for: error))
+      await alert(ErrorKit.message(for: error))
     }
   }
 

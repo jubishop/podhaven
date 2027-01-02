@@ -13,7 +13,7 @@ import UIKit.UIGestureRecognizerSubclass
 @Suite("of keyboard safety tests", .container, .timeLimit(.minutes(5)))
 @MainActor struct KeyboardSafetyTests {
   private struct Presenter: View {
-    @Bindable var alert: PodHaven.Alert
+    @Bindable var alert: PodHavenData.Alert
     @Bindable var sheet: PodHaven.Sheet
 
     var body: some View {

@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import FactoryKit
+import PodHavenData
 import PodHavenKitTesting
 import SwiftUI
 import Testing
@@ -14,7 +15,7 @@ struct AnsweredAlert {
 }
 
 private struct AlertPresenter: View {
-  @Bindable var alert: PodHaven.Alert
+  @Bindable var alert: PodHavenData.Alert
 
   var body: some View {
     Color.clear.customAlert($alert.config)

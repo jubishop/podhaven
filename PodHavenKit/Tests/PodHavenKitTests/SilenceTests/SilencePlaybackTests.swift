@@ -535,7 +535,7 @@ import Testing
       "Media services did not rebuild the player"
     }
     try await Wait.until(
-      { @MainActor in Container.shared.fakeAlert().latest?.title == "Audio Services Restarted" },
+      { @MainActor in Container.shared.alert().config?.title == "Audio Services Restarted" },
       { "Media services recovery did not finish" }
     )
     try await PlayHelpers.waitFor(.paused)

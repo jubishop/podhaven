@@ -30,12 +30,6 @@ extension Container {
     prepareForPlayback.register {
       { await Container.shared.appLauncher().prepareForPlayback() }
     }
-    showAlert.register {
-      { title, message in
-        let alert = Container.shared.alert()
-        if let title { alert(title: title, message) } else { alert(message) }
-      }
-    }
     startBackgroundTask.register {
       { name, onExpiration in BackgroundTask.start(withName: name, onExpiration: onExpiration) }
     }

@@ -321,7 +321,7 @@ import Testing
     Container.shared.sharedState().selectSilenceMode(.balanced)
     await Container.shared.playManager().pause()
     try await Wait.until(maxAttempts: 200) { @MainActor in
-      Container.shared.fakeAlert().latest != nil
+      Container.shared.alert().config != nil
     } _: {
       "Failed streaming restoration did not present an error"
     }
@@ -351,7 +351,7 @@ import Testing
       "Media recovery did not replace the player"
     }
     try await Wait.until(
-      { @MainActor in Container.shared.fakeAlert().latest?.title == "Audio Services Restarted" },
+      { @MainActor in Container.shared.alert().config?.title == "Audio Services Restarted" },
       { "Media recovery did not finish" }
     )
     try await PlayHelpers.waitFor(.paused)
