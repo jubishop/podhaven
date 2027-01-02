@@ -118,6 +118,7 @@ struct RequestProbe: App {
 
   init() {
     let run = ProcessInfo.processInfo.environment["PODHAVEN_REQUEST_RUN"] ?? UUID().uuidString
+    Container.shared.registerAppDB()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {
       SiriCatalogFile(

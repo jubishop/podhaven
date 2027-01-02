@@ -4,6 +4,7 @@ import AppTelemetry
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 import Sentry
 import SwiftUI
@@ -120,6 +121,7 @@ struct HangProbe: App {
   private let layoutLoop = LayoutLoopHolder()
 
   init() {
+    Container.shared.registerAppDB()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {
       SiriCatalogFile(url: URL.documentsDirectory.appendingPathComponent("siri-media.json"))
