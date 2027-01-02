@@ -39,10 +39,10 @@ plan, on iOS, in a process without the app. The package has two test products:
 - **`PodHavenKitTests`** holds the tests. A test of code that macOS lacks goes in
   `#if os(iOS)`.
 - **`PodHavenKitTesting`** holds what those tests share with the app's: a fake for
-  each system service and repository that the package declares, each test's
-  database, the [fixtures](#fixtures), and helpers such as `Wait`, `TestFiles`,
-  `LogCapture`, `CacheHelpers`, `TestContainerTrait`, and `Create`, which builds
-  models and saves them.
+  each system service and repository protocol that the package declares, each
+  test's database, the [fixtures](#fixtures), and helpers such as `Wait`,
+  `TestFiles`, `LogCapture`, `CacheHelpers`, `TestContainerTrait`, and `Create`,
+  which builds models and saves them.
 
 `PodHavenData`'s tests, those of its migrations and repositories included, are in
 `PodHavenKitTests` too, since a process has room for one `autoRegister()`. Package
@@ -51,10 +51,10 @@ that only they call from outside it, `package` access. A helper that only tests 
 never goes in `PodHavenKit` or `PodHavenData`: keep it with the tests that call it,
 or in `PodHavenKitTesting` when the app's tests share it.
 
-Each repository's fake, such as `FakeRepo`, wraps the real one, so a test can
-count, hold, or fail its calls. A test stays in `PodHavenTests` when it needs code
-that is still in the app, as those of `PodcastDeleter` do, which also stops a
-podcast's playback.
+A repository's fake, such as `FakeRepo`, wraps the real one, so a test can count,
+hold, or fail its calls. `SmartListRepo` has no protocol, so tests use the real
+one. A test stays in `PodHavenTests` when it needs code that is still in the app,
+as those of `PodcastDeleter` do, which also stops a podcast's playback.
 
 What only the app can do for the package, it registers or passes in, and each side
 has its tests:
