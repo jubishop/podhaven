@@ -154,8 +154,8 @@ views stopped drawing whenever the host's window left the screen
   model's. The model needs Core AI, which the Simulator lacks, so the script
   builds that code for the Mac, as the package's own tests there do. No check
   builds the app for a device, so a release's archive is the first build to
-  compile what neither the Simulator nor a debug build does, such as the end of
-  `AppDistribution.current()`.
+  compile what only a release on a device runs, such as the end of
+  `AppInfo.detectEnvironment()`.
 
 Every phase runs under a [validation slot](#validation-slots) and one of the
 Mac's build slots. A script that a phase runs must start `xcodebuild` with the
