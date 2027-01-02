@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenData
 
 enum QueueRemovalOperation: String, Sendable {
   case missingEpisode

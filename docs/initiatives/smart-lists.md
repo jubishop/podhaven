@@ -33,7 +33,7 @@ The migration replaces the entire `EpisodesView` hub, so the work lands as two i
 
 ## Architecture
 
-### 1. Filter shape — `PodHaven/Database/Models/SmartListFilter.swift`
+### 1. Filter shape — `PodHavenKit/Sources/PodHavenData/Database/Models/SmartListFilter.swift`
 
 Flat, non-recursive `Codable` value. A top-level `Group` of conditions plus an array of `Group`s nested inside it. Each enum-with-payload uses an explicit `kind` discriminator (mirroring `PodcastsViewType` Codable at `Navigation.swift:137–174`) so adding new condition kinds in v2 cannot break v1 saved JSON.
 
@@ -100,7 +100,7 @@ Custom `init(from:)` / `encode(to:)` on `Condition` and `TagCondition` write a s
 
 Loop `for group in filter.groups where !group.conditions.isEmpty { … }` and append each group's combine to the top list before the final combine.
 
-### 3. Migration v54 — `PodHaven/Database/Migrations/Migration_v54.swift`
+### 3. Migration v54 — `PodHavenKit/Sources/PodHavenData/Database/Migrations/Migration_v54.swift`
 
 Migrations are no longer inline in `Schema.swift`; each is a `migrateV{n}` static func in its own `Migration_v{n}.swift` file, registered by one line in `Schema.makeMigrator()` (`Schema.swift:29–66`, currently registered through v53). Add `migrator.registerMigration("v54", migrate: migrateV54)` and the new file. String-literals-only per AGENTS.md.
 
@@ -188,9 +188,9 @@ The v1 JSON stored at most one sub-group under a `nested` key (guarded by v54's 
 
 `Migration_v77` creates the contentful `episode_transcript_fts` FTS5 table with one row per non-null `episode.transcript`; its rowid is the episode id. The migration backfills existing rows by flattening `segments[].text` in array order, and insert/update/delete triggers keep the index synchronized with later transcript changes. Invalid stored JSON produces an empty indexed value rather than blocking migration or transcript replacement.
 
-### 4. SmartList model — `PodHaven/Database/Models/SmartList.swift`
+### 4. SmartList model — `PodHavenKit/Sources/PodHavenData/Database/Models/SmartList.swift`
 
-Use the project's `@Saved<Unsaved…>` macro (as `Tag`/`Episode` do), not a hand-written pair. The macro generates `typealias ID = Tagged<SmartList, Int64>`, `let id`, `let creationDate`, `var unsaved`, and the GRDB `FetchableRecord`/`PersistableRecord` conformances (via `Savable`/`Saved` at `PodHaven/Database/Protocols/`). `UnsavedSmartList` conforms to `Savable` (which is `Codable, Hashable, FetchableRecord, PersistableRecord, Searchable, Sendable, Stringable`) and `Identifiable`.
+Use the project's `@Saved<Unsaved…>` macro (as `Tag`/`Episode` do), not a hand-written pair. The macro generates `typealias ID = Tagged<SmartList, Int64>`, `let id`, `let creationDate`, `var unsaved`, and the GRDB `FetchableRecord`/`PersistableRecord` conformances (via `Savable`/`Saved` at `PodHavenKit/Sources/PodHavenData/Database/Protocols/`). `UnsavedSmartList` conforms to `Savable` (which is `Codable, Hashable, FetchableRecord, PersistableRecord, Searchable, Sendable, Stringable`) and `Identifiable`.
 
 ```swift
 struct UnsavedSmartList: Identifiable, Savable {
@@ -234,7 +234,7 @@ Migration v72 adds the non-null Boolean `showUnreadBadge` column with an enabled
 
 When `showUnreadBadge` is enabled, an open `EpisodesListView` uses that same watermark to highlight every matching episode whose id is greater than `lastSeenEpisodeId`. New episode arrivals do not advance the watermark. Opening an episode, switching tabs, and app lifecycle transitions leave it unchanged; `markSeen` runs only when navigation returns to the Episodes hub. The navigation row renders the state as a higher-contrast, full-width accent-tinted background with clear vertical separation between highlighted rows. Disabling unread badges suppresses the tint.
 
-### 4a. SmartListSortMethod — `PodHaven/Database/Models/SmartListSortMethod.swift`
+### 4a. SmartListSortMethod — `PodHavenKit/Sources/PodHavenData/Database/Models/SmartListSortMethod.swift`
 
 `EpisodesListViewModel.SortMethod` is lifted out of the view model into its own top-level data-layer type so both the model layer and the view model can refer to it. Same eight cases — `newestFirst, oldestFirst, recentlyAdded, longest, shortest, recentlyFinished, recentlyQueued, recommendationScore` — with the same raw values, keeping `sqlOrdering`/`sqlFilter` and gaining `DatabaseValueConvertible` (rawValue → `sortMethod` column). The UI affordances stay out of `Database/`: `appIcon` and the `SortingMethod` conformance live in the View-layer extension `PodHaven/Views/Episodes/Models/SmartListSortMethod+SortingMethod.swift`. `DefaultsStorable` is **retained** for Phase 1 — the existing VM still persists sort via `@PersistedBroadcast` — and gets dropped in Phase 2 along with the old keys.
 
@@ -340,25 +340,25 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 ## Critical files
 
 **New (Phase 1 unless noted):**
-- `PodHaven/Database/Models/SmartList.swift`
-- `PodHaven/Database/Models/SmartListFilter.swift`
-- `PodHaven/Database/Models/SmartListSortMethod.swift` — extracted from `EpisodesListViewModel.SortMethod`
+- `PodHavenKit/Sources/PodHavenData/Database/Models/SmartList.swift`
+- `PodHavenKit/Sources/PodHavenData/Database/Models/SmartListFilter.swift`
+- `PodHavenKit/Sources/PodHavenData/Database/Models/SmartListSortMethod.swift` — extracted from `EpisodesListViewModel.SortMethod`
 - `PodHaven/Database/SmartListFilterEngine.swift`
 - `PodHaven/Database/SmartListRepo.swift`
-- `PodHaven/Database/Migrations/Migration_v54.swift`
+- `PodHavenKit/Sources/PodHavenData/Database/Migrations/Migration_v54.swift`
 - `PodHaven/Views/Episodes/Models/EpisodesViewModel.swift` *(Phase 2)*
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListEditorView.swift` *(Phase 2)*
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListEditorViewModel.swift` *(Phase 2)*
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListGroupView.swift` *(Phase 2)*
 - `PodHaven/Views/Episodes/SmartListEditor/SmartListConditionRow.swift` *(Phase 2)*
-- `PodHavenTests/MigrationTests/v54Tests.swift`
+- `PodHavenKit/Tests/PodHavenKitTests/MigrationTests/v54Tests.swift`
 - `PodHavenTests/SmartListFilterEngineTests.swift`
-- `PodHavenTests/SmartListFilterCodableTests.swift`
+- `PodHavenKit/Tests/PodHavenKitTests/SmartListFilterCodableTests.swift`
 - `PodHavenTests/SmartListRepoTests.swift`
 
 **Modified:**
-- `PodHaven/Database/Schema.swift` — register `v54` *(Phase 1)*
-- `PodHaven/Database/Repo.swift` + `Database/Protocols/Databasing.swift` — scrub Smart List filters inside `deleteTag` *(Phase 1)*
+- `PodHavenKit/Sources/PodHavenData/Database/Schema.swift` — register `v54` *(Phase 1)*
+- `PodHaven/Database/Repo.swift` + `PodHavenKit/Sources/PodHavenData/Database/Protocols/Databasing.swift` — scrub Smart List filters inside `deleteTag` *(Phase 1)*
 - `PodHaven/Database/Observatory.swift` (+ its protocol) — add `smartLists()` and `smartList(id:)` *(Phase 1)*
 - `PodHaven/Views/Episodes/Models/EpisodesListViewModel.swift` — move `SortMethod` out *(Phase 1)*; take `SmartList` in init, observe `smartList(id:)`, remove `@PersistedBroadcast`, persist sort via `SmartListRepo.updateSortMethod` *(Phase 2)*
 - `PodHaven/Environment/Navigation.swift` — delete `EpisodesViewType` + handler, add `smartList(ID)`, switch Episodes tab to `PathManager` *(Phase 2)*
@@ -372,7 +372,7 @@ Add a `.primaryAction` toolbar item using existing `AppIcon.settings` (gear). Ta
 - `AppDB.noOp` (`AppDB.swift:88`) — empty group sentinel.
 - `Observatory.listablePodcastEpisodes(filter:order:limit:)` (`Observatory.swift:127–137`) — used as-is; engine produces the `SQLExpression` it expects.
 - `PodcastsViewType` Codable (`Navigation.swift:137–174`) — exact pattern for discriminated-`kind` Codable.
-- `@Saved<Unsaved…>` macro + `Saved`/`Savable` protocols (`Tag.swift`, `Database/Protocols/`).
+- `@Saved<Unsaved…>` macro + `Saved`/`Savable` protocols (`Tag.swift`, `PodHavenKit/Sources/PodHavenData/Database/Protocols/`).
 - Repo/Observatory factory pattern (`Repo.swift:11–15`, `Observatory.swift:8–14`).
 - Sheet presentation: `@DynamicInjected(\.sheet)` + `sheet(id:) { content }` (`Sheet.swift`, `PodHavenApp.swift`).
 - `PowerList<ListablePodcastEpisode>` + existing search/sort toolbar in `EpisodesListView` — unchanged.

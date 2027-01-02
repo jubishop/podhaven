@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import PodHavenData
 import PodHavenKitTesting
 import Tagged
 import Testing
@@ -656,6 +657,6 @@ private final class TrackingManagingEpisodes: ManagingEpisodes {
   func uncacheEpisode(_ episode: ListedEpisode) {}
   func rateEpisode(_ episode: ListedEpisode, rating: EpisodeRating?) {}
   func markEpisodeFinished(_ episode: ListedEpisode) {}
-  func addTag(_ tagID: PodHaven.Tag.ID, to episode: ListedEpisode) {}
-  func removeTag(_ tagID: PodHaven.Tag.ID, from episode: ListedEpisode) {}
+  func addTag(_ tagID: PodHavenData.Tag.ID, to episode: ListedEpisode) {}
+  func removeTag(_ tagID: PodHavenData.Tag.ID, from episode: ListedEpisode) {}
 }

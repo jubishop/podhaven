@@ -5,6 +5,7 @@ import Foundation
 import GRDB
 import IdentifiedCollections
 import Logging
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Tagged
@@ -159,7 +160,7 @@ class EpisodeDeletionAndCacheTests {
       UnsavedPodcastSeries(unsavedPodcast: try Create.unsavedPodcast())
     )
     let cachedFilename = "concurrent-refresh.mp3"
-    let cachedURL = CacheManager.resolveCachedFilepath(for: cachedFilename)
+    let cachedURL = CachedURL(filename: cachedFilename)
     try await fileManager.writeData(Data("concurrent cache".utf8), to: cachedURL.rawValue)
 
     var unsavedEpisode = try Create.unsavedEpisode(cachedFilename: cachedFilename)

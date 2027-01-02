@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenData
 
 struct EpisodeNotFoundError: Error, LocalizedError, Sendable {
   let episodeID: Episode.ID

@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import Foundation
+import PodHavenData
 
 // LucideIcon is defined in the data layer; the icon picker's presentation
 // metadata (categories, human labels, ordering, search) lives here so Database/

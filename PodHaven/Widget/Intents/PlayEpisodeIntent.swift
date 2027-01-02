@@ -6,6 +6,10 @@ import Logging
 import PodHavenKit
 import Tagged
 
+#if !WIDGET_EXTENSION
+import PodHavenData
+#endif
+
 struct PlayEpisodeIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play Episode"
   static let description: IntentDescription = "Plays a specific episode from the queue."

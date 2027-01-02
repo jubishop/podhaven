@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import GRDB
+import PodHavenData
 import PodHavenKit
 import Tagged
 
@@ -38,7 +39,7 @@ struct CacheFileStore: Sendable {
     for episodeID: Episode.ID,
     cachedFilename: String
   ) async throws -> CacheFileDisposition? {
-    let cachedURL = CacheManager.resolveCachedFilepath(for: cachedFilename)
+    let cachedURL = CachedURL(filename: cachedFilename)
 
     return try await writer.write { db in
       let fileManager = Container.shared.fileManager()
@@ -70,7 +71,7 @@ struct CacheFileStore: Sendable {
     for episodeID: Episode.ID,
     cachedFilename: String
   ) async throws {
-    let cachedURL = CacheManager.resolveCachedFilepath(for: cachedFilename)
+    let cachedURL = CachedURL(filename: cachedFilename)
 
     try await writer.write { db in
       let fileManager = Container.shared.fileManager()
@@ -120,7 +121,7 @@ struct CacheFileStore: Sendable {
     cachedFilename: String,
     duration: CMTime?
   ) async throws -> CacheFileStorage? {
-    let cachedURL = CacheManager.resolveCachedFilepath(for: cachedFilename)
+    let cachedURL = CachedURL(filename: cachedFilename)
 
     return try await writer.write { db in
       let fileManager = Container.shared.fileManager()

@@ -3,6 +3,7 @@
 #if DEBUG
 import CoreMedia
 import Foundation
+import PodHavenData
 
 // Every sample episode's audio: a WAV file of silence, since the Simulator plays on the Mac.
 enum SampleAudio {

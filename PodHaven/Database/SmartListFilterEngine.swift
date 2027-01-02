@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2026
 
 import GRDB
+import PodHavenData
 
 // Translates a SmartListFilter into a flat SQLExpression suitable for
 // `Observatory.listablePodcastEpisodes(filter:)`. Two-level walk only: the top

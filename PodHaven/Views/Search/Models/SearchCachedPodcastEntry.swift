@@ -2,6 +2,7 @@
 
 import Foundation
 import IdentifiedCollections
+import PodHavenData
 import Tagged
 
 // MARK: - SearchCachedPodcastEntry

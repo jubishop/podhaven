@@ -1,6 +1,7 @@
 // Copyright Justin Bishop, 2025
 
 import Foundation
+import PodHavenData
 import SwiftUI
 
 struct ProgressBar: View {

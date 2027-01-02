@@ -114,7 +114,7 @@ exception, with its reason; those win.
 <!-- project-starter:end -->
 
 ## Exceptions to the shared iOS rules
-- **Code placement:** `PodHavenKit` holds only what the extensions share. The rest of the app's logic stays in the app target, and its tests in `PodHavenTests`, until the stages of jubishop/podhaven#1407 move them there.
+- **Code placement:** The package's `PodHavenKit` library holds only what the extensions share, and its `PodHavenData` library the database models, schema, and migrations, which no extension links. The rest of the app's logic stays in the app target, and its tests in `PodHavenTests`, until the stages of jubishop/podhaven#1407 move them there.
 - **Isolation:** every target defaults to `nonisolated`, since much of the app runs off the main actor, such as playback on `@PlayActor`.
 - **Icons:** use `AppIcon`, e.g. `AppIcon.playNow`, not `Image(systemName: "play.fill")`. It gives each action one title, symbol, and color everywhere it appears, except that the expanded player's glass, `AppIconBackdrop.playerGlass`, turns icons white in dark mode and shades those that fall short of 3:1. The user's tags and Smart Lists show `LucideIcon` images.
 - **Errors:** `try?` may wrap `Task.checkCancellation()` and `sleeper.sleep()`, whose only error is cancellation, when silent failure is intentional. Use `Assert` rather than `fatalError()`, since it logs first.

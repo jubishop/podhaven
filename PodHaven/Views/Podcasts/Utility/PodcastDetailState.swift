@@ -2,6 +2,7 @@
 
 import Foundation
 import IdentifiedCollections
+import PodHavenData
 
 enum PodcastDetailState: Equatable, Sendable, Stringable {
   case initial(ListedPodcast)

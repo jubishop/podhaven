@@ -5,6 +5,7 @@ import Foundation
 import GRDB
 import IdentifiedCollections
 import Logging
+import PodHavenData
 import PodHavenKit
 
 // Backs a single discovery list (one Source). Projects the collector's picks

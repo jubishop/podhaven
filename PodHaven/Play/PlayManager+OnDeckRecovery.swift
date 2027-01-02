@@ -2,6 +2,7 @@
 
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 
 enum OnDeckRecoveryState: Equatable {

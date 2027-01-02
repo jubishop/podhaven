@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import GRDB
 import IdentifiedCollections
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Tagged
@@ -278,7 +279,7 @@ class EpisodePersistenceTests {
         try Episode.fetchOne(db, key: ["guid": guid, "podcastId": podcast.id])
       }
     )
-    #expect(episode.cachedURL == CacheManager.resolveCachedFilepath(for: initialCachedFilename))
+    #expect(episode.cachedURL == CachedURL(filename: initialCachedFilename))
 
     let newCachedFilename = "new-cache.mp3"
     try await repo.updateCachedFilename(episode.id, cachedFilename: newCachedFilename)
@@ -289,7 +290,7 @@ class EpisodePersistenceTests {
       }
     )
     #expect(
-      updatedEpisode.cachedURL == CacheManager.resolveCachedFilepath(for: newCachedFilename)
+      updatedEpisode.cachedURL == CachedURL(filename: newCachedFilename)
     )
 
     // Test clearing the cached filename (setting to nil)

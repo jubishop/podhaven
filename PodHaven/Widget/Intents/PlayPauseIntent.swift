@@ -5,6 +5,10 @@ import FactoryKit
 import Logging
 import PodHavenKit
 
+#if !WIDGET_EXTENSION
+import PodHavenData
+#endif
+
 struct PlayPauseIntent: SetValueIntent, AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play or Pause"
   static let description: IntentDescription = "Toggles playback of the current episode."

@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 import SwiftUI
 import Tagged
@@ -865,14 +866,8 @@ struct TranscriptionProcessor: Sendable {
     }
 
     let localeIdentifier = locale.identifier(.bcp47)
-    let initialProgress: Double
-    if let checkpoint,
-      checkpoint.locale == localeIdentifier
-    {
-      initialProgress = checkpoint.progress
-    } else {
-      initialProgress = 0
-    }
+    let initialProgress: Double =
+      if let checkpoint, checkpoint.locale == localeIdentifier { checkpoint.progress } else { 0 }
     transcriptionQueue.setProgress(initialProgress, for: episodeID)
     let checkpointState = checkpoint == nil ? "absent" : "present"
     Self.log.info(

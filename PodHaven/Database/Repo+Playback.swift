@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import GRDB
 import Logging
+import PodHavenData
 import PodHavenKit
 
 extension Repo {

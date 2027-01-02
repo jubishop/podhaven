@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import Testing
@@ -28,7 +29,7 @@ struct WorkerTaskPriorityTests {
       case .publisherTranscripts: Container.shared.publisherTranscriptProcessor().register()
       case .cachePurge:
         // A launch's CacheManager creates the cache directory before any purge.
-        try Container.shared.fileManager().createDirectory(at: CacheManager.cacheDirectory)
+        try Container.shared.fileManager().createDirectory(at: CachedURL.directory)
         Container.shared.cachePurger().register()
       case .feedRefresh: Container.shared.refreshScheduler().register()
       }

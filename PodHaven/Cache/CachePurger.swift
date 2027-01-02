@@ -5,6 +5,7 @@ import BackgroundTasks
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 import SwiftUI
 import Tagged
@@ -240,7 +241,7 @@ struct CachePurger: Sendable {
   // MARK: - Dangling File Purge
 
   private func purgeDanglingFiles(cachedEpisodes: [CachedEpisode]) async throws {
-    let cachedFiles = try fileManager.contentsOfDirectory(at: CacheManager.cacheDirectory)
+    let cachedFiles = try fileManager.contentsOfDirectory(at: CachedURL.directory)
     let episodeCachedFilenames = Set(cachedEpisodes.compactMap { $0.cachedURL?.lastPathComponent })
 
     for cachedFile in cachedFiles
@@ -311,7 +312,7 @@ struct CachePurger: Sendable {
   // MARK: - Cache Size Calculation
 
   private func calculateCacheSize() throws -> Int64 {
-    let cachedFiles = try fileManager.contentsOfDirectory(at: CacheManager.cacheDirectory)
+    let cachedFiles = try fileManager.contentsOfDirectory(at: CachedURL.directory)
     Self.log.trace(
       """
       Contents of cache directory are:

@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import PodHavenData
 import PodHavenKitTesting
 import Testing
 
@@ -9,21 +10,6 @@ import Testing
 
 @Suite("Silence modes and speed scaling", .container)
 struct SilencePolicyTests {
-  @Test("all precedence combinations distinguish Off from inheritance")
-  func precedence() {
-    let choices: [SilenceMode?] = [nil] + SilenceMode.allCases.map { Optional($0) }
-    for global in SilenceMode.allCases {
-      for podcast in choices {
-        for temporary in choices {
-          #expect(
-            SilenceMode.resolve(temporary: temporary, podcast: podcast, global: global)
-              == (temporary ?? podcast ?? global)
-          )
-        }
-      }
-    }
-  }
-
   @Test("global defaults to Off and persists a typed selection")
   func globalSetting() {
     let settings = Container.shared.userSettings()

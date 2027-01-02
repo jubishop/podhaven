@@ -4,6 +4,7 @@ import AVFoundation
 import FactoryKit
 import Foundation
 import Logging
+import PodHavenData
 import PodHavenKit
 import PodHavenKitTesting
 import SwiftUI
@@ -37,7 +38,7 @@ import UIKit
 
   // A launch's CacheManager creates the cache directory before any purge.
   init() throws {
-    try fileManager.createDirectory(at: CacheManager.cacheDirectory)
+    try fileManager.createDirectory(at: CachedURL.directory)
   }
 
   // MARK: - Background Scheduling Tests
@@ -62,7 +63,7 @@ import UIKit
   func launchingRegisteredBackgroundTaskRunsPurge() async throws {
     let fakeBGTaskScheduler = fakeBGTaskScheduler
     let fakeFileManager = fileManager
-    let danglingFileURL = CacheManager.cacheDirectory.appendingPathComponent("background-purge.mp3")
+    let danglingFileURL = CachedURL.directory.appendingPathComponent("background-purge.mp3")
     let danglingData = Data(count: 1024 * 1024)
 
     try await fakeFileManager.writeData(danglingData, to: danglingFileURL)
@@ -575,7 +576,7 @@ import UIKit
     }
 
     #expect(problems.isEmpty)
-    #expect(try fileManager.contentsOfDirectory(at: CacheManager.cacheDirectory).isEmpty)
+    #expect(try fileManager.contentsOfDirectory(at: CachedURL.directory).isEmpty)
   }
 
   @Test("executePurge logs missing cached file at debug during size-based purge")
@@ -723,7 +724,7 @@ import UIKit
     )
 
     // Create a dangling file (file with no associated episode)
-    let danglingFileURL = CacheManager.cacheDirectory.appendingPathComponent("dangling-file.mp3")
+    let danglingFileURL = CachedURL.directory.appendingPathComponent("dangling-file.mp3")
     let danglingData = Data(count: 5 * 1024 * 1024)  // 5 MB
     try await fileManager.writeData(danglingData, to: danglingFileURL)
 
@@ -743,9 +744,9 @@ import UIKit
   @Test("executePurge handles multiple dangling files")
   func executePurgeHandlesMultipleDanglingFiles() async throws {
     // Create dangling files
-    let danglingFile1URL = CacheManager.cacheDirectory.appendingPathComponent("dangling-1.mp3")
-    let danglingFile2URL = CacheManager.cacheDirectory.appendingPathComponent("dangling-2.mp3")
-    let danglingFile3URL = CacheManager.cacheDirectory.appendingPathComponent("dangling-3.mp3")
+    let danglingFile1URL = CachedURL.directory.appendingPathComponent("dangling-1.mp3")
+    let danglingFile2URL = CachedURL.directory.appendingPathComponent("dangling-2.mp3")
+    let danglingFile3URL = CachedURL.directory.appendingPathComponent("dangling-3.mp3")
 
     let data = Data(count: 1024 * 1024)  // 1 MB each
     try await fileManager.writeData(data, to: danglingFile1URL)

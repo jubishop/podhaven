@@ -2,6 +2,7 @@
 
 import FactoryKit
 import Foundation
+import PodHavenData
 import PodHavenKit
 
 extension Container {
@@ -19,13 +20,23 @@ extension Container {
   }
 }
 
-struct EmbeddingPipelineVersion: Codable, Equatable, Sendable {
-  let embeddingRevision: Int
-  let recipeVersion: Int
+extension EmbeddingPipelineVersion {
+  init(embeddingRevision: Int) {
+    self.init(embeddingRevision: embeddingRevision, recipeVersion: EmbeddingService.recipeVersion)
+  }
+}
 
-  init(embeddingRevision: Int, recipeVersion: Int = EmbeddingService.recipeVersion) {
-    self.embeddingRevision = embeddingRevision
-    self.recipeVersion = recipeVersion
+extension Recommending {
+  func episodesNeedingEmbeddings(
+    revision: Int,
+    verifiedBefore: Date? = nil,
+    limit: Int? = nil
+  ) async throws -> [Episode.ID] {
+    try await episodesNeedingEmbeddings(
+      pipelineVersion: EmbeddingPipelineVersion(embeddingRevision: revision),
+      verifiedBefore: verifiedBefore,
+      limit: limit
+    )
   }
 }
 
