@@ -41,6 +41,12 @@ extension Container {
   var cacheManager: Factory<CacheManager> {
     Factory(self) { CacheManager() }.scope(.cached)
   }
+
+  // Answers transcription's requests for audio. Resolves nothing, so the app calls this before any
+  // launch step can transcribe.
+  func registerEpisodeAudio() {
+    episodeAudio.register { [unowned self] in self.cacheManager().cachedURL(downloadingIfNeeded:) }
+  }
 }
 
 struct CacheDownloadAttempt: Hashable, Sendable {

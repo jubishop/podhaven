@@ -93,7 +93,6 @@
       "PodHavenUITests/Journeys.swift"
     ],
     "TranscriptionTests": [
-      "PodHaven/Transcriptions/*",
       "PodHaven/UITesting/*",
       "PodHaven/Views/Episodes/Components/EpisodeDetailTranscriptView.swift",
       "PodHaven/Views/Episodes/EpisodeDetailView.swift",

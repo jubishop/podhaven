@@ -12,6 +12,7 @@ struct PodHavenApp: App {
 
   init() {
     Container.shared.registerAppDB()
+    Container.shared.registerEpisodeAudio()
   }
 
   var body: some Scene {

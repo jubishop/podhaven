@@ -2,6 +2,7 @@
 
 #if DEBUG
 import Foundation
+import PodHavenData
 import UserNotifications
 
 // Speech models that never finish downloading, so every Simulator offers transcription and one that a

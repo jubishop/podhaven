@@ -19,7 +19,7 @@ Each line is a standalone JSON object with these fields:
 | `subsystem`, `category` | string | The logger's name. Builds through 595 logged some categories, such as `AppLauncher`, under subsystem `PodHaven`, so filter their logs by category |
 | `message` | string | May decode to multiline text, such as a stack trace or state dump |
 | `metadata` | object or null | Optional string key-value pairs |
-| `source` | string | Module that emitted the entry, such as `PodHaven` or `PodHavenWidget`. The app and its extensions share `PodHavenKit`, so it doesn't show which process logged an entry. The app's database, feed parsing, downloads, recommendations, background task scheduling, launch timeline, and shared services, such as its settings, log as `PodHavenData` |
+| `source` | string | Module that emitted the entry, such as `PodHaven` or `PodHavenWidget`. The app and its extensions share `PodHavenKit`, so it doesn't show which process logged an entry. The app's database, feed parsing, downloads, recommendations, transcription, thermal monitoring, background task scheduling, launch timeline, and shared services, such as its settings, log as `PodHavenData` |
 | `file`, `function`, `line` | string, string, number | The call site |
 | `sessionID` | string | One UUID per process launch |
 | `version`, `buildNumber`, `gitCommitHash` | string | The build that wrote the entry |

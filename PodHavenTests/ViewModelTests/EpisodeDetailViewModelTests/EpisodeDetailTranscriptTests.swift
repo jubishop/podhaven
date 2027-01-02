@@ -34,20 +34,6 @@ import Testing
     return try #require(try await repo.podcastEpisode(series.episodes[10].id))
   }
 
-  private func insertForcedReplacement(_ episodeID: Episode.ID) async throws {
-    try await appDB.unsafeTestDB.write { db in
-      try db.execute(
-        sql: """
-          INSERT INTO episodeTranscriptionQueue (episodeId, workMode)
-          VALUES (?, 'onDeviceReplacement')
-          """,
-        arguments: [episodeID]
-      )
-    }
-    Container.shared.transcriptionQueue.reset(.scope)
-    Container.shared.transcriptionProcessor.reset(.scope)
-  }
-
   // A saved episode's transcript arrives through the observation appear starts.
   private func appearAndLoadTranscript(_ viewModel: EpisodeDetailViewModel) async throws {
     viewModel.appear()
@@ -333,7 +319,7 @@ import Testing
         publisherSource: source
       )
     )
-    try await insertForcedReplacement(podcastEpisode.id)
+    try await TranscriptionHelpers.insertForcedReplacement(podcastEpisode.id)
     let queue = Container.shared.transcriptionQueue()
     await queue.waitUntilLoaded()
     let loaded = try #require(try await repo.podcastEpisode(podcastEpisode.id))

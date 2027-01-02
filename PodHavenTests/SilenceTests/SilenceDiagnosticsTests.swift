@@ -1,5 +1,6 @@
 // Copyright Justin Bishop, 2026
 
+import CoreMedia
 import FactoryKit
 import Foundation
 import Logging
@@ -86,23 +87,68 @@ struct SilenceDiagnosticsTests {
       { "Embedding work did not start" }
     )
 
+    try await expectOverlap(with: "embedding") {
+      repo.releaseEmbeddingsGate()
+      try await task.completed.wait()
+    }
+  }
+
+  @Test("a run reports transcription work that overlapped it", .timeLimit(.minutes(5)))
+  func transcriptionOverlap() async throws {
+    TranscriptionHelpers.stubSpeech(
+      phrases: [FakeSpeechTranscriptionResult(phrase: "hi", startSeconds: 0, endSeconds: 60)]
+    )
+    let analysis = CallHold()
+    analysis.hold()
+    defer { analysis.release() }
+    Container.shared.speechAnalyzer.register {
+      { _, _ in
+        FakeSpeechAnalyzer { _, endTime in
+          await analysis.park()
+          return CMTime(seconds: endTime, preferredTimescale: 600)
+        }
+      }
+    }
+    let episode = try await CacheHelpers.createCachedEpisode(
+      title: "Concurrent transcription",
+      cachedFilename: "concurrent-transcription.mp3",
+      dataSize: 1
+    )
+    try await Container.shared.transcriptionQueue().enqueue(episode.id)
+    Container.shared.transcriptionProcessor().register()
+    let task = try #require(
+      Container.shared.fakeBGTaskScheduler()
+        .launchTask(withIdentifier: "\(AppInfo.bundleIdentifier).transcription")
+    )
+    try await analysis.awaitParked()
+
+    try await expectOverlap(with: "transcription") {
+      analysis.release()
+      try await task.completed.wait()
+    }
+  }
+
+  // Starts a silence run while `work` is under way, and ends it once `finishWork` has returned.
+  private func expectOverlap(
+    with work: String,
+    finishWork: () async throws -> Void
+  ) async throws {
     let run = Container.shared.silenceDiagnostics().startRun(id: UUID(), background: true)
     let active = LogCapture.withSink { sink in
-      run.beginAttempt(filename: "fixture", generation: "concurrent-embedding")
+      run.beginAttempt(filename: "fixture", generation: "concurrent-\(work)")
       run.progress(processedSeconds: 1, totalSeconds: 1)
       return sink.captured()
     }
-    #expect(active.last?.message.contains("embeddingActive=true") == true)
+    #expect(active.last?.message.contains("\(work)Active=true") == true)
 
-    repo.releaseEmbeddingsGate()
-    try await task.completed.wait()
+    try await finishWork()
     let completed = LogCapture.withSink { sink in
       run.finishAttempt(.published)
       run.finish(expired: false)
       return sink.captured()
     }
-    #expect(completed.last?.message.contains("embeddingActive=false") == true)
-    #expect(completed.last?.message.contains("embeddingObserved=true") == true)
+    #expect(completed.last?.message.contains("\(work)Active=false") == true)
+    #expect(completed.last?.message.contains("\(work)Observed=true") == true)
   }
 
   @Test("a slow scan notes progress during decoding and once at completion without buffer spam")

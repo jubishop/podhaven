@@ -20,6 +20,7 @@ extension Container: @retroactive AutoRegistering {
     // fakes it needs instead.
 
     registerKitFakes()
+    registerEpisodeAudio()
 
     // Production's scope governs, so tests see whether the logger is read again after start.
     sentryLogger.context(.test) { [unowned self] in self.fakeSentrySDK().logger }
@@ -49,10 +50,6 @@ extension Container: @retroactive AutoRegistering {
 
     cacheManagerSession.context(.test) { [unowned self] in self.fakeCacheManagerSession() }
       .scope(.cached)
-    publisherTranscriptSession.context(.test) { [unowned self] in
-      self.fakePublisherTranscriptSession()
-    }
-    .scope(.cached)
 
     mpRemoteCommandCenter.context(.test) { [unowned self] in self.fakeMPRemoteCommandCenter() }
       .scope(.cached)
@@ -109,11 +106,6 @@ extension Container: @retroactive AutoRegistering {
     }
     .context(.test) { [unowned self] in self.fakeApplication() }
     .scope(.cached)
-
-    audioFileProvider.context(.test) { [unowned self] in self.fakeAudioFileProvider() }
-      .scope(.cached)
-
-    audioFileHasher.context(.test) { FakeAudioFileHasher() }.scope(.cached)
 
     // Nuke's default memory cache is process-wide and would serve images across tests.
     imagePipeline.context(.test) { [unowned self] in
