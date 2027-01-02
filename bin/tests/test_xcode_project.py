@@ -41,7 +41,7 @@ class XcodeProjectTests(unittest.TestCase):
         self.assertEqual(shared, SHARED_FILES, "Put code an extension shares with the app in PodHavenKit, or give the "
                          "reason it can't be there in SHARED_FILES")
 
-    def test_no_test_bundle_gets_a_second_copy_of_factory(self):
+    def test_no_test_bundle_gets_a_second_copy_of_factory_or_sentry(self):
         # A second copy has containers of its own, without the registered fakes, so tests resolve production types.
         # Xcode shares the FactoryKit product as a framework, but FactoryTesting brings in its target's objects too, and
         # the app's test bundle gets the product through PodHavenKitTesting.
@@ -49,19 +49,20 @@ class XcodeProjectTests(unittest.TestCase):
         self.assertNotIn("FactoryTesting", (ROOT / "PodHavenKit/Package.swift").read_text())
         names = self.products("PodHavenTests")
         self.assertIn("PodHavenKitTesting", names)
-        self.assertFalse(names & {"FactoryKit", "GRDB", "PodHavenData", "PodHavenKit"}, names)
+        self.assertFalse(names & {"AppTelemetry", "FactoryKit", "GRDB", "PodHavenData", "PodHavenKit", "Sentry"}, names)
 
-    def test_no_extension_links_the_database_or_the_feed_parser(self):
+    def test_no_extension_links_the_database_the_feed_parser_or_sentry(self):
         # An extension links everything in a library it imports, and a widget or share sheet has little memory and time.
         extensions = re.findall(r'/\* (\w+) \*/ = \{\s*isa = PBXNativeTarget;[^}]*?productType = '
                                 r'"com\.apple\.product-type\.app-extension";', PROJECT.read_text())
         self.assertEqual(len(extensions), 3, extensions)
         for extension in extensions:
-            self.assertFalse(self.products(extension) & {"GRDB", "PodHavenData", "XMLCoder"}, extension)
+            self.assertFalse(self.products(extension) & {"AppTelemetry", "GRDB", "PodHavenData", "Sentry", "XMLCoder"},
+                             extension)
         kit = re.search(r'\.target\(\s*name: "PodHavenKit",\s*dependencies: \[(.*?)\n      \]',
                         (ROOT / "PodHavenKit/Package.swift").read_text(), re.S)
         self.assertIsNotNone(kit, "No PodHavenKit target found")
-        self.assertNotRegex(kit[1], "GRDB|XMLCoder")
+        self.assertNotRegex(kit[1], "AppTelemetry|GRDB|Sentry|XMLCoder")
 
     def products(self, target):
         """Return the names of the package products that target links."""

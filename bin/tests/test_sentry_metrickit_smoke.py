@@ -133,10 +133,10 @@ class MetricKitSmokeTests(unittest.TestCase):
             "0000000100c459cc T PodHaven.AppLauncher.bootstrap(didFinishLaunchingAt: Foundation.Date) -> ()",
             "0000000100c47968 t closure #1 () async -> () in "
             "PodHaven.AppLauncher.bootstrap(didFinishLaunchingAt: Foundation.Date) -> ()",
-            "0000000100c64d3c T PodHaven.MetricKitMonitor.receive(MetricKit.MetricReport) -> ()",
-            "0000000100c6679c T PodHaven.MetricKitMonitor.receive(MetricKit.DiagnosticReport) -> ()",
-            "0000000100c57708 T PodHaven.MetricKitCrashReport.init(_: MetricKit.DiagnosticReport, "
-            "termination: PodHaven.MetricKitCrashTermination) throws -> PodHaven.MetricKitCrashReport",
+            "0000000100c64d3c T PodHavenData.MetricKitMonitor.receive(MetricKit.MetricReport) -> ()",
+            "0000000100c6679c T PodHavenData.MetricKitMonitor.receive(MetricKit.DiagnosticReport) -> ()",
+            "0000000100c57708 T PodHavenData.MetricKitCrashReport.init(_: MetricKit.DiagnosticReport, "
+            "termination: PodHavenData.MetricKitCrashTermination) throws -> PodHavenData.MetricKitCrashReport",
         ]) + "\n"
         outputs = {"otool": "  segname __TEXT\n   vmaddr 0x0000000100000000\n", "nm": "symbols"}
         with patch.object(smoke, "command", side_effect=lambda tool, *_: outputs[tool]), \

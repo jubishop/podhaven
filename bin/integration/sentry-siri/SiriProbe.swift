@@ -33,6 +33,7 @@ struct SiriProbe: App {
 
   init() {
     Container.shared.registerAppDB()
+    Container.shared.registerAppServices()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {
       SiriCatalogFile(url: URL.documentsDirectory.appendingPathComponent("siri-media.json"))

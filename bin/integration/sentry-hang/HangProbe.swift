@@ -38,7 +38,7 @@ private struct PhoneScenePhaseReporter: ViewModifier {
     content.onChange(of: scenePhase, initial: true) { _, phase in
       let activation = Container.shared.processActivationDiagnostics()
       activation.recordLaunch(
-        applicationState: UIApplication.shared.applicationState,
+        applicationState: UIApplication.shared.applicationState.name,
         prewarmed: false
       )
       if phase == .active { activation.record(.activated) }
@@ -122,6 +122,7 @@ struct HangProbe: App {
 
   init() {
     Container.shared.registerAppDB()
+    Container.shared.registerAppServices()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {
       SiriCatalogFile(url: URL.documentsDirectory.appendingPathComponent("siri-media.json"))

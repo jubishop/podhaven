@@ -54,7 +54,7 @@ public final class SiriResolutionOperation: Sendable {
   private let report: @Sendable (Summary) -> Void
   private static let log = Log.as(LogSubsystem.Siri.resolution)
 
-  init(
+  package init(
     mode: String,
     requestMode: String,
     mediaType: Int,

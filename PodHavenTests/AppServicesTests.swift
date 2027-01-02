@@ -10,7 +10,7 @@ import UIKit
 @testable import PodHaven
 
 // BackgroundTaskTests covers the app's answers on background tasks, and SheetAlertPresentationTests
-// and OPMLImportDiagnosticsTests those on OPML imports.
+// those on OPML imports.
 @Suite("of what the app does for the package", .container)
 @MainActor struct AppServicesTests {
   @Test(
@@ -33,6 +33,18 @@ import UIKit
     Container.shared.fakeApplication().applicationState = state
 
     #expect(Container.shared.applicationStateName()() == name)
+  }
+
+  @Test(
+    "the package sees whether the phone is unlocked and CarPlay is connected",
+    arguments: [true, false]
+  )
+  func packageSeesProtectedDataAndCarPlay(value: Bool) {
+    Container.shared.fakeApplication().isProtectedDataAvailable = value
+    Container.shared.fakeApplication().hasCarPlayScene = value
+
+    #expect(Container.shared.isProtectedDataAvailable()() == value)
+    #expect(Container.shared.hasCarPlayScene()() == value)
   }
 
   @Test("the package loads artwork through the app's image pipeline")

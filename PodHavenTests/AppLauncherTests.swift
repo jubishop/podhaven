@@ -98,6 +98,19 @@ struct AppLauncherTests {
     #expect(Self.recentLogFlushed(event) == true)
   }
 
+  @Test("feedback's app logs hold what was logged before it while the writers lag")
+  @MainActor func feedbackAttachesQueuedLogRecords() throws {
+    let viewModel = FeedbackFormViewModel()
+    viewModel.message = "Playback stopped."
+    let backlog = try FileLogBacklog.queue()
+
+    #expect(viewModel.sendFeedback() == .queued)
+    let logs = try [AppInfo.logFileURL, AppInfo.recentLogFileURL]
+      .map { try String(contentsOf: $0, encoding: .utf8) }
+
+    #expect(logs.allSatisfy { $0.contains(backlog.oldest) && $0.contains(backlog.newest) })
+  }
+
   @Test("a writer that can't catch up lets the event go, marked as missing records")
   func stuckLogWriterReleasesEvent() throws {
     let container = Container.shared
@@ -124,7 +137,7 @@ struct AppLauncherTests {
   @Test("once reports are on again, an event says when the logs it attaches start")
   @MainActor func eventNamesStartOfAttachedLogs() throws {
     let hooks = AppLauncher.telemetryHooks
-    let reports = Container.shared.problemReports()
+    let settings = SettingsViewModel()
     try FileManager.default.createDirectory(
       at: AppInfo.recentLogFileURL.deletingLastPathComponent(),
       withIntermediateDirectories: true
@@ -132,10 +145,10 @@ struct AppLauncherTests {
     let handler = try #require(AppLauncher.fileLogHandlers(label: "PodHaven/AttachedLogs").last)
     let turnedOn = Date(timeIntervalSince1970: 1_798_000_000)
     Container.shared.fakeDate().freeze(at: turnedOn.addingTimeInterval(-1))
-    try reports.turn(on: false)
+    settings.sendsProblemReports = false
     handler.log(event: FileLogBacklog.event("logged while off"))
     Container.shared.fakeDate().freeze(at: turnedOn)
-    try reports.turn(on: true)
+    settings.sendsProblemReports = true
     handler.log(event: FileLogBacklog.event("logged once on"))
 
     let event = try #require(hooks.processEvent(Event(level: .error)))
@@ -302,12 +315,7 @@ struct AppLauncherTests {
     let capture = try SentryEnvelopeCapture(options: options)
     let scope = options.initialScope(Scope())
     let photo = Data([1, 2, 3])
-    Container.shared.submitSentryFeedback.context(.test) {
-      { feedback in
-        capture.client.capture(feedback: feedback, scope: scope)
-        return .queued
-      }
-    }
+    SentryHelpers.captureFeedback { capture.client.capture(feedback: $0, scope: scope) }
     let form = FeedbackFormViewModel()
     form.message = "controlled feedback"
     form.photoData.new([photo])

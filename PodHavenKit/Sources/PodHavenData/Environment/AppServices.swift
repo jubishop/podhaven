@@ -1,22 +1,25 @@
 // Copyright Justin Bishop, 2027
 
 public import FactoryKit
-public import Foundation
 import PodHavenKit
 
 #if canImport(UIKit)
+public import Foundation
 public import UIKit
 #endif
 
 public typealias OpenOPMLImportSheet =
   @MainActor @Sendable (_ viewModel: OPMLViewModel, _ opmlFile: OPMLFile) -> Void
-public typealias ReportOPMLParseFailure =
-  @Sendable (_ error: any Error, _ data: Data, _ fileName: String) -> Void
 
 // What the package asks of the app, besides a background task. The app registers each as it starts,
 // before it can refresh a feed or take a remote command.
 extension Container {
-  // For logs, which tell apart more states than `isApplicationActive` does.
+  // Only an iOS app can ask the system how it was distributed.
+  public var appDistributor: Factory<@concurrent () async throws -> AppDistribution> {
+    Factory(self) { Assert.fatal("The app has registered no way to tell how it was distributed") }
+  }
+
+  // "active", "inactive", "background", or "unknown", for logs and diagnostics.
   public var applicationStateName: Factory<@MainActor @Sendable () -> String> {
     Factory(self) { Assert.fatal("The app has registered no way to name its state") }
   }
@@ -26,8 +29,17 @@ extension Container {
     Factory(self) { Assert.fatal("The app has registered no way to end text editing") }
   }
 
+  public var hasCarPlayScene: Factory<@MainActor @Sendable () -> Bool> {
+    Factory(self) { Assert.fatal("The app has registered no way to find a CarPlay scene") }
+  }
+
   public var isApplicationActive: Factory<@MainActor @Sendable () -> Bool> {
     Factory(self) { Assert.fatal("The app has registered no way to read its state") }
+  }
+
+  // Whether the phone is unlocked enough to read files that lock with it.
+  public var isProtectedDataAvailable: Factory<@MainActor @Sendable () -> Bool> {
+    Factory(self) { Assert.fatal("The app has registered no way to tell if the phone is locked") }
   }
 
   #if canImport(UIKit)
@@ -57,9 +69,5 @@ extension Container {
   // Starts what playback needs in a launch that never reaches the foreground.
   public var prepareForPlayback: Factory<@Sendable () async -> Void> {
     Factory(self) { Assert.fatal("The app has registered no way to prepare for playback") }
-  }
-
-  public var reportOPMLParseFailure: Factory<ReportOPMLParseFailure> {
-    Factory(self) { Assert.fatal("The app has registered no way to report a failed OPML parse") }
   }
 }

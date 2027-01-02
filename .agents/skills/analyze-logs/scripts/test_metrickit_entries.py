@@ -195,7 +195,7 @@ class MetricKitEntriesTests(unittest.TestCase):
         self.assertNotIn("The app skipped", self.run_cli([entry("crash", NOON, crash())], "--offline"))
 
     def test_the_skip_message_is_the_one_the_app_logs(self) -> None:
-        monitor = SCRIPT_DIR.parents[3] / "PodHaven/MetricKitMonitor.swift"
+        monitor = SCRIPT_DIR.parents[3] / "PodHavenKit/Sources/PodHavenData/Logging/MetricKitMonitor.swift"
         self.assertIn(f'"{SKIP["message"]}"', monitor.read_text(encoding="utf-8"))
 
     def test_a_diagnostic_without_readable_call_stacks_leaves_the_others_summarized(self) -> None:

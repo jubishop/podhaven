@@ -92,10 +92,24 @@ extension Container {
     }
     processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
     sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
+    isLowPowerModeEnabled.context(.test) { { false } }
     // nil = inherit from parent, avoiding priority-based starvation in tests.
     taskPriority.context(.test) { { _ in nil } }
     userNotificationCenter.context(.test) { [unowned self] in self.fakeUserNotificationCenter() }
       .scope(.cached)
+
+    // Production's scope governs, so tests see whether the logger is read again after start.
+    sentryLogger.context(.test) { [unowned self] in self.fakeSentrySDK().logger }
+    appHangTracking.context(.test) { [unowned self] in self.fakeAppHangTracking() }.scope(.cached)
+    siriDiagnosticCapture.context(.test) { { _ in } }
+    metricKitCrashCapture.context(.test) { { _, _ in } }
+    metricKitExitCapture.context(.test) { { _ in } }
+    metricKitReports.context(.test) { FakeMetricKitReports() }.scope(.cached)
+    opmlDiagnosticCapture.context(.test) { { _, _ in } }
+    submitSentryFeedback.context(.test) { [unowned self] in
+      self.fakeSentryFeedbackCapture().submit
+    }
+    .scope(.cached)
   }
 
   // Swaps the on-device model for `embeddable`, and the contextual embedding for one built around it.

@@ -10,7 +10,7 @@ once they turn them on again.
 In builds after 600, **Settings → Privacy → Send Problem Reports**, on by default,
 lets someone turn off everything PodHaven sends by itself. AppTelemetry's
 [report choice](../Packages/AppTelemetry/README.md#decisions) does the work, and
-`PodHaven/Logging/ProblemReports.swift` keeps the choice and logs each change, as
+`ProblemReports`, in `PodHavenData`, keeps the choice and logs each change, as
 `Problem reports are off` or `Problem reports are on`.
 
 - **While it is off,** a device sends only feedback, which has its logs but no

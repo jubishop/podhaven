@@ -1,21 +1,13 @@
 // Copyright Justin Bishop, 2026
 
-import Foundation
+import PodHavenKitTesting
 import Testing
 
 @testable import PodHaven
 
-@Suite("of WordPieceTokenizer")
+// The vocabulary is in the app's bundle.
+@Suite("of WordPieceTokenizer with the model's vocabulary")
 struct WordPieceTokenizerTests {
-  private let tokenizer: WordPieceTokenizer
-
-  init() throws {
-    let folder = try #require(Bundle.main.url(forResource: "BGESmall", withExtension: nil))
-    tokenizer = try WordPieceTokenizer(
-      vocabulary: String(contentsOf: folder.appending(path: "vocab.txt"), encoding: .utf8)
-    )
-  }
-
   // The IDs come from the model's original tokenizer.
   @Test(
     "text becomes the IDs the model was trained on",
@@ -56,25 +48,18 @@ struct WordPieceTokenizerTests {
       ),
     ] as [(String, [Int32])]
   )
-  func matchesOriginalTokenizer(text: String, ids: [Int32]) {
-    #expect(tokenizer.tokenIDs(for: text, limit: 512) == ids)
+  func matchesOriginalTokenizer(text: String, ids: [Int32]) throws {
+    #expect(try BGESmallTokenizer.tokenIDs(for: text, limit: 512) == ids)
   }
 
   @Test("long text is cut at the limit and still ends with the last token")
-  func cutsLongText() {
+  func cutsLongText() throws {
     let sentence = "The history of science follows people who asked how the world works. "
     let text = String(repeating: sentence, count: 60)
 
-    #expect(tokenizer.tokenIDs(for: text, limit: 1_000).count == 782)
-    let cut = tokenizer.tokenIDs(for: text, limit: 512)
+    #expect(try BGESmallTokenizer.tokenIDs(for: text, limit: 1_000).count == 782)
+    let cut = try BGESmallTokenizer.tokenIDs(for: text, limit: 512)
     #expect(cut.count == 512)
     #expect(cut.suffix(3) == [2381, 1997, 102])
-  }
-
-  @Test("a vocabulary without the model's special tokens is refused")
-  func refusesIncompleteVocabulary() {
-    #expect(throws: WordPieceTokenizer.VocabularyError.self) {
-      try WordPieceTokenizer(vocabulary: "hello\nworld")
-    }
   }
 }

@@ -75,6 +75,7 @@ struct PublicationProbe: App {
   init() {
     let run = ProcessInfo.processInfo.environment["PODHAVEN_PUBLICATION_RUN"] ?? UUID().uuidString
     Container.shared.registerAppDB()
+    Container.shared.registerAppServices()
     Container.shared.fileManager.register { ProbeFileManager() }
     Container.shared.siriCatalogFile.register {
       SiriCatalogFile(
