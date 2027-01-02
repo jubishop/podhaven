@@ -231,9 +231,11 @@ setting fixes it:
   still ends at that task's priority.
 - GRDB 7.12.1, the newest release that day, has this class.
 
-So the UI tests pass the app
-`PodHavenUITests/PerformanceCheckerFalseReports.txt` as `PERFC_SUPPRESSION_FILE`,
-which Apple documents for
+The `PodHavenDatabase` plan, whose tests share a process with no app in it, draws
+the same report.
+
+So the UI tests and that plan set `PERFC_SUPPRESSION_FILE` to
+`PodHavenUITests/PerformanceCheckerFalseReports.txt`, which Apple documents for
 [suppressing a class or method](https://developer.apple.com/documentation/xcode/diagnosing-performance-issues-early).
 It names that one closure of GRDB's by its mangled name, the narrowest entry the
 file allows. That also hides a real inversion inside the closure: a read that

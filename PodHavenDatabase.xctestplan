@@ -12,6 +12,10 @@
     "defaultTestExecutionTimeAllowance" : 600,
     "environmentVariableEntries" : [
       {
+        "key" : "PERFC_SUPPRESSION_FILE",
+        "value" : "$(SRCROOT)/PodHavenUITests/PerformanceCheckerFalseReports.txt"
+      },
+      {
         "key" : "PODHAVEN_TEST_DATABASE",
         "value" : "pool"
       },
