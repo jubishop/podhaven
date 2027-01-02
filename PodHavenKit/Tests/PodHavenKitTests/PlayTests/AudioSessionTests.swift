@@ -30,6 +30,15 @@ struct AudioSessionTests {
     )
   }
 
+  @Test("each error code is the system's own")
+  func errorCodesMatchSystem() {
+    #expect(
+      AudioSession.ErrorCode.cannotInterruptOthers.rawValue
+        == AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue
+    )
+    #expect(AVError.mediaServicesWereResetCode == AVError.Code.mediaServicesWereReset.rawValue)
+  }
+
   @Test(
     "each port is the system's own",
     arguments: [

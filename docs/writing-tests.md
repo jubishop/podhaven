@@ -41,8 +41,8 @@ plan, on iOS, in a process without the app. The package has two test products:
 - **`PodHavenKitTesting`** holds what those tests share with the app's: a fake for
   each system service and repository protocol that the package declares, each
   test's database, the [fixtures](#fixtures), and helpers such as `Wait`,
-  `TestFiles`, `LogCapture`, `CacheHelpers`, `TestContainerTrait`, and `Create`,
-  which builds models and saves them.
+  `TestFiles`, `LogCapture`, `CacheHelpers`, `PlayHelpers`, `TestContainerTrait`,
+  and `Create`, which builds models and saves them.
 
 `PodHavenData`'s tests, those of its migrations and repositories included, are in
 `PodHavenKitTests` too, since a process has room for one `autoRegister()`. Package
@@ -54,7 +54,7 @@ or in `PodHavenKitTesting` when the app's tests share it.
 A repository's fake, such as `FakeRepo`, wraps the real one, so a test can count,
 hold, or fail its calls. `SmartListRepo` has no protocol, so tests use the real
 one. A test stays in `PodHavenTests` when it needs code that is still in the app,
-as those of `PodcastDeleter` do, which also stops a podcast's playback.
+as those that play through a widget intent, Siri, or CarPlay do.
 
 What only the app can do for the package, it registers or passes in, and each side
 has its tests:
@@ -69,6 +69,10 @@ has its tests:
   background launch needs, and to notify of new episodes. Package tests answer
   through `FakeAppServices`. `AppServicesTests` and `RefreshNotificationTests` check
   the app's own answers, which `registerAppServices()` supplies.
+- **Playback:** `PlayManager` asks the app to name its state for the logs, to load
+  an episode's artwork, and to show an alert. Package tests answer through
+  `FakeArtworkLoader`, on iOS only, and `FakeAlert`, and `AppServicesTests` checks the
+  app's own answers.
 - **Remote commands:** `CommandCenter` has the app prepare for playback before it
   passes on each command. `BackgroundCommandCenterLaunchTests` checks the app's own
   answer.
@@ -78,12 +82,12 @@ those services its `.test` context. Factory calls one `autoRegister()` in a
 process, so each test target declares its own, which calls that first and then
 registers fakes for services of its own. `PodHavenKitTests` adds only what the
 app would supply: a `FakeBundle`, since its process has no app bundle,
-`FakeBackgroundTasks`, and `FakeAppServices`. Each target also declares its own
-`.container`, a `TestContainerTrait` that ends the long-lived tasks and sleeps a
-test leaves running, and what the target's own services do. When a service moves
-into the package, move its fake to `PodHavenKitTesting` and its registration to
-`registerKitFakes()`. Keep what a fake does with the app's own types in the app's
-tests.
+`FakeBackgroundTasks`, `FakeAppServices`, `FakeAlert`, and `FakeArtworkLoader`.
+Each target also declares its own `.container`, a `TestContainerTrait` that ends
+the long-lived tasks and sleeps a test leaves running, and what the target's own
+services do. When a service moves into the package, move its fake to
+`PodHavenKitTesting` and its registration to `registerKitFakes()`. Keep what a
+fake does with the app's own types in the app's tests.
 
 **One copy of FactoryKit:** a second copy has a container of its own, where no
 fake is registered. A test bundle that runs in the app links `PodHavenKitTesting`

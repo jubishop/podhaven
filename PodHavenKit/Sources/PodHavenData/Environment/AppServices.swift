@@ -3,15 +3,31 @@
 public import FactoryKit
 import PodHavenKit
 
+#if canImport(UIKit)
+public import Foundation
+public import UIKit
+#endif
+
 public typealias NotifyOfNewEpisodes =
   @Sendable (_ podcast: Podcast, _ episodes: [Episode]) async -> Void
 
-// What a feed refresh and the remote commands ask of the app, besides a background task. The app
-// registers each as it starts, before it can refresh a feed or take a command.
+// What a feed refresh and playback ask of the app, besides a background task. The app registers each
+// as it starts, before it can refresh a feed or take a remote command.
 extension Container {
+  // For logs, which tell apart more states than `isApplicationActive` does.
+  public var applicationStateName: Factory<@MainActor @Sendable () -> String> {
+    Factory(self) { Assert.fatal("The app has registered no way to name its state") }
+  }
+
   public var isApplicationActive: Factory<@MainActor @Sendable () -> Bool> {
     Factory(self) { Assert.fatal("The app has registered no way to read its state") }
   }
+
+  #if canImport(UIKit)
+  public var loadArtwork: Factory<@Sendable (URL) async throws -> UIImage> {
+    Factory(self) { Assert.fatal("The app has registered no way to load artwork") }
+  }
+  #endif
 
   public var notifyOfNewEpisodes: Factory<NotifyOfNewEpisodes> {
     Factory(self) { Assert.fatal("The app has registered no way to notify of new episodes") }
@@ -25,5 +41,11 @@ extension Container {
   // Starts what playback needs in a launch that never reaches the foreground.
   public var prepareForPlayback: Factory<@Sendable () async -> Void> {
     Factory(self) { Assert.fatal("The app has registered no way to prepare for playback") }
+  }
+
+  // An alert without a title gets the app's own title for an error.
+  public var showAlert: Factory<@MainActor @Sendable (_ title: String?, _ message: String) -> Void>
+  {
+    Factory(self) { Assert.fatal("The app has registered no way to show an alert") }
   }
 }

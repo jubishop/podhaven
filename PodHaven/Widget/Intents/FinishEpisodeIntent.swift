@@ -4,6 +4,10 @@ import AppIntents
 import FactoryKit
 import PodHavenKit
 
+#if !WIDGET_EXTENSION
+import PodHavenData
+#endif
+
 struct FinishEpisodeIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Finish Episode"
   static let description: IntentDescription = "Finishes the current episode."

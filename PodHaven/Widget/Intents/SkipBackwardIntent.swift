@@ -4,6 +4,10 @@ import AppIntents
 import FactoryKit
 import PodHavenKit
 
+#if !WIDGET_EXTENSION
+import PodHavenData
+#endif
+
 struct SkipBackwardIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Skip Backward"
   static let description: IntentDescription = "Skips backward by the configured interval."

@@ -31,9 +31,9 @@ disprove writer contention: `Repo.updateDuration` logs before its own
 
 ## Instrumentation added
 
-`PodHaven/Play/PlayManager.swift` logs incoming/outgoing episode details and
-before/after timing for each awaited phase in `performLoad`, including the
-outgoing queue restore.
+`PodHavenKit/Sources/PodHavenData/Play/PlayManager.swift` logs incoming/outgoing
+episode details and before/after timing for each awaited phase in `performLoad`,
+including the outgoing queue restore.
 
 GRDB writer contention on `Queue.unshift(_:)` is visible through the generic
 write lifecycle logs in `AppDB.Writer.write` (#371): `db write requested`,
