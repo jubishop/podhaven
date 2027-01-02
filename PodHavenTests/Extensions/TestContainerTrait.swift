@@ -21,15 +21,12 @@ private let writingToolsStart = Task { @MainActor in
 }
 
 extension SuiteTrait where Self == TestContainerTrait {
-  // When a test ends, the system expires its background tasks, its long-lived tasks are
-  // cancelled, and its time ends, so no sleep outlasts it.
+  // When a test ends, the system expires its background tasks.
   static var container: Self {
     Self(
       prepare: { try await writingToolsStart.valueUnlessCancelled() },
       endServices: {
         (Container.shared.uiApplication() as? FakeApplication)?.expireAllTasks()
-        Container.shared.longLivedTasks.reset(.scope)
-        (Container.shared.sleeper() as? FakeSleeper)?.end()
       }
     )
   }

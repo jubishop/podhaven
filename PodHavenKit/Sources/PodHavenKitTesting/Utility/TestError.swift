@@ -1,0 +1,13 @@
+// Copyright Justin Bishop, 2025
+
+public import Foundation
+public import PodHavenData
+
+public enum TestError: Error {
+  case assetLoadFailure(PodcastEpisode)
+  case unexpectedCallCount(expected: Int, actual: Int, type: String)
+  case unexpectedCall(type: String, calls: [String])
+  case notificationAuthorizationFailed
+  case simulatedFailure
+  case unconfiguredRequest(URL)
+}

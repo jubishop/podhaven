@@ -5,6 +5,7 @@ import FactoryKit
 import Foundation
 import Logging
 import PodHavenKit
+import PodHavenKitTesting
 
 @testable import PodHaven
 

@@ -6,7 +6,7 @@ import PodHavenData
 import PodHavenKit
 
 extension Container {
-  // Registers a fake for each system service that PodHavenKit declares, and for PodHavenData a
+  // Registers a fake for each system service that PodHavenKit and PodHavenData declare, and a
   // database and a Siri catalog file of the test's own. A test target's
   // `autoRegister()` calls this first and then registers fakes for its own services. The container
   // stores these registrations, so they capture it unowned: a strong capture would keep each test's
@@ -34,5 +34,20 @@ extension Container {
       )
     }
     .scope(.cached)
+
+    iTunesServiceSession.context(.test) { [unowned self] in self.fakeITunesServiceSession() }
+      .scope(.cached)
+    podcastFeedSession.context(.test) { [unowned self] in self.fakePodcastFeedSession() }
+      .scope(.cached)
+    networkPathMonitor.context(.test) { [unowned self] in self.fakeNetworkPathMonitor() }
+      .scope(.cached)
+    notifications.context(.test) { [unowned self] in
+      let notifier = self.notifier()
+      return { name in notifier.stream(for: name) }
+    }
+    notificationObserver.context(.test) { [unowned self] in self.notifier() }.scope(.cached)
+    sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
+    // nil = inherit from parent, avoiding priority-based starvation in tests.
+    taskPriority.context(.test) { { _ in nil } }
   }
 }

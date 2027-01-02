@@ -4,13 +4,13 @@ status: current
 
 # OPML import parse diagnostics
 
-`PodcastOPML.parse(_:)` (`PodHaven/Feed/Models/PodcastOPML.swift`) reports a
-parse failure to Sentry after it reads the local file. A remote URL, a file over
-`ShareExtensionContract.opmlByteLimit`, and a failed read are outside this path.
-The error is rethrown unchanged, so the import alert and `OPMLViewModel` behave
-as before.
+`PodcastOPML.parse(_:onParseFailure:)`, in `PodHavenKit`'s `PodHavenData`, hands
+a parse failure and the local file's data to `OPMLViewModel`, which reports them
+to Sentry. A remote URL, a file over `ShareExtensionContract.opmlByteLimit`, and
+a failed read are outside this path. The error is rethrown unchanged, so the
+import alert and `OPMLViewModel` behave as before.
 
-Before decoding, `parse(_:)` rejects a file whose elements nest deeper than
+Before decoding, `parse` rejects a file whose elements nest deeper than
 `maximumNestingDepth` with `PodcastOPMLError.tooDeeplyNested`. XMLCoder decodes
 the recursive outline model recursively, so a deeply nested file would
 otherwise overflow the stack and crash the app. Those rejections are reported

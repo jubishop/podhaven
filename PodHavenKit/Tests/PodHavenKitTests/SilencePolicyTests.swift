@@ -1,0 +1,48 @@
+// Copyright Justin Bishop, 2026
+
+import FactoryKit
+import Foundation
+import PodHavenData
+import PodHavenKitTesting
+import Testing
+
+@Suite("Silence modes and speed scaling", .container)
+struct SilencePolicyTests {
+  @Test("global defaults to Off and persists a typed selection")
+  func globalSetting() {
+    let settings = Container.shared.userSettings()
+    #expect(settings.silenceMode == .off)
+    settings.$silenceMode.new(.balanced)
+    Container.shared.userSettings.reset(.scope)
+    #expect(Container.shared.userSettings().silenceMode == .balanced)
+    #expect(PodcastSettings.defaults.silenceMode == nil)
+  }
+
+  @Test("presets stay ordered and retain protection at every supported speed")
+  func scaling() {
+    for rate in stride(from: 0.8, through: 2.0, by: 0.1) {
+      let policies = [SilenceMode.gentle, .balanced, .aggressive]
+        .map {
+          SilencePolicy(mode: $0, rate: rate)
+        }
+      #expect(policies[0].minimumGap > policies[1].minimumGap)
+      #expect(policies[1].minimumGap > policies[2].minimumGap)
+      #expect(policies[0].padding > policies[1].padding)
+      #expect(policies[1].padding > policies[2].padding)
+      for policy in policies {
+        #expect(policy.padding >= 0.1)
+        #expect(policy.cut(in: QuietInterval(start: 1, end: 4), from: 2) == 4 - policy.padding)
+        #expect(policy.cut(in: QuietInterval(start: 1, end: 4), from: 3.95) == nil)
+        #expect(policy.cut(in: QuietInterval(start: 1, end: 1.2), from: 1.1) == nil)
+        #expect(policy.cut(in: QuietInterval(start: 1, end: 4), from: 0.9) == nil)
+      }
+    }
+    let normal = SilencePolicy(mode: .gentle, rate: 1)
+    let fast = SilencePolicy(mode: .gentle, rate: 2)
+    #expect(abs(fast.minimumGap - normal.minimumGap / sqrt(2)) < 0.00001)
+    #expect(abs(fast.padding - normal.padding / sqrt(2)) < 0.00001)
+    #expect(
+      SilencePolicy(mode: .off, rate: 2).cut(in: QuietInterval(start: 0, end: 10), from: 2) == nil
+    )
+  }
+}

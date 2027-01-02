@@ -39,9 +39,9 @@ plan, on iOS, in a process without the app. The package has two test products:
 - **`PodHavenKitTests`** holds the tests. A test of code that macOS lacks goes in
   `#if os(iOS)`.
 - **`PodHavenKitTesting`** holds what those tests share with the app's: a fake for
-  each system service that `PodHavenKit` declares, each test's database, and
-  helpers such as `Wait`, `TestFiles`, `LogCapture`, `TestContainerTrait`, and
-  `Create`, which builds models and saves them.
+  each system service that the package declares, each test's database, the
+  [fixtures](#fixtures), and helpers such as `Wait`, `TestFiles`, `LogCapture`,
+  `TestContainerTrait`, and `Create`, which builds models and saves them.
 
 `PodHavenData`'s tests, those of its migrations and repositories included, are in
 `PodHavenKitTests` too, since a process has room for one `autoRegister()`. Package
@@ -62,15 +62,24 @@ process, so each test target declares its own, which calls that first and then
 registers fakes for services of its own, which in `PodHavenTests` include the
 repositories. `PodHavenKitTests` adds only a `FakeBundle`, since its process has
 no app bundle. Each target also declares its own `.container`, a
-`TestContainerTrait` that ends what its services leave running. When a service
-moves into the package, move its fake to `PodHavenKitTesting` and its
-registration to `registerKitFakes()`.
+`TestContainerTrait` that ends the long-lived tasks and sleeps a test leaves
+running, and what the target's own services do. When a service moves into the
+package, move its fake to `PodHavenKitTesting` and its registration to
+`registerKitFakes()`. Keep what a fake does with the app's own types in the app's
+tests, as `FakeDataFetchable+Cache.swift` does.
 
 **One copy of FactoryKit:** a second copy has a container of its own, where no
 fake is registered. A test bundle that runs in the app links `PodHavenKitTesting`
 and never `PodHavenKit`, `PodHavenData`, `GRDB`, or `FactoryKit`, which its
 files still import, and nothing links `FactoryTesting`. See
 [Factory v3](../memory/factory-v3-migration.md).
+
+## Fixtures
+
+The recorded feeds, OPML files, iTunes results, and transcripts that tests parse
+are in `PodHavenKit/Sources/PodHavenKitTesting/Fixtures`, one copy for the
+package's tests and the app's. Load one with `TestBundle.loadAsset(named:in:)`,
+whose `AssetFolder` names its folder. To add one, put its file in that folder.
 
 ## Polled waits
 

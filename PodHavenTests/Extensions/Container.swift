@@ -51,20 +51,10 @@ extension Container: @retroactive AutoRegistering {
 
     cacheManagerSession.context(.test) { [unowned self] in self.fakeCacheManagerSession() }
       .scope(.cached)
-    iTunesServiceSession.context(.test) { [unowned self] in self.fakeITunesServiceSession() }
-      .scope(.cached)
-    podcastFeedSession.context(.test) { [unowned self] in self.fakePodcastFeedSession() }
-      .scope(.cached)
     publisherTranscriptSession.context(.test) { [unowned self] in
       self.fakePublisherTranscriptSession()
     }
     .scope(.cached)
-
-    notifications.context(.test) { [unowned self] in
-      let notifier = self.notifier()
-      return { name in notifier.stream(for: name) }
-    }
-    notificationObserver.context(.test) { [unowned self] in self.notifier() }.scope(.cached)
 
     mpRemoteCommandCenter.context(.test) { [unowned self] in self.fakeMPRemoteCommandCenter() }
       .scope(.cached)
@@ -90,8 +80,6 @@ extension Container: @retroactive AutoRegistering {
     audioSession.context(.test) { [unowned self] in self.fakeAudioSession() }
 
     nlContextualEmbedding.context(.test) { FakeEmbeddable() }.scope(.cached)
-
-    sleeper.context(.test) { [unowned self] in self.fakeSleeper() }.scope(.cached)
 
     processCPUTime.context(.test) { { .seconds(0) } }.scope(.cached)
 
@@ -128,16 +116,10 @@ extension Container: @retroactive AutoRegistering {
 
     bgTaskScheduler.context(.test) { [unowned self] in self.fakeBGTaskScheduler() }.scope(.cached)
 
-    networkPathMonitor.context(.test) { [unowned self] in self.fakeNetworkPathMonitor() }
-      .scope(.cached)
-
     audioFileProvider.context(.test) { [unowned self] in self.fakeAudioFileProvider() }
       .scope(.cached)
 
     audioFileHasher.context(.test) { FakeAudioFileHasher() }.scope(.cached)
-
-    // nil = inherit from parent, avoiding priority-based starvation in tests.
-    taskPriority.context(.test) { { _ in nil } }
 
     // Nuke's default memory cache is process-wide and would serve images across tests.
     imagePipeline.context(.test) { [unowned self] in

@@ -51,17 +51,17 @@ class XcodeProjectTests(unittest.TestCase):
         self.assertIn("PodHavenKitTesting", names)
         self.assertFalse(names & {"FactoryKit", "GRDB", "PodHavenData", "PodHavenKit"}, names)
 
-    def test_no_extension_links_the_database(self):
+    def test_no_extension_links_the_database_or_the_feed_parser(self):
         # An extension links everything in a library it imports, and a widget or share sheet has little memory and time.
         extensions = re.findall(r'/\* (\w+) \*/ = \{\s*isa = PBXNativeTarget;[^}]*?productType = '
                                 r'"com\.apple\.product-type\.app-extension";', PROJECT.read_text())
         self.assertEqual(len(extensions), 3, extensions)
         for extension in extensions:
-            self.assertFalse(self.products(extension) & {"GRDB", "PodHavenData"}, extension)
+            self.assertFalse(self.products(extension) & {"GRDB", "PodHavenData", "XMLCoder"}, extension)
         kit = re.search(r'\.target\(\s*name: "PodHavenKit",\s*dependencies: \[(.*?)\n      \]',
                         (ROOT / "PodHavenKit/Package.swift").read_text(), re.S)
         self.assertIsNotNone(kit, "No PodHavenKit target found")
-        self.assertNotIn("GRDB", kit[1])
+        self.assertNotRegex(kit[1], "GRDB|XMLCoder")
 
     def products(self, target):
         """Return the names of the package products that target links."""
